@@ -7,14 +7,20 @@
 The worker states of one process. `builder()` makes one state of type `S`, and
 task `t` of a [`map_paths`](@ref) call borrows `states[t]` for that call. States
 are built when a call first needs that many tasks and kept for later calls.
+
+A state is a set of tracking buffers with one user at a time: every use of
+`states` holds `lock`, so concurrent calls on one pool run one after the other.
 """
 struct WorkerPool{S, B}
     builder::B
     states::Vector{S}
+    lock::ReentrantLock
 end
 
-WorkerPool{S}(builder::B) where {S, B} = WorkerPool{S, B}(builder, S[])
-WorkerPool{S}(builder::B, state) where {S, B} = WorkerPool{S, B}(builder, S[state])
+WorkerPool(builder::B, states::Vector{S}) where {S, B} =
+    WorkerPool{S, B}(builder, states, ReentrantLock())
+WorkerPool{S}(builder::B) where {S, B} = WorkerPool(builder, S[])
+WorkerPool{S}(builder::B, state) where {S, B} = WorkerPool(builder, S[state])
 
 # A pool whose builder hands out states sharing mutable data runs one task.
 function pool_ntasks(ntasks::Int, pool::WorkerPool, n::Int)::Int
@@ -46,15 +52,28 @@ function build_state!(pool::WorkerPool, t::Int)::Nothing
     return nothing
 end
 
-# Every task finishes before the first failure is rethrown, so no task still
-# holds a pool state or writes a result once the call has returned.
-function wait_tasks(tasks::Vector{Task})::Nothing
+# Every task finishes before the call returns, so no task still holds a pool
+# state or writes a result afterwards. An interrupt of the waiting task calls
+# `cancel()`, keeps waiting, and is rethrown once every task has finished.
+function wait_all(cancel::F, tasks::Vector{Task})::Nothing where {F}
+    interrupted = false
     for t in tasks
-        try
-            wait(t)
-        catch
+        while !istaskdone(t)
+            try
+                wait(t)
+            catch e
+                e isa InterruptException || break
+                interrupted = true
+                cancel()
+            end
         end
     end
+    interrupted && throw(InterruptException())
+    return nothing
+end
+
+function wait_tasks(tasks::Vector{Task})::Nothing
+    wait_all(Returns(nothing), tasks)
     for t in tasks
         istaskfailed(t) && throw(TaskFailedException(t))
     end
@@ -143,7 +162,15 @@ function report_done!(
         while ledger.reported < min(stop_at[], length(results)) &&
                 ledger.done[ledger.reported + 1]
             ledger.reported += 1
-            report(idxs[ledger.reported], results[ledger.reported])
+            try
+                report(idxs[ledger.reported], results[ledger.reported])
+            catch
+                # The report of a position below the stop fails the call there,
+                # whichever task happened to deliver it.
+                record_failure!(ledger, ledger.reported)
+                Threads.atomic_min!(stop_at, ledger.reported)
+                rethrow()
+            end
         end
     end
     return nothing
@@ -209,6 +236,14 @@ function map_paths(
     n = length(idxs)
     results = Vector{R}(undef, n)
     n == 0 && return results
+    return @lock pool.lock map_locked!(results, ntasks, pool, work, idxs, report, stop)
+end
+
+function map_locked!(
+        results::Vector{R}, ntasks::Int, pool::WorkerPool, work::W, idxs::UnitRange{Int},
+        report::P, stop::S,
+    )::Vector{R} where {R, W, P, S}
+    n = length(idxs)
     nt = pool_ntasks(ntasks, pool, n)
     grow!(pool, nt)
     nt == 1 && return map_inline!(results, pool.states[1], work, idxs, report, stop)
@@ -223,13 +258,7 @@ function map_paths(
             )
         ) for t in 1:nt
     ]
-    foreach(
-        t -> (
-            try
-                wait(t)
-            catch end
-        ), tasks
-    )
+    wait_all(() -> Threads.atomic_xchg!(stop_at, 0), tasks)
     # A failure above the stop position is one the inline loop never reaches.
     ledger.failed_at <= min(stop_at[], n) && throw(TaskFailedException(only(ledger.failed)))
     return resize!(results, min(stop_at[], n))

@@ -248,4 +248,24 @@ using LinearAlgebra: norm
         @test sort(round.(abs.(reduce(vcat, solutions(Result(compressed)))); digits = 8)) ==
             sort(round.(abs.(reduce(vcat, solutions(Result(full)))); digits = 8))
     end
+
+    @testset "concurrent replays of one cache do not share a worker state" begin
+        @var x y z
+        F = System([x^3 + y^2 - z - 1, x * y * z - 2 + x^2, x + y + z^3 - 3])
+        ri = result_iterator(F, TotalDegree(; seed = UInt32(1)))
+        reference = [solution(pr) for pr in ri]
+        function replay()
+            out = Vector{Vector{ComplexF64}}(undef, length(reference))
+            HomotopyContinuation.foreach_path(() -> nothing, ri, Threaded()) do _, k, pr
+                out[k] = solution(pr)
+            end
+            return out
+        end
+        for _ in 1:5
+            tasks = [Threads.@spawn replay() for _ in 1:3]
+            iterated = [solution(pr) for pr in ri]
+            @test iterated == reference
+            @test all(t -> fetch(t) == reference, tasks)
+        end
+    end
 end

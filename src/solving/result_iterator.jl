@@ -11,7 +11,7 @@
 # ── One path per cache kind ────────────────────────────────────────────────
 
 path_result_at(cache::PathSolveCache, i::Int)::PathResult =
-    path_work(cache)(cache.pool.states[1], i)
+    @lock cache.pool.lock path_work(cache)(cache.pool.states[1], i)
 
 # ── Iteration ──────────────────────────────────────────────────────────────
 
@@ -98,9 +98,17 @@ returns, once per task.
 The paths are tracked concurrently, so `f` must be thread-safe and must not depend
 on the order it is called in. A path result never depends on the task count, which
 is [`replay_ntasks`](@ref) bounded by the number of selected paths. The worker
-states come from the cache's pool and are kept for later replays.
+states come from the cache's pool and are kept for later replays. Replays and
+iterations of one cache from several tasks run one after the other.
 """
 function foreach_path(
+        f::F, make_state::G, ri::ResultIterator, exec::Union{Serial, Threaded},
+    )::Nothing where {F, G}
+    @lock ri.cache.pool.lock replay_paths(f, make_state, ri, exec)
+    return nothing
+end
+
+function replay_paths(
         f::F, make_state::G, ri::ResultIterator, exec::Union{Serial, Threaded},
     )::Nothing where {F, G}
     idxs = findall(ri.mask)

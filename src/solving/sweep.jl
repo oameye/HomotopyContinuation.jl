@@ -233,7 +233,8 @@ function run_sweep(
     ) where {TR, TP}
     isempty(targets) && throw(ArgumentError("No targets given."))
     idx = collect(eachindex(targets))
-    entries = if show_progress
+    # The sweep states borrow the cache's first worker state.
+    entries = @lock cache.pool.lock if show_progress
         sweep_entries(
             cache, targets, idx, first_q, transform_result, transform_parameters,
             SweepReport(
