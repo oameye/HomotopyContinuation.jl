@@ -21,9 +21,13 @@ end
     CERTIFIED
 end
 
-# The verdict on a solution offered to an accumulator of certified-distinct
-# solutions. Declared here because it is the return code of the certification
-# package's `add_solution!` and of the hook below, which core has to read.
+"""
+    AddSolutionCode
+
+The verdict on a solution offered to an accumulator of certified-distinct solutions:
+`CERTIFIED_DISTINCT` (certified, and distinct from every stored solution), `DUPLICATE`
+(certified, and the same true solution as a stored one) or `NOT_CERTIFIED`.
+"""
 @enumx AddSolutionCode::Int8 begin
     CERTIFIED_DISTINCT
     DUPLICATE
@@ -65,36 +69,71 @@ struct NoCandidate <: AbstractCertifiedCandidate end
 # The store of a run under `DuplicateCheck.HEURISTIC`, which files nothing.
 struct NoCertifiedSolutions <: DuplicateCheckStore end
 
-# A parameter-free system is certified at the empty parameter vector.
+"""
+    monodromy_certified_solutions(F, p::Vector{ComplexF64}, max_precision::Int,
+                                  refine_solution::Bool) -> AbstractCertifiedSolutions
+
+An empty accumulator of certified-distinct solutions of `F` at the parameters `p`,
+which are empty for a parameter-free `F`. `max_precision` and `refine_solution` are
+the certification options. Hook of `duplicate_check = DuplicateCheck.CERTIFIED`,
+implemented by `HomotopyContinuationCertification`.
+"""
 function monodromy_certified_solutions(
         ::SystemLike, ::Vector{ComplexF64}, ::Int, ::Bool,
     )::AbstractCertifiedSolutions
     return certification_required()
 end
 
+"""
+    monodromy_certify_candidate(store::AbstractCertifiedSolutions,
+                                x::Vector{ComplexF64}, tid::Int) -> AbstractCertifiedCandidate
+
+Certify the endpoint `x` against `store` without filing it. `tid` is the index of the
+calling task, at most the count given to [`monodromy_size_caches!`](@ref), so tasks
+with distinct indices may call this concurrently.
+"""
 function monodromy_certify_candidate(
         ::AbstractCertifiedSolutions, ::Vector{ComplexF64}, ::Int,
     )::AbstractCertifiedCandidate
     return certification_required()
 end
 
-# File a certified candidate under `index`: the verdict, and the index of the
-# stored solution the candidate represents.
+"""
+    monodromy_file_certified!(store::AbstractCertifiedSolutions,
+                              candidate::AbstractCertifiedCandidate, index::Int)
+        -> Tuple{AddSolutionCode.T, Int}
+
+File `candidate` under `index` and return the verdict with the index of the stored
+solution the candidate represents. Called by one task at a time.
+"""
 function monodromy_file_certified!(
         ::AbstractCertifiedSolutions, ::AbstractCertifiedCandidate, ::Int,
     )::Tuple{AddSolutionCode.T, Int}
     return certification_required()
 end
 
-# The endpoint stored for a candidate that filed as `CERTIFIED_DISTINCT`.
+"""
+    monodromy_certified_endpoint(store::AbstractCertifiedSolutions,
+                                 candidate::AbstractCertifiedCandidate)
+        -> @NamedTuple{solution::Vector{ComplexF64}, accuracy::Float64,
+                       residual::Float64, condition::Float64}
+
+The endpoint stored for a candidate that filed as `CERTIFIED_DISTINCT`: the midpoint
+of its certified enclosure, with the Newton update norm, the residual and the Jacobian
+condition estimate measured at that point.
+"""
 function monodromy_certified_endpoint(
         ::AbstractCertifiedSolutions, ::AbstractCertifiedCandidate,
     )::CertifiedEndpoint
     return certification_required()
 end
 
-# One certification cache per task index, sized for `ntasks` before a threaded solve
-# hands them out.
+"""
+    monodromy_size_caches!(store::AbstractCertifiedSolutions, ntasks::Int)
+
+Prepare `store` for task indices `1:ntasks`. Called before a threaded solve hands the
+indices out, so [`monodromy_certify_candidate`](@ref) needs no lock for them.
+"""
 function monodromy_size_caches!(::AbstractCertifiedSolutions, ::Int)
     return certification_required()
 end

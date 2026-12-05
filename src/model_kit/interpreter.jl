@@ -1,240 +1,27 @@
 ## Interpreter: tape-based execution engine for InstructionSequence
 
-@data ExecInstruction begin
-    struct Stop
-        output::Int32
-    end
+operand_fields(op::OpType.T)::Vector{Any} = Any[Symbol(:arg_, k) for k in 1:arity(op)]
 
-    struct Cb
-        arg_1::Int32
-        output::Int32
-    end
+exec_variant(op::OpType.T)::Expr = Expr(:., :ExecInstruction, QuoteNode(Symbol(op)))
 
-    struct Cos
-        arg_1::Int32
-        output::Int32
-    end
-
-    struct Inv
-        arg_1::Int32
-        output::Int32
-    end
-
-    struct InvSqr
-        arg_1::Int32
-        output::Int32
-    end
-
-    struct Neg
-        arg_1::Int32
-        output::Int32
-    end
-
-    struct Sin
-        arg_1::Int32
-        output::Int32
-    end
-
-    struct Sqr
-        arg_1::Int32
-        output::Int32
-    end
-
-    struct Sqrt
-        arg_1::Int32
-        output::Int32
-    end
-
-    struct Identity
-        arg_1::Int32
-        output::Int32
-    end
-
-    struct Add
-        arg_1::Int32
-        arg_2::Int32
-        output::Int32
-    end
-
-    struct Div
-        arg_1::Int32
-        arg_2::Int32
-        output::Int32
-    end
-
-    struct Mul
-        arg_1::Int32
-        arg_2::Int32
-        output::Int32
-    end
-
-    struct Sub
-        arg_1::Int32
-        arg_2::Int32
-        output::Int32
-    end
-
-    struct PowInt
-        arg_1::Int32
-        arg_2::Int32
-        output::Int32
-    end
-
-    struct Add3
-        arg_1::Int32
-        arg_2::Int32
-        arg_3::Int32
-        output::Int32
-    end
-
-    struct Mul3
-        arg_1::Int32
-        arg_2::Int32
-        arg_3::Int32
-        output::Int32
-    end
-
-    struct MulAdd
-        arg_1::Int32
-        arg_2::Int32
-        arg_3::Int32
-        output::Int32
-    end
-
-    struct MulSub
-        arg_1::Int32
-        arg_2::Int32
-        arg_3::Int32
-        output::Int32
-    end
-
-    struct SubMul
-        arg_1::Int32
-        arg_2::Int32
-        arg_3::Int32
-        output::Int32
-    end
-
-    struct Add4
-        arg_1::Int32
-        arg_2::Int32
-        arg_3::Int32
-        arg_4::Int32
-        output::Int32
-    end
-
-    struct Mul4
-        arg_1::Int32
-        arg_2::Int32
-        arg_3::Int32
-        arg_4::Int32
-        output::Int32
-    end
-
-    struct MulMulAdd
-        arg_1::Int32
-        arg_2::Int32
-        arg_3::Int32
-        arg_4::Int32
-        output::Int32
-    end
-
-    struct MulMulSub
-        arg_1::Int32
-        arg_2::Int32
-        arg_3::Int32
-        arg_4::Int32
-        output::Int32
-    end
-
-    struct Acos
-        arg_1::Int32
-        output::Int32
-    end
-
-    struct Asin
-        arg_1::Int32
-        output::Int32
-    end
-
-    struct Cosh
-        arg_1::Int32
-        output::Int32
-    end
-
-    struct Exp
-        arg_1::Int32
-        output::Int32
-    end
-
-    struct Log
-        arg_1::Int32
-        output::Int32
-    end
-
-    struct Sinh
-        arg_1::Int32
-        output::Int32
-    end
-
-    struct Tan
-        arg_1::Int32
-        output::Int32
-    end
-
-    struct Tanh
-        arg_1::Int32
-        output::Int32
-    end
-
-    struct Pow
-        arg_1::Int32
-        arg_2::Int32
-        output::Int32
-    end
+@eval @data ExecInstruction begin
+    $(
+        map(instances(OpType.T)) do op
+            fields = [:($f::Int32) for f in [operand_fields(op); :output]]
+            Expr(:struct, false, Symbol(op), Expr(:block, fields...))
+        end...
+    )
 end
 
-const ExecInstructionT = typeof(ExecInstruction.Stop(Int32(0)))
+const ExecInstructionT = typeof(ExecInstruction.OP_STOP(Int32(0)))
 
-# One entry per `OpType`, in `@data ExecInstruction` declaration order. Any other
-# order costs the emitted switch (cyclic-7 Jacobian 387ns -> 710ns when reordered
-# by op frequency).
-const EXEC_INSTRUCTION_SPECS = (
-    (:Stop, OpType.OP_STOP),
-    (:Cb, OpType.OP_CB),
-    (:Cos, OpType.OP_COS),
-    (:Inv, OpType.OP_INV),
-    (:InvSqr, OpType.OP_INVSQR),
-    (:Neg, OpType.OP_NEG),
-    (:Sin, OpType.OP_SIN),
-    (:Sqr, OpType.OP_SQR),
-    (:Sqrt, OpType.OP_SQRT),
-    (:Identity, OpType.OP_IDENTITY),
-    (:Add, OpType.OP_ADD),
-    (:Div, OpType.OP_DIV),
-    (:Mul, OpType.OP_MUL),
-    (:Sub, OpType.OP_SUB),
-    (:PowInt, OpType.OP_POW_INT),
-    (:Add3, OpType.OP_ADD3),
-    (:Mul3, OpType.OP_MUL3),
-    (:MulAdd, OpType.OP_MULADD),
-    (:MulSub, OpType.OP_MULSUB),
-    (:SubMul, OpType.OP_SUBMUL),
-    (:Add4, OpType.OP_ADD4),
-    (:Mul4, OpType.OP_MUL4),
-    (:MulMulAdd, OpType.OP_MULMULADD),
-    (:MulMulSub, OpType.OP_MULMULSUB),
-    (:Acos, OpType.OP_ACOS),
-    (:Asin, OpType.OP_ASIN),
-    (:Cosh, OpType.OP_COSH),
-    (:Exp, OpType.OP_EXP),
-    (:Log, OpType.OP_LOG),
-    (:Sinh, OpType.OP_SINH),
-    (:Tan, OpType.OP_TAN),
-    (:Tanh, OpType.OP_TANH),
-    (:Pow, OpType.OP_POW),
-)
+"""
+    Interpreter(::Type{V}, seq::InstructionSequence) where {V <: AbstractVector}
 
+Run the straight-line program `seq` with [`execute!`](@ref) on a tape of type `V`,
+so in the number type `eltype(V)`; the constants of `seq` are converted to it. The
+tape is mutable state: an interpreter belongs to one task.
+"""
 struct Interpreter{V <: AbstractVector}
     sequence::InstructionSequence
     instructions::Vector{ExecInstructionT}
@@ -275,19 +62,12 @@ end
 
 ## Inner execution loop — variant-based dispatch
 
-function compile_exec_instruction_call(variant::Symbol, op::OpType.T)::Expr
-    ctor = Expr(:., :ExecInstruction, QuoteNode(variant))
-    args = op == OpType.OP_STOP ? Any[:out] : Any[Symbol(:arg_, k) for k in 1:arity(op)]
-    op == OpType.OP_STOP || push!(args, :out)
-    return Expr(:call, ctor, args...)
-end
-
 function compile_exec_instruction_branches()::Vector{Tuple{Expr, Expr}}
     return [
         (
             :(op == $op),
-            :(return $(compile_exec_instruction_call(variant, op))),
-        ) for (variant, op) in EXEC_INSTRUCTION_SPECS
+            :(return $(Expr(:call, exec_variant(op), operand_fields(op)..., :out))),
+        ) for op in instances(OpType.T)
     ]
 end
 
@@ -315,32 +95,25 @@ end
 
 ## Generated single-function execute loops
 
-function build_execute_call(op::OpType.T, fn_name::Symbol)
-    args = Any[]
-    for k in 1:arity(op)
-        field = Symbol(:arg_, k)
-        push!(args, should_use_index_not_reference(op, k) ? field : :(tape[$field]))
-    end
-    return Expr(:call, fn_name, args...)
+function execute_operands(op::OpType.T)::Vector{Any}
+    return Any[
+        should_use_index_not_reference(op, k) ? field : :(tape[$field])
+            for (k, field) in enumerate(operand_fields(op))
+    ]
 end
 
-function generate_execute_arms(fn_mapper::Function)
-    arms = Expr[]
-    for (variant, op) in EXEC_INSTRUCTION_SPECS
-        binds = op == OpType.OP_STOP ? Any[] : Any[Symbol(:arg_, k) for k in 1:arity(op)]
-        push!(binds, :output)
-        pattern = Expr(:call, Expr(:., :ExecInstruction, QuoteNode(variant)), binds...)
-        body = if op == OpType.OP_STOP
-            :(return nothing)
-        else
-            :(@inbounds tape[output] = $(build_execute_call(op, fn_mapper(op))))
-        end
-        push!(arms, Expr(:call, :(=>), pattern, body))
+function generate_execute_arms(arm_body::Function)::Vector{Expr}
+    return map(collect(instances(OpType.T))) do op
+        pattern = Expr(:call, exec_variant(op), operand_fields(op)..., :output)
+        body = op == OpType.OP_STOP ? :(return nothing) : arm_body(op, execute_operands(op))
+        Expr(:call, :(=>), pattern, body)
     end
-    return arms
 end
 
-let arms = generate_execute_arms(op -> op_call(op))
+value_arm(fn_name::Symbol, operands::Vector{Any})::Expr =
+    :(@inbounds tape[output] = $(Expr(:call, fn_name, operands...)))
+
+let arms = generate_execute_arms((op, operands) -> value_arm(op_call(op), operands))
     @eval Base.@propagate_inbounds function execute_instructions!(
             tape::AbstractVector,
             instructions::Vector{ExecInstructionT},
@@ -354,7 +127,9 @@ let arms = generate_execute_arms(op -> op_call(op))
     end
 end
 
-let arms = generate_execute_arms(op -> Symbol(:taylor_, op_call(op)))
+let arms = generate_execute_arms(
+        (op, operands) -> value_arm(Symbol(:taylor_, op_call(op)), operands),
+    )
     @eval @noinline function execute_taylor_instructions!(
             tape::AbstractVector,
             instructions::Vector{ExecInstructionT},
@@ -425,6 +200,14 @@ Base.@propagate_inbounds function execute_jac!(
     return u
 end
 
+"""
+    execute!(u, I::Interpreter, x, p)
+    execute!(u, U, I::Interpreter, x, p)
+
+Evaluate the program of `I` at the variables `x` and parameters `p` into `u`, and
+with a program that computes a Jacobian also the Jacobian in `x` into `U`. A
+parameter-free program takes an empty `p`, or `p` may be omitted.
+"""
 Base.@propagate_inbounds function execute!(
         u::AbstractVector, I::Interpreter, x::AbstractVector,
     )

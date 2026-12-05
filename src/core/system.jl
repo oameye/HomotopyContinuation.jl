@@ -228,6 +228,36 @@ parameters(F::System) = F.parameters
 variable_groups(F::System) = F.variable_groups
 
 """
+    instruction_sequences(F::System) -> (; evaluate, jacobian)
+
+The straight-line programs of `F`, as two [`InstructionSequence`](@ref)s: `evaluate`
+computes `F(x, p)` and `jacobian` computes `F(x, p)` together with its Jacobian in `x`.
+An [`Interpreter`](@ref) runs either over any number type, which is how `F` is evaluated
+in interval or arbitrary-precision arithmetic. The sequences are shared with `F` and
+must not be mutated.
+"""
+instruction_sequences(
+    F::System,
+)::@NamedTuple{evaluate::InstructionSequence, jacobian::InstructionSequence} =
+    (evaluate = F._interp_f64.sequence, jacobian = F._interp_jac.sequence)
+
+"""
+    copy(F::System) -> System
+
+A `System` equal to `F` with its own evaluation buffers, so it can be evaluated, for
+example by [`newton`](@ref), on one task while `F` is evaluated on another. The
+equations and instruction sequences are shared with `F`.
+"""
+Base.copy(F::System)::System = System(
+    F.polys, F.parameters, F.variables, clone_system_evaluator(F.evaluator),
+    F.degrees, F.equation_scales, F.nvars, F.nparams, F.variable_groups,
+    F.group_degrees, F.is_homogeneous, LazyRef{SupportCoefficients}(),
+    Interpreter(Vector{ComplexF64}, F._interp_f64.sequence),
+    Interpreter(Vector{ComplexF64}, F._interp_jac.sequence),
+    F.compile_mode,
+)
+
+"""
     multi_degrees(F::System) -> Matrix{Int}
 
 Degree of every equation of `F` in every variable group: one row per group of

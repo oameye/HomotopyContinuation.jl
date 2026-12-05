@@ -181,8 +181,14 @@ end
 
 # The same certificate under another index, for a caller that learns the index only
 # after certifying. The enclosures are shared, not copied.
-with_index(C::AbstractSolutionCertificate, index::Int) =
-    with_fields(C, (index = index,))
+with_index(C::SolutionCertificate, index::Int)::SolutionCertificate = SolutionCertificate(
+    C.solution_candidate, C.certified, C.real, C.complex, index, C.prec, C.I, C.solution,
+)
+with_index(C::ExtendedSolutionCertificate, index::Int)::ExtendedSolutionCertificate =
+    ExtendedSolutionCertificate(
+    C.solution_candidate, C.certified, C.real, C.complex, index, C.prec,
+    C.I, C.I′, C.x̃, C.Y, C.solution,
+)
 
 """
     precision(certificate::AbstractSolutionCertificate)
@@ -356,18 +362,8 @@ i.e. the interpreter tape that `certify` evaluated.
 """
 show_straight_line_program(R::CertificationResult) = show_straight_line_program(stdout, R)
 function show_straight_line_program(io::IO, R::CertificationResult)
-    seq = R.slp
-    println(io, "Straight-line program (", length(seq), " instructions):")
-    for instr in seq.instructions
-        op = instruction_op(instr)
-        op == OpType.OP_STOP && continue
-        args = String[]
-        for k in 1:arity(op)
-            v = instr.input[k]
-            push!(args, should_use_index_not_reference(op, k) ? string(v) : string("#", v))
-        end
-        println(io, "  #", instruction_output(instr), " = ", op_call(op), "(", join(args, ", "), ")")
-    end
+    show(io, MIME"text/plain"(), R.slp)
+    println(io)
     return
 end
 
@@ -632,8 +628,10 @@ function AcbCertCache(
         Mag(),
     )
 end
-AcbCertCache(F::System; prec::Int = 128) =
-    AcbCertCache(F._interp_f64.sequence, F._interp_jac.sequence, first(size(F)); prec = prec)
+function AcbCertCache(F::System; prec::Int = 128)
+    seqs = instruction_sequences(F)
+    return AcbCertCache(seqs.evaluate, seqs.jacobian, first(size(F)); prec = prec)
+end
 
 # Re-view an `AcbRefMatrix` at a new working precision, sharing the underlying data.
 setprec(A::AcbRefMatrix, p::Int) = Base.setprecision(A, p)
@@ -671,9 +669,9 @@ Pre-allocated data structures for [`certify`](@ref). The Float64 Krawczyk path
 uses interval interpreters built from `F`'s cached instruction sequences.
 """
 mutable struct CertificationCache
-    # Private evaluator clone so refinement newton never touches `F`'s shared
-    # interpreter tapes; this makes the cache safe to use from its own task.
-    const system_evaluator::SystemEvaluator
+    # A copy of `F` with its own evaluation buffers for the refinement Newton
+    # steps, so the cache is safe to use from its own task.
+    const system::System
     const eval_interpreter_F64::Interpreter{Vector{IComplexF64}}
     const jac_interpreter_F64::Interpreter{Vector{IComplexF64}}
     const jac_interpreter_C64::Interpreter{Vector{ComplexF64}}
@@ -699,13 +697,13 @@ mutable struct CertificationCache
     arb::AcbCertCache
 
     function CertificationCache(
-            system_evaluator, eval_F64, jac_F64, jac_C64, newton_cache,
+            system, eval_F64, jac_F64, jac_C64, newton_cache,
             J_C64, C_C64, u_C64, r₀, Δx₀, ix̃₀, u_scratch, Jx₀, M, δx, x₀, x₁,
             seq_eval, seq_jac, m,
         )
         # `arb` is intentionally left undefined here (lazy).
         return new(
-            system_evaluator, eval_F64, jac_F64, jac_C64, newton_cache,
+            system, eval_F64, jac_F64, jac_C64, newton_cache,
             J_C64, C_C64, u_C64, r₀, Δx₀, ix̃₀, u_scratch, Jx₀, M, δx, x₀, x₁,
             seq_eval, seq_jac, m,
         )
@@ -715,10 +713,9 @@ end
 function CertificationCache(F::System)
     m, n = size(F)
     m == n || throw(ArgumentError("We can only certify solutions to square systems."))
-    seq_eval = F._interp_f64.sequence
-    seq_jac = F._interp_jac.sequence
+    seq_eval, seq_jac = instruction_sequences(F)
     return CertificationCache(
-        clone_system_evaluator(F),
+        copy(F),
         Interpreter(Vector{IComplexF64}, seq_eval),
         Interpreter(Vector{IComplexF64}, seq_jac),
         Interpreter(Vector{ComplexF64}, seq_jac),
@@ -802,19 +799,6 @@ function all2(f::F, a::AbstractVector, b::AbstractVector) where {F}
     return true
 end
 
-# Evaluate an interval interpreter with correct parameter arity.
-Base.@propagate_inbounds function exec_eval!(
-        u, I::Interpreter, x, p::AbstractVector,
-    )
-    return isempty(I.sequence.parameters_range) ? execute!(u, I, x) : execute!(u, I, x, p)
-end
-Base.@propagate_inbounds function exec_jac!(
-        u, U, I::Interpreter, x, p::AbstractVector,
-    )
-    return isempty(I.sequence.parameters_range) ? execute!(u, U, I, x) :
-        execute!(u, U, I, x, p)
-end
-
 """
     ε_inflation_krawczyk(x̃₀, p, C, cert_cache)
 
@@ -839,7 +823,7 @@ function ε_inflation_krawczyk(
 
     ix̃₀ .= IComplexF64.(x̃₀)
     # r₀ = F(ix̃₀)
-    exec_eval!(r₀, cert_cache.eval_interpreter_F64, ix̃₀, ip)
+    execute!(r₀, cert_cache.eval_interpreter_F64, ix̃₀, ip)
     # Δx₀ = C * r₀
     sqr_mul!(Δx₀, C, r₀)
 
@@ -853,7 +837,7 @@ function ε_inflation_krawczyk(
         )
     end
 
-    exec_jac!(cert_cache.u_scratch, J_x₀, cert_cache.jac_interpreter_F64, x₀, ip)
+    execute!(cert_cache.u_scratch, J_x₀, cert_cache.jac_interpreter_F64, x₀, ip)
 
     # x₁ = (x̃₀ - Δx₀) - (C * J(x₀) - I) * (x₀ - x̃₀)
     sqr_mul!(M, C, J_x₀)
@@ -968,22 +952,13 @@ function certify_solution(
     candidate = convert(Vector{ComplexF64}, solution_candidate)
     params_c64 = complexF64_params(cert_params)
 
-    # Refine to machine precision. Use the cache's private evaluator clone (not
-    # `F.evaluator`) so concurrent certification tasks never share tape state.
+    # Refine to machine precision on the cache's own copy of `F`, so concurrent
+    # certification tasks never share tape state.
     if refine_solution
-        res = newton_iterate(
-            cert_cache.system_evaluator,
-            cert_cache.newton_cache,
-            candidate,
-            FSVec{ComplexF64}(params_c64),
-            0.0,          # atol
-            8 * eps(),    # rtol
-            8,            # max_iters
-            true,         # extended_precision
-            1.0,          # contraction_factor
-            typemax(Int), # min_contraction_iters
-            Inf,          # max_abs_norm_first_update
-            Inf,          # max_rel_norm_first_update
+        res = newton(
+            cert_cache.system, candidate;
+            p = params_c64, atol = 0.0, rtol = 8 * eps(), max_iters = 8,
+            extended_precision = true, cache = cert_cache.newton_cache,
         )
         x̃₀ = solution(res)
     else
@@ -992,7 +967,7 @@ function certify_solution(
 
     # C ≈ J(x̃₀)⁻¹, computed in place into the pre-allocated `C_C64` buffer
     # (`inv(J)` would allocate a fresh matrix per solution).
-    exec_jac!(cert_cache.u_C64, cert_cache.J_C64, cert_cache.jac_interpreter_C64, x̃₀, params_c64)
+    execute!(cert_cache.u_C64, cert_cache.J_C64, cert_cache.jac_interpreter_C64, x̃₀, params_c64)
     C = cert_cache.C_C64
     copyto!(C, cert_cache.J_C64)
     J_lu = LinearAlgebra.lu!(C; check = false)
@@ -1084,7 +1059,7 @@ function certify_impl(
     end
     duplicates = isempty(duplicates_dict) ? Vector{Int}[] : collect(values(duplicates_dict))
 
-    return CertificationResult(certs, duplicates, F._interp_f64.sequence)
+    return CertificationResult(certs, duplicates, instruction_sequences(F).evaluate)
 end
 
 # A quiet run takes no lock: `next_progress!` of a `NoProgress` meter is a no-op.

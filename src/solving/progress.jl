@@ -45,13 +45,26 @@ function stdout_progress_core(desc::String, dt::Float64)::ProgressMeter.Progress
     return core
 end
 
-# `barlen` is left unset so ProgressMeter auto-sizes the bar to the terminal width.
+"""
+    make_progress(n::Int, desc::String = "Tracking \$n paths... ")
+
+A progress bar over `n` items drawn to `stdout`, advanced by
+[`next_progress!`](@ref), and sized to the terminal width. It is a
+`ProgressMeter.Progress` of one concrete type whatever `stdout` is.
+"""
 make_progress(n::Int, desc::String = "Tracking $n paths... ")::ProgressBar =
     ProgressMeter.Progress(n, stdout_progress_core(desc, 0.2))
 
 make_many_progress(n::Int)::ProgressBar =
     ProgressMeter.Progress(n, stdout_progress_core("Solving for $n targets... ", 0.2))
 
+"""
+    make_progress_spinner(desc::String, dt::Float64, spinner::Bool)
+
+A progress meter of unknown length drawn to `stdout` at most every `dt` seconds, as
+a spinner when `spinner` is `true`. It is a `ProgressMeter.ProgressUnknown` of one
+concrete type whatever `stdout` is, updated with `ProgressMeter.update!`.
+"""
 make_progress_spinner(desc::String, dt::Float64, spinner::Bool)::ProgressSpinner =
     ProgressMeter.ProgressUnknown(spinner, stdout_progress_core(desc, dt))
 

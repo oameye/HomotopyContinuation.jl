@@ -396,7 +396,7 @@ struct IteratorCertificationContext{
         Pred,
         CertT <: AbstractSolutionCertificate,
         W,
-        M <: Union{ProgressSpinner, NoProgress},
+        M <: Union{ProgressMeter.ProgressUnknown, NoProgress},
     }
     system::S
     cert_params::CertificationParameters
@@ -490,7 +490,7 @@ draw_progress!(ctx::IteratorCertificationContext, throttled::Bool = false)::Noth
     draw_progress!(ctx.meter, ctx.stats, throttled)
 draw_progress!(::NoProgress, ::IteratorCertificationStats, ::Bool)::Nothing = nothing
 function draw_progress!(
-        meter::ProgressSpinner, stats::IteratorCertificationStats, throttled::Bool,
+        meter::ProgressMeter.ProgressUnknown, stats::IteratorCertificationStats, throttled::Bool,
     )::Nothing
     throttled && time() < meter.tlast + PROGRESS_DT && return nothing
     ProgressMeter.update!(meter; showvalues = iterator_showvalues(stats))
@@ -502,7 +502,7 @@ function finish_progress!(ctx::IteratorCertificationContext)::Nothing
     return finish_progress!(ctx.meter, ctx.stats)
 end
 finish_progress!(::NoProgress, ::IteratorCertificationStats)::Nothing = nothing
-function finish_progress!(meter::ProgressSpinner, stats::IteratorCertificationStats)::Nothing
+function finish_progress!(meter::ProgressMeter.ProgressUnknown, stats::IteratorCertificationStats)::Nothing
     ProgressMeter.finish!(meter; showvalues = iterator_showvalues(stats))
     return nothing
 end
@@ -749,7 +749,7 @@ function certify_iterator(
         ::Type{CertT},
         alg::IteratorCertification,
         exec::Union{Serial, Threaded},
-        meter::Union{ProgressSpinner, NoProgress},
+        meter::Union{ProgressMeter.ProgressUnknown, NoProgress},
     )::IteratorCertificationResult where {Pred, CertT <: AbstractSolutionCertificate}
     m, n = size(F)
     m == n || throw(ArgumentError("We can only certify solutions to square systems."))

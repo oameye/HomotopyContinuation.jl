@@ -22,6 +22,14 @@ end
     )
 end
 
+"""
+    InstructionSequence
+
+A straight-line program: the instructions that compute a system's value, or its
+value and Jacobian, from its variables and parameters. Get one from
+[`instruction_sequences`](@ref) and run it with an [`Interpreter`](@ref). Shown as
+`text/plain`, it lists one instruction per line, `#k` naming tape slot `k`.
+"""
 struct InstructionSequence
     instructions::Vector{Instruction}
     constants::Vector{ComplexF64}
@@ -39,6 +47,21 @@ end
 Base.length(seq::InstructionSequence) = length(seq.instructions)
 Base.iterate(seq::InstructionSequence) = iterate(seq.instructions)
 Base.iterate(seq::InstructionSequence, state) = iterate(seq.instructions, state)
+
+function Base.show(io::IO, ::MIME"text/plain", seq::InstructionSequence)
+    print(io, "Straight-line program (", length(seq), " instructions):")
+    for instr in seq.instructions
+        op = instruction_op(instr)
+        op == OpType.OP_STOP && continue
+        args = String[]
+        for k in 1:arity(op)
+            v = instruction_input(instr)[k]
+            push!(args, should_use_index_not_reference(op, k) ? string(v) : string("#", v))
+        end
+        print(io, "\n  #", instruction_output(instr), " = ", op_call(op), "(", join(args, ", "), ")")
+    end
+    return
+end
 
 ## Internal helpers
 

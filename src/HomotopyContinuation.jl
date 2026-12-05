@@ -42,7 +42,7 @@ export to_number, evaluate, jacobian
 export CompileMode
 export solutions, real_solutions, nsolutions, nreal, nsingular, nnonsingular, nat_infinity
 export nexcess_solutions, nfailed
-export nresults, results, multiplicity
+export nresults, results, multiplicity, Singularity
 export is_success, is_singular, is_nonsingular, is_at_infinity, is_real, is_excess_solution
 export return_code, PathResultCode
 export is_failed, is_finite
@@ -97,7 +97,12 @@ export write_solutions, read_solutions, write_parameters, read_parameters
 @public MatrixWorkspace, updated!, factorize!, iterative_refinement!
 @public inf_norm, inf_distance, euclidean_norm, euclidean_distance
 @public WeightedNorm, weighted_norm, weighted_distance
-@public NoProgress, next_progress!
+@public NoProgress, next_progress!, make_progress, make_progress_spinner
+@public InstructionSequence, Interpreter, execute!, instruction_sequences
+@public foreach_path, replay_ntasks, path_workers
+@public AbstractCertifiedSolutions, AbstractCertifiedCandidate, AddSolutionCode
+@public monodromy_certified_solutions, monodromy_certify_candidate
+@public monodromy_file_certified!, monodromy_certified_endpoint, monodromy_size_caches!
 
 const MP = MultivariatePolynomials
 @static if VERSION < v"1.11"
