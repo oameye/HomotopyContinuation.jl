@@ -197,7 +197,7 @@ function init_total_degree(
         ::Random.MersenneTwister, γ::ComplexF64,
     )::SolveCache{E} where {E <: AbstractExecutor}
     degs = degrees(F)
-    route = TotalDegreeRoute(degs, F, γ)
+    route = TotalDegreeRoute(total_degree_startevaluator(degs), F, γ)
     plan = TrackingPlan(route, total_degree_start_solutions(degs), alg)
     return SolveCache(exec, plan, alg)
 end
@@ -210,7 +210,7 @@ function init_total_degree(
     A, perm, excess_checker =
         square_up(rng, clone_system_evaluator(F), degrees(F), alg.excess_residual_tol)
     degs = degrees(F)[perm[1:n]]
-    route = TotalDegreeRoute(degs, F, γ; A, perm)
+    route = TotalDegreeRoute(total_degree_startevaluator(degs), F, γ; A, perm)
     plan = TrackingPlan(
         route, total_degree_start_solutions(degs), alg, ExcessCheckers([excess_checker]),
     )

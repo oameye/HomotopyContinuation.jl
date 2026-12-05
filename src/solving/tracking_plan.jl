@@ -84,28 +84,19 @@ SolveCache(
 
 # ── Routes whose worker is one endgame tracker ──────────────────────────────
 
-# The target of a straight-line homotopy: a clone of `target`, sliced by
-# `subspace` and `chart` when either adds a row, then squared up by `A` and
-# `perm` when `perm` is nonempty.
-function prepared_target(
-        target::CloneableSystem, A::FSMat{ComplexF64}, perm::Vector{Int},
-        subspace::LinearSubspace{ComplexF64}, chart::Vector{ComplexF64},
-    )::SystemEvaluator
-    ev = clone_system_evaluator(target)
-    sliced = codim(subspace) > 0 || !isempty(chart)
-    sliced_ev = sliced ? sliced_evaluator(ev, subspace, chart) : ev
-    return isempty(perm) ? sliced_ev : randomized_evaluator(sliced_ev, A, perm)
-end
-
 """
-    TotalDegreeRoute{S}
+    TotalDegreeRoute
 
-The total-degree homotopy towards `target`, prepared as `prepared_target`
-describes. `degrees` are those of the square system tracked.
+The straight-line homotopy from a start system with known solutions to a target
+that is sliced by `subspace` and `chart` when either adds a row, then squared up
+by `A` and `perm` when `perm` is nonempty. The start is the total-degree system
+or, for variable groups, the multi-homogeneous one. `start` and `target` are
+prototypes: every worker tracks on its own clone, and the prototypes are never
+evaluated.
 """
-struct TotalDegreeRoute{S <: CloneableSystem} <: HomotopyRoute
-    degrees::Vector{Int}
-    target::S
+struct TotalDegreeRoute <: HomotopyRoute
+    start::SystemEvaluator
+    target::SystemEvaluator
     A::FSMat{ComplexF64}
     perm::Vector{Int}
     subspace::LinearSubspace{ComplexF64}
@@ -114,41 +105,22 @@ struct TotalDegreeRoute{S <: CloneableSystem} <: HomotopyRoute
 end
 
 TotalDegreeRoute(
-    degrees::Vector{Int}, target::S, γ::ComplexF64;
+    start::SystemEvaluator, target::CloneableSystem, γ::ComplexF64;
     A::FSMat{ComplexF64} = FSMat{ComplexF64}(zeros(ComplexF64, 0, 0)),
     perm::Vector{Int} = Int[],
     subspace::LinearSubspace{ComplexF64} = full_subspace(nvariables(target)),
     chart::Vector{ComplexF64} = ComplexF64[],
-) where {S <: CloneableSystem} =
-    TotalDegreeRoute{S}(degrees, target, A, perm, subspace, chart, γ)
-
-route_homotopy(r::TotalDegreeRoute)::StraightLineHomotopy = StraightLineHomotopy(
-    total_degree_startevaluator(r.degrees),
-    prepared_target(r.target, r.A, r.perm, r.subspace, r.chart);
-    γ = r.γ,
+)::TotalDegreeRoute = TotalDegreeRoute(
+    start, clone_system_evaluator(target), A, perm, subspace, chart, γ,
 )
 
-"""
-    MultiHomogeneousRoute
-
-The multi-homogeneous total-degree homotopy. The start system is a `System`
-like the target. `subspace` holds the chart rows, one per variable group, and is
-codimension zero when the system is not homogeneous.
-"""
-struct MultiHomogeneousRoute <: HomotopyRoute
-    start::System
-    target::System
-    A::FSMat{ComplexF64}
-    perm::Vector{Int}
-    subspace::LinearSubspace{ComplexF64}
-    γ::ComplexF64
+function route_homotopy(r::TotalDegreeRoute)::StraightLineHomotopy
+    ev = clone_system_evaluator(r.target)
+    sliced = codim(r.subspace) > 0 || !isempty(r.chart)
+    sliced_ev = sliced ? sliced_evaluator(ev, r.subspace, r.chart) : ev
+    target = isempty(r.perm) ? sliced_ev : randomized_evaluator(sliced_ev, r.A, r.perm)
+    return StraightLineHomotopy(clone_system_evaluator(r.start), target; γ = r.γ)
 end
-
-route_homotopy(r::MultiHomogeneousRoute)::StraightLineHomotopy = StraightLineHomotopy(
-    clone_system_evaluator(r.start),
-    prepared_target(r.target, r.A, r.perm, r.subspace, ComplexF64[]);
-    γ = r.γ,
-)
 
 """
     StartTargetRoute{G, S}

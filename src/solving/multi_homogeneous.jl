@@ -239,6 +239,6 @@ function init_multi_homogeneous(
     starts = multi_start_solutions(
         D, k, groups, C, homogeneous, n, bezout_assignments(D, k),
     )
-    route = MultiHomogeneousRoute(start, F, A, perm, L, γ)
+    route = TotalDegreeRoute(clone_system_evaluator(start), F, γ; A, perm, subspace = L)
     return SolveCache(exec, TrackingPlan(route, starts, alg, checkers), alg)
 end

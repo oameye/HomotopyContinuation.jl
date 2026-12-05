@@ -130,7 +130,7 @@ function init_sliced_total_degree(
     degs = [G.degrees; ones(Int, nrows - m)]
     subspace = convert(LinearSubspace{ComplexF64}, L)
     γ = random_gamma(algorithm_seed(alg))
-    route = TotalDegreeRoute(degs, G, γ; subspace, chart)
+    route = TotalDegreeRoute(total_degree_startevaluator(degs), G, γ; subspace, chart)
     return SolveCache(exec, TrackingPlan(route, total_degree_start_solutions(degs), alg), alg)
 end
 
