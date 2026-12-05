@@ -93,12 +93,18 @@ function admit!(
     loop_tracked!(stats)
 
     candidate = certify_candidate(MS, res)
-    id, got_added, accepted = add_tracked_result!(
-        MS, ws, res, length(results) + 1, candidate,
-    )
-    opts.permutations && add_permutation!(stats, r.loop_id, r.id, id)
+    # An interrupt lands before or after this block, never between the stored
+    # endpoint, its result and its permutation entry.
+    got_added = disable_sigint() do
+        id, added, accepted = add_tracked_result!(
+            MS, ws, res, length(results) + 1, candidate,
+        )
+        added && push!(results, accepted)
+        opts.permutations && add_permutation!(stats, r.loop_id, r.id, id)
+        added
+    end
     got_added || return nothing
-    push!(results, accepted)
+    id = length(results)
 
     opts.single_loop_per_start_solution ||
         push!(jobs, monodromy_job(MS, id, r.loop_id, results))
