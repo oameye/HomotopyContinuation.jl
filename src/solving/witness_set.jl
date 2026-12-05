@@ -156,7 +156,7 @@ function LA.rank(F::System; rng::Random.AbstractRNG = Random.default_rng())::Int
     U = FSMat{ComplexF64}(zeros(ComplexF64, m, n))
     x = FSVec{ComplexF64}(randn(rng, ComplexF64, n))
     p = FSVec{ComplexF64}(ComplexF64[])
-    evaluate_and_jacobian!(u, U, F.evaluator, x, p)
+    evaluate_and_jacobian!(u, U, clone_system_evaluator(F), x, p)
     return LA.rank(Matrix(U))
 end
 
@@ -181,8 +181,10 @@ new subspace.
 
 `dim` (or `codim`) is the dimension of the component of interest; without either,
 the dimension is estimated from the rank of the system. `solver` is the algorithm
-used for the underlying intersection, [`TotalDegree`](@ref) by default; the
-remaining options configure it, and a `solver` given explicitly carries its own.
+used for the underlying intersection, [`TotalDegree`](@ref) by default. The
+remaining `options...` are the [`CommonOptions`](@ref) keywords: they configure
+the move of an existing witness set and the default `solver`, and a `solver`
+given explicitly carries its own.
 
 With `solver = Monodromy()` the witness points are found by tracking loops of
 subspaces from one point of the component, which avoids the paths of a full solve.
@@ -232,9 +234,11 @@ reseed(alg::Witness, seed::UInt32) =
 Decide whether a point lies on the variety a [`WitnessSet`](@ref) describes, by
 moving the witness points to a subspace through the query point.
 
-The default endgame caps its step counts, so a witness move that degenerates
-(the query point is not on the component) fails fast instead of grinding through
-the full endgame.
+`options...` are the [`CommonOptions`](@ref) keywords. The default
+`endgame_options` differ from `EndgameOptions()`: `max_endgame_steps = 100`,
+`max_endgame_extended_steps = 100` and `singular_cond = 1e12`, so a witness move
+that degenerates (the query point is not on the component) fails fast instead of
+grinding through the full endgame.
 """
 struct Membership <: AbstractAlgorithm
     common::CommonOptions
@@ -244,7 +248,7 @@ Membership(;
     tracker_options::TrackerOptions = TrackerOptions(),
     endgame_options::EndgameOptions = EndgameOptions(;
         max_endgame_steps = 100, max_endgame_extended_steps = 100,
-        sing_cond = 1.0e12,
+        singular_cond = 1.0e12,
     ),
     seed::UInt32 = rand(Random.RandomDevice(), UInt32),
     show_progress::Bool = true,
@@ -289,10 +293,54 @@ init_witness_slice(
     solver::Polyhedral, exec::AbstractExecutor,
 ) = CommonSolve.init(F, L, solver, exec)
 
+# One tracker of a witness move: `ExtrinsicSubspaceHomotopy` from `L_start` to
+# `L_target`, on the affine chart `c·x = 1` in the projective setting, where the
+# ambient system is positive-dimensional. The `HomotopyEvaluator` type firewall
+# erases the homotopy type, so both branches build the same concrete
+# `EndgameTracker`.
+struct MoveBuilder{A, B}
+    F::System
+    L_start::LinearSubspace{A}
+    L_target::LinearSubspace{B}
+    gamma::ComplexF64
+    chart::Vector{ComplexF64}
+    geometry::Geometry.T
+    tracker_options::TrackerOptions
+    endgame_options::EndgameOptions
+end
+
+function (b::MoveBuilder)()::EndgameTracker
+    base = ExtrinsicSubspaceHomotopy(b.F, b.L_start, b.L_target; gamma = b.gamma)
+    b.geometry == Geometry.PROJECTIVE || return endgame_tracker(
+        base, b.tracker_options, b.endgame_options,
+    )
+    return endgame_tracker(
+        AffineChartHomotopy(base, b.chart), b.tracker_options, b.endgame_options,
+    )
+end
+
+builds_independent_workers(::MoveBuilder)::Bool = true
+
+# Projective start points are representatives, rescaled onto the chart before
+# tracking.
+struct MoveWork{A, B}
+    builder::MoveBuilder{A, B}
+    starts::Vector{Vector{ComplexF64}}
+end
+
+function (w::MoveWork)(eg::EndgameTracker, i::Int)::PathResult
+    x₀ = FSVec{ComplexF64}(w.starts[i])
+    w.builder.geometry == Geometry.PROJECTIVE && on_chart!(x₀, w.builder.chart)
+    track!(eg, x₀)
+    return PathResult(eg; path_number = 0, start_solution = Vector{ComplexF64}(x₀))
+end
+
+result_type(::MoveWork) = PathResult
+
 # Move a set of witness points from the subspace `L_start` to `L_target`, in
-# ambient coordinates, via `ExtrinsicSubspaceHomotopy`. Returns the nonsingular
-# endpoints. The gamma perturbation only rescales the linear equations by a unit
-# complex, which preserves the start solution set (the start points stay exact).
+# ambient coordinates. Returns the nonsingular endpoints in start order. The gamma
+# perturbation only rescales the linear equations by a unit complex, which
+# preserves the start solution set (the start points stay exact).
 function move_witness_points(
         F::System,
         starts::AbstractVector{<:AbstractVector},
@@ -303,35 +351,21 @@ function move_witness_points(
         chart::Vector{ComplexF64},
         tracker_options::TrackerOptions,
         endgame_options::EndgameOptions,
+        exec::AbstractExecutor,
     )::Vector{Vector{ComplexF64}}
-    base = ExtrinsicSubspaceHomotopy(
-        F.evaluator, L_start, L_target; gamma = random_gamma(rng),
-    )
-    # In the projective setting the ambient system is positive-dimensional, so
-    # wrap it in an affine chart `c·x = 1`. Start points are re-scaled onto the
-    # same chart before tracking (they are projective representatives). The
-    # `HomotopyEvaluator` type firewall erases the homotopy type, so both
-    # branches build the SAME concrete `EndgameTracker` (no Union) and `c` is
-    # always bound (no possibly-undefined binding for JET).
+    gamma = random_gamma(rng)
     c = geometry == Geometry.PROJECTIVE ?
         (isempty(chart) ? randn(rng, ComplexF64, nvariables(F)) : chart) :
         ComplexF64[]
-    eg = if geometry == Geometry.PROJECTIVE
-        endgame_tracker(AffineChartHomotopy(base, c), tracker_options, endgame_options)
-    else
-        endgame_tracker(base, tracker_options, endgame_options)
-    end
-    out = Vector{Vector{ComplexF64}}()
-    for s in starts
-        x₀ = FSVec{ComplexF64}(ComplexF64.(s))
-        geometry == Geometry.PROJECTIVE && on_chart!(x₀, c)
-        track!(eg, x₀)
-        pr = PathResult(eg; path_number = 0, start_solution = Vector{ComplexF64}(x₀))
-        if is_success(pr) && is_nonsingular(pr)
-            push!(out, solution(pr))
-        end
-    end
-    return out
+    builder = MoveBuilder(
+        F, L_start, L_target, gamma, c, geometry, tracker_options, endgame_options,
+    )
+    work = MoveWork(builder, [ComplexF64.(s) for s in starts])
+    prs = map_paths(
+        exec, WorkerPool{EndgameTracker}(builder), work, 1:length(starts), NoReport(),
+        NoStop(),
+    )
+    return [solution(pr) for pr in prs if is_success(pr) && is_nonsingular(pr)]
 end
 
 # ── Constructing witness sets ────────────────────────────────────────────────
@@ -458,7 +492,7 @@ function solve(
         W::WitnessSet,
         L::LinearSubspace,
         alg::Witness = Witness(),
-        ::AbstractExecutor = Threaded(),
+        exec::AbstractExecutor = Threaded(),
     )::WitnessSet
     if W.geometry == Geometry.PROJECTIVE && !is_linear(L)
         error(
@@ -469,6 +503,7 @@ function solve(
     R = move_witness_points(
         W.F, W.R, W.L, L, Random.MersenneTwister(algorithm_seed(alg)), W.geometry,
         ComplexF64[], algorithm_tracker_options(alg), algorithm_endgame_options(alg),
+        exec,
     )
     return WitnessSet(
         W.F, convert(LinearSubspace{ComplexF64}, L), R;
@@ -479,9 +514,10 @@ end
 # ── Trace test ───────────────────────────────────────────────────────────────
 
 """
-    trace_test(W::WitnessSet; options...)
+    trace_test(W::WitnessSet, exec = Threaded(); options...)
 
-Perform a trace test to verify whether the witness set `W` is complete. Returns
+Perform a trace test to verify whether the witness set `W` is complete, moving
+the witness points on `exec`. Returns
 the (normalized) trace, which is theoretically `0` for a complete witness set.
 Due to floating-point arithmetic the value is small but nonzero and must be
 compared against a tolerance. Returns `NaN` if a path-tracking failure prevented
@@ -493,7 +529,7 @@ the same trace regardless of the state of the global random number generator.
 [^LRS18]: Leykin, Rodriguez, Sottile. "Trace test." Arnold Math. J. 4.1 (2018).
 """
 function trace_test(
-        W::WitnessSet;
+        W::WitnessSet, exec::AbstractExecutor = Threaded();
         tracker_options::TrackerOptions = TrackerOptions(),
         endgame_options::EndgameOptions = EndgameOptions(),
         seed::UInt32 = rand(Random.RandomDevice(), UInt32),
@@ -526,11 +562,12 @@ function trace_test(
     L₋₁ = translate(L₀, -v)
 
     R₁ = move_witness_points(
-        F, S₀, L₀, L₁, rng, W.geometry, chart, tracker_options, endgame_options,
+        F, S₀, L₀, L₁, rng, W.geometry, chart, tracker_options, endgame_options, exec,
     )
     length(R₁) == degree(W) || return NaN
     R₋₁ = move_witness_points(
         F, S₀, L₀, L₋₁, rng, W.geometry, chart, tracker_options, endgame_options,
+        exec,
     )
     length(R₋₁) == degree(W) || return NaN
 
@@ -719,54 +756,54 @@ function membership(
     k = codim(W.L)
     Rs = [randn(rng, ComplexF64, k, n) for _ in eachindex(P)]
 
-    out = Vector{Bool}(undef, length(P))
+    builder = MembershipBuilder(
+        F, W.L, W.geometry, chart, gamma, tracker_options, endgame_options,
+    )
+    work = MembershipWork(builder, W, collect(P), chart, x0, Rs, atol, rtol)
+    pool = WorkerPool{MembershipState}(builder)
     # The progress branch is taken once, so each call compiles against one
-    # concrete progress type instead of a union.
+    # concrete report type instead of a union.
     return if show_progress
-        membership_run!(
-            out, P, W, exec, F, chart, x0, Rs, gamma, tracker_options,
-            endgame_options, atol, rtol,
-            make_progress(length(P), "Testing membership: "),
-        )
+        progress = make_progress(length(P), "Testing membership: ")
+        map_paths(exec, pool, work, 1:length(P), StepReport(progress), NoStop())
     else
-        membership_run!(
-            out, P, W, exec, F, chart, x0, Rs, gamma, tracker_options,
-            endgame_options, atol, rtol, NoProgress(),
-        )
+        map_paths(exec, pool, work, 1:length(P), NoReport(), NoStop())
     end
 end
 
-function membership_run!(
-        out::Vector{Bool}, P::AbstractVector{<:AbstractVector}, W::WitnessSet,
-        exec::AbstractExecutor, F, chart::Vector{ComplexF64},
-        x0::Vector{ComplexF64}, Rs::Vector{Matrix{ComplexF64}},
-        gamma::ComplexF64, tracker_options::TrackerOptions,
-        endgame_options::EndgameOptions, atol::Float64, rtol::Float64,
-        progress::P_,
-    )::Vector{Bool} where {P_}
-    if exec isa Threaded && length(P) > 1
-        nt = exec.ntasks
-        plock = ReentrantLock()
-        @tasks for i in eachindex(P)
-            @set ntasks = nt
-            @local st = MembershipState(
-                F, W.L, W.geometry, chart, gamma,
-                tracker_options, endgame_options,
-            )
-            out[i] = membership_query(st, W, chart, x0, P[i], Rs[i], atol, rtol)
-            @lock plock next_progress!(progress)
-        end
-    else
-        st = MembershipState(
-            F, W.L, W.geometry, chart, gamma, tracker_options, endgame_options,
-        )
-        for (i, x) in enumerate(P)
-            out[i] = membership_query(st, W, chart, x0, x, Rs[i], atol, rtol)
-            next_progress!(progress)
-        end
-    end
-    return out
+struct MembershipBuilder
+    F::System
+    L::LinearSubspace{ComplexF64}
+    geometry::Geometry.T
+    chart::Vector{ComplexF64}
+    gamma::ComplexF64
+    tracker_options::TrackerOptions
+    endgame_options::EndgameOptions
 end
+
+(b::MembershipBuilder)()::MembershipState = MembershipState(
+    b.F, b.L, b.geometry, b.chart, b.gamma, b.tracker_options, b.endgame_options,
+)
+
+builds_independent_workers(::MembershipBuilder)::Bool = true
+
+# Query `i` tests `points[i]` with the pre-drawn matrix `Rs[i]`.
+struct MembershipWork{S <: System, V}
+    builder::MembershipBuilder
+    W::WitnessSet{S}
+    points::Vector{V}
+    chart::Vector{ComplexF64}
+    x0::Vector{ComplexF64}
+    Rs::Vector{Matrix{ComplexF64}}
+    atol::Float64
+    rtol::Float64
+end
+
+(w::MembershipWork)(st::MembershipState, i::Int)::Bool = membership_query(
+    st, w.W, w.chart, w.x0, w.points[i], w.Rs[i], w.atol, w.rtol,
+)
+
+result_type(::MembershipWork) = Bool
 
 # Orthonormalize the rows of `R` in place of a fresh matrix (the rowspace is
 # preserved by the SVD).

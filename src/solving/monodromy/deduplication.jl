@@ -123,7 +123,7 @@ function check_start_solutions!(
     )::Vector{PathResult}
     ws = MS.workers[1]
     results = PathResult[]
-    check = MS.options.check_startsolutions
+    check = MS.options.check_start_solutions
     for x in X
         res = track_start!(ws, ComplexF64.(x))
         check && !is_success(res) && continue

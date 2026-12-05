@@ -184,7 +184,7 @@ end
         p₀,
         Monodromy(;
             target_solutions_count = 21, max_loops_no_progress = 100,
-            equivalence_classes = false, group_action = roots_of_unity,
+            equivalence_classes = false, group_actions = roots_of_unity,
             seed = UInt32(0x008b868f), show_progress = false,
         ),
         Serial(),
@@ -211,7 +211,7 @@ end
         [x₀],
         p₀,
         Monodromy(;
-            group_action = roots_of_unity, max_loops_no_progress = 50,
+            group_actions = roots_of_unity, max_loops_no_progress = 50,
             seed = UInt32(0x008b8691), show_progress = false,
         ),
         Serial(),
@@ -224,7 +224,7 @@ end
             [x₀],
             p₀,
             Monodromy(;
-                group_action = roots_of_unity, target_solutions_count = 7, reuse_loops = rl,
+                group_actions = roots_of_unity, target_solutions_count = 7, reuse_loops = rl,
                 max_loops_no_progress = 200, seed = UInt32(0x008b8692),
                 show_progress = false,
             ),
@@ -289,7 +289,7 @@ end
     R = solve(
         f,
         Monodromy(;
-            group_action = relabeling, show_progress = false, max_loops_no_progress = 1,
+            group_actions = relabeling, show_progress = false, max_loops_no_progress = 1,
             seed = UInt32(0x6d31),
         ),
         Serial(),
@@ -300,7 +300,7 @@ end
         R = solve(
             f,
             Monodromy(;
-                group_action = relabeling, show_progress = false,
+                group_actions = relabeling, show_progress = false,
                 max_loops_no_progress = 20, target_solutions_count = 225,
                 seed = UInt32(0x6d32),
             ),
@@ -336,7 +336,7 @@ end
     R = solve(
         M2,
         Monodromy(;
-            group_action = relabeling, show_progress = false, max_loops_no_progress = 10,
+            group_actions = relabeling, show_progress = false, max_loops_no_progress = 10,
             seed = UInt32(0x9a01),
         ),
         Serial(),

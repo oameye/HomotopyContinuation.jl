@@ -11,6 +11,15 @@ function rand_poly(T, vars, d; homogeneous = false)
 end
 rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneous = homogeneous)
 
+# The first stage `Decomposition` builds by default, with `options` added.
+decomposition_regeneration(; options...) = Regeneration(;
+    endgame_options = EndgameOptions(;
+        max_endgame_steps = 100, max_endgame_extended_steps = 100,
+        singular_accuracy = 1.0e-10,
+    ),
+    show_progress = false, options...,
+)
+
 
 @testset "Numerical Irreducible Decomposition" begin
     @testset "Bricard6R" begin
@@ -84,7 +93,11 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
         @test ncomponents(N_Bricard6R) == 1
 
         N_Bricard6R_c4 = solve(
-            Bricard6R, Decomposition(; max_codim = 4, show_progress = false),
+            Bricard6R,
+            Decomposition(;
+                regeneration = decomposition_regeneration(; max_codim = 4),
+                show_progress = false,
+            ),
         )
         @test ncomponents(N_Bricard6R_c4) == 0
     end

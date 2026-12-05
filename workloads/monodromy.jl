@@ -28,7 +28,7 @@ function run(::Val{:monodromy_group_action})
     return solve(
         F, [[2.0 + 0.0im]], [4.0 + 0.0im],
         Monodromy(;
-            group_action = solution -> ([-solution[1]],),
+            group_actions = solution -> ([-solution[1]],),
             seed = UInt32(11), show_progress = false,
         ),
         Serial(),

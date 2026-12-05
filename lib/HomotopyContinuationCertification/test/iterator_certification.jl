@@ -26,8 +26,8 @@ quiet(;
     max_depth::Int = 500,
     certify_oversized_leaves::Bool = false,
 ) = IteratorCertification(;
-    show_progress = false, leaf_size_bound, coordinate, boundaries, max_depth,
-    certify_oversized_leaves,
+    certification = Certification(; show_progress = false), leaf_size_bound,
+    coordinate, boundaries, max_depth, certify_oversized_leaves,
 )
 
 @testset "iterator certification: parameter-free" begin
@@ -243,7 +243,7 @@ end
     ri = result_iterator(F)
 
     serial = certify(F, ri, alg, Serial())
-    threaded = certify(F, ri, alg, Threaded(min(4, Threads.nthreads())))
+    threaded = certify(F, ri, alg, Threaded(; ntasks = min(4, Threads.nthreads())))
 
     for f in (
             ncertified, nreal_certified, ncomplex_certified, nnotcertified,
@@ -269,7 +269,7 @@ end
     ri = result_iterator(H, [[1.0, 0.0], [-1.0, 0.0]])
 
     serial = certify(G, ri, alg, Serial())
-    threaded = certify(G, ri, alg, Threaded(4))
+    threaded = certify(G, ri, alg, Threaded(; ntasks = 4))
 
     @test ncertified(serial) == 2
     for f in (ncertified, ndistinct_certified, ntracked, nleaves, max_leaf_size)

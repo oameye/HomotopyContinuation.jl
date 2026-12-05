@@ -29,6 +29,12 @@ end
     (@atomic :release cache.value = value; nothing)
 @inline Base.getindex(cache::LazyRef{T}) where {T} = @atomic :acquire cache.value
 
+@noinline invalid_option(name::Symbol, value, requirement::String) =
+    throw(ArgumentError("`$name` must be $requirement, got $value."))
+
+check_option(ok::Bool, name::Symbol, value, requirement::String)::Nothing =
+    ok ? nothing : invalid_option(name, value, requirement)
+
 random_gamma(rng::Random.AbstractRNG)::ComplexF64 = cis(2π * rand(rng))
 random_gamma(seed::UInt32)::ComplexF64 = random_gamma(Random.MersenneTwister(seed))
 

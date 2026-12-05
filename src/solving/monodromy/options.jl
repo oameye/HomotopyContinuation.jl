@@ -202,13 +202,75 @@ end
 """
     MonodromyOptions(; options...)
 
-Options for [`Monodromy`](@ref). `group_actions` accepts a `Function`,
-`Tuple`, `AbstractVector` or [`GroupActions`](@ref), and an empty
-`GroupActions()` means none; `reuse_loops` takes a
-`ReuseLoops` enum value and `duplicate_check` a `DuplicateCheck` one.
+Options of the loops [`Monodromy`](@ref) tracks, and of the fill-ups and splittings
+[`Regeneration`](@ref), [`Intersection`](@ref) and [`Decomposition`](@ref) run.
+
+## Options
+
+Start solutions:
+* `check_start_solutions = true`: track each given start solution at the base
+  parameters and drop any that fails to converge. With `false` the start solutions
+  are refined but trusted, and a point that does not converge is kept.
+
+Loops:
+* `parameter_sampler = independent_normal`: a function `sampler(rng, p)` returning
+  new random parameters `q` near `p`, see [`independent_normal`](@ref) and
+  [`weighted_normal`](@ref). Drawing from the given `rng` is what makes `seed`
+  determine the result.
+* `reuse_loops = ReuseLoops.ALL`: which existing loops a newly found solution is
+  tracked along: `ReuseLoops.ALL`, `ReuseLoops.RANDOM` or `ReuseLoops.NONE`.
+* `permutations = false`: record the permutation of the solutions each loop
+  induces.
+* `single_loop_per_start_solution = false`: track every solution along a single
+  loop and stop after it.
+* `loop_finished_callback = always_false`: called with all current
+  [`PathResult`](@ref)s after a loop is exhausted; return `true` to stop.
+
+Symmetry:
+* `group_actions = ()`: a `Function`, `Tuple`, `AbstractVector` or
+  [`GroupActions`](@ref) of functions, each taking a solution and returning other
+  solutions obtainable from it (e.g. by symmetry). Empty means none.
+* `equivalence_classes = true`: with group actions, consider two solutions
+  equivalent when one maps to the other, and track one solution per class.
+  Without group actions it is `false`.
+
+Stopping:
+* `target_solutions_count = typemax(Int)`: stop once this many solutions are
+  found; the default sets no target. At least `1`.
+* `timeout = Inf`: stop after this many seconds. Non-negative.
+* `max_loops_no_progress = 5`: without a `target_solutions_count`, stop after this
+  many loop generations in a row found no new solution. Non-negative.
+* `min_solutions = 0`: the stop by `max_loops_no_progress` applies only once this
+  many solutions are found. Non-negative.
+* `trace_test = true`: for loops of linear subspaces, stop once the trace test
+  passes.
+* `trace_test_tol = 1e-6`: the trace test passes when the trace is collinear up to
+  this relative tolerance. Positive.
+
+Deduplication:
+* `duplicate_check = DuplicateCheck.HEURISTIC`: how a new solution is recognized as
+  one already found. `DuplicateCheck.HEURISTIC` deduplicates by distance through
+  [`UniquePoints`](@ref). `DuplicateCheck.CERTIFIED` accepts a solution only if it
+  certifies as distinct from every solution found so far, and discards an endpoint
+  that certifies as neither; the accepted solutions are the certified interval
+  midpoints, so [`solutions`](@ref) returns certified approximations, and
+  [`ncertified_distinct`](@ref) and [`ndiscarded_uncertified`](@ref) report the
+  counts. Needs `using HomotopyContinuationCertification`.
+* `certification_max_precision = 256`: largest precision, in bits, used when
+  certifying under `DuplicateCheck.CERTIFIED`. At least `53`.
+* `certification_refine_solution = true`: refine an endpoint with Newton's method
+  before certifying it under `DuplicateCheck.CERTIFIED`.
+* `distance = InfNorm()`: the distance `distance(x, y)` of the deduplication.
+* `triangle_inequality`: whether `distance` satisfies the triangle inequality,
+  which speeds up the deduplication. Derived from `distance` by default.
+* `unique_points_atol = 1e-14`: absolute distance below which two solutions are
+  the same. Non-negative.
+* `unique_points_rtol = NaN`: relative distance below which two solutions are the
+  same. `NaN` derives it from the accuracy of each endpoint. Non-negative or
+  `NaN`.
 """
 struct MonodromyOptions{D, GA <: GroupActions, CB, PS}
-    check_startsolutions::Bool
+    check_start_solutions::Bool
     group_actions::GA
     # Callback and sampler are user closures on the cold path; the type
     # parameters keep the struct concrete.
@@ -241,14 +303,13 @@ struct MonodromyOptions{D, GA <: GroupActions, CB, PS}
 end
 
 function MonodromyOptions(;
-        check_startsolutions::Bool = true,
-        group_action = (),
-        group_actions = group_action,
+        check_start_solutions::Bool = true,
+        group_actions = (),
         loop_finished_callback = always_false,
         parameter_sampler = independent_normal,
         equivalence_classes::Bool = true,
         trace_test::Bool = true,
-        trace_test_tol::Float64 = 1.0e-6,
+        trace_test_tol::Real = 1.0e-6,
         target_solutions_count::Int = typemax(Int),
         timeout::Real = Inf,
         min_solutions::Int = 0,
@@ -260,15 +321,37 @@ function MonodromyOptions(;
         certification_refine_solution::Bool = true,
         distance = InfNorm(),
         triangle_inequality::Bool = satisfies_triangle_inequality(distance),
-        unique_points_atol::Float64 = 1.0e-14,
-        unique_points_rtol::Float64 = NaN,
+        unique_points_atol::Real = 1.0e-14,
+        unique_points_rtol::Real = NaN,
         single_loop_per_start_solution::Bool = false,
+    )
+    check_option(trace_test_tol > 0, :trace_test_tol, trace_test_tol, "positive")
+    check_option(
+        target_solutions_count >= 1, :target_solutions_count, target_solutions_count,
+        "at least 1",
+    )
+    check_option(timeout >= 0, :timeout, timeout, "non-negative")
+    check_option(min_solutions >= 0, :min_solutions, min_solutions, "non-negative")
+    check_option(
+        max_loops_no_progress >= 0, :max_loops_no_progress, max_loops_no_progress,
+        "non-negative",
+    )
+    check_option(
+        certification_max_precision >= 53, :certification_max_precision,
+        certification_max_precision, "at least 53",
+    )
+    check_option(
+        unique_points_atol >= 0, :unique_points_atol, unique_points_atol, "non-negative",
+    )
+    check_option(
+        isnan(unique_points_rtol) || unique_points_rtol >= 0, :unique_points_rtol,
+        unique_points_rtol, "non-negative or NaN",
     )
     actions = GroupActions(group_actions)
     # Equivalence classes only make sense with group actions.
     equivalence_classes &= has_actions(actions)
     return MonodromyOptions(
-        check_startsolutions,
+        check_start_solutions,
         actions,
         loop_finished_callback,
         parameter_sampler,
@@ -276,7 +359,7 @@ function MonodromyOptions(;
         trace_test,
         trace_test_tol,
         target_solutions_count,
-        Float64(timeout),
+        timeout,
         min_solutions,
         max_loops_no_progress,
         reuse_loops,
@@ -297,7 +380,7 @@ end
 const MONODROMY_ENDGAME = EndgameOptions(; endgame_start = 0.0)
 
 """
-    Monodromy([options]; variables, parameters, coords, catch_interrupt, warning, options...)
+    Monodromy(; variables, parameters, coords, catch_interrupt, warning, options...)
 
 Find solutions of `F(x; p)` by tracking loops in the parameter space of `F`.
 
@@ -310,11 +393,19 @@ A parameter-free system has no parameter space to loop in. To compute a witness
 set of one of its components by monodromy, pass this algorithm as the `solver` of
 [`Witness`](@ref).
 
-`variables` and `parameters` split the symbols of a polynomial `F`, exactly as
-they do in [`System`](@ref); they are ignored when `F` is already a `System`.
+## Options
 
-Accepts every [`MonodromyOptions`](@ref) keyword, or a pre-built `options` object.
-There is no `endgame_options`: this route runs no endgame.
+* `variables = Expression[]`, `parameters = Expression[]`: split the symbols of a
+  polynomial `F`, exactly as they do in [`System`](@ref); ignored when `F` is
+  already a `System`.
+* `coords = SubspaceCoords.AUTO`: the [`SubspaceCoords`](@ref) to track loops of
+  linear subspaces in; `AUTO` tracks intrinsically when `dim(L) <= codim(L)`.
+* `catch_interrupt = true`: catch an interrupt (e.g. Ctrl-C) and return the
+  partial result.
+* `warning = true`: warn when none of the given start solutions is valid.
+* `tracker_options`, `seed`, `show_progress`: the [`CommonOptions`](@ref)
+  keywords. There is no `endgame_options`: this route runs no endgame.
+* every other keyword is a [`MonodromyOptions`](@ref) keyword.
 """
 struct Monodromy{
         MO <: MonodromyOptions, V <: AbstractVector, P <: AbstractVector,
@@ -341,26 +432,9 @@ function Monodromy(;
         options...,
     )
     return Monodromy(
-        MonodromyOptions(; options...);
-        variables, parameters, coords, catch_interrupt, warning, tracker_options,
-        seed, show_progress,
-    )
-end
-
-function Monodromy(
-        options::MonodromyOptions;
-        variables::AbstractVector = Expression[],
-        parameters::AbstractVector = Expression[],
-        coords::SubspaceCoords.T = SubspaceCoords.AUTO,
-        catch_interrupt::Bool = true,
-        warning::Bool = true,
-        tracker_options::TrackerOptions = TrackerOptions(),
-        seed::UInt32 = rand(Random.RandomDevice(), UInt32),
-        show_progress::Bool = true,
-    )
-    return Monodromy(
         CommonOptions(tracker_options, MONODROMY_ENDGAME, seed, show_progress),
-        options, variables, parameters, coords, catch_interrupt, warning,
+        MonodromyOptions(; options...), variables, parameters, coords,
+        catch_interrupt, warning,
     )
 end
 

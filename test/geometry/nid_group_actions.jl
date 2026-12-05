@@ -25,7 +25,7 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
     plain = MonodromyOptions(; trace_test = true)
     symmetric = MonodromyOptions(;
         trace_test = true,
-        group_action = collapse_to_first,
+        group_actions = collapse_to_first,
         equivalence_classes = true,
     )
 
@@ -96,7 +96,7 @@ end
     plain = MonodromyOptions(; trace_test = true)
     symmetric = MonodromyOptions(;
         trace_test = true,
-        group_action = collapse_to_first,
+        group_actions = collapse_to_first,
         equivalence_classes = true,
     )
 

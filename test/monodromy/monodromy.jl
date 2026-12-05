@@ -119,7 +119,7 @@ include("../helpers/solution_sets.jl")
             [[2.0 + 0im]],
             [4.0 + 0im],
             Monodromy(;
-                group_action = s -> ([-s[1]],),
+                group_actions = s -> ([-s[1]],),
                 seed = UInt32(100),
                 show_progress = false,
             ),

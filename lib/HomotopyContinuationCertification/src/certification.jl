@@ -18,9 +18,14 @@
 
 Options for [`certify`](@ref).
 
-`max_precision` bounds the bit precision of the Arb fallback,
-`refine_solution` refines each solution before certifying it, and
-`extended_certificate` additionally stores the Krawczyk operator data.
+## Options
+
+- `max_precision = 256`: largest precision, in bits, of the Arb fallback. At
+  least `53`.
+- `refine_solution = true`: refine each solution with Newton's method before
+  certifying it.
+- `extended_certificate = false`: additionally store the Krawczyk operator data.
+- `show_progress = true`: draw a progress bar.
 
 Certification carries no tracker, endgame or seed: it evaluates interval
 arithmetic at given solutions rather than tracking paths.
@@ -32,14 +37,18 @@ struct Certification
     show_progress::Bool
 end
 
-Certification(;
-    max_precision::Int = 256,
-    refine_solution::Bool = true,
-    extended_certificate::Bool = false,
-    show_progress::Bool = true,
-) = Certification(
-    max_precision, refine_solution, extended_certificate, show_progress,
-)
+function Certification(;
+        max_precision::Int = 256,
+        refine_solution::Bool = true,
+        extended_certificate::Bool = false,
+        show_progress::Bool = true,
+    )
+    max_precision >= 53 ||
+        throw(ArgumentError("`max_precision` must be at least 53, got $max_precision."))
+    return Certification(
+        max_precision, refine_solution, extended_certificate, show_progress,
+    )
+end
 
 abstract type AbstractSolutionCertificate end
 
@@ -715,7 +724,7 @@ function CertificationCache(F::System)
     m == n || throw(ArgumentError("We can only certify solutions to square systems."))
     seq_eval, seq_jac = instruction_sequences(F)
     return CertificationCache(
-        copy(F),
+        F,
         Interpreter(Vector{IComplexF64}, seq_eval),
         Interpreter(Vector{IComplexF64}, seq_jac),
         Interpreter(Vector{ComplexF64}, seq_jac),

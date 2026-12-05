@@ -5,30 +5,21 @@
 #   Phase 2 (coefficient): Track from generic system to target through CoefficientHomotopy (t: 1 -> 0)
 
 """
-    Polyhedral(; only_torus, early_stop_callback, excess_residual_tol,
-                 tracker_options, endgame_options, seed, show_progress)
+    Polyhedral(; only_torus, early_stop_callback, excess_residual_tol, options...)
 
 Algorithm that constructs a polyhedral (BKK-optimal) start system using mixed subdivisions.
 The number of paths tracked equals the mixed volume, which is at most the Bezout bound.
 
-`only_torus = true` computes only the solutions with all coordinates non-zero.
-That start system tracks [`mixed_volume`](@ref) paths, fewer than the default,
-which pads every support with the zero exponent vector so that the solutions on
-the coordinate hyperplanes are found as well.
+## Options
 
-`early_stop_callback` is called with each successful [`PathResult`](@ref); return
-`true` to stop. Paths already running still finish, so which extra results appear
-is not reproducible under [`Threaded`](@ref) or [`DistributedExecutor`](@ref).
-
-For an overdetermined system, an endpoint solving the squared-up system but not
-the original one is reported as an excess solution. A positive
-`excess_residual_tol` instead keeps such an endpoint when its residual on the
-original system is at most that value, which is what a system consistent only up
-to a measurement error needs. It bounds `‖F(x)‖∞` on the equations
-[`evaluate`](@ref) gives, not the [`residual`](@ref) of a [`PathResult`](@ref),
-which is measured on the squared-up system that was tracked; divide by
-[`equation_scales`](@ref) to state it in the units of a system whose coefficients
-were normalized. Must be non-negative.
+* `only_torus = false`: compute only the solutions with all coordinates non-zero.
+  That start system tracks [`mixed_volume`](@ref) paths, fewer than the default,
+  which pads every support with the zero exponent vector so that the solutions on
+  the coordinate hyperplanes are found as well.
+* `early_stop_callback`: see [`early_stop_callback`](@ref). Stops nothing by
+  default.
+* `excess_residual_tol = 0.0`: see [`excess_residual_tol`](@ref). Non-negative.
+* `options...`: the [`CommonOptions`](@ref) keywords.
 
 # Examples
 ```julia
@@ -52,7 +43,7 @@ end
 Polyhedral(;
     only_torus::Bool = false,
     early_stop_callback = never_stop,
-    excess_residual_tol::Float64 = 0.0,
+    excess_residual_tol::Real = 0.0,
     tracker_options::TrackerOptions = TrackerOptions(),
     endgame_options::EndgameOptions = EndgameOptions(),
     seed::UInt32 = rand(Random.RandomDevice(), UInt32),
@@ -84,16 +75,15 @@ without_progress(alg::Polyhedral)::Polyhedral = with_common(alg, without_progres
     SupportSystem
 
 Minimal reconstruction data for `Fᵢ(x; p) = Σⱼ pᵢⱼ x^support[i][:,j]`.
-Polyhedral tracking needs only an evaluator and the `SystemSpec` it was lowered
-from; no symbolic variables or polynomial objects are needed.
+Polyhedral tracking needs only the kernels lowered from its `SystemSpec`; no
+symbolic variables or polynomial objects are needed.
 """
 struct SupportSystem
-    spec::SystemSpec
-    evaluator::SystemEvaluator
+    kernels::EvaluatorKernels
 end
 
 SupportSystem(spec::SystemSpec)::SupportSystem =
-    SupportSystem(spec, lower(spec, CompileMode.INTERPRETED)())
+    SupportSystem(lower(spec, CompileMode.INTERPRETED))
 
 """
     PolyhedralSolveCache
@@ -289,8 +279,7 @@ function build_support_system(support::Vector{Matrix{Int32}})::SupportSystem
     )
 end
 
-clone_system_evaluator(system::SupportSystem)::SystemEvaluator =
-    clone_system_evaluator(system.evaluator)
+clone_system_evaluator(system::SupportSystem)::SystemEvaluator = system.kernels()
 
 # ── CommonSolve.init: polys + Polyhedral ────────────────────────────────────
 

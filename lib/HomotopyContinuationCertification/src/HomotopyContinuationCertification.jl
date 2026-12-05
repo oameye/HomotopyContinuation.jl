@@ -30,7 +30,7 @@ using HomotopyContinuation:
     Result, PathResult, MonodromyResult, results,
     AbstractCertifiedSolutions, AbstractCertifiedCandidate, AddSolutionCode,
     ResultIterator, selection, restrict, is_success,
-    foreach_path, replay_ntasks, path_workers,
+    foreach_path, replay_ntasks,
     make_progress, make_progress_spinner, NoProgress, next_progress!,
     Serial, Threaded
 

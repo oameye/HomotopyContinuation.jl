@@ -1,25 +1,17 @@
 ## TotalDegree — Bezout bound start system for homotopy continuation.
 
 """
-    TotalDegree(; early_stop_callback, excess_residual_tol, tracker_options,
-                  endgame_options, seed, show_progress)
+    TotalDegree(; early_stop_callback, excess_residual_tol, options...)
 
 Algorithm that constructs a total-degree (Bezout) start system.
 The number of paths tracked is prod(degrees), the Bezout bound.
 
-`early_stop_callback` is called with each successful [`PathResult`](@ref); return
-`true` to stop. Paths already running still finish, so which extra results appear
-is not reproducible under [`Threaded`](@ref) or [`DistributedExecutor`](@ref).
+## Options
 
-For an overdetermined system, an endpoint solving the squared-up system but not
-the original one is reported as an excess solution. A positive
-`excess_residual_tol` instead keeps such an endpoint when its residual on the
-original system is at most that value, which is what a system consistent only up
-to a measurement error needs. It bounds `‖F(x)‖∞` on the equations
-[`evaluate`](@ref) gives, not the [`residual`](@ref) of a [`PathResult`](@ref),
-which is measured on the squared-up system that was tracked; divide by
-[`equation_scales`](@ref) to state it in the units of a system whose coefficients
-were normalized. Must be non-negative.
+* `early_stop_callback`: see [`early_stop_callback`](@ref). Stops nothing by
+  default.
+* `excess_residual_tol = 0.0`: see [`excess_residual_tol`](@ref). Non-negative.
+* `options...`: the [`CommonOptions`](@ref) keywords.
 
 # Examples
 ```julia
@@ -111,7 +103,7 @@ end
 
 TotalDegree(;
     early_stop_callback = never_stop,
-    excess_residual_tol::Float64 = 0.0,
+    excess_residual_tol::Real = 0.0,
     tracker_options::TrackerOptions = TrackerOptions(),
     endgame_options::EndgameOptions = EndgameOptions(),
     seed::UInt32 = rand(Random.RandomDevice(), UInt32),

@@ -124,7 +124,7 @@ certified(; kwargs...) = Monodromy(;
         r = solve(
             toric,
             certified(;
-                group_action = toric_ed_roots_of_unity, target_solutions_count = 7,
+                group_actions = toric_ed_roots_of_unity, target_solutions_count = 7,
                 seed = UInt32(0x2f7c1a05),
             ),
             Serial(),

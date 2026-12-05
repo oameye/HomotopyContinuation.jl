@@ -11,6 +11,15 @@ function rand_poly(T, vars, d; homogeneous = false)
 end
 rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneous = homogeneous)
 
+# The first stage `Decomposition` builds by default, with `options` added.
+decomposition_regeneration(; options...) = Regeneration(;
+    endgame_options = EndgameOptions(;
+        max_endgame_steps = 100, max_endgame_extended_steps = 100,
+        singular_accuracy = 1.0e-10,
+    ),
+    show_progress = false, options...,
+)
+
 
 @testset "Numerical Irreducible Decomposition" begin
     @testset "Union of 1 2-dim, 2 1-dim and 8 points" begin
@@ -116,7 +125,11 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
 
         # max_codim = 1
         N4 = solve(
-            F, Decomposition(; max_codim = 1, show_progress = false),
+            F,
+            Decomposition(;
+                regeneration = decomposition_regeneration(; max_codim = 1),
+                show_progress = false,
+            ),
         )
         @test isa(N4, NumericalIrreducibleDecomposition)
     end
@@ -297,7 +310,10 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
         N = solve(
             System([f, g]; variables = [x, y, z]),
             Decomposition(;
-                sorted = EquationSorting.RANDOMIZED, show_progress = false,
+                regeneration = decomposition_regeneration(;
+                    sorted = EquationSorting.RANDOMIZED,
+                ),
+                show_progress = false,
             ),
         )
         @test degrees(N) == Dict(1 => [6])
