@@ -105,6 +105,36 @@ end
         @test isempty(muladd(NaN, Interval(1.0, 2.0), one_))
     end
 
+    # With `c = -fl(x*y)` the exact `x*y + c` is the rounding error of the product.
+    # A product rounded before the addition leaves zero, many ulps of the result away
+    # from it. `muladd` may round twice: without FMA hardware, or where the compiler
+    # folds `muladd(x, y, -(x*y))` to zero, as LLVM does here once inlined.
+    @testset "muladd encloses the exact value under cancellation" begin
+        exact(x) = Rational{BigInt}(x)
+        encloses(r, v) = exact(r.lo) <= v <= exact(r.hi)
+        function check(rng)
+            ok = true
+            for _ in 1:200
+                x = 1.0 + rand(rng) * 0x1p-20
+                y = 1.0 + rand(rng) * 0x1p-20
+                xy = x * y
+                x̂ = Interval(x, nextfloat(x))
+                ŷ = Interval(y, nextfloat(y))
+                ĉ = Interval(-xy)
+                corners = [exact(s) * exact(t) - exact(xy) for s in (x̂.lo, x̂.hi), t in (ŷ.lo, ŷ.hi)]
+                r = muladd(x̂, ŷ, ĉ)
+                ok &= encloses(r, minimum(corners)) && encloses(r, maximum(corners))
+                ok &= encloses(muladd(x̂, y, ĉ), exact(x) * exact(y) - exact(xy))
+                ok &= encloses(muladd(x, ŷ, ĉ), exact(x) * exact(y) - exact(xy))
+                ok &= encloses(muladd(x̂, nextfloat(y), ĉ), exact(nextfloat(x)) * exact(nextfloat(y)) - exact(xy))
+                ẑ = muladd(complex(x), complex(y), IComplex(ĉ))
+                ok &= encloses(real(ẑ), exact(x) * exact(y) - exact(xy))
+            end
+            return ok
+        end
+        @test check(MersenneTwister(0x6d62))
+    end
+
     @testset "IComplex arithmetic" begin
         z = IComplexF64(1.0, 1.0)   # 1 + i
         w = IComplexF64(2.0, -1.0)  # 2 - i

@@ -1,5 +1,42 @@
 # EndgameTracker — wraps Tracker with endgame detection and singular endpoint handling.
 
+"""
+    EndgameOptions(; options...)
+
+Settings of the endgame that classifies a path near `t = 0`, accepted by every
+algorithm as `endgame_options`.
+
+## Options
+
+* `endgame_start = 0.1`: the endgame runs once `t` is below this value.
+* `max_endgame_steps = 2000`, `max_endgame_extended_steps = 400`: step budgets
+  inside the endgame, the second for steps in extended precision.
+* `only_nonsingular = false`: skip the singular endgame.
+* `at_infinity_check = true`: classify diverging paths as at infinity.
+* `zero_is_at_infinity = false`: treat a coordinate tending to zero like one
+  tending to infinity.
+* `max_winding_number = 6`: largest winding number the singular endgame accepts.
+* `val_finite_tol = 0.05`: valuation tolerance for a finite endpoint and a
+  reliable winding number.
+* `val_at_infinity_tol = 0.01`: valuation tolerance for marking a coordinate as
+  diverging.
+* `singular_min_accuracy = 1e-6`: accuracy a singular endpoint prediction must
+  reach to be accepted.
+* `min_cond = 1e6`: condition number a singular classification requires.
+* `min_cond_growth = 1e4`: growth of the condition number that confirms a
+  diverging path; a condition number above `max(1e8, min_cond)` confirms it too.
+* `min_coord_growth = 100`: cap on the growth a coordinate must show, from the
+  moment it is marked as diverging, before the path is declared at infinity. A
+  coordinate of valuation `v` must grow by `256^(-v)`, at least `20`;
+  `min_coord_growth` bounds that demand from above, the floor of `20` included.
+* `sing_cond = 1/eps()`, `sing_accuracy = 1e-12`: an endpoint whose condition
+  number or accuracy exceeds these is singular.
+* `max_residual = 1e-3`: a regular endpoint whose relative residual at `t = 0`
+  exceeds this is at infinity.
+* `refine_steps = 3`: extended-precision refinement steps at the endpoint, after
+  a first one that always runs.
+* `lambda = 0.25`: factor by which the singular endgame shrinks `t` per sample.
+"""
 @kwdef struct EndgameOptions
     endgame_start::Float64 = 0.1
     max_endgame_steps::Int = 2000

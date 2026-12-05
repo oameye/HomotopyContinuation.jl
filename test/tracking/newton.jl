@@ -59,6 +59,18 @@ using HomotopyContinuation
         @test extended.residual < 1.0e-14
     end
 
+    @testset "a non-finite update is rejected, not accepted" begin
+        # The Jacobian of x² - 1 vanishes at 0, so the first update is not finite.
+        @var z
+        G = System([z^2 - 1])
+        for min_contraction_iters in (1, typemax(Int))
+            result = newton(G, [0.0]; min_contraction_iters)
+            @test !is_success(result)
+            @test result.return_code == NewtonReturnCode.NEWTON_REJECTED
+            @test solution(result) == ComplexF64[0]
+        end
+    end
+
     @testset "reusable public NewtonCache preserves independent solves" begin
         cache = NewtonCache(F)
         positive = newton(F, [root + 0.05, root - 0.05]; cache = cache)

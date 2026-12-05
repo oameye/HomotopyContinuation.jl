@@ -167,12 +167,12 @@ function check_at_infinity!(eg::EndgameTracker, relaxed::Bool = false)::Bool
 
             # A coordinate of valuation v scales like t^v, so 0.25^(4v) = 256^(-v) is
             # the growth it shows while t shrinks by a factor 256. Diverging
-            # coordinates (v < 0) must show that growth, within [20, min_coord_growth];
-            # a coordinate tending to zero (v > 0) gives 0.25^(4v) < 1 and needs the
-            # floor of 20.
+            # coordinates (v < 0) must show that growth, at least 20; a coordinate
+            # tending to zero (v > 0) gives 0.25^(4v) < 1 and needs the floor of 20.
+            # `min_coord_growth` caps the demand, the floor included.
             cond_growth = κ / state.at_inf_conds[i]
             min_growth = relaxed ? 1.0 :
-                clamp(0.25^(4.0 * v), 20.0, opts.min_coord_growth)
+                min(max(0.25^(4.0 * v), 20.0), opts.min_coord_growth)
 
             if coord_growth > min_growth &&
                     (cond_growth > opts.min_cond_growth || κ > max(1.0e8, opts.min_cond))

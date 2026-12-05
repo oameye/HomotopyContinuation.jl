@@ -113,6 +113,94 @@ end
     @test isequal(sort(vals), [DoubleF64(-Inf), DoubleF64(-0.0), DoubleF64(0.0), y, x, DoubleF64(Inf), nan])
 end
 
+@testset "comparison with Rational is exact" begin
+    @test DoubleF64(0.5) == 1 // 2
+    @test DoubleF64(-0.0) == 0 // 1
+    # The low limb sits 600 binades below the high one.
+    x = DoubleF64(1.0, 0x1p-600)
+    @test x > 1 // 1 && x != 1 // 1 && 1 // 1 < x
+    @test -x < -1 // 1
+    @test DoubleF64(1.0, -0x1p-600) < 1 // 1
+    @test DoubleF64(1.0e-310) == Rational{BigInt}(1.0e-310)
+    @test DoubleF64(Inf) > big(10)^400 // 1 && DoubleF64(-Inf) < -big(10)^400 // 1
+    @test !(DoubleF64(NaN) == 1 // 2) && !(DoubleF64(NaN) < 1 // 2)
+    @test x != big(1) // big(1) && big(1) // big(1) != x
+    @test x != big(1) && big(1) != x
+    @test DoubleF64(2.0) == big(2) && DoubleF64(0.5) == big(1) // big(2)
+end
+
+@testset "directed rounding lands on the requested side of an exact input" begin
+    inputs = (
+        Int128(2)^126 + Int128(2)^60 + 1, -(Int128(2)^126 + Int128(2)^60 + 1),
+        big(2)^300 + big(2)^200 + 1, big(1) // 3, -big(1) // 3, π, -1.0 * π,
+    )
+    for v in inputs
+        exact = v isa AbstractIrrational ? big(v) : v
+        @test DoubleF64(v, RoundUp) >= exact
+        @test DoubleF64(v, RoundDown) <= exact
+        @test abs(big(DoubleF64(v, RoundToZero))) <= abs(big(exact))
+        @test abs(big(DoubleF64(v, RoundFromZero))) >= abs(big(exact))
+    end
+    @test DoubleF64(π, RoundDown) < DoubleF64(π, RoundUp)
+    @test DoubleF64(7, RoundUp) === DoubleF64(7.0)
+end
+
+@testset "nextfloat and prevfloat step strictly and stay normalized" begin
+    tiny = nextfloat(0.0)
+    for v in (0.0, -0.0, 1.0, -1.0, 2.0, 0.5, 1.0e-300, -1.0e-300, tiny, 1.0e300, -1.0e300)
+        for x in (DoubleF64(v), DoubleF64(v) + v * 0x1p-60, DoubleF64(v) - v * 0x1p-60)
+            up, down = nextfloat(x), prevfloat(x)
+            @test up > x && big(up) > big(x)
+            @test down < x && big(down) < big(x)
+        end
+    end
+    # Just below 2 the step crosses the power of two into a new high limb.
+    x = DoubleF64(2.0) - 0x1p-100
+    @test nextfloat(x) > x && prevfloat(nextfloat(nextfloat(x))) > x
+    # `y` lies between `x` and its successor only through its low limb, which an
+    # unnormalized successor orders wrongly.
+    x = DoubleF64(1.0, 0x1p-53)
+    y = DoubleF64(nextfloat(1.0), -0x1p-53 + 0x1p-95)
+    @test big(x) < big(y) < big(nextfloat(x))
+    @test x < y < nextfloat(x)
+    @test nextfloat(DoubleF64(Inf)) == Inf && prevfloat(DoubleF64(-Inf)) == -Inf
+    @test isfinite(nextfloat(DoubleF64(-Inf))) && isfinite(prevfloat(DoubleF64(Inf)))
+    @test isnan(nextfloat(DoubleF64(NaN)))
+end
+
+@testset "conversion with a rounding direction" begin
+    third = big(1) / 3
+    @test DoubleF64(third, RoundUp) >= third
+    @test DoubleF64(third, RoundDown) <= third
+    @test DoubleF64(third, RoundDown) < DoubleF64(third, RoundUp)
+    @test DoubleF64(-third, RoundToZero) >= -third
+    @test DoubleF64(-third, RoundFromZero) <= -third
+    @test DoubleF64(third, RoundNearest) == DoubleF64(third)
+    @test DoubleF64(1.5, RoundDown) == 1.5 && DoubleF64(1.5, RoundUp) == 1.5
+end
+
+@testset "abs clears the sign of zero" begin
+    @test !signbit(abs(DoubleF64(-0.0)))
+    @test abs(DoubleF64(-2.0)) == 2.0 && abs(DoubleF64(2.0)) == 2.0
+end
+
+@testset "ldexp overflows to an infinity with a zero low limb" begin
+    for lo in (1.0e-17, -1.0e-17)
+        z = ldexp(DoubleF64(1.0, lo), 2000)
+        @test z === DoubleF64(Inf) && BigFloat(z) == Inf
+    end
+    @test ldexp(DoubleF64(1.0, 1.0e-17), 3) == DoubleF64(8.0, 8.0e-17)
+end
+
+@testset "atan with zero arguments follows Float64 signed zeros" begin
+    for y in (0.0, -0.0), x in (0.0, -0.0, 2.0, -2.0, 1.0e-300, -1.0e300)
+        @test Float64(atan(DoubleF64(y), DoubleF64(x))) === atan(y, x)
+    end
+    for y in (1.0, -1.0), x in (0.0, -0.0)
+        @test Float64(atan(DoubleF64(y), DoubleF64(x))) === atan(y, x)
+    end
+end
+
 @testset "atan with an infinite argument lands in the Float64 quadrant" begin
     for y in (Inf, -Inf, 1.0, -1.0), x in (Inf, -Inf, 1.0, -1.0)
         isinf(y) || isinf(x) || continue

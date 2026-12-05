@@ -15,7 +15,7 @@
         for j in 1:n
             row_sum += fast_abs(A[i, j]) * col_scaling[j]
         end
-        norm_val = @fastmath max(norm_val, row_sum * row_scaling[i])
+        norm_val = max(norm_val, row_sum * row_scaling[i])
     end
     return norm_val
 end
@@ -33,7 +33,7 @@ end
             scale += fast_abs(A[i, j]) * col_scaling[j]
         end
         rᵢ = fast_abs(r[i])
-        worst = @fastmath max(worst, rᵢ / max(scale, 1.0))
+        worst = max(worst, rᵢ / max(scale, 1.0))
     end
     return worst
 end
@@ -51,7 +51,7 @@ end
         for j in 1:n
             row_sum += fast_abs(A[i, j])
         end
-        norm_val = @fastmath max(norm_val, row_sum * row_scaling[i])
+        norm_val = max(norm_val, row_sum * row_scaling[i])
     end
     return norm_val
 end

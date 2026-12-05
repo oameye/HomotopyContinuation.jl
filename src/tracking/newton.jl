@@ -119,6 +119,8 @@ problem via column-pivoted QR and converges to a nearby point on the solution
 variety. Computations
 are in `Complex{Float64}`; `extended_precision` optionally evaluates the residual
 in double-double precision to push the achievable accuracy toward machine eps.
+A non-finite Newton update returns `NEWTON_REJECTED` with the iterate it was
+computed at.
 
 ## Options
 - `p::AbstractVector = ComplexF64[]`: parameter values for a parametric system
@@ -213,6 +215,10 @@ function newton_iterate(
         end
         norm_Δxᵢ = inf_norm(Δx)
         res = inf_norm(r)
+        isfinite(norm_Δxᵢ) || return NewtonResult(
+            NewtonReturnCode.NEWTON_REJECTED, Vector{ComplexF64}(x),
+            norm_Δxᵢ, res, i, norm_Δxᵢ / norm_Δxᵢ₋₁,
+        )
 
         @inbounds for k in eachindex(x, Δx)
             x[k] -= Δx[k]

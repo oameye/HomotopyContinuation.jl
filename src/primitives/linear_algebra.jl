@@ -1043,7 +1043,8 @@ end
 """
     inf_norm_matrix(WS::MatrixWorkspace)
 
-Compute the infinity norm (maximum absolute row sum) of `WS.A`.
+Compute the infinity norm (maximum absolute row sum) of `WS.A`. A NaN entry gives
+a NaN norm, since the IEEE `max` propagates it where `@fastmath max` may drop it.
 """
 function inf_norm_matrix(WS::MatrixWorkspace)::Float64
     A = WS.A
@@ -1054,7 +1055,7 @@ function inf_norm_matrix(WS::MatrixWorkspace)::Float64
         for j in 1:n
             row_sum += fast_abs(A[i, j])
         end
-        norm_val = @fastmath max(norm_val, row_sum)
+        norm_val = max(norm_val, row_sum)
     end
     return norm_val
 end
@@ -1062,12 +1063,15 @@ end
 """
     LinearAlgebra.cond(WS::MatrixWorkspace)
 
-Estimate the condition number of `WS` in the infinity norm.
+Estimate the condition number of `WS` in the infinity norm. A NaN entry gives
+NaN, as `LinearAlgebra.cond` does.
 """
 function LA.cond(WS::MatrixWorkspace)
     m, n = size(WS)
     if m == n == 1
-        return iszero(WS.A[1, 1]) ? Inf : 1.0
+        a = WS.A[1, 1]
+        isnan(a) && return NaN
+        return iszero(a) ? Inf : 1.0
     end
     return inf_norm_matrix(WS) * inverse_inf_norm_est(WS)
 end
