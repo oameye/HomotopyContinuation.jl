@@ -10,7 +10,7 @@
 
 # ── One path per cache kind ────────────────────────────────────────────────
 
-function path_result_at(cache::PathSolveCache, i::Int)::PathResult
+function path_result_at(cache::SolveCache, i::Int)::PathResult
     return @lock cache.workers.lock begin
         grow!(cache.workers, cache.plan, 1)
         cache.plan(cache.workers.states[1], i)
@@ -243,7 +243,7 @@ reclassification.
 """
 function Result(ri::ResultIterator)::Result
     prs = collect(ri)
-    return finalize_result(prs, length(prs), seed(ri), cache_excess_checkers(ri.cache))
+    return finalize_result(prs, length(prs), seed(ri), ri.cache.plan.excess_checkers)
 end
 
 

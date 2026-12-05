@@ -50,8 +50,6 @@ end
 retarget!(ws::Union{AmbientWorkerState, IntrinsicWorkerState}, q::LinearSubspace)::Nothing =
     retarget_subspace!(ws.homotopy, q)
 
-retarget!(ws::PathWorker, q)::Nothing = retarget!(ws._inner[], q)::Nothing
-
 # ── The (target, path) product ─────────────────────────────────────────────
 
 # A sweep maps over the (target, path) product in target-major order, so a sweep
@@ -136,7 +134,7 @@ end
 # The transformed targets of a block are built before any of its paths runs, so a
 # user closure stays on this task and a randomized one draws in target order.
 function track_targets(
-        cache::WorkerSolveCache, pool::WorkerPool{SweepState{PathWorker}},
+        cache::SolveCache, pool::WorkerPool{<:SweepState},
         targets::AbstractVector, idxs::Vector, ks::UnitRange{Int}, first_q,
         transform_parameters::TP, report::P,
     )::Vector{Result} where {TP, P}
@@ -165,7 +163,7 @@ function transform_entries!(
 end
 
 function sweep_entries(
-        cache::WorkerSolveCache, targets::AbstractVector, idxs::Vector, first_q,
+        cache::SolveCache, targets::AbstractVector, idxs::Vector, first_q,
         transform_result::TR, transform_parameters::TP, report::P,
     ) where {TR, TP, P}
     n = length(idxs)
@@ -189,7 +187,7 @@ function sweep_entries(
 end
 
 function run_sweep(
-        cache::WorkerSolveCache, targets::AbstractVector, first_q,
+        cache::SolveCache, targets::AbstractVector, first_q,
         transform_result::TR, transform_parameters::TP,
         show_progress::Bool,
     ) where {TR, TP}
@@ -215,10 +213,37 @@ end
 
 # ── Parameter sweep ────────────────────────────────────────────────────────
 
+"""
+    ParameterRetargetRoute
+
+A parameter homotopy whose target is retargeted between solves. Unlike a
+[`ParameterRoute`](@ref) its worker is an [`AmbientWorkerState`](@ref), so the
+sweep keeps the concrete `ParameterHomotopy` handle.
+"""
+struct ParameterRetargetRoute <: PathRoute
+    system::System
+    start_parameters::Vector{ComplexF64}
+    target_parameters::Vector{ComplexF64}
+end
+
+worker_type(::Type{ParameterRetargetRoute}) = AmbientWorkerState{ParameterHomotopy}
+
+function path_worker(
+        plan::TrackingPlan{ParameterRetargetRoute},
+    )::AmbientWorkerState{ParameterHomotopy}
+    r = plan.route
+    H = ParameterHomotopy(
+        clone_system_evaluator(r.system), r.start_parameters, r.target_parameters,
+    )
+    return AmbientWorkerState(
+        H, endgame_tracker(H, plan.tracker_options, plan.endgame_options),
+    )
+end
+
 function init_parameter_sweep(
         F::CloneableSystem, starts, first_target::AbstractVector{<:Number}, exec::E,
         p_start::AbstractVector{<:Number}, alg::Sweep,
-    )::WorkerSolveCache{E} where {E <: AbstractExecutor}
+    )::SolveCache{E} where {E <: AbstractExecutor}
     check_square_or_overdetermined(F)
     check_no_subspace_coords(alg.coords, "A parameter sweep")
     F isa FixedParameterSystem && throw(
@@ -242,13 +267,10 @@ function init_parameter_sweep(
     length(first_target) == np || throw(
         ArgumentError("each target must have length $np, the number of parameters."),
     )
-    builder = ParameterRetargetBuilder(
+    route = ParameterRetargetRoute(
         as_system(F), Vector{ComplexF64}(p_start), Vector{ComplexF64}(first_target),
-        algorithm_tracker_options(alg), algorithm_endgame_options(alg),
     )
-    return WorkerSolveCache(
-        exec, builder, builder(), start_points(starts), algorithm_seed(alg), algorithm_show_progress(alg),
-    )
+    return SolveCache(exec, TrackingPlan(route, start_points(starts), alg), alg)
 end
 
 """

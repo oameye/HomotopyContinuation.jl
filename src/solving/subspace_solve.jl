@@ -10,40 +10,92 @@
 # Both regimes report ambient solutions, so `Result` clustering compares ambient
 # points.
 
-struct TrackWork{B} <: PathWork{PathResult}
-    builder::B
-    starts::Vector{Vector{ComplexF64}}
-    seed::UInt32
+"""
+    ExtrinsicSubspaceRoute
+
+Moving ambient points from one linear subspace to another via
+`ExtrinsicSubspaceHomotopy`. `gamma` is shared across workers so every path
+traces the same perturbed homotopy. The worker keeps the homotopy beside the
+tracker, so a sweep can retarget it.
+"""
+struct ExtrinsicSubspaceRoute <: PathRoute
+    system::System
+    start::LinearSubspace{ComplexF64}
+    target::LinearSubspace{ComplexF64}
+    gamma::ComplexF64
 end
 
-path_worker(w::TrackWork) = w.builder()
+worker_type(::Type{ExtrinsicSubspaceRoute}) = AmbientWorkerState{ExtrinsicSubspaceHomotopy}
 
-(w::TrackWork)(state, i::Int)::PathResult = track_path!(state, w.starts[i], i)
-
-"""
-    WorkerSolveCache{E}
-
-Solve cache for the routes that keep a concrete homotopy handle beside the
-tracker: `workers` holds one independent worker state per task, and the homotopy
-inside its first state, which a serial run tracks with, can be retargeted
-(`target_parameters!`) between solves.
-"""
-struct WorkerSolveCache{E <: AbstractExecutor}
-    executor::E
-    plan::TrackWork{WorkerPathBuilder}
-    workers::WorkerPool{PathWorker}
-    show_progress::Bool
-    early_stop::EarlyStop
+function path_worker(
+        plan::TrackingPlan{ExtrinsicSubspaceRoute},
+    )::AmbientWorkerState{ExtrinsicSubspaceHomotopy}
+    r = plan.route
+    H = ExtrinsicSubspaceHomotopy(
+        clone_system_evaluator(r.system), r.start, r.target; gamma = r.gamma,
+    )
+    return AmbientWorkerState(
+        H, endgame_tracker(H, plan.tracker_options, plan.endgame_options),
+    )
 end
 
-function WorkerSolveCache(
-        exec::E, builder::AbstractPathBuilder, worker,
-        starts::Vector{Vector{ComplexF64}}, seed::UInt32, show_progress::Bool,
-        early_stop::EarlyStop = NEVER_STOP,
-    )::WorkerSolveCache{E} where {E <: AbstractExecutor}
-    plan = TrackWork(WorkerPathBuilder(builder), starts, seed)
-    pool = WorkerPool([PathWorker(worker)])
-    return WorkerSolveCache{E}(exec, plan, pool, show_progress, early_stop)
+"""
+    ChartExtrinsicSubspaceRoute
+
+[`ExtrinsicSubspaceRoute`](@ref) for a projective problem: the ambient system is
+positive-dimensional, so the homotopy is wrapped in an `AffineChartHomotopy`. A
+separate type keeps the worker-state type concrete.
+"""
+struct ChartExtrinsicSubspaceRoute <: PathRoute
+    system::System
+    start::LinearSubspace{ComplexF64}
+    target::LinearSubspace{ComplexF64}
+    chart::Vector{ComplexF64}
+    gamma::ComplexF64
+end
+
+worker_type(::Type{ChartExtrinsicSubspaceRoute}) =
+    AmbientWorkerState{AffineChartHomotopy{ExtrinsicSubspaceHomotopy}}
+
+function path_worker(
+        plan::TrackingPlan{ChartExtrinsicSubspaceRoute},
+    )::AmbientWorkerState{AffineChartHomotopy{ExtrinsicSubspaceHomotopy}}
+    r = plan.route
+    H = AffineChartHomotopy(
+        ExtrinsicSubspaceHomotopy(
+            clone_system_evaluator(r.system), r.start, r.target; gamma = r.gamma,
+        ),
+        r.chart,
+    )
+    return AmbientWorkerState(
+        H, endgame_tracker(H, plan.tracker_options, plan.endgame_options),
+    )
+end
+
+"""
+    IntrinsicSubspaceRoute
+
+Tracking inside a linear subspace via `IntrinsicSubspaceHomotopy`. For a
+projective problem `chart` is nonempty and the chart row is appended to the
+*system*, which leaves the homotopy type unchanged.
+"""
+struct IntrinsicSubspaceRoute <: PathRoute
+    system::System
+    start::LinearSubspace{ComplexF64}
+    target::LinearSubspace{ComplexF64}
+    chart::Vector{ComplexF64}
+    gamma::ComplexF64
+end
+
+worker_type(::Type{IntrinsicSubspaceRoute}) = IntrinsicWorkerState
+
+function path_worker(plan::TrackingPlan{IntrinsicSubspaceRoute})::IntrinsicWorkerState
+    r = plan.route
+    ev = clone_system_evaluator(r.system)
+    inner = isempty(r.chart) ? ev : SystemEvaluator(AffineChartSystem(ev, r.chart))
+    H = IntrinsicSubspaceHomotopy(inner, r.start, r.target; gamma = r.gamma)
+    eg = endgame_tracker(H, plan.tracker_options, plan.endgame_options)
+    return IntrinsicWorkerState(H, eg, FSVec{ComplexF64}(zeros(ComplexF64, size(H)[2])))
 end
 
 # ── One path ───────────────────────────────────────────────────────────────
@@ -103,57 +155,45 @@ function check_subspace_square(H::AbstractHomotopy, regime::String)::Nothing
     return nothing
 end
 
+# The first worker is built here: the homotopy it holds is what the square check
+# reads, and it serves the first task of the first run.
+function subspace_cache(
+        exec::E, plan::TrackingPlan, alg::AbstractAlgorithm, regime::String,
+    )::SolveCache{E} where {E <: AbstractExecutor}
+    worker = path_worker(plan)
+    check_subspace_square(worker.homotopy, regime)
+    return SolveCache(exec, plan, alg, WorkerPool([worker]))
+end
+
 function init_intrinsic_subspace(
         G::System, starts::Vector{Vector{ComplexF64}},
         L_start::LinearSubspace, L_target::LinearSubspace,
         chart::Vector{ComplexF64}, gamma::ComplexF64,
         exec::E, alg::AbstractAlgorithm,
-    )::WorkerSolveCache{E} where {E <: AbstractExecutor}
-    tracker_options, endgame_options = algorithm_tracker_options(alg), algorithm_endgame_options(alg)
-    builder = IntrinsicSubspaceBuilder(
+    )::SolveCache{E} where {E <: AbstractExecutor}
+    route = IntrinsicSubspaceRoute(
         G, convert(LinearSubspace{ComplexF64}, L_start),
-        convert(LinearSubspace{ComplexF64}, L_target),
-        chart, gamma, tracker_options, endgame_options,
+        convert(LinearSubspace{ComplexF64}, L_target), chart, gamma,
     )
-    worker = builder()
-    check_subspace_square(worker.homotopy, "intrinsic")
-    return WorkerSolveCache(
-        exec, builder, worker, starts, algorithm_seed(alg), algorithm_show_progress(alg),
-        early_stop_callback(alg),
-    )
+    return subspace_cache(exec, TrackingPlan(route, starts, alg), alg, "intrinsic")
 end
 
 # An empty chart means the affine route; a chart wraps the homotopy. The two
-# builders are different concrete types.
+# routes are different concrete types.
 function init_extrinsic_subspace(
         G::System, starts::Vector{Vector{ComplexF64}},
         L_start::LinearSubspace, L_target::LinearSubspace,
         chart::Vector{ComplexF64}, gamma::ComplexF64,
         exec::E, alg::AbstractAlgorithm,
-    )::WorkerSolveCache{E} where {E <: AbstractExecutor}
-    tracker_options, endgame_options = algorithm_tracker_options(alg), algorithm_endgame_options(alg)
+    )::SolveCache{E} where {E <: AbstractExecutor}
     V = convert(LinearSubspace{ComplexF64}, L_start)
     W = convert(LinearSubspace{ComplexF64}, L_target)
-    if isempty(chart)
-        builder = ExtrinsicSubspaceBuilder(
-            G, V, W, gamma, tracker_options, endgame_options,
-        )
-        worker = builder()
-        check_subspace_square(worker.homotopy, "extrinsic")
-        return WorkerSolveCache(
-            exec, builder, worker, starts, algorithm_seed(alg), algorithm_show_progress(alg),
-            early_stop_callback(alg),
-        )
-    end
-    chart_builder = ChartExtrinsicSubspaceBuilder(
-        G, V, W, chart, gamma, tracker_options, endgame_options,
+    isempty(chart) && return subspace_cache(
+        exec, TrackingPlan(ExtrinsicSubspaceRoute(G, V, W, gamma), starts, alg), alg,
+        "extrinsic",
     )
-    chart_worker = chart_builder()
-    check_subspace_square(chart_worker.homotopy, "extrinsic")
-    return WorkerSolveCache(
-        exec, chart_builder, chart_worker, starts, algorithm_seed(alg), algorithm_show_progress(alg),
-        early_stop_callback(alg),
-    )
+    route = ChartExtrinsicSubspaceRoute(G, V, W, chart, gamma)
+    return subspace_cache(exec, TrackingPlan(route, starts, alg), alg, "extrinsic")
 end
 
 # Fix parameters, materialize the start points, and place them on `chart` when
@@ -185,7 +225,7 @@ function CommonSolve.init(
         F::CloneableSystem, starts::StartsLike, L_start::LinearSubspace,
         L_target::LinearSubspace, alg::Continuation = Continuation(),
         exec::E = Threaded(),
-    )::WorkerSolveCache{E} where {E <: AbstractExecutor}
+    )::SolveCache{E} where {E <: AbstractExecutor}
     seed = algorithm_seed(alg)
     intrinsic = use_intrinsic(alg.coords, L_start)
     G, points, chart, gamma = subspace_solve_setup(

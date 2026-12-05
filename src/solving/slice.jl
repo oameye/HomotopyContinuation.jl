@@ -172,7 +172,7 @@ function solve(
         F::CloneableSystem, L::LinearSubspace, alg::TotalDegree = TotalDegree(),
         exec::E = Threaded(),
     )::Result where {E <: AbstractExecutor}
-    cache::PathSolveCache = CommonSolve.init(F, L, alg, exec)
+    cache::SolveCache = CommonSolve.init(F, L, alg, exec)
     return CommonSolve.solve!(cache)
 end
 
@@ -180,7 +180,7 @@ function solve(
         F::CloneableSystem, L::LinearSubspace, alg::Polyhedral,
         exec::E = Threaded(),
     )::Result where {E <: AbstractExecutor}
-    cache::PathSolveCache = CommonSolve.init(F, L, alg, exec)
+    cache::SolveCache = CommonSolve.init(F, L, alg, exec)
     return CommonSolve.solve!(cache)
 end
 

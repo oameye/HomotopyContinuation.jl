@@ -20,7 +20,7 @@ struct Serial <: AbstractExecutor end
     Threaded(ntasks = Threads.nthreads())
 
 Execute path tracking in parallel using `ntasks` tasks via OhMyThreads.jl.
-Each task gets its own worker state (built by the builder).
+Each task gets its own worker state, built from the work unit.
 
 `ntasks` is between `1` and `Threads.nthreads()`. Path tracking is CPU-bound, so
 extra tasks would waste memory (each holds a full worker state) with no

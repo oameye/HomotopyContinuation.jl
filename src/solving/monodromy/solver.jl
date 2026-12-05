@@ -292,7 +292,7 @@ subspace the resolved [`SubspaceCoords`](@ref) to track in, `INTRINSIC` or
 `EXTRINSIC`. Every worker tracks the same
 homotopy, so the perturbation `gamma` is drawn once here rather than per worker.
 """
-struct MonodromyBuilder{S <: SystemLike, P} <: AbstractPathBuilder
+struct MonodromyBuilder{S <: SystemLike, P}
     system::S
     base::P
     chart::Vector{ComplexF64}

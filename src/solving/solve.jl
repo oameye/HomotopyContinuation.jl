@@ -261,7 +261,7 @@ function solve(
         alg::TotalDegree = TotalDegree(),
         exec::E = Threaded(),
     )::Result where {E <: AbstractExecutor}
-    cache::PathSolveCache = CommonSolve.init(F, alg, exec)
+    cache::SolveCache = CommonSolve.init(F, alg, exec)
     return CommonSolve.solve!(cache)
 end
 
@@ -346,7 +346,7 @@ end
 function solve(
         F::CloneableSystem, alg::Polyhedral, exec::E = Threaded(),
     )::Result where {E <: AbstractExecutor}
-    cache::PathSolveCache = CommonSolve.init(F, alg, exec)
+    cache::SolveCache = CommonSolve.init(F, alg, exec)
     return CommonSolve.solve!(cache)
 end
 

@@ -1,4 +1,4 @@
-## Wire formats for the system types a builder carries.
+## Wire formats for the system types a tracking plan carries.
 #
 # A `SystemEvaluator` is a bundle of `FunctionWrapper`s closing over interpreter
 # tapes, whose gensym'd types the generic serializer would have to match across

@@ -277,7 +277,7 @@ end
 
 # ── Internal primitives ──────────────────────────────────────────────────────
 
-@noinline solve_witness_cache(cache::PathSolveCache)::Result = CommonSolve.solve!(cache)
+@noinline solve_witness_cache(cache::SolveCache)::Result = CommonSolve.solve!(cache)
 
 # Initialize witness points: solve `V(F) ∩ L` by appending the linear equations
 # of `L` to `F` and running the ordinary total-degree solve. Returns the
