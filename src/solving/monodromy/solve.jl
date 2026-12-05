@@ -554,7 +554,8 @@ and `p` can be omitted and the generated parameters can be obtained with
 
 With a [`LinearSubspace`](@ref) in place of `p` the system `[F(x); L(x)] = 0` is
 solved instead. To start from neither `sols` nor `L`, compute a witness set with
-`Witness(Monodromy(); dim)`.
+`Witness(Monodromy(); dim)`. See also
+[`with_linear_subspace_homotopy`](@ref) for the `coords` option.
 
 `exec` is [`Serial`](@ref), [`Threaded`](@ref) or [`DistributedExecutor`](@ref).
 Only the loop tracking is handed out; loop generation, deduplication and the

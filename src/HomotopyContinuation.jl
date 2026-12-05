@@ -25,6 +25,19 @@ using PrecompileTools: @compile_workload
 using RuntimeGeneratedFunctions: RuntimeGeneratedFunctions, @RuntimeGeneratedFunction
 RuntimeGeneratedFunctions.init(@__MODULE__)
 
+"""
+    CompileMode.INTERPRETED
+    CompileMode.COMPILED
+    CompileMode.COMPILED_ALL
+
+Evaluation backend of a [`System`](@ref) or [`Homotopy`](@ref), chosen with the
+`compile` keyword. `INTERPRETED`, the default, runs a tape interpreter and
+generates no code, so the first evaluation starts at once. `COMPILED` generates
+Julia code for the value and the Jacobian and interprets the Taylor
+coefficients; `COMPILED_ALL` also generates the Taylor kernels. The compiled
+modes pay a compilation pause per system for faster evaluation, which pays off
+when one system is solved many times. All modes evaluate the same function.
+"""
 @enumx CompileMode::Int8 begin
     INTERPRETED
     COMPILED
@@ -35,7 +48,7 @@ export @polyvar, solve, System
 export CompositionSystem, compose
 export FixedParameterSystem, FixedParameterHomotopy, fix_parameters
 export @var, @unique_var, Expression, differentiate, subs, num_den
-export expand, to_dict, horner, monomials, dense_poly, rand_poly
+export expand, to_dict, horner, monomials, dense_poly, rand_poly, is_polynomial
 export coefficients, coeffs_as_dense_poly
 export exponents_coefficients, poly_from_exponents_coefficients
 export to_number, evaluate, jacobian
@@ -58,19 +71,19 @@ export statistics, ResultStatistics
 export solution, accuracy, residual, steps, accepted_steps, rejected_steps
 export winding_number, condition_jacobian, last_path_point
 export path_number, start_solution, valuation
-export TrackerOptions, EndgameOptions, EndgameTracker
+export TrackerOptions, EndgameOptions, Tracker, EndgameTracker, track, track!
 export iterator, path_info, PathInfo, PathStep, path_table
 export AbstractHomotopy
 export ParameterHomotopy, Homotopy, expressions, equation_scales
 export nvariables, nparameters, variables, parameters, variable_groups
-export evaluate!, evaluate_and_jacobian!, taylor!, set_solution!, get_solution!
+export set_solution!, get_solution!
 export GroupActions, SymmetricGroup
 export UniquePoints, search_in_radius, add!, multiplicities, unique_points
 export satisfies_triangle_inequality, InfNorm, EuclideanNorm
-export LinearSubspace, ExtrinsicDescription, IntrinsicDescription, Intrinsic, Extrinsic
+export LinearSubspace, ExtrinsicDescription, IntrinsicDescription
 export intrinsic, extrinsic, is_linear, dim, codim, ambient_dim, SubspaceCoords
 export rand_subspace, rand_subspace!, translate, geodesic, geodesic_distance, coord_change
-export IntrinsicSubspaceHomotopy, ExtrinsicSubspaceHomotopy, set_subspaces!
+export IntrinsicSubspaceHomotopy, ExtrinsicSubspaceHomotopy, set_subspaces!, set_parameters!
 export AffineChartHomotopy, on_affine_chart, with_linear_subspace_homotopy
 export find_start_pair, StartPair, is_parameterized
 export verify_solution_completeness, Completeness
@@ -94,6 +107,7 @@ export SemialgebraicSetsHCSolver
 export write_solutions, read_solutions, write_parameters, read_parameters
 
 @public TaylorVector, DoubleF64, ComplexDF64
+@public evaluate!, evaluate_and_jacobian!, taylor!
 @public MatrixWorkspace, updated!, factorize!, iterative_refinement!
 @public skeel_row_scaling!, apply_row_scaling!
 @public inf_norm, inf_distance, euclidean_norm, euclidean_distance
@@ -104,6 +118,7 @@ export write_solutions, read_solutions, write_parameters, read_parameters
 @public AbstractCertifiedSolutions, AbstractCertifiedCandidate, AddSolutionCode
 @public monodromy_certified_solutions, monodromy_certify_candidate
 @public monodromy_file_certified!, monodromy_certified_endpoint, monodromy_size_caches!
+@public TrackerCode, EndgameCode, start_parameters!, target_parameters!
 
 const MP = MultivariatePolynomials
 @static if VERSION < v"1.11"

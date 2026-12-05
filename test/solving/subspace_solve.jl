@@ -51,8 +51,8 @@ subspace_residual(L, x) =
     @testset "projective" begin
         @polyvar x y z
         F = System([x^2 + y^2 - z^2]; variables = [x, y, z])
-        L₁ = rand_subspace(3; codim = 1, affine = false)
-        L₂ = rand_subspace(3; codim = 1, affine = false)
+        L₁ = rand_subspace(3; codim = 1, linear = true)
+        L₂ = rand_subspace(3; codim = 1, linear = true)
         S = solutions(solve(F, L₁, TotalDegree(; show_progress = false)))
 
         for kw in (

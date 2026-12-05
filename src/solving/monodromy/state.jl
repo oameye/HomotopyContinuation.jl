@@ -39,8 +39,8 @@ function MonodromyLoop(
     # trace test. EQUAL SPACING of L, L₀₁, L₁ is load-bearing for it:
     # L₀₁ - L == L₁ - L₀₁ == v.
     v = LA.rmul!(LA.normalize!(randn(rng, ComplexF64, codim(L))), step)
-    L₀₁ = translate(L, v, Extrinsic)
-    L₁ = translate(L₀₁, v, Extrinsic)
+    L₀₁ = translate(L, v)
+    L₁ = translate(L₀₁, v)
     L₂ = convert(LinearSubspace{ComplexF64}, parameter_sampler(rng, L))
 
     return MonodromyLoop(L, L₀₁, L₁, L₂)

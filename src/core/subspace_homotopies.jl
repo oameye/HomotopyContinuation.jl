@@ -148,12 +148,19 @@ function GrassmannianGeodesic(
 end
 
 """
-    IntrinsicSubspaceHomotopy(system::SystemEvaluator, V::LinearSubspace, W::LinearSubspace)
+    IntrinsicSubspaceHomotopy(F::System, V::LinearSubspace, W::LinearSubspace;
+                              gamma = cis(2π * rand()))
 
-Creates a homotopy ``H(v, t) = F(A(t)v + a(t))`` from ``V`` to ``W``. At
-``t = 1`` we have ``H(v, 1) = F(Av + a)`` where ``V = \\{x = Av + a\\}`` and
-``A`` is a Stiefel matrix; at ``t = 0`` similarly for ``W``. The matrix part
-follows a geodesic in the Grassmannian, the offset interpolates linearly.
+The homotopy ``H(v, t) = F(A(t)v + a(t))`` in intrinsic coordinates `v` that
+moves the subspace `V` (at `t = 1`) to `W` (at `t = 0`). At ``t = 1``,
+``V = \\{x = Av + a\\}`` with ``A`` a Stiefel matrix, and similarly for `W` at
+``t = 0``; the matrix part follows a geodesic in the Grassmannian and the offset
+interpolates linearly.
+
+`gamma`, any nonzero number, is the genericity constant of the γ-trick: the
+extrinsic equations of `V` are multiplied by `gamma / abs(gamma)` before the
+geodesic is formed, and again on every [`set_subspaces!`](@ref). `gamma = 1`
+disables it.
 """
 mutable struct IntrinsicSubspaceHomotopy <: AbstractHomotopy
     # Mutable: start/target/path are reassigned by set_subspaces! between
@@ -199,7 +206,12 @@ clone_homotopy(H::IntrinsicSubspaceHomotopy)::IntrinsicSubspaceHomotopy =
 
 # Normalize a caller-supplied gamma to |gamma| = 1. Pass `one(ComplexF64)` to
 # disable the perturbation: `apply_gamma` is the identity there.
-normalize_gamma(gamma::ComplexF64)::ComplexF64 = gamma / abs(gamma)
+function normalize_gamma(gamma::Number)::ComplexF64
+    g = ComplexF64(gamma)
+    (iszero(g) || !isfinite(g)) &&
+        throw(ArgumentError("`gamma` must be a nonzero finite number, got $gamma."))
+    return g / abs(g)
+end
 
 # Apply the genericity perturbation to a start subspace (identity when g == 1).
 function apply_gamma(g::ComplexF64, L::LinearSubspace{ComplexF64})::LinearSubspace{ComplexF64}
@@ -211,7 +223,7 @@ function IntrinsicSubspaceHomotopy(
         system::SystemEvaluator,
         start::LinearSubspace,
         target::LinearSubspace;
-        gamma::ComplexF64 = cis(2 * pi * rand()),
+        gamma::Number = cis(2 * pi * rand()),
     )
     g = normalize_gamma(gamma)
     # multiply with random complex number to get generic paths
@@ -249,7 +261,7 @@ end
 
 function IntrinsicSubspaceHomotopy(
         F::System, start::LinearSubspace, target::LinearSubspace;
-        gamma::ComplexF64 = cis(2 * pi * rand()),
+        gamma::Number = cis(2 * pi * rand()),
     )
     return IntrinsicSubspaceHomotopy(
         clone_system_evaluator(F), start, target; gamma = gamma,
@@ -259,11 +271,17 @@ end
 Base.size(H::IntrinsicSubspaceHomotopy) = (size(H.system)[1], dim(H.start))
 
 """
-    ExtrinsicSubspaceHomotopy(system::SystemEvaluator, V::LinearSubspace, W::LinearSubspace)
+    ExtrinsicSubspaceHomotopy(F::System, V::LinearSubspace, W::LinearSubspace;
+                              gamma = cis(2π * rand()))
 
-Creates a homotopy ``H(x, t) = [F(x); A(t)x - a(t)]`` from ``V`` to ``W``.
-At ``t = 1`` we have ``H(x, 1) = [F(x); Ax - a]`` where ``V = \\{x | Ax = a\\}``
-and ``A`` is a Stiefel matrix; at ``t = 0`` similarly for ``W``.
+The homotopy ``H(x, t) = [F(x); A(t)x - a(t)]`` in the ambient coordinates `x`
+that moves the subspace `V` (at `t = 1`) to `W` (at `t = 0`). At ``t = 1``,
+``V = \\{x | Ax = a\\}`` with ``A`` a Stiefel matrix, and similarly for `W` at
+``t = 0``; the matrix part follows a geodesic in the Grassmannian and the offset
+interpolates linearly.
+
+`gamma` is the genericity constant, as for [`IntrinsicSubspaceHomotopy`](@ref).
+[`set_subspaces!`](@ref) retargets the homotopy.
 """
 mutable struct ExtrinsicSubspaceHomotopy <: AbstractHomotopy
     # Mutable: start/target/path are reassigned by set_subspaces! between
@@ -304,7 +322,7 @@ function ExtrinsicSubspaceHomotopy(
         system::SystemEvaluator,
         start::LinearSubspace,
         target::LinearSubspace;
-        gamma::ComplexF64 = cis(2 * pi * rand()),
+        gamma::Number = cis(2 * pi * rand()),
     )
     g = normalize_gamma(gamma)
     start_c = apply_gamma(g, convert(LinearSubspace{ComplexF64}, start))
@@ -340,7 +358,7 @@ end
 
 function ExtrinsicSubspaceHomotopy(
         F::System, start::LinearSubspace, target::LinearSubspace;
-        gamma::ComplexF64 = cis(2 * pi * rand()),
+        gamma::Number = cis(2 * pi * rand()),
     )
     return ExtrinsicSubspaceHomotopy(
         clone_system_evaluator(F), start, target; gamma = gamma,
@@ -403,12 +421,6 @@ start_parameters!(H::SubspaceHomotopy, p::LinearSubspace)::Nothing =
     set_subspaces!(H, convert(LinearSubspace{ComplexF64}, p), H.target)
 target_parameters!(H::SubspaceHomotopy, q::LinearSubspace)::Nothing =
     update_subspaces!(H, H.start, convert(LinearSubspace{ComplexF64}, q))
-parameters!(H::SubspaceHomotopy, p::LinearSubspace, q::LinearSubspace)::Nothing =
-    set_subspaces!(
-    H,
-    convert(LinearSubspace{ComplexF64}, p),
-    convert(LinearSubspace{ComplexF64}, q),
-)
 
 ## Geodesic frame helpers
 

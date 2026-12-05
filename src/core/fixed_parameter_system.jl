@@ -21,7 +21,7 @@ function fix_parameters(F::System, p::AbstractVector{<:Number})
     # Not named `variables`: the local would shadow the getter on its own rhs.
     vars = collect(variables(F))
     groups = variable_groups(F)
-    polys = substitute_parameters(polynomials(F), collect(parameters(F)), values)
+    polys = substitute_parameters(expressions(F), collect(parameters(F)), values)
     isempty(groups) && return System(polys; variables = vars, compile = compile_mode(F))
     return System(
         polys; variables = vars, compile = compile_mode(F),
@@ -57,6 +57,11 @@ end
 `F` with its parameters bound to `p` at the evaluator level, leaving the equations
 alone. [`fix_parameters`](@ref) returns one of these for a composition, where
 there are no equations to substitute into.
+
+It has the accessors of a system: [`variables`](@ref) and [`nvariables`](@ref)
+are those of `F`, [`parameters`](@ref) is empty and [`nparameters`](@ref) is
+zero, and `size` is that of `F`. It is accepted by [`evaluate`](@ref),
+[`jacobian`](@ref) and [`newton`](@ref).
 """
 struct FixedParameterSystem{S <: SystemLike}
     system::S
@@ -80,6 +85,9 @@ clone_system_evaluator(F::FixedParameterSystem)::SystemEvaluator =
 degrees(F::FixedParameterSystem)::Vector{Int} = degrees(F.system)
 nvariables(F::FixedParameterSystem)::Int = nvariables(F.system)
 nparameters(::FixedParameterSystem)::Int = 0
+variables(F::FixedParameterSystem)::Vector{Expression} =
+    collect(Expression, variables(F.system))
+parameters(::FixedParameterSystem)::Vector{Expression} = Expression[]
 @inline with_system_shape(f::F, S::FixedParameterSystem) where {F} =
     with_system_shape(f, S.system)
 Base.size(F::FixedParameterSystem)::Tuple{Int, Int} = size(F.system)

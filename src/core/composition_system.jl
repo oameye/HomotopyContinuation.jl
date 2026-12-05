@@ -265,7 +265,7 @@ function weighted_stage_degrees(
     weights = Dict{Symbol, Int}(
         Symbol(v) => inner[i] for (i, v) in enumerate(variables(stage))
     )
-    degs, homogeneous = weighted_degrees(polynomials(stage), weights)
+    degs, homogeneous = weighted_degrees(expressions(stage), weights)
     return degs, homogeneous & inner_homogeneous
 end
 
@@ -347,7 +347,7 @@ clone_system_evaluator(C::CompositionSystem)::SystemEvaluator =
 # The evaluator undoes an inner stage's normalization and leaves the outermost
 # stage's in place, so the symbolic fold has to do the same.
 function stage_equations(stage::System, unscale::Bool)::Vector{Expression}
-    eqs = collect(Expression, polynomials(stage))
+    eqs = collect(Expression, expressions(stage))
     unscale || return eqs
     scales = equation_scales(stage)
     return Expression[

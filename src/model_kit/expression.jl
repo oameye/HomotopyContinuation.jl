@@ -53,6 +53,22 @@ end
 
 @derive SymExpr[Eq]
 
+"""
+    Expression
+
+A symbolic expression in variables declared with [`@var`](@ref): a number, a
+variable, or sums, products and powers of expressions and the functions `sqrt`,
+`exp`, `log`, `sin`, `cos`, `tan`, `asin`, `acos`, `sinh`, `cosh` and `tanh`
+applied to them. An `Expression` is a `Number`, so ordinary arithmetic,
+broadcasting and matrix products build expressions. Numeric literals are
+`ComplexF64`. Construction brings each expression to a canonical form, so
+structurally equal expressions are `==` and hash alike.
+
+`Expression(x)` converts a number or a MultivariatePolynomials polynomial. A
+[`System`](@ref) and a [`Homotopy`](@ref) are built from expressions, and
+[`variables`](@ref), [`parameters`](@ref) and [`expressions`](@ref) report
+them as expressions.
+"""
 const Expression = typeof(SymExpr.ENum(zero(ComplexF64)))
 
 # Compound nodes are hashed structurally and used as Dict keys, so they must own their
@@ -972,14 +988,24 @@ unit_weights(vars::AbstractVector{Expression})::Dict{Symbol, Int} =
     Dict{Symbol, Int}(Symbol(v) => 1 for v in vars)
 
 """
+    is_polynomial(f::Expression, vars) -> Bool
+
+Whether `f` is a polynomial in `vars`, whose coefficients may be any expressions
+free of `vars`. [`degree`](@ref) is defined exactly when this holds.
+"""
+is_polynomial(f::Expression, vars::AbstractVector{Expression})::Bool =
+    degree_bounds(f, unit_weights(vars)) != NOT_POLYNOMIAL
+
+"""
     degree(f::Expression, vars) -> Int
 
-Upper bound on the total degree of `f` in `vars`. Returns `-1` when `f` is not
-polynomial in `vars`.
+Upper bound on the total degree of `f` in `vars`. Throws an `ArgumentError` when
+`f` is not polynomial in `vars`; [`is_polynomial`](@ref) tests for that.
 """
 function degree(f::Expression, vars::AbstractVector{Expression})::Int
     bounds = degree_bounds(f, unit_weights(vars))
-    bounds == NOT_POLYNOMIAL && return -1
+    bounds == NOT_POLYNOMIAL &&
+        throw(ArgumentError("`$f` is not polynomial in $(join(vars, ", "))."))
     return bounds[2]
 end
 

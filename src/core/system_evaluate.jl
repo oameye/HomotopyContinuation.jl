@@ -49,12 +49,13 @@ end
 """
     evaluate(F, x, p = ComplexF64[])
 
-Value of the system `F` at the point `x` with parameters `p`. The result is real
-when every entry is.
+Value of the system `F` at the point `x` with parameters `p`, a
+`Vector{ComplexF64}` even for real input; call `real.` on it when a real answer
+is wanted.
 
 `F` may be a [`System`](@ref), a [`CompositionSystem`](@ref), a
 [`FixedParameterSystem`](@ref) or an `AbstractSystem`. A `System` evaluates the
-equations [`polynomials`](@ref) reports, which are normalized: an equation whose
+equations [`expressions`](@ref) reports, which are normalized: an equation whose
 coefficients are far from unit scale was divided by that scale, and
 [`equation_scales`](@ref) records the factors.
 
@@ -106,7 +107,7 @@ Exact for a [`System`](@ref), decided from the coefficients themselves. Any othe
 system is decided by evaluating at one random real point, and so is correct with
 probability one.
 """
-is_real(F::System)::Bool = all_real_coefficients(polynomials(F))
+is_real(F::System)::Bool = all_real_coefficients(expressions(F))
 
 function all_real_coefficients(exprs::AbstractVector{Expression})::Bool
     for e in exprs

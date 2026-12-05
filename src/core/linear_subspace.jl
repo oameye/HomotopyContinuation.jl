@@ -8,34 +8,6 @@ const LKK19_REFERENCE = """Lim, Lek-Heng, Ken Sze-Wai Wong, and Ke Ye. "Numerica
 abstract type AbstractSubspace{T} end
 
 """
-    Coordinates
-
-A type used for encoding the used coordinates and for performing coordinate changes.
-
-Currently supported coordinates are:
-- [`Intrinsic`](@ref)
-- [`Extrinsic`](@ref)
-"""
-struct Coordinates{T} end
-Base.broadcastable(C::Coordinates) = Ref(C)
-
-"""
-    Intrinsic
-
-Indicates the use of the intrinsic description of an (affine) linear subspace.
-See also [`IntrinsicDescription`](@ref).
-"""
-const Intrinsic = Coordinates{:Intrinsic}()
-
-"""
-    Extrinsic
-
-Indicates the use of the extrinsic description of an (affine) linear subspace.
-See also [`ExtrinsicDescription`](@ref).
-"""
-const Extrinsic = Coordinates{:Extrinsic}()
-
-"""
     ExtrinsicDescription(A, b)
 
 Extrinsic description of an ``m``-dimensional (affine) linear subspace ``L`` in
@@ -156,7 +128,7 @@ function Base.convert(
     return IntrinsicDescription(convert(Matrix{T}, A.A), convert(Vector{T}, A.b))
 end
 
-(A::IntrinsicDescription)(u::AbstractVector, ::Coordinates{:Intrinsic}) = A.A * u + A.b
+(A::IntrinsicDescription)(u::AbstractVector) = A.A * u + A.b
 
 function stiefel_coordinates_intrinsic(A::Matrix{T})::Matrix{T} where {T}
     SVD = LA.svd(A)
@@ -256,9 +228,10 @@ given by the extrinsic description ``L = \\{ x | A x = b \\}``.
 
 A `LinearSubspace` always holds both its [`extrinsic`](@ref) description, see
 [`ExtrinsicDescription`](@ref), and its [`intrinsic`](@ref) description, see
-[`IntrinsicDescription`](@ref). It can be evaluated with either
-[`Intrinsic`](@ref) or [`Extrinsic`](@ref) coordinates; to change between them
-use [`coord_change`](@ref).
+[`IntrinsicDescription`](@ref). It is evaluated in either coordinates of
+[`SubspaceCoords`](@ref): `L(x)` and `L(x, SubspaceCoords.EXTRINSIC)` give
+`A x - b`, and `L(u, SubspaceCoords.INTRINSIC)` gives the point of `L` with
+intrinsic coordinates `u`. [`coord_change`](@ref) converts between them.
 """
 struct LinearSubspace{T} <: AbstractSubspace{T}
     extrinsic::ExtrinsicDescription{T}
@@ -318,8 +291,12 @@ default_intrinsic(A::LinearSubspace)::Bool = dim(A) <= codim(A)
     SubspaceCoords.INTRINSIC
     SubspaceCoords.EXTRINSIC
 
-Which coordinates a subspace homotopy tracks in. `AUTO` picks intrinsic when
-`dim(L) <= codim(L)`, which is the cheaper of the two.
+Coordinates on a [`LinearSubspace`](@ref) `L`. Intrinsic coordinates `u` have
+`dim(L)` entries and describe the point `A u + b` of the intrinsic description;
+extrinsic coordinates are points of the ambient space. Evaluating a subspace and
+[`coord_change`](@ref) take `INTRINSIC` or `EXTRINSIC`. A subspace homotopy also
+takes `AUTO`, which picks intrinsic when `dim(L) <= codim(L)`, the cheaper of
+the two.
 """
 @enumx SubspaceCoords::Int8 begin
     AUTO
@@ -389,195 +366,183 @@ function Base.:(==)(A::LinearSubspace, B::LinearSubspace)::Bool
 end
 Base.isequal(A::LinearSubspace, B::LinearSubspace) = A === B
 
-function (A::LinearSubspace)(x::AbstractVector, ::Coordinates{:Intrinsic})
-    return intrinsic(A)(x, Intrinsic)
-end
-function (A::LinearSubspace)(x::AbstractVector, ::Coordinates{:Extrinsic} = Extrinsic)
-    return extrinsic(A)(x)
+function (A::LinearSubspace)(
+        x::AbstractVector, coords::SubspaceCoords.T = SubspaceCoords.EXTRINSIC,
+    )
+    coords == SubspaceCoords.INTRINSIC && return intrinsic(A)(x)
+    coords == SubspaceCoords.EXTRINSIC && return extrinsic(A)(x)
+    throw(ArgumentError(auto_coords_message("evaluating a subspace")))
 end
 
-# `-1` marks an unset dimension. A given `dim` or `codim` is non-negative, so the
-# sentinel cannot collide with a real value, and demanding exactly one of them
-# turns a silently ignored argument into an error.
-function subspace_dim(dim::Int, codim::Int, n::Int)::Int
-    dim >= 0 || codim >= 0 ||
-        throw(ArgumentError("Neither `dim` nor `codim` specified."))
-    dim >= 0 && codim >= 0 && throw(
-        ArgumentError("Both `dim` and `codim` specified; give exactly one."),
-    )
-    if dim >= 0
-        dim <= n || throw(ArgumentError("`dim` has to be between 0 and `n`."))
-        return dim
-    end
-    codim <= n || throw(ArgumentError("`codim` has to be between 0 and `n`."))
-    return n - codim
-end
+auto_coords_message(what::String)::String =
+    "$what needs `SubspaceCoords.INTRINSIC` or `SubspaceCoords.EXTRINSIC`, not `SubspaceCoords.AUTO`"
+
+# An omitted `dim`, `codim` or `through` keyword of `rand_subspace`. Each
+# combination of given and omitted keywords selects its own method.
+struct Unspecified end
+
+subspace_dim(dim::Integer, ::Unspecified, n::Int)::Int =
+    0 <= dim <= n ? Int(dim) :
+    throw(ArgumentError("`dim` has to be between 0 and $n, got $dim."))
+subspace_dim(::Unspecified, codim::Integer, n::Int)::Int =
+    0 <= codim <= n ? n - Int(codim) :
+    throw(ArgumentError("`codim` has to be between 0 and $n, got $codim."))
+subspace_dim(::Unspecified, ::Unspecified, ::Int)::Int =
+    throw(ArgumentError("Neither `dim` nor `codim` specified; give exactly one."))
+subspace_dim(::Integer, ::Integer, ::Int)::Int =
+    throw(ArgumentError("Both `dim` and `codim` specified; give exactly one."))
+subspace_dim(dim, codim, ::Int)::Int = throw(
+    ArgumentError("`dim` and `codim` take an integer, got $(typeof(dim)) and $(typeof(codim))."),
+)
+
+ambient_dimension(n::Integer)::Int =
+    n >= 0 ? Int(n) : throw(ArgumentError("The ambient dimension has to be non-negative, got $n."))
+ambient_dimension(vars::AbstractVector{<:MP.AbstractVariable})::Int = length(vars)
+ambient_dimension(vars::AbstractVector{Expression})::Int = length(vars)
+ambient_dimension(n)::Int = throw(
+    ArgumentError(
+        "The ambient space is given by its dimension or by its variables, got $(typeof(n)). " *
+            "Pass a point as `through = x`.",
+    ),
+)
+
+subspace_eltype(::Type{T}, ::Unspecified) where {T} = T
+subspace_eltype(::Type{T}, x::AbstractVector) where {T} = float(eltype(x))
 
 """
-    rand_subspace([rng], [T::Type], n::Integer; dim | codim, affine = true)
+    rand_subspace([rng], [T::Type], n; dim | codim, linear = false, through)
 
-Generate a random [`LinearSubspace`](@ref) with given dimension `dim` or
-codimension `codim` (one of them has to be provided) in ambient space of
-dimension `n`. The element type `T` defaults to `ComplexF64`; pass `Float64` for
-a real extrinsic description. If `affine`, then an affine linear subspace is
-generated. The matrix `A` of the extrinsic description is drawn independently
-from a normal distribution using `randn`.
+Generate a random [`LinearSubspace`](@ref) of dimension `dim` or codimension
+`codim` (exactly one of them) in an ambient space of dimension `n`. `n` is an
+integer or a vector of variables, whose length is the ambient dimension. The
+subspace is affine unless `linear = true`, in which case it passes through the
+origin. The matrix `A` of the extrinsic description is drawn independently from
+a normal distribution using `randn`.
 
-    rand_subspace([rng], x::AbstractVector; dim | codim, affine = true)
+With `through = x` the subspace contains the point `x`, a vector of length `n`;
+when also `linear`, it contains the whole line through `x` and the origin.
 
-Generate a random [`LinearSubspace`](@ref) with given dimension `dim` or
-codimension `codim` in ambient space of dimension `length(x)` going through the
-given point `x`.
-
-As with `rand` and `randn`, pass a random number generator `rng` as the first
-argument to draw from it instead of the global one, and the element type `T` as
-the argument after it.
+The element type `T` defaults to `ComplexF64`, or to the float type of `x`
+when a point is given; pass `Float64` for a real extrinsic description. As with
+`rand` and `randn`, pass a random number generator `rng` as the first argument
+to draw from it instead of the global one.
 """
 function rand_subspace(
-        rng::Random.AbstractRNG, ::Type{T}, n::Integer;
-        dim::Int = -1,
-        codim::Int = -1,
-        affine::Bool = true,
+        rng::Random.AbstractRNG, ::Type{T}, n;
+        dim = Unspecified(),
+        codim = Unspecified(),
+        linear::Bool = false,
+        through = Unspecified(),
     )::LinearSubspace{T} where {T}
-    k = subspace_dim(dim, codim, Int(n))
-    A = randn(rng, T, n - k, n)
-    return if affine
-        LinearSubspace(A, randn(rng, T, n - k))
-    else
-        LinearSubspace(A)
-    end
+    N = ambient_dimension(n)
+    k = subspace_dim(dim, codim, N)
+    return random_subspace(rng, T, N, k, linear, through)
 end
 rand_subspace(
-    rng::Random.AbstractRNG, n::Integer;
-    dim::Int = -1,
-    codim::Int = -1,
-    affine::Bool = true,
-)::LinearSubspace{ComplexF64} = rand_subspace(
-    rng, ComplexF64, n; dim = dim, codim = codim, affine = affine,
+    rng::Random.AbstractRNG, n;
+    dim = Unspecified(), codim = Unspecified(), linear::Bool = false,
+    through = Unspecified(),
+) = rand_subspace(
+    rng, subspace_eltype(ComplexF64, through), n;
+    dim = dim, codim = codim, linear = linear, through = through,
 )
 rand_subspace(
-    ::Type{T}, n::Integer;
-    dim::Int = -1,
-    codim::Int = -1,
-    affine::Bool = true,
+    ::Type{T}, n;
+    dim = Unspecified(), codim = Unspecified(), linear::Bool = false,
+    through = Unspecified(),
 ) where {T} = rand_subspace(
-    Random.default_rng(), T, n; dim = dim, codim = codim, affine = affine,
+    Random.default_rng(), T, n;
+    dim = dim, codim = codim, linear = linear, through = through,
 )
 rand_subspace(
-    n::Integer;
-    dim::Int = -1,
-    codim::Int = -1,
-    affine::Bool = true,
-)::LinearSubspace{ComplexF64} = rand_subspace(
-    Random.default_rng(), ComplexF64, n; dim = dim, codim = codim, affine = affine,
+    n;
+    dim = Unspecified(), codim = Unspecified(), linear::Bool = false,
+    through = Unspecified(),
+) = rand_subspace(
+    Random.default_rng(), n;
+    dim = dim, codim = codim, linear = linear, through = through,
 )
-rand_subspace(
-    ::Type{T}, x::AbstractVector{<:MP.AbstractVariable};
-    dim::Int = -1,
-    codim::Int = -1,
-    affine::Bool = true,
-) where {T} = rand_subspace(
-    T, length(x); dim = dim, codim = codim, affine = affine,
-)
-rand_subspace(
-    x::AbstractVector{<:MP.AbstractVariable};
-    dim::Int = -1,
-    codim::Int = -1,
-    affine::Bool = true,
-)::LinearSubspace{ComplexF64} = rand_subspace(
-    ComplexF64, length(x); dim = dim, codim = codim, affine = affine,
-)
-rand_subspace(
-    rng::Random.AbstractRNG, ::Type{T},
-    x::AbstractVector{<:MP.AbstractVariable};
-    dim::Int = -1,
-    codim::Int = -1,
-    affine::Bool = true,
-) where {T} = rand_subspace(
-    rng, T, length(x); dim = dim, codim = codim, affine = affine,
-)
-rand_subspace(
-    rng::Random.AbstractRNG,
-    x::AbstractVector{<:MP.AbstractVariable};
-    dim::Int = -1,
-    codim::Int = -1,
-    affine::Bool = true,
-)::LinearSubspace{ComplexF64} = rand_subspace(
-    rng, ComplexF64, length(x); dim = dim, codim = codim, affine = affine,
-)
-function rand_subspace(
-        rng::Random.AbstractRNG, x::AbstractVector;
-        dim::Int = -1,
-        codim::Int = -1,
-        affine::Bool = true,
-    )
-    n = length(x)
-    k = subspace_dim(dim, codim, n)
 
-    if !affine && k == 0 && !all(iszero, x)
+function random_subspace(
+        rng::Random.AbstractRNG, ::Type{T}, n::Int, k::Int, linear::Bool,
+        ::Unspecified,
+    )::LinearSubspace{T} where {T}
+    A = randn(rng, T, n - k, n)
+    return linear ? LinearSubspace(A) : LinearSubspace(A, randn(rng, T, n - k))
+end
+
+function random_subspace(
+        rng::Random.AbstractRNG, ::Type{T}, n::Int, k::Int, linear::Bool,
+        x::AbstractVector{<:Number},
+    )::LinearSubspace{T} where {T}
+    length(x) == n || throw(
+        ArgumentError("`through` has $(length(x)) entries but the ambient dimension is $n."),
+    )
+    if linear && k == 0 && !all(iszero, x)
         throw(
             ArgumentError(
                 "A zero-dimensional linear subspace is {0} and cannot contain a nonzero point.",
             ),
         )
     end
-
-    return if affine
-        A = randn(rng, eltype(x), n - k, n)
-        b = A * x
-        LinearSubspace(A, b)
-    else
+    if linear
         N = LA.nullspace(Matrix(x'))'
-        A = randn(rng, eltype(N), n - k, size(N, 1)) * N
-        LinearSubspace(A)
+        return LinearSubspace(Matrix{T}(randn(rng, eltype(N), n - k, size(N, 1)) * N))
     end
+    A = randn(rng, T, n - k, n)
+    return LinearSubspace(A, Vector{T}(A * x))
 end
-rand_subspace(
-    x::AbstractVector;
-    dim::Int = -1,
-    codim::Int = -1,
-    affine::Bool = true,
-) = rand_subspace(
-    Random.default_rng(), x; dim = dim, codim = codim, affine = affine,
-)
+
+random_subspace(
+    ::Random.AbstractRNG, ::Type, ::Int, ::Int, ::Bool, x,
+) = throw(ArgumentError("`through` takes a point, a vector of numbers, got $(typeof(x))."))
 
 """
-    rand_subspace!([rng], A::AbstractMatrix, b::AbstractVector; affine = true)
+    rand_subspace!([rng], A::AbstractMatrix, b::AbstractVector; linear = false, through)
 
 Redraw a random [`LinearSubspace`](@ref) into the given extrinsic description
 buffers `A` and `b`, whose sizes fix the codimension, and return it. `b` is
-zeroed unless `affine`.
+zeroed when `linear`.
 
-    rand_subspace!([rng], A::AbstractMatrix, b::AbstractVector, x::AbstractVector; affine = true)
-
-Redraw a random subspace through the point `x`. When `affine` is `false` the rows
-of `A` are projected off `x`, so the subspace contains the whole ray of `x`.
+With `through = x` the subspace contains the point `x`. When also `linear`, the
+rows of `A` are projected off `x`, so the subspace contains the whole line
+through `x` and the origin.
 
 The returned subspace holds copies of `A` and `b`, so redrawing into the same
 buffers does not disturb a subspace handed out earlier.
 """
 function rand_subspace!(
         rng::Random.AbstractRNG, A::AbstractMatrix, b::AbstractVector;
-        affine::Bool = true,
+        linear::Bool = false, through = Unspecified(),
     )
     size(A, 1) == length(b) ||
         throw(ArgumentError("`A` has $(size(A, 1)) rows but `b` has $(length(b))."))
+    return redraw_subspace!(rng, A, b, linear, through)
+end
+
+rand_subspace!(
+    A::AbstractMatrix, b::AbstractVector;
+    linear::Bool = false, through = Unspecified(),
+) = rand_subspace!(Random.default_rng(), A, b; linear = linear, through = through)
+
+function redraw_subspace!(
+        rng::Random.AbstractRNG, A::AbstractMatrix, b::AbstractVector, linear::Bool,
+        ::Unspecified,
+    )
     Random.randn!(rng, A)
-    affine ? Random.randn!(rng, b) : fill!(b, zero(eltype(b)))
+    linear ? fill!(b, zero(eltype(b))) : Random.randn!(rng, b)
     return LinearSubspace(Matrix(A), Vector(b))
 end
 
-function rand_subspace!(
-        rng::Random.AbstractRNG, A::AbstractMatrix, b::AbstractVector,
-        x::AbstractVector; affine::Bool = true,
+function redraw_subspace!(
+        rng::Random.AbstractRNG, A::AbstractMatrix, b::AbstractVector, linear::Bool,
+        x::AbstractVector{<:Number},
     )
     size(A, 2) == length(x) || throw(
         ArgumentError("`A` has $(size(A, 2)) columns but `x` has $(length(x)) entries."),
     )
-    size(A, 1) == length(b) ||
-        throw(ArgumentError("`A` has $(size(A, 1)) rows but `b` has $(length(b))."))
     Random.randn!(rng, A)
-    if affine
+    if !linear
         LA.mul!(b, A, x)
     else
         fill!(b, zero(eltype(b)))
@@ -599,24 +564,29 @@ function rand_subspace!(
     return LinearSubspace(Matrix(A), Vector(b))
 end
 
-rand_subspace!(A::AbstractMatrix, b::AbstractVector; affine::Bool = true) =
-    rand_subspace!(Random.default_rng(), A, b; affine = affine)
-rand_subspace!(
-    A::AbstractMatrix, b::AbstractVector, x::AbstractVector; affine::Bool = true,
-) = rand_subspace!(Random.default_rng(), A, b, x; affine = affine)
+redraw_subspace!(
+    ::Random.AbstractRNG, ::AbstractMatrix, ::AbstractVector, ::Bool, x,
+) = throw(ArgumentError("`through` takes a point, a vector of numbers, got $(typeof(x))."))
 
 # Coordinate changes
 """
-    coord_change(A::LinearSubspace, C₁::Coordinates, C₂::Coordinates, p)
+    coord_change(A::LinearSubspace, from::SubspaceCoords.T, to::SubspaceCoords.T, p)
 
-Given an (affine) linear subspace `A` and a point `p` in coordinates `C₁`
-compute the point `x` describing `p` in coordinates `C₂`.
+Given an (affine) linear subspace `A` and a point `p` in the coordinates `from`,
+compute the point describing `p` in the coordinates `to`. Both are
+`SubspaceCoords.INTRINSIC` or `SubspaceCoords.EXTRINSIC`; an extrinsic point off
+`A` is mapped to the intrinsic coordinates of its orthogonal projection.
 """
-coord_change(A::LinearSubspace, ::C, ::C, x) where {C <: Coordinates} = x
-coord_change(A::LinearSubspace, ::Coordinates{:Intrinsic}, ::Coordinates{:Extrinsic}, u) =
-    A(u, Intrinsic)
-coord_change(A::LinearSubspace, ::Coordinates{:Extrinsic}, ::Coordinates{:Intrinsic}, x) =
-    A.intrinsic.A' * (x - A.intrinsic.b)
+function coord_change(
+        A::LinearSubspace, from::SubspaceCoords.T, to::SubspaceCoords.T,
+        x::AbstractVector,
+    )
+    (from == SubspaceCoords.AUTO || to == SubspaceCoords.AUTO) &&
+        throw(ArgumentError(auto_coords_message("a coordinate change")))
+    from == to && return x
+    from == SubspaceCoords.INTRINSIC && return intrinsic(A)(x)
+    return A.intrinsic.A' * (x - A.intrinsic.b)
+end
 
 """
     geodesic_distance(V::LinearSubspace, W::LinearSubspace)
@@ -713,20 +683,24 @@ function geodesic(A::IntrinsicDescription, B::IntrinsicDescription)
 end
 
 """
-    translate(L::LinearSubspace, δb, ::Coordinates = Extrinsic)
+    translate(L::LinearSubspace, δb::AbstractVector)
 
-Translate the (affine) linear subspace `L` by `δb`.
+The subspace `{x | A x = b + δb}` for `L = {x | A x = b}`: `L` moved by a vector
+whose image under `A` is `δb`, with `codim(L)` entries. `L` is left unchanged;
+the element type is promoted to hold `δb`.
 """
 function translate(
         L::LinearSubspace{T₁},
         δb::AbstractVector{T₂},
-        ::Coordinates{:Extrinsic} = Extrinsic,
     ) where {T₁, T₂ <: Number}
+    length(δb) == codim(L) || throw(
+        ArgumentError("`δb` has $(length(δb)) entries, expected `codim(L) = $(codim(L))`."),
+    )
     T = promote_type(T₁, T₂)
     L′ = T === T₁ ? copy(L) : convert(LinearSubspace{T}, L)
-    return translate!(L′, Vector{T}(δb), Extrinsic)
+    return translate!(L′, Vector{T}(δb))
 end
-function translate!(L::LinearSubspace, δb, ::Coordinates{:Extrinsic} = Extrinsic)
+function translate!(L::LinearSubspace, δb)
     ext = extrinsic(L)
     ext.b .+= δb
     int = intrinsic(L)

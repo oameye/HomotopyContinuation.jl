@@ -5,21 +5,23 @@
 # series `(t, 1, 0, …)`, which is exact for arbitrary dependence on `t`.
 
 """
-    Homotopy(h, variables, t; parameters = [], compile = CompileMode.INTERPRETED)
+    Homotopy(h, t; variables = [], parameters = [], compile = CompileMode.INTERPRETED)
 
-The homotopy `H(x, t)` given by the expressions `h` in `variables` and the path
-parameter `t`. Track it with `solve(H, starts)`; a homotopy with parameters needs
+The homotopy `H(x, t)` given by the expressions `h` and the path parameter `t`.
+Track it with `solve(H, starts)`; a homotopy with parameters needs
 [`fix_parameters`](@ref) first.
 
-`h` may hold [`Expression`](@ref)s or MultivariatePolynomials polynomials, and
-`compile` selects the evaluation backend as it does for a [`System`](@ref).
-Equations are normalized the same way too: one whose coefficients are far from
-unit scale is divided by that scale, [`expressions`](@ref) reports the normalized
-equations and [`equation_scales`](@ref) records the factors.
+`h` may hold [`Expression`](@ref)s or MultivariatePolynomials polynomials. The
+keywords mean what they mean for a [`System`](@ref): empty `variables`, the
+default, are inferred as every variable of `h` other than `t` and the
+`parameters`, and `compile` selects the evaluation backend. Equations are
+normalized the same way too: one whose coefficients are far from unit scale is
+divided by that scale, [`expressions`](@ref) reports the normalized equations
+and [`equation_scales`](@ref) records the factors.
 
 ```julia
 @var x y z t
-H = Homotopy([x^2 + y + z + 2t, 4x^2 * z^2 * y + 4z - 6x * y * z^2], [x, y, z], t)
+H = Homotopy([x^2 + y + z + 2t, 4x^2 * z^2 * y + 4z - 6x * y * z^2], t; variables = [x, y, z])
 ```
 """
 struct Homotopy
@@ -30,22 +32,25 @@ struct Homotopy
 end
 
 function Homotopy(
-        h::AbstractVector, vars::AbstractVector, t::Expression;
+        h::AbstractVector, t::Expression;
+        variables::AbstractVector = Expression[],
         parameters::AbstractVector = Expression[],
         compile::CompileMode.T = CompileMode.INTERPRETED,
     )::Homotopy
     exprs = as_expressions(h)
     is_variable(t) ||
         throw(ArgumentError("the path parameter must be a variable, got `$t`"))
-    declared_vars = collect(Expression, as_variables(vars))
     params = collect(Expression, as_variables(parameters))
-    contains_variable(declared_vars, t) &&
-        throw(ArgumentError("the path parameter `$t` is also listed as a variable"))
     contains_variable(params, t) &&
         throw(ArgumentError("the path parameter `$t` is also listed as a parameter"))
+    path_and_params = Expression[t; params]
+    declared_vars = isempty(variables) ? default_variables(exprs, path_and_params) :
+        collect(Expression, as_variables(variables))
+    contains_variable(declared_vars, t) &&
+        throw(ArgumentError("the path parameter `$t` is also listed as a variable"))
 
-    declared = Expression[declared_vars; t; params]
-    for v in variables(exprs)
+    declared = Expression[declared_vars; path_and_params]
+    for v in default_variables(exprs, Expression[])
         contains_variable(declared, v) || throw(
             ArgumentError(
                 "`$v` occurs in the homotopy but is neither a variable, the path " *
@@ -56,17 +61,19 @@ function Homotopy(
 
     F = System(
         exprs; variables = declared_vars,
-        parameters = Expression[t; params], compile = compile,
+        parameters = path_and_params, compile = compile,
     )
     return Homotopy(F, equation_scales(F))
 end
 
 Homotopy(
-    h::AbstractVector, vars::AbstractVector, t::MP.AbstractVariable;
+    h::AbstractVector, t::MP.AbstractVariable;
+    variables::AbstractVector = Expression[],
     parameters::AbstractVector = Expression[],
     compile::CompileMode.T = CompileMode.INTERPRETED,
 )::Homotopy = Homotopy(
-    h, vars, convert(Expression, t); parameters = parameters, compile = compile,
+    h, convert(Expression, t);
+    variables = variables, parameters = parameters, compile = compile,
 )
 
 Base.size(H::Homotopy)::Tuple{Int, Int} = size(H.system)
@@ -77,17 +84,17 @@ nparameters(H::Homotopy)::Int = nparameters(H.system) - 1
 variables(H::Homotopy)::Vector{Expression} = collect(Expression, variables(H.system))
 parameters(H::Homotopy)::Vector{Expression} =
     collect(Expression, @view parameters(H.system)[2:end])
-expressions(H::Homotopy)::Vector{Expression} = collect(Expression, polynomials(H.system))
+expressions(H::Homotopy)::Vector{Expression} = collect(Expression, expressions(H.system))
 equation_scales(H::Homotopy)::Vector{Float64} = H.equation_scales
 path_parameter(H::Homotopy)::Expression = parameters(H.system)[1]
 
 Base.:(==)(H::Homotopy, G::Homotopy)::Bool =
-    polynomials(H.system) == polynomials(G.system) &&
+    expressions(H.system) == expressions(G.system) &&
     variables(H.system) == variables(G.system) &&
     parameters(H.system) == parameters(G.system)
 
 function Base.show(io::IO, H::Homotopy)
-    exprs = polynomials(H.system)
+    exprs = expressions(H.system)
     if get(io, :compact, false) === true
         print(io, "[")
         join(io, exprs, ", ")
@@ -119,7 +126,7 @@ equations `H` was built from, not just the one applied here.
 
 ```julia
 @var x y t a
-H = Homotopy([x^2 - a * t - 1, y - t], [x, y], t; parameters = [a])
+H = Homotopy([x^2 - a * t - 1, y - t], t; variables = [x, y], parameters = [a])
 solve(fix_parameters(H, [3]), [[2.0 + 0im, 1]])
 ```
 """
@@ -127,8 +134,8 @@ function fix_parameters(H::Homotopy, p::AbstractVector{<:Number})::Homotopy
     values = parameter_values(H, p)
     params = parameters(H)
     G = Homotopy(
-        [subs(e, params => values) for e in polynomials(H.system)],
-        variables(H), path_parameter(H); compile = compile_mode(H.system),
+        [subs(e, params => values) for e in expressions(H.system)],
+        path_parameter(H); variables = variables(H), compile = compile_mode(H.system),
     )
     return Homotopy(G.system, H.equation_scales .* G.equation_scales)
 end

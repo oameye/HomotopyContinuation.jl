@@ -127,8 +127,10 @@ using LinearAlgebra: det, dot
         @var x y z a
         @test degree(x^2 * y + 1, [x, y]) == 3
         @test degree(a^5 * x, [x]) == 1
-        @test degree(1 / x, [x]) == -1
-        @test degree(sqrt(x), [x]) == -1
+        @test_throws ArgumentError degree(1 / x, [x])
+        @test_throws ArgumentError degree(sqrt(x), [x])
+        @test !is_polynomial(1 / x, [x])
+        @test is_polynomial(sqrt(a) * x^2, [x])
         @test degree(sqrt(a) * x^2, [x]) == 2
         @test degree((x^2 + y^2 - z) / a, [x, y, z]) == 2
 

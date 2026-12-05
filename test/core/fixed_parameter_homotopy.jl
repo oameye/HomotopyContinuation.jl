@@ -62,6 +62,7 @@ Base.size(::_ParameterFreeHomotopy) = (1, 1)
     @test_throws ArgumentError fix_parameters(H, [1, 2])
     H0 = _ParameterFreeHomotopy()
     @test nparameters(H0) == 0
+    @test isempty(variables(H0))
     @test_throws ArgumentError fix_parameters(H0, [1])
 end
 

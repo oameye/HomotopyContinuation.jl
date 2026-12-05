@@ -115,3 +115,31 @@ using DynamicPolynomials: @polyvar
         @test steps(path) < 100
     end
 end
+
+@testset "Tracker, EndgameTracker, track and track!" begin
+    @var x t
+    H = Homotopy([x^2 - (1 + 3t)], t)
+
+    tracker = Tracker(H; options = TrackerOptions(; max_steps = 500))
+    @test track!(tracker, [2.0], 1.0, 0.5) == HomotopyContinuation.TrackerCode.TRACKER_SUCCESS
+    r = track(tracker, [2.0], 1.0, 0.5)
+    @test is_success(r)
+    @test solution(r) ≈ [sqrt(2.5)] atol = 1.0e-10
+    @test start_solution(r) == [2.0]
+
+    eg = EndgameTracker(H; options = EndgameOptions(; endgame_start = 0.05))
+    @test track!(eg, [2.0]) == HomotopyContinuation.EndgameCode.SUCCESS
+    r = track(eg, ComplexF64[-2])
+    @test is_success(r)
+    @test solution(r) ≈ [-1.0] atol = 1.0e-10
+
+    # A double root at t = 0 needs the endgame.
+    G = Homotopy([x^2 - t], t)
+    r = track(EndgameTracker(Tracker(G)), [1.0])
+    @test is_success(r)
+    @test is_singular(r)
+    @test abs(only(solution(r))) < 1.0e-6
+
+    @var a
+    @test_throws ArgumentError Tracker(Homotopy([x^2 - a * t], t; parameters = [a]))
+end

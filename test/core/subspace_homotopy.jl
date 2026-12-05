@@ -1,7 +1,7 @@
 using Test, Random
 using LinearAlgebra: I, norm
 using HomotopyContinuation
-using HomotopyContinuation: TaylorVector
+using HomotopyContinuation: TaylorVector, evaluate!, evaluate_and_jacobian!, taylor!
 using DynamicPolynomials: @polyvar, differentiate
 
 @static if VERSION < v"1.11"
@@ -192,8 +192,10 @@ include("../helpers/solution_sets.jl")
         F = System(polys; variables = x)
         A = rand_subspace(4; codim = 2)
         B = rand_subspace(4; codim = 2)
-        H = ExtrinsicSubspaceHomotopy(F, A, B; gamma = one(ComplexF64))
+        H = ExtrinsicSubspaceHomotopy(F, A, B; gamma = 1)
         @test size(H) == (4, 4)
+        @test_throws ArgumentError ExtrinsicSubspaceHomotopy(F, A, B; gamma = 0)
+        @test_throws ArgumentError IntrinsicSubspaceHomotopy(F, A, B; gamma = NaN)
         on(L) = intrinsic(L).A * randn(ComplexF64, 2) .+ intrinsic(L).b
 
         # The system rows are F itself for every t; the slice rows vanish on A at
@@ -231,4 +233,15 @@ include("../helpers/solution_sets.jl")
             @test hom_taylor(H, X, t0, K) ≈ cauchy_hom_taylor(H, X, t0, K) rtol = 1.0e-8
         end
     end
+end
+
+@testset "with_linear_subspace_homotopy follows coords" begin
+    @polyvar x y z
+    F = System([x^2 + y^2 + z^2 - 1])
+    V = rand_subspace(3; dim = 1)
+    W = rand_subspace(3; dim = 1)
+    kind(coords) = with_linear_subspace_homotopy(H -> typeof(H), F, V, W; coords, gamma = 1)
+    @test kind(SubspaceCoords.AUTO) == IntrinsicSubspaceHomotopy
+    @test kind(SubspaceCoords.INTRINSIC) == IntrinsicSubspaceHomotopy
+    @test kind(SubspaceCoords.EXTRINSIC) == ExtrinsicSubspaceHomotopy
 end

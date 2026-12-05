@@ -18,8 +18,9 @@ private fixed-size storage types. During residual refinement, `x` may carry
 extended-precision scalar values, so implementations should not unnecessarily
 restrict its element type.
 
-For a parameterized custom homotopy, define `parameters(H)` (or `nparameters(H)`
-directly) and the corresponding methods with a final parameter vector `p`, then
+A subtype may name its variables by defining `variables(H)`; the default is an
+empty vector. For a parameterized custom homotopy, define `parameters(H)` (or
+`nparameters(H)` directly) and the corresponding methods with a final parameter vector `p`, then
 bind values with [`fix_parameters`](@ref) before tracking.
 
 [`set_solution!`](@ref) and [`get_solution!`](@ref) are optional coordinate
@@ -50,23 +51,48 @@ Number of parameters. Default: 0.
 nparameters(::AbstractSystem)::Int = 0
 
 """
-    evaluate!(u, F::AbstractSystem, x, p) -> nothing
+    evaluate!(u, H, x, t) -> nothing
+    evaluate!(u, H, x, t, p) -> nothing
 
-Evaluate F at (x, p), writing result into u.
+Write the value `H(x, t)` of the homotopy `H` into the complex vector `u`, one
+entry per equation. The second form takes the parameter values `p` of a
+parameterized homotopy. `x` may hold extended-precision complex entries during
+residual refinement; `u` holds `ComplexF64` entries.
+
+This is the in-place kernel a user-defined [`AbstractHomotopy`](@ref) implements;
+[`evaluate`](@ref) is the allocating call for systems and homotopies.
 """
 function evaluate! end
 
 """
-    evaluate_and_jacobian!(u, U, F::AbstractSystem, x, p) -> nothing
+    evaluate_and_jacobian!(u, U, H, x, t) -> nothing
+    evaluate_and_jacobian!(u, U, H, x, t, p) -> nothing
 
-Evaluate F and its Jacobian at (x, p), writing into u and U.
+Write the value `H(x, t)` into the complex vector `u` and the Jacobian of `H` in
+`x` into the complex matrix `U`, both in one call because they share most of the
+work. The second form takes the parameter values `p` of a parameterized
+homotopy.
+
+This is the in-place kernel a user-defined [`AbstractHomotopy`](@ref) implements;
+[`jacobian`](@ref) is the allocating call for systems and homotopies.
 """
 function evaluate_and_jacobian! end
 
 """
-    taylor!(u, ::Val{K}, F::AbstractSystem, tx, p) -> nothing
+    taylor!(u, Val(K), H, tx, t) -> nothing
+    taylor!(u, Val(K), H, tx, t, p) -> nothing
 
-Compute order-K Taylor coefficient of F.
+Write into the complex vector `u` the coefficient of `s^K` of
+`s ↦ H(x(s), t + s)`, for `K = 1, 2, 3`, where `x(s)` is the series given by `tx`.
+
+- `K = 1`: `tx` is the point `x` itself, a plain vector, and `u` is the
+  derivative `∂H/∂t(x, t)`.
+- `K = 2, 3`: `tx` is a [`TaylorVector`](@ref) holding the coefficients
+  `x₀, …, x_K` of `x(s)`. The predictor passes `x_K = 0` and solves for it.
+
+The second form takes the parameter values `p` of a parameterized homotopy.
+This is the in-place kernel a user-defined [`AbstractHomotopy`](@ref) implements
+for the predictor.
 """
 function taylor! end
 
@@ -85,6 +111,9 @@ Base.length(H::AbstractHomotopy)::Int = size(H, 1)
 
 """Number of variables tracked by `H`, inferred from `size(H)`."""
 nvariables(H::AbstractHomotopy)::Int = size(H, 2)
+
+"""Symbolic variables of `H`. A homotopy that does not name its variables returns none."""
+variables(::AbstractHomotopy)::Vector{Expression} = Expression[]
 
 """Symbolic external parameters of `H`. Parameter-free homotopies return none."""
 parameters(::AbstractHomotopy)::Vector{Expression} = Expression[]
@@ -126,11 +155,20 @@ function clone_homotopy end
 clone_homotopy(H::AbstractHomotopy) = deepcopy(H)
 
 """
-    start_parameters!(H::AbstractHomotopy, p) -> nothing
+    start_parameters!(H, p) -> nothing
+
+Move the start (`t = 1`) end of `H` to `p`, keeping its target: parameter values
+for a [`ParameterHomotopy`](@ref), a [`LinearSubspace`](@ref) for a subspace
+homotopy. See [`set_parameters!`](@ref) and [`set_subspaces!`](@ref) for both
+ends at once. A user-defined [`AbstractHomotopy`](@ref) that a parameter sweep
+retargets implements it; the default does nothing.
 """
 start_parameters!(::AbstractHomotopy, ::AbstractVector)::Nothing = nothing
 
 """
-    target_parameters!(H::AbstractHomotopy, p) -> nothing
+    target_parameters!(H, q) -> nothing
+
+Move the target (`t = 0`) end of `H` to `q`, keeping its start; otherwise as
+[`start_parameters!`](@ref).
 """
 target_parameters!(::AbstractHomotopy, ::AbstractVector)::Nothing = nothing

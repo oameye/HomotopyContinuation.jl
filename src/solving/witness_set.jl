@@ -431,7 +431,7 @@ function solve(
     # dim(L) = n - variety_dim, i.e. codim(L) = variety_dim. A zero-dimensional
     # variety is sliced with the whole space (codim-0 subspace).
     L = variety_dim == 0 ? full_subspace(n) :
-        rand_subspace(rng, n; codim = variety_dim, affine = !projective)
+        rand_subspace(rng, n; codim = variety_dim, linear = projective)
     # `rng` and not a fresh one from `seed`: the chart drawn downstream must be
     # independent of the `L` just drawn from the same stream.
     return witness_set(F, L, rng, alg, exec)
@@ -452,8 +452,14 @@ function solve(
     x = monodromy_start_pair(G, rng).x
     projective = is_homogeneous(G)
     # The subspace takes the dimensions complementary to the component's.
-    subspace_dim = alg.codim < 0 ? -1 : alg.codim + Int(projective)
-    L = rand_subspace(rng, x; dim = subspace_dim, codim = alg.dim, affine = !projective)
+    n = length(x)
+    L = if alg.codim < 0
+        rand_subspace(rng, n; codim = alg.dim, linear = projective, through = x)
+    elseif alg.dim < 0
+        rand_subspace(rng, n; dim = alg.codim + Int(projective), linear = projective, through = x)
+    else
+        throw(ArgumentError("Both `dim` and `codim` specified; give exactly one."))
+    end
     result = monodromy_subspace(G, [x], L, solver, exec, rng)
     solver.warning && !is_success(result) && @warn(
         "Monodromy stopped with $(return_code(result)) before the trace test " *

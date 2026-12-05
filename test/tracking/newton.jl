@@ -29,14 +29,14 @@ using HomotopyContinuation
     @testset "iteration and first-step guards report their public outcomes" begin
         limited = newton(F, [root + 0.05, root - 0.05]; max_iters = 1)
         @test !is_success(limited)
-        @test limited.return_code == NewtonReturnCode.NEWTON_MAX_ITERS
+        @test return_code(limited) == NewtonReturnCode.NEWTON_MAX_ITERS
         @test limited.iters == 1
 
         rejected = newton(
             F, [root + 0.05, root - 0.05]; max_abs_norm_first_update = 1.0e-6,
         )
         @test !is_success(rejected)
-        @test rejected.return_code == NewtonReturnCode.NEWTON_REJECTED
+        @test return_code(rejected) == NewtonReturnCode.NEWTON_REJECTED
     end
 
     @testset "consistent overdetermined problem converges by least squares" begin
