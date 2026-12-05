@@ -116,8 +116,20 @@ end
 @testset "atan with an infinite argument lands in the Float64 quadrant" begin
     for y in (Inf, -Inf, 1.0, -1.0), x in (Inf, -Inf, 1.0, -1.0)
         isinf(y) || isinf(x) || continue
-        @test Float64(atan(DoubleF64(y), DoubleF64(x))) == atan(y, x)
+        @test Float64(atan(DoubleF64(y), DoubleF64(x))) === atan(y, x)
     end
+end
+
+@testset "integers convert exactly" begin
+    for n in (2^53 + 1, -(2^53 + 1), typemax(Int64), typemin(Int64), typemax(UInt64), big(2)^70 + 1, Int128(2)^90 - 1)
+        d = DoubleF64(n)
+        @test big(d.hi) + big(d.lo) == n
+        @test d == n && isequal(d, n)
+        @test !(d < n) && !(n < d)
+    end
+    @test DoubleF64(2^53) != 2^53 + 1
+    @test DoubleF64(2^53) < 2^53 + 1
+    @test DoubleF64(7) === DoubleF64(7.0)
 end
 
 @testset "infinite and NaN values" begin

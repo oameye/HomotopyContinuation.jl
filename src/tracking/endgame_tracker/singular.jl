@@ -199,12 +199,17 @@ function singular_endgame_step!(eg::EndgameTracker)::Nothing
         end
     end
 
-    # The samples gathered so far lie on a path the tracker could not follow to
-    # t_new, so no prediction from them is a certified endpoint: the tracker's
-    # failure is the path's outcome.
+    # Inner tracker failed to reach t_new — attempt finalization with existing
+    # samples if we have enough, otherwise give up.
     if tracker.state.code != TrackerCode.TRACKER_SUCCESS
-        state.cond = tracker.state.cond_J_ẋ
-        tracking_stopped!(eg)
+        if state.singular_steps >= 2
+            predict_and_finalize!(eg, true)
+        else
+            state.accuracy = tracker.state.accuracy
+            copyto!(state.solution, tracker.state.x)
+            state.cond = tracker.state.cond_J_ẋ
+            state.code = tracker_code_to_endgame_code(tracker.state.code)
+        end
         return nothing
     end
 

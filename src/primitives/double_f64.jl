@@ -108,8 +108,18 @@ function DoubleF64(x::Float16)
     return DoubleF64(convert(Float64, x), 0.0)
 end
 
+# Integers below 2^53 in magnitude are exact in `hi`. A larger one leaves an
+# integer remainder of at most half an ulp of `hi`, which `lo` holds exactly.
 function DoubleF64(x::Integer)
-    return DoubleF64(convert(Float64, x), 0.0)
+    hi = convert(Float64, x)
+    (abs(hi) < 0x1p53 || !isfinite(hi)) && return DoubleF64(hi, 0.0)
+    return DoubleF64(hi, convert(Float64, x - trunc(BigInt, hi)))
+end
+
+function DoubleF64(x::Union{Int64, UInt64})
+    hi = convert(Float64, x)
+    abs(hi) < 0x1p53 && return DoubleF64(hi, 0.0)
+    return DoubleF64(hi, convert(Float64, Int128(x) - trunc(Int128, hi)))
 end
 
 function DoubleF64(x::BigFloat)
@@ -888,7 +898,7 @@ function Base.atan(y::DoubleF64, x::DoubleF64)::DoubleF64
         sx = isinf(x) ? sign(x.hi) : 0.0
         iszero(sx) && return sy > 0.0 ? double_pi2 : -double_pi2
         if iszero(sy)
-            sx > 0.0 && return zero(DoubleF64)
+            sx > 0.0 && return DoubleF64(copysign(0.0, y.hi))
             return signbit(y) ? -double_pi : double_pi
         end
         sx == sy && return sy > 0.0 ? double_pi4 : -double_3pi4

@@ -122,8 +122,9 @@ seed(r::MonodromyResult)::UInt32 = r.seed
 """
     trace(result::MonodromyResult)
 
-Return the result of the trace test computed during the monodromy, or `NaN`
-when no trace test ran (it applies to subspace monodromy only).
+Return the result of the trace test computed during the monodromy. It is `NaN`
+when no trace test ran (it applies to subspace monodromy only) and when the test
+is inconclusive because a path of the loop is missing from the sum.
 """
 trace(r::MonodromyResult)::Float64 = r.trace
 

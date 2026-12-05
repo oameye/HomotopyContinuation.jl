@@ -113,6 +113,9 @@ Base.length(w::WeightedNorm) = length(w.weights)
 # NaN norm in this and the three kernels below; `@fastmath max` would drop it.
 # ---------------------------------------------------------------------------
 
+@noinline throw_length_mismatch(n::Integer, m::Integer) =
+    throw(DimensionMismatch("expected length $n, got length $m"))
+
 """
     inf_norm(x::AbstractVector)
 
@@ -121,7 +124,9 @@ Uses `abs2` for speed; falls back to `abs` when the largest squared modulus
 overflows or underflows.
 """
 @inline function inf_norm(x::AbstractVector)
+    Base.require_one_based_indexing(x)
     n = length(x)
+    n == 0 && return zero(float(real(eltype(x))))
     @inbounds dmax = abs2(x[1])
     for i in 2:n
         @inbounds dᵢ = abs2(x[i])
@@ -148,7 +153,10 @@ end
 Compute the infinity-norm distance ``\\max_i |x_i - y_i|``.
 """
 @inline function inf_distance(x::AbstractVector, y::AbstractVector)
+    Base.require_one_based_indexing(x, y)
     n = length(x)
+    length(y) == n || throw_length_mismatch(n, length(y))
+    n == 0 && return zero(float(real(promote_type(eltype(x), eltype(y)))))
     @inbounds dmax = abs2(x[1] - y[1])
     for i in 2:n
         @inbounds dᵢ = abs2(x[i] - y[i])
@@ -175,8 +183,11 @@ end
 Compute ``||D^{-1}x||_\\infty = \\max_i |x_i / w_i|``.
 """
 @inline function weighted_norm(x::AbstractVector, w::WeightedNorm)
+    Base.require_one_based_indexing(x)
     n = length(x)
     weights = w.weights
+    length(weights) == n || throw_length_mismatch(n, length(weights))
+    n == 0 && return zero(float(real(eltype(x))))
     @inbounds dmax = abs2(x[1] / weights[1])
     for i in 2:n
         @inbounds dᵢ = abs2(x[i] / weights[i])
@@ -207,8 +218,12 @@ Compute ``||D^{-1}(x-y)||_\\infty = \\max_i |(x_i - y_i) / w_i|``.
         y::AbstractVector,
         w::WeightedNorm,
     )
+    Base.require_one_based_indexing(x, y)
     n = length(x)
     weights = w.weights
+    length(y) == n || throw_length_mismatch(n, length(y))
+    length(weights) == n || throw_length_mismatch(n, length(weights))
+    n == 0 && return zero(float(real(promote_type(eltype(x), eltype(y)))))
     @inbounds dmax = abs2((x[1] - y[1]) / weights[1])
     for i in 2:n
         @inbounds dᵢ = abs2((x[i] - y[i]) / weights[i])

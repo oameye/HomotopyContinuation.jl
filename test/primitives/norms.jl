@@ -37,3 +37,13 @@ end
     @test isnan(inf_norm([1.0e-300, NaN]))
     @test inf_norm([1.0, Inf, 2.0]) == Inf
 end
+
+@testset "norm kernels check their arguments" begin
+    w = WeightedNorm(3)
+    @test inf_norm(Float64[]) === 0.0
+    @test inf_distance(ComplexF64[], ComplexF64[]) === 0.0
+    @test_throws DimensionMismatch inf_distance([1.0, 5.0, 7.0], [1.0])
+    @test_throws DimensionMismatch weighted_norm([1.0, 2.0], w)
+    @test_throws DimensionMismatch weighted_distance([1.0, 2.0, 3.0], [1.0], w)
+    @test_throws DimensionMismatch weighted_distance([1.0, 2.0], [1.0, 2.0], w)
+end
