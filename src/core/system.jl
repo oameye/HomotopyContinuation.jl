@@ -1,7 +1,7 @@
 ## System — compiled polynomial system with cached interpreter pipeline.
 #
 # The System constructor runs the full pipeline:
-#   Expression → SExpr → CSE → InstructionSequence → Interpreters → FunctionWrappers
+#   Expression → SExpr → CSE → SystemSpec → `lower` → SystemEvaluator
 # MultivariatePolynomials input is converted to `Expression` first, so one concrete
 # `System` serves every front-end.
 abstract type SystemShape end
@@ -45,8 +45,7 @@ struct System
     group_degrees::Matrix{Int}
     is_homogeneous::Bool
     _support_coefficients::LazyRef{SupportCoefficients}
-    _interp_f64::Interpreter{Vector{ComplexF64}}
-    _interp_jac::Interpreter{Vector{ComplexF64}}
+    spec::SystemSpec
     compile_mode::CompileMode.T
 end
 
@@ -59,14 +58,21 @@ function System(
         compile::CompileMode.T = CompileMode.INTERPRETED,
         variable_groups::Vector{Vector{Int}} = Vector{Int}[],
     )::System
-    neqs = length(polys)
-    nvars = length(variables)
-    nparams = length(parameters)
-    normalized, lowered = lower_input(polys, variables, parameters)
-    isempty(variable_groups) ||
-        (lowered = group_input(lowered, normalized, variables, variable_groups))
+    normalized, scales = normalize_expressions(polys)
+    degrees, is_homogeneous = expression_degrees(normalized, variables)
+    group_degrees = Matrix{Int}(undef, 0, 0)
+    isempty(variable_groups) || (
+        (group_degrees, is_homogeneous) =
+            variable_group_degrees(normalized, variables, variable_groups)
+    )
+    spec = SystemSpec(
+        build_instruction_sequence_from_expressions(normalized, variables, parameters, false),
+        build_instruction_sequence_from_expressions(normalized, variables, parameters, true),
+        (length(polys), length(variables)), length(parameters),
+    )
     return build_system(
-        compile, normalized, variables, parameters, lowered, neqs, nvars, nparams,
+        compile, normalized, parameters, variables, spec, degrees, scales,
+        variable_groups, group_degrees, is_homogeneous,
     )
 end
 
@@ -239,7 +245,7 @@ must not be mutated.
 instruction_sequences(
     F::System,
 )::@NamedTuple{evaluate::InstructionSequence, jacobian::InstructionSequence} =
-    (evaluate = F._interp_f64.sequence, jacobian = F._interp_jac.sequence)
+    (evaluate = F.spec.eval_sequence, jacobian = F.spec.jacobian_sequence)
 
 """
     copy(F::System) -> System
@@ -251,9 +257,7 @@ equations and instruction sequences are shared with `F`.
 Base.copy(F::System)::System = System(
     F.polys, F.parameters, F.variables, clone_system_evaluator(F.evaluator),
     F.degrees, F.equation_scales, F.nvars, F.nparams, F.variable_groups,
-    F.group_degrees, F.is_homogeneous, LazyRef{SupportCoefficients}(),
-    Interpreter(Vector{ComplexF64}, F._interp_f64.sequence),
-    Interpreter(Vector{ComplexF64}, F._interp_jac.sequence),
+    F.group_degrees, F.is_homogeneous, LazyRef{SupportCoefficients}(), F.spec,
     F.compile_mode,
 )
 
@@ -326,64 +330,22 @@ end
 end
 
 
-## ── Front-end lowering ──────────────────────────────────────────────────────
+## ── Variable group degrees ──────────────────────────────────────────────────
 
-"""
-Everything the builder needs from the input, independent of its representation.
-"""
-struct LoweredInput
-    seq_eval::InstructionSequence
-    seq_jac::InstructionSequence
-    degrees::Vector{Int}
-    is_homogeneous::Bool
-    # factor each input equation was divided by
-    scales::Vector{Float64}
-    variable_groups::Vector{Vector{Int}}
-    group_degrees::Matrix{Int}
-end
-
-LoweredInput(
-    seq_eval::InstructionSequence, seq_jac::InstructionSequence, degrees::Vector{Int},
-    is_homogeneous::Bool, scales::Vector{Float64},
-) = LoweredInput(
-    seq_eval, seq_jac, degrees, is_homogeneous, scales,
-    Vector{Int}[], Matrix{Int}(undef, 0, 0),
-)
-
-lowered_input(sys::System)::LoweredInput = LoweredInput(
-    sys._interp_f64.sequence, sys._interp_jac.sequence, sys.degrees,
-    sys.is_homogeneous, sys.equation_scales, sys.variable_groups, sys.group_degrees,
-)
-
-@noinline function group_input(
-        lowered::LoweredInput, polys::Vector{Expression}, variables::Vector{Expression},
+# One row of degrees per group, and whether every equation is homogeneous in
+# every group separately.
+@noinline function variable_group_degrees(
+        polys::Vector{Expression}, variables::Vector{Expression},
         groups::Vector{Vector{Int}},
-    )::LoweredInput
-    D = Matrix{Int}(undef, length(groups), length(lowered.degrees))
+    )::Tuple{Matrix{Int}, Bool}
+    D = Matrix{Int}(undef, length(groups), length(polys))
     homogeneous = true
     for (j, group) in enumerate(groups)
         degs, hom = expression_degrees(polys, variables[group])
         D[j, :] .= degs
         homogeneous &= hom
     end
-    return LoweredInput(
-        lowered.seq_eval, lowered.seq_jac, lowered.degrees, homogeneous,
-        lowered.scales, groups, D,
-    )
-end
-
-function lower_input(
-        exprs::Vector{Expression},
-        vars::Vector{Expression},
-        params::Vector{Expression},
-    )::Tuple{Vector{Expression}, LoweredInput}
-    normalized, scales = normalize_expressions(exprs)
-    degs, is_homogeneous = expression_degrees(normalized, vars)
-    return normalized, LoweredInput(
-            build_instruction_sequence_from_expressions(normalized, vars, params, false),
-            build_instruction_sequence_from_expressions(normalized, vars, params, true),
-            degs, is_homogeneous, scales,
-        )
+    return D, homogeneous
 end
 
 ## ── Polynomial normalization ────────────────────────────────────────────────
@@ -435,255 +397,17 @@ end
 ## ── System assembly ─────────────────────────────────────────────────────────
 
 function build_system(
-        compile::CompileMode.T, polys::Vector{Expression}, variables::Vector{Expression},
-        parameters::Vector{Expression}, lowered::LoweredInput,
-        neqs::Int, nvars::Int, nparams::Int,
+        compile::CompileMode.T, polys::Vector{Expression}, parameters::Vector{Expression},
+        variables::Vector{Expression}, spec::SystemSpec, degrees::Vector{Int},
+        scales::Vector{Float64}, variable_groups::Vector{Vector{Int}},
+        group_degrees::Matrix{Int}, is_homogeneous::Bool,
     )::System
-    strategy = compile == CompileMode.INTERPRETED ? InterpretedCompile() :
-        compile == CompileMode.COMPILED ? CompiledCompile() : CompiledAllCompile()
-    return build_compiled_system(
-        strategy, polys, variables, parameters, lowered, neqs, nvars, nparams,
-    )
-end
-
-@noinline function build_compiled_system(
-        strategy::C,
-        polys::Vector{Expression},
-        variables::Vector{Expression},
-        parameters::Vector{Expression},
-        lowered::LoweredInput,
-        neqs::Int,
-        nvars::Int,
-        nparams::Int,
-    )::System where {C <: SystemCompileStrategy}
-    seq_eval = lowered.seq_eval
-    seq_jac = lowered.seq_jac
-
-    interp_f64 = Interpreter(Vector{ComplexF64}, seq_eval)
-    interp_jac = Interpreter(Vector{ComplexF64}, seq_jac)
-
-    evaluator = build_mode_evaluator(
-        strategy, interp_f64, interp_jac, neqs, nvars, nparams,
-    )
-    M = compile_mode_of(strategy)
-
     return System(
         FSVec{Expression}(copy(polys)),
         FSVec{Expression}(copy(parameters)),
         FSVec{Expression}(copy(variables)),
-        evaluator, lowered.degrees, lowered.scales, nvars, nparams,
-        lowered.variable_groups, lowered.group_degrees, lowered.is_homogeneous,
-        LazyRef{SupportCoefficients}(),
-        interp_f64, interp_jac,
-        M,
-    )
-end
-
-@inline compile_mode_of(::InterpretedCompile) = CompileMode.INTERPRETED
-@inline compile_mode_of(::CompiledCompile) = CompileMode.COMPILED
-@inline compile_mode_of(::CompiledAllCompile) = CompileMode.COMPILED_ALL
-
-function build_mode_evaluator(
-        ::InterpretedCompile,
-        interp_f64::Interpreter{Vector{ComplexF64}},
-        interp_jac::Interpreter{Vector{ComplexF64}},
-        neqs::Int, nvars::Int, nparams::Int,
-    )::SystemEvaluator
-    seq_eval = interp_f64.sequence
-    return build_system_evaluator(
-        interp_f64,
-        Interpreter(Vector{ComplexDF64}, seq_eval),
-        interp_jac,
-        Interpreter(Vector{TruncatedTaylorSeries{2, ComplexF64}}, seq_eval),
-        Interpreter(Vector{TruncatedTaylorSeries{3, ComplexF64}}, seq_eval),
-        Interpreter(Vector{TruncatedTaylorSeries{4, ComplexF64}}, seq_eval),
-        neqs, nvars, nparams,
-    )
-end
-
-function build_mode_evaluator(
-        mode::Union{CompiledCompile, CompiledAllCompile},
-        interp_f64::Interpreter{Vector{ComplexF64}},
-        interp_jac::Interpreter{Vector{ComplexF64}},
-        neqs::Int, nvars::Int, nparams::Int,
-    )::SystemEvaluator
-    return CompiledCloner(
-        mode, interp_f64.sequence, interp_jac.sequence, neqs, nvars, nparams,
-    )()
-end
-
-# One cloner per compile mode: the sequences are the whole recipe, the tapes
-# around them are what must not be shared.
-
-struct InterpretedCloner
-    seq_eval::InstructionSequence
-    seq_jac::InstructionSequence
-    neqs::Int
-    nvars::Int
-    nparams::Int
-end
-
-function (c::InterpretedCloner)()::SystemEvaluator
-    seq_eval, seq_jac = c.seq_eval, c.seq_jac
-    return build_system_evaluator(
-        Interpreter(Vector{ComplexF64}, seq_eval),
-        Interpreter(Vector{ComplexDF64}, seq_eval),
-        Interpreter(Vector{ComplexF64}, seq_jac),
-        Interpreter(Vector{TruncatedTaylorSeries{2, ComplexF64}}, seq_eval),
-        Interpreter(Vector{TruncatedTaylorSeries{3, ComplexF64}}, seq_eval),
-        Interpreter(Vector{TruncatedTaylorSeries{4, ComplexF64}}, seq_eval),
-        c.neqs, c.nvars, c.nparams,
-    )
-end
-
-struct CompiledCloner{M <: Union{CompiledCompile, CompiledAllCompile}}
-    mode::M
-    seq_eval::InstructionSequence
-    seq_jac::InstructionSequence
-    neqs::Int
-    nvars::Int
-    nparams::Int
-end
-
-function (c::CompiledCloner)()::SystemEvaluator
-    seq_eval = c.seq_eval
-    return build_compiled_evaluator(
-        c.mode, seq_eval, c.seq_jac,
-        Interpreter(Vector{ComplexDF64}, seq_eval),
-        clone_taylor_fws(c.mode, seq_eval),
-        c.neqs, c.nvars, c.nparams,
-    )
-end
-
-clone_taylor_fws(::CompiledCompile, seq_eval::InstructionSequence) =
-    build_taylor_fws(
-    Interpreter(Vector{TruncatedTaylorSeries{2, ComplexF64}}, seq_eval),
-    Interpreter(Vector{TruncatedTaylorSeries{3, ComplexF64}}, seq_eval),
-    Interpreter(Vector{TruncatedTaylorSeries{4, ComplexF64}}, seq_eval),
-)
-
-clone_taylor_fws(::CompiledAllCompile, seq_eval::InstructionSequence) =
-    build_taylor_fws(seq_eval)
-
-@noinline function execute_eval_fw!(
-        u::AbstractVector, interp::Interpreter, x::AbstractVector, p::AbstractVector,
-    )::Nothing
-    if isempty(interp.sequence.parameters_range)
-        load_inputs!(interp, x)
-    else
-        load_inputs!(interp, x, p)
-    end
-    execute_eval!(u, interp)
-    return nothing
-end
-
-@noinline function execute_jac_fw!(
-        u::AbstractVector, U::AbstractMatrix, interp::Interpreter,
-        x::AbstractVector, p::AbstractVector,
-    )::Nothing
-    if isempty(interp.sequence.parameters_range)
-        load_inputs!(interp, x)
-    else
-        load_inputs!(interp, x, p)
-    end
-    execute_jac!(u, U, interp)
-    return nothing
-end
-
-function interpreted_df64_fws(interp_df64::Interpreter{Vector{ComplexDF64}})
-    return (
-        SysEvalDF64FW((u, x, p) -> (execute_eval_fw!(u, interp_df64, x, p); nothing)),
-        SysEvalDF64OutFW((u, x, p) -> (execute_eval_fw!(u, interp_df64, x, p); nothing)),
-    )
-end
-
-function build_interpreted_evaluation_fws(
-        interp_f64::Interpreter{Vector{ComplexF64}},
-        interp_df64::Interpreter{Vector{ComplexDF64}},
-        interp_jac::Interpreter{Vector{ComplexF64}},
-    )
-    return (
-        SysEvalFW(
-            (u, x, p) -> (execute_eval_fw!(u, interp_f64, x, p); nothing),
-        ),
-        interpreted_df64_fws(interp_df64)...,
-        SysEvalJacFW(
-            (u, U, x, p) -> (execute_jac_fw!(u, U, interp_jac, x, p); nothing),
-        ),
-    )
-end
-
-function build_system_evaluator(
-        interp_f64::Interpreter{Vector{ComplexF64}},
-        interp_df64::Interpreter{Vector{ComplexDF64}},
-        interp_jac::Interpreter{Vector{ComplexF64}},
-        interp_t1::Interpreter{Vector{TruncatedTaylorSeries{2, ComplexF64}}},
-        interp_t2::Interpreter{Vector{TruncatedTaylorSeries{3, ComplexF64}}},
-        interp_t3::Interpreter{Vector{TruncatedTaylorSeries{4, ComplexF64}}},
-        neqs::Int,
-        nvars::Int,
-        nparams::Int,
-    )::SystemEvaluator
-    taylor_1 = SysTaylor1FW(
-        (u, tx, p) -> (execute_taylor!(u, Val(1), interp_t1, tx, p); nothing),
-    )
-    taylor_2 = SysTaylor2FW(
-        (u, tx, p) -> (execute_taylor!(u, Val(2), interp_t2, tx, p); nothing),
-    )
-    taylor_3 = SysTaylor3FW(
-        (u, tx, p) -> (execute_taylor!(u, Val(3), interp_t3, tx, p); nothing),
-    )
-    param_taylor = iszero(nparams) ?
-        build_zero_parameter_taylor_fws(
-            taylor_1, taylor_2, taylor_3, interp_t1, interp_t2, interp_t3,
-        ) :
-        build_parameter_taylor_fws(
-            taylor_1, taylor_2, taylor_3, interp_t1, interp_t2, interp_t3,
-        )
-    evaluation_fws = build_interpreted_evaluation_fws(
-        interp_f64, interp_df64, interp_jac,
-    )
-    clone = SystemFactory(
-        InterpretedCloner(
-            interp_f64.sequence, interp_jac.sequence, neqs, nvars, nparams,
-        ),
-    )
-    return SystemEvaluator(
-        evaluation_fws...,
-        taylor_1,
-        taylor_2,
-        taylor_3,
-        param_taylor...,
-        (neqs, nvars),
-        nparams,
-        clone,
-    )
-end
-
-function build_zero_parameter_taylor_fws(
-        taylor_1::SysTaylor1FW,
-        taylor_2::SysTaylor2FW,
-        taylor_3::SysTaylor3FW,
-        ::Interpreter{Vector{TruncatedTaylorSeries{2, ComplexF64}}},
-        ::Interpreter{Vector{TruncatedTaylorSeries{3, ComplexF64}}},
-        ::Interpreter{Vector{TruncatedTaylorSeries{4, ComplexF64}}},
-    )
-    return (
-        SysTaylor1ParamFW((u, tx, ::TaylorVector{2, ComplexF64}) -> (taylor_1(u, tx, EMPTY_PARAMS); nothing)),
-        SysTaylor2ParamFW((u, tx, ::TaylorVector{3, ComplexF64}) -> (taylor_2(u, tx, EMPTY_PARAMS); nothing)),
-        SysTaylor3ParamFW((u, tx, ::TaylorVector{4, ComplexF64}) -> (taylor_3(u, tx, EMPTY_PARAMS); nothing)),
-    )
-end
-
-function build_parameter_taylor_fws(
-        ::SysTaylor1FW, ::SysTaylor2FW, ::SysTaylor3FW,
-        interp_t1::Interpreter{Vector{TruncatedTaylorSeries{2, ComplexF64}}},
-        interp_t2::Interpreter{Vector{TruncatedTaylorSeries{3, ComplexF64}}},
-        interp_t3::Interpreter{Vector{TruncatedTaylorSeries{4, ComplexF64}}},
-    )
-    return (
-        SysTaylor1ParamFW((u, tx, tp) -> (execute_taylor!(u, Val(1), interp_t1, tx, tp); nothing)),
-        SysTaylor2ParamFW((u, tx, tp) -> (execute_taylor!(u, Val(2), interp_t2, tx, tp); nothing)),
-        SysTaylor3ParamFW((u, tx, tp) -> (execute_taylor!(u, Val(3), interp_t3, tx, tp); nothing)),
+        lower(spec, compile)(), degrees, scales, length(variables), length(parameters),
+        variable_groups, group_degrees, is_homogeneous,
+        LazyRef{SupportCoefficients}(), spec, compile,
     )
 end

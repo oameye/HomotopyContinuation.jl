@@ -51,14 +51,13 @@ function create_tape(::Type{V}, seq::InstructionSequence) where {V <: AbstractVe
     return tape
 end
 
-function Interpreter(
-        ::Type{V},
-        seq::InstructionSequence,
-    ) where {V <: AbstractVector}
-    instructions = compile_exec_instructions(seq.instructions)
-    tape = create_tape(V, seq)
-    return Interpreter{V}(seq, instructions, tape)
-end
+Interpreter(::Type{V}, seq::InstructionSequence) where {V <: AbstractVector} =
+    Interpreter(V, seq, compile_exec_instructions(seq.instructions))
+
+# A fresh tape around instructions decoded once and shared between interpreters.
+Interpreter(
+    ::Type{V}, seq::InstructionSequence, instructions::Vector{ExecInstructionT},
+) where {V <: AbstractVector} = Interpreter{V}(seq, instructions, create_tape(V, seq))
 
 ## Inner execution loop — variant-based dispatch
 

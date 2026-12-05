@@ -4,11 +4,6 @@
 # Constants become literals, variables become x[i], intermediates become τₖ.
 # No tape vector needed — LLVM optimizes across the entire function.
 
-abstract type SystemCompileStrategy end
-struct InterpretedCompile <: SystemCompileStrategy end
-struct CompiledCompile <: SystemCompileStrategy end
-struct CompiledAllCompile <: SystemCompileStrategy end
-
 function op_globalref(op::OpType.T)::GlobalRef
     return GlobalRef(parentmodule(OpType), op_call(op))
 end
@@ -235,26 +230,12 @@ function instruction_sequence_to_jac_expr(seq::InstructionSequence)::Expr
     )
 end
 
-## ── Compiled evaluator builder ──────────────────────────────────────────────
+## ── Compiled kernels ────────────────────────────────────────────────────────
+#
+# A generated kernel captures no tape, so `lower` builds it once and every
+# evaluator of the system shares it.
 
-# Interpreter-based Taylor FunctionWrappers
-function build_taylor_fws(
-        interp_t1::Interpreter{Vector{TruncatedTaylorSeries{2, ComplexF64}}},
-        interp_t2::Interpreter{Vector{TruncatedTaylorSeries{3, ComplexF64}}},
-        interp_t3::Interpreter{Vector{TruncatedTaylorSeries{4, ComplexF64}}},
-    )
-    return (
-        SysTaylor1FW((u, tx, p) -> (execute_taylor!(u, Val(1), interp_t1, tx, p); nothing)),
-        SysTaylor2FW((u, tx, p) -> (execute_taylor!(u, Val(2), interp_t2, tx, p); nothing)),
-        SysTaylor3FW((u, tx, p) -> (execute_taylor!(u, Val(3), interp_t3, tx, p); nothing)),
-        SysTaylor1ParamFW((u, tx, tp) -> (execute_taylor!(u, Val(1), interp_t1, tx, tp); nothing)),
-        SysTaylor2ParamFW((u, tx, tp) -> (execute_taylor!(u, Val(2), interp_t2, tx, tp); nothing)),
-        SysTaylor3ParamFW((u, tx, tp) -> (execute_taylor!(u, Val(3), interp_t3, tx, tp); nothing)),
-    )
-end
-
-# RGF-compiled Taylor FunctionWrappers
-function build_taylor_fws(seq_eval::InstructionSequence)
+function compiled_taylor_kernels(seq_eval::InstructionSequence)
     _f1 = @RuntimeGeneratedFunction(instruction_sequence_to_taylor_expr(seq_eval, Val(1)))
     _f2 = @RuntimeGeneratedFunction(instruction_sequence_to_taylor_expr(seq_eval, Val(2)))
     _f3 = @RuntimeGeneratedFunction(instruction_sequence_to_taylor_expr(seq_eval, Val(3)))
@@ -271,26 +252,13 @@ function build_taylor_fws(seq_eval::InstructionSequence)
     )
 end
 
-function build_compiled_evaluator(
-        mode::Union{CompiledCompile, CompiledAllCompile},
-        seq_eval::InstructionSequence,
-        seq_jac::InstructionSequence,
-        interp_df64::Interpreter{Vector{ComplexDF64}},
-        taylor_fws::Tuple,
-        neqs::Int,
-        nvars::Int,
-        nparams::Int,
-    )::SystemEvaluator
+function compiled_evaluation_kernels(
+        seq_eval::InstructionSequence, seq_jac::InstructionSequence,
+    )
     eval_fn = @RuntimeGeneratedFunction(instruction_sequence_to_eval_expr(seq_eval))
     jac_fn = @RuntimeGeneratedFunction(instruction_sequence_to_jac_expr(seq_jac))
-
-    return SystemEvaluator(
+    return (
         SysEvalFW((u, x, p) -> (eval_fn(u, x, p); nothing)),
-        interpreted_df64_fws(interp_df64)...,
         SysEvalJacFW((u, U, x, p) -> (jac_fn(u, U, x, p); nothing)),
-        taylor_fws...,
-        (neqs, nvars),
-        nparams,
-        SystemFactory(CompiledCloner(mode, seq_eval, seq_jac, neqs, nvars, nparams)),
     )
 end

@@ -1,5 +1,5 @@
 using Test
-using HomotopyContinuation: @polyvar, @var, System, Expression
+using HomotopyContinuation: @polyvar, @var, System, Expression, instruction_sequences
 using HomotopyContinuationCertification: AcbInterpreter, acb_execute!, acb_execute_jacobian!, setprecision!,
     acb_op_exp!, acb_op_sinh!, acb_op_cosh!, acb_op_tan!, acb_op_tanh!, acb_op_asin!,
     acb_op_acos!, acb_op_pow!, acb_op_sqrt!
@@ -93,8 +93,8 @@ end
         m, n, r = length(polys), length(vars), length(params)
         prec = 256
 
-        eval_interp = AcbInterpreter(F._interp_f64.sequence; prec = prec)
-        jac_interp = AcbInterpreter(F._interp_jac.sequence; prec = prec)
+        eval_interp = AcbInterpreter(instruction_sequences(F).evaluate; prec = prec)
+        jac_interp = AcbInterpreter(instruction_sequences(F).jacobian; prec = prec)
         @test occursin("AcbInterpreter", sprint(show, eval_interp))
 
         xv = ComplexF64[0.3 + 0.2im, -1.1 + 0.4im, 0.7 - 0.9im][1:n]
@@ -121,7 +121,7 @@ end
         @test ComplexF64.(u2) ≈ reshape(truth, m, 1) rtol = 1.0e-12
 
         @testset "low precision brackets high precision" begin
-            low = AcbInterpreter(F._interp_f64.sequence; prec = 32)
+            low = AcbInterpreter(instruction_sequences(F).evaluate; prec = 32)
             u_low = Arblib.AcbRefMatrix(m, 1; prec = 32)
             acb_execute!(u_low, low, xv, pv)
             for i in 1:m
@@ -147,8 +147,8 @@ end
         m, n, r = length(exprs), length(vars), length(params)
         prec = 256
 
-        eval_interp = AcbInterpreter(F._interp_f64.sequence; prec = prec)
-        jac_interp = AcbInterpreter(F._interp_jac.sequence; prec = prec)
+        eval_interp = AcbInterpreter(instruction_sequences(F).evaluate; prec = prec)
+        jac_interp = AcbInterpreter(instruction_sequences(F).jacobian; prec = prec)
 
         # Off the branch cut of `sqrt` and away from the poles.
         xv = ComplexF64[0.8 + 0.2im, 1.3 - 0.4im]
@@ -163,7 +163,7 @@ end
         @test ComplexF64.(U) ≈ jac_ref(xv, pv) rtol = 1.0e-12
 
         # The ball at 32 bits must still contain the 256-bit value.
-        low = AcbInterpreter(F._interp_f64.sequence; prec = 32)
+        low = AcbInterpreter(instruction_sequences(F).evaluate; prec = 32)
         u_low = Arblib.AcbRefMatrix(m, 1; prec = 32)
         acb_execute!(u_low, low, xv, pv)
         for i in 1:m

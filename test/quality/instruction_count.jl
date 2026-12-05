@@ -108,8 +108,8 @@ function _test_system(name::String, specs; max_eval_instrs::Int)
     m = length(specs)
 
     sys = Next.System(next_polys)
-    I_eval = sys._interp_f64
-    I_jac = sys._interp_jac
+    I_eval = Next.Interpreter(Vector{ComplexF64}, Next.instruction_sequences(sys).evaluate)
+    I_jac = Next.Interpreter(Vector{ComplexF64}, Next.instruction_sequences(sys).jacobian)
 
     x = ComplexF64.(randn(n))
     u = zeros(ComplexF64, m)
