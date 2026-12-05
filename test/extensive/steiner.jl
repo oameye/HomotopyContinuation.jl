@@ -65,7 +65,7 @@ const REAL_CONICS = [
                 seed = STEINER_SEED, show_progress = false,
             ),
         )
-        endpoints = [solution(r) for r in results(real_res; only_nonsingular = false)]
+        endpoints = [solution(r) for r in results(real_res)]
         @test length(endpoints) == 3264
         @test nsolutions(real_res) == 3264
         @test nsingular(real_res) == 0
@@ -83,11 +83,11 @@ const REAL_CONICS = [
         )
         # The direct solve also returns non-solution endpoints at condition ≥ 1e17;
         # those are the ones reported singular, and certification rejects exactly them.
-        endpoints = [solution(r) for r in results(direct; only_nonsingular = false)]
+        endpoints = [solution(r) for r in results(direct)]
         @test length(endpoints) >= 3264
         @test ndistinct_real_certified(certify(F, endpoints, REAL_CONICS)) == 3264
-        @test nresults(direct; only_nonsingular = true) == 3264
-        nonsingular_sols = [solution(r) for r in results(direct; only_nonsingular = true)]
+        @test nresults(direct; singularity = Singularity.NONSINGULAR) == 3264
+        nonsingular_sols = [solution(r) for r in results(direct; singularity = Singularity.NONSINGULAR)]
         @test ndistinct_real_certified(certify(F, nonsingular_sols, REAL_CONICS)) == 3264
     end
 end

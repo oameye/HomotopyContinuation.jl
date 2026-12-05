@@ -29,6 +29,22 @@ Whether a [`WitnessSet`](@ref) has been shown to be irreducible:
 end
 
 """
+    Geometry.AFFINE
+    Geometry.PROJECTIVE
+
+Where the points of a [`WitnessSet`](@ref) live. A homogeneous system cut by a
+linear subspace has projective points, which are tracked as representatives on a
+random affine chart.
+"""
+@enumx Geometry::Int8 begin
+    AFFINE
+    PROJECTIVE
+end
+
+witness_geometry(F::System, L::LinearSubspace)::Geometry.T =
+    is_linear(L) && is_homogeneous(F) ? Geometry.PROJECTIVE : Geometry.AFFINE
+
+"""
     WitnessSet(F, L, points)
 
 Store the points `points` of `V(F) ∩ L` as a witness set. `F` is the system,
@@ -40,7 +56,7 @@ struct WitnessSet{S <: System} <: AbstractResult
     L::LinearSubspace{ComplexF64}
     # only non-singular witness points
     R::Vector{Vector{ComplexF64}}
-    projective::Bool
+    geometry::Geometry.T
     # set by `decompose`; UNKNOWN until decided
     irreducibility::Irreducibility.T
 end
@@ -49,7 +65,7 @@ function WitnessSet(
         F::System,
         L::LinearSubspace,
         R::Vector{Vector{ComplexF64}};
-        projective::Bool = is_linear(L) && is_homogeneous(F),
+        geometry::Geometry.T = witness_geometry(F, L),
         irreducibility::Irreducibility.T = Irreducibility.UNKNOWN,
     )
     # A parametric system would fail deep inside membership/moves (the
@@ -62,7 +78,7 @@ function WitnessSet(
         ),
     )
     return WitnessSet(
-        F, convert(LinearSubspace{ComplexF64}, L), R, projective, irreducibility,
+        F, convert(LinearSubspace{ComplexF64}, L), R, geometry, irreducibility,
     )
 end
 
@@ -248,14 +264,14 @@ function witness_init(
         alg::Witness,
         exec::AbstractExecutor,
     )::Vector{Vector{ComplexF64}}
-    projective = is_linear(L) && is_homogeneous(F)
-    chart = projective ? random_affine_chart(rng, F) : ComplexF64[]
+    chart = witness_geometry(F, L) == Geometry.PROJECTIVE ?
+        random_affine_chart(rng, F) : ComplexF64[]
     # The inner seed descends from `rng`, so one `Witness` seed reproduces the
     # subspace and the solve together.
     reseeded = reseed(alg.solver, rand(rng, UInt32))
     solver = algorithm_show_progress(alg) ? reseeded : without_progress(reseeded)
     res = solve_witness_cache(init_witness_slice(F, L, chart, solver, exec))
-    return [solution(pr) for pr in results(res; only_nonsingular = true)]
+    return [solution(pr) for pr in results(res; singularity = Singularity.NONSINGULAR)]
 end
 
 init_witness_slice(
@@ -280,7 +296,7 @@ function move_witness_points(
         L_start::LinearSubspace,
         L_target::LinearSubspace,
         rng::Random.MersenneTwister,
-        projective::Bool,
+        geometry::Geometry.T,
         chart::Vector{ComplexF64},
         tracker_options::TrackerOptions,
         endgame_options::EndgameOptions,
@@ -294,10 +310,10 @@ function move_witness_points(
     # `HomotopyEvaluator` type firewall erases the homotopy type, so both
     # branches build the SAME concrete `EndgameTracker` (no Union) and `c` is
     # always bound (no possibly-undefined binding for JET).
-    c = projective ?
+    c = geometry == Geometry.PROJECTIVE ?
         (isempty(chart) ? randn(rng, ComplexF64, nvariables(F)) : chart) :
         ComplexF64[]
-    eg = if projective
+    eg = if geometry == Geometry.PROJECTIVE
         endgame_tracker(AffineChartHomotopy(base, c), tracker_options, endgame_options)
     else
         endgame_tracker(base, tracker_options, endgame_options)
@@ -305,7 +321,7 @@ function move_witness_points(
     out = Vector{Vector{ComplexF64}}()
     for s in starts
         x₀ = FSVec{ComplexF64}(ComplexF64.(s))
-        projective && on_chart!(x₀, c)
+        geometry == Geometry.PROJECTIVE && on_chart!(x₀, c)
         track!(eg, x₀)
         pr = PathResult(eg; path_number = 0, start_solution = Vector{ComplexF64}(x₀))
         if is_success(pr) && is_nonsingular(pr)
@@ -429,19 +445,19 @@ function solve(
         alg::Witness = Witness(),
         ::AbstractExecutor = Threaded(),
     )::WitnessSet
-    if W.projective && !is_linear(L)
+    if W.geometry == Geometry.PROJECTIVE && !is_linear(L)
         error(
             "The given space is an affine linear subspace (b ≠ 0). Expected a " *
                 "linear subspace since the given witness set is projective.",
         )
     end
     R = move_witness_points(
-        W.F, W.R, W.L, L, Random.MersenneTwister(algorithm_seed(alg)), W.projective,
+        W.F, W.R, W.L, L, Random.MersenneTwister(algorithm_seed(alg)), W.geometry,
         ComplexF64[], algorithm_tracker_options(alg), algorithm_endgame_options(alg),
     )
     return WitnessSet(
         W.F, convert(LinearSubspace{ComplexF64}, L), R;
-        projective = is_linear(L) && W.projective,
+        geometry = is_linear(L) ? W.geometry : Geometry.AFFINE,
     )
 end
 
@@ -477,8 +493,9 @@ function trace_test(
     # witness points (and both translated sets) on it, so the barycenters are
     # comparable representatives.
     # An empty chart is the no-chart sentinel, as everywhere else here, so
-    chart = W.projective ? randn(rng, ComplexF64, nvariables(F)) : ComplexF64[]
-    S₀c = if W.projective
+    chart = W.geometry == Geometry.PROJECTIVE ?
+        randn(rng, ComplexF64, nvariables(F)) : ComplexF64[]
+    S₀c = if W.geometry == Geometry.PROJECTIVE
         map(S₀) do s
             y = ComplexF64.(s)
             on_chart!(y, chart)
@@ -494,11 +511,11 @@ function trace_test(
     L₋₁ = translate(L₀, -v)
 
     R₁ = move_witness_points(
-        F, S₀, L₀, L₁, rng, W.projective, chart, tracker_options, endgame_options,
+        F, S₀, L₀, L₁, rng, W.geometry, chart, tracker_options, endgame_options,
     )
     length(R₁) == degree(W) || return NaN
     R₋₁ = move_witness_points(
-        F, S₀, L₀, L₋₁, rng, W.projective, chart, tracker_options, endgame_options,
+        F, S₀, L₀, L₋₁, rng, W.geometry, chart, tracker_options, endgame_options,
     )
     length(R₋₁) == degree(W) || return NaN
 
@@ -571,13 +588,14 @@ struct MembershipState
 end
 
 function MembershipState(
-        F::System, L::LinearSubspace{ComplexF64}, projective::Bool,
+        F::System, L::LinearSubspace{ComplexF64}, geometry::Geometry.T,
         chart::Vector{ComplexF64}, gamma::ComplexF64,
         tracker_options::TrackerOptions, endgame_options::EndgameOptions,
     )
     m, n = size(F)
     ev = clone_system_evaluator(F)
-    hom_ev = projective ? SystemEvaluator(AffineChartSystem(ev, chart)) : ev
+    hom_ev = geometry == Geometry.PROJECTIVE ?
+        SystemEvaluator(AffineChartSystem(ev, chart)) : ev
     homotopy = IntrinsicSubspaceHomotopy(hom_ev, L, L; gamma = gamma)
     tracker = endgame_tracker(homotopy, tracker_options, endgame_options)
     return MembershipState(
@@ -615,7 +633,7 @@ function membership_query(
     copyto!(st.xc, x)
     # A projective query is replaced by its chart representative up front, so
     # every rescaling of x runs the same query below up to rounding.
-    W.projective && on_chart!(st.xc, chart)
+    W.geometry == Geometry.PROJECTIVE && on_chart!(st.xc, chart)
     k = codim(W.L)
 
     # First check: is x approximately on V(F)? (`x0` gauges the scale of F.)
@@ -626,7 +644,7 @@ function membership_query(
     evaluate!(st.y, st.evaluator, st.xc_fs, st.p_empty)
     LA.norm(st.y, Inf) > 1.0e-2 * LA.norm(st.y0, Inf) && return false
 
-    if W.projective
+    if W.geometry == Geometry.PROJECTIVE
         A = orthonormal_rows_through!(R, st.xc)
         b = zeros(ComplexF64, k)
     else
@@ -642,7 +660,7 @@ function membership_query(
         # onto the chart. `q` may alias `st.q_chart`; the PathResult below
         # only stores it as start_solution and is discarded before the next
         # iteration mutates the buffer.
-        q = if W.projective
+        q = if W.geometry == Geometry.PROJECTIVE
             copyto!(st.q_chart, q0)
             on_chart!(st.q_chart, chart)
             st.q_chart
@@ -675,7 +693,7 @@ function membership(
     n = size(F)[2]
     # A single chart shared by all queries so the compared representatives are
     # consistent (only used when W is projective).
-    chart = W.projective ? randn(rng, ComplexF64, n) : ComplexF64[]
+    chart = W.geometry == Geometry.PROJECTIVE ? randn(rng, ComplexF64, n) : ComplexF64[]
     # Random point used to gauge the scale of F for the cheap first reject.
     x0 = LA.normalize!(randn(rng, ComplexF64, n))
     # One genericity perturbation shared by all queries and tasks, and one
@@ -717,7 +735,7 @@ function membership_run!(
         @tasks for i in eachindex(P)
             @set ntasks = nt
             @local st = MembershipState(
-                F, W.L, W.projective, chart, gamma,
+                F, W.L, W.geometry, chart, gamma,
                 tracker_options, endgame_options,
             )
             out[i] = membership_query(st, W, chart, x0, P[i], Rs[i], atol, rtol)
@@ -725,7 +743,7 @@ function membership_run!(
         end
     else
         st = MembershipState(
-            F, W.L, W.projective, chart, gamma, tracker_options, endgame_options,
+            F, W.L, W.geometry, chart, gamma, tracker_options, endgame_options,
         )
         for (i, x) in enumerate(P)
             out[i] = membership_query(st, W, chart, x0, x, Rs[i], atol, rtol)

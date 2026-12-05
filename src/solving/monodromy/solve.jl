@@ -554,7 +554,9 @@ and `p` can be omitted and the generated parameters can be obtained with
 
 With a [`LinearSubspace`](@ref) in place of `p` the system `[F(x); L(x)] = 0` is
 solved instead. To start from neither `sols` nor `L`, compute a witness set with
-`Witness(; dim, solver = Monodromy())`. See also [`with_linear_subspace_homotopy`](@ref) for the `intrinsic` option.
+`Witness(; dim, solver = Monodromy())`. With a subspace, `coords` is a
+[`SubspaceCoords`](@ref) value choosing the tracking coordinates; the default
+`SubspaceCoords.AUTO` tracks intrinsically when `dim(L) <= codim(L)`.
 
 `exec` is [`Serial`](@ref), [`Threaded`](@ref) or [`DistributedExecutor`](@ref).
 Only the loop tracking is handed out; loop generation, deduplication and the
@@ -718,7 +720,7 @@ function monodromy_subspace(
     cp = convert(LinearSubspace{ComplexF64}, L)
     return with_monodromy_solver(
         F, cp, alg.options, algorithm_tracker_options(alg),
-        use_intrinsic(alg.coords, cp), rng, S,
+        alg.coords, rng, S,
     ) do MS
         mH, nH = MS.workers[1].homotopy_size
         mH < nH && throw(

@@ -52,7 +52,7 @@ include("../helpers/test_systems.jl")
                 @test count(is_success, path_results(result)) == 2
                 @test all(p -> winding_number(p) == 2, path_results(result))
                 @test nsingular(result) == 1
-                @test solution(only(results(result; only_singular = true))) ≈ [c, 1] atol = 1.0e-6
+                @test solution(only(results(result; singularity = Singularity.SINGULAR))) ≈ [c, 1] atol = 1.0e-6
             end
         end
     end
