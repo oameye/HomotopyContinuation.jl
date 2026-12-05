@@ -159,13 +159,19 @@ function HCN.with_loop_trackers(
             end
             rethrow()
         end
-        for _ in pids
-            put!(jobs, (0, JobT()))
+        # The run is complete, so a process that failed above the stop, or while
+        # the stop tokens go out, changes nothing.
+        try
+            for _ in pids
+                put!(jobs, (0, JobT()))
+            end
+        catch e
+            e isa InvalidStateException || rethrow()
         end
         try
             wait(tracking)
-        catch
-            throw(root_cause(first(failures)))
+        catch e
+            e isa InterruptException && rethrow()
         end
         return retcode
     finally
