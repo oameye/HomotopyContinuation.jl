@@ -665,10 +665,8 @@ function inverse_inf_norm_est(WS::MatrixWorkspace)::Float64
     rwork = WS.inf_norm_est_rwork
     return if WS.scaled
         d = WS.row_scaling
-        higham_inverse_inf_norm_est(
-            WS.lu, work, rwork,
-            (v, i) -> v * @inbounds(d[i]), (v, i) -> v / @inbounds(d[i]), unscaled,
-        )
+        row_unscale = (v, i) -> v * @inbounds(d[i])
+        higham_inverse_inf_norm_est(WS.lu, work, rwork, row_unscale, row_unscale, unscaled)
     else
         higham_inverse_inf_norm_est(WS.lu, work, rwork, unscaled, unscaled, unscaled)
     end
