@@ -124,6 +124,25 @@ end
     @test DoubleF64(1.0e-310) == Rational{BigInt}(1.0e-310)
     @test DoubleF64(Inf) > big(10)^400 // 1 && DoubleF64(-Inf) < -big(10)^400 // 1
     @test !(DoubleF64(NaN) == 1 // 2) && !(DoubleF64(NaN) < 1 // 2)
+    @test x != big(1) // big(1) && big(1) // big(1) != x
+    @test x != big(1) && big(1) != x
+    @test DoubleF64(2.0) == big(2) && DoubleF64(0.5) == big(1) // big(2)
+end
+
+@testset "directed rounding lands on the requested side of an exact input" begin
+    inputs = (
+        Int128(2)^126 + Int128(2)^60 + 1, -(Int128(2)^126 + Int128(2)^60 + 1),
+        big(2)^300 + big(2)^200 + 1, big(1) // 3, -big(1) // 3, π, -1.0 * π,
+    )
+    for v in inputs
+        exact = v isa AbstractIrrational ? big(v) : v
+        @test DoubleF64(v, RoundUp) >= exact
+        @test DoubleF64(v, RoundDown) <= exact
+        @test abs(big(DoubleF64(v, RoundToZero))) <= abs(big(exact))
+        @test abs(big(DoubleF64(v, RoundFromZero))) >= abs(big(exact))
+    end
+    @test DoubleF64(π, RoundDown) < DoubleF64(π, RoundUp)
+    @test DoubleF64(7, RoundUp) === DoubleF64(7.0)
 end
 
 @testset "nextfloat and prevfloat step strictly and stay normalized" begin

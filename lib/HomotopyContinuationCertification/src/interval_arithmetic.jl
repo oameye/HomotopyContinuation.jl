@@ -339,11 +339,15 @@ Base.:*(z::IComplex, w::IComplex) =
 Base.:*(x::Union{Interval, Real}, z::IComplex) = IComplex(x * real(z), x * imag(z))
 Base.:*(z::IComplex, x::Union{Interval, Real}) = IComplex(x * real(z), x * imag(z))
 
-Base.muladd(z::Union{Complex, IComplex}, w::Union{Complex, IComplex}, x::IComplex) =
+# One factor must carry intervals: a product of two floating-point numbers is
+# rounded before any widening can enclose it.
+Base.muladd(z::IComplex, w::Union{Complex, IComplex}, x::IComplex) =
     IComplex(
     muladd(real(z), real(w), real(x)) - imag(z) * imag(w),
     muladd(real(z), imag(w), muladd(imag(z), real(w), imag(x))),
 )
+Base.muladd(z::Complex, w::IComplex, x::IComplex) = muladd(w, z, x)
+Base.muladd(z::Complex, w::Complex, x::IComplex) = muladd(IComplex(z), w, x)
 
 function Base.inv(b::IComplex{T}) where {T}
     bre, bim = reim(b)

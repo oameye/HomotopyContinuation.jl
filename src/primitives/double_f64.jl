@@ -145,10 +145,18 @@ function DoubleF64(x::Real, r::RoundingMode)
     up = r isa RoundingMode{:Up} ||
         (r isa RoundingMode{:ToZero} && y < 0.0) ||
         (r isa RoundingMode{:FromZero} && y > 0.0)
-    down && y > x && return prevfloat(y)
-    up && y < x && return nextfloat(y)
+    exact = exact_comparand(x)
+    down && y > exact && return prevfloat(y)
+    up && y < exact && return nextfloat(y)
     return y
 end
+
+# A value that orders against a `DoubleF64` without first being rounded to one:
+# integers and rationals promote to `DoubleF64` or to a fixed-precision
+# `BigFloat`, and an irrational to its `DoubleF64` rounding.
+exact_comparand(x::Union{Integer, Rational}) = Rational{BigInt}(x)
+exact_comparand(x::AbstractIrrational) = big(x)
+exact_comparand(x::Real) = x
 
 # ---------------------------------------------------------------------------
 # Accessors
@@ -530,6 +538,13 @@ Base.:<=(a::Float64, b::DoubleF64) = DoubleF64(a) <= b
 Base.:(==)(a::DoubleF64, b::Float64) = a == DoubleF64(b)
 Base.:(==)(a::Float64, b::DoubleF64) = DoubleF64(a) == b
 
+# Base's `==` with a `Rational` multiplies by the denominator and its `==` with a
+# `BigInt` promotes to `BigFloat`; both round. The ordering is exact.
+Base.:(==)(a::DoubleF64, q::Rational) = !isnan(a) && !(a < q) && !(q < a)
+Base.:(==)(q::Rational, a::DoubleF64) = a == q
+Base.:(==)(a::DoubleF64, n::BigInt) = a == Rational{BigInt}(n)
+Base.:(==)(n::BigInt, a::DoubleF64) = a == n
+
 # Base's `isequal` and `isless` for `AbstractFloat` build on `isnan`, `signbit`
 # and `<`, which gives the IEEE total order with NaN last and -0.0 before 0.0.
 Base.signbit(a::DoubleF64) = signbit(a.hi)
@@ -647,7 +662,7 @@ Base.isinteger(x::DoubleF64)::Bool = iszero(x - trunc(x))
 # Decompose, ldexp, mul_pwr2
 # ---------------------------------------------------------------------------
 
-# Base compares `Rational`s with `AbstractFloat`s through `decompose`. The exponent
+# Base orders `Rational`s against `AbstractFloat`s through `decompose`. The exponent
 # gap between the limbs is unbounded, so the exact numerator is a `BigInt`.
 function Base.decompose(a::DoubleF64)::Tuple{BigInt, Int, Int}
     hi, lo = limbs(a)

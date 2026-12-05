@@ -127,6 +127,8 @@ end
                 ok &= encloses(muladd(x̂, y, ĉ), exact(x) * exact(y) - exact(xy))
                 ok &= encloses(muladd(x, ŷ, ĉ), exact(x) * exact(y) - exact(xy))
                 ok &= encloses(muladd(x̂, nextfloat(y), ĉ), exact(nextfloat(x)) * exact(nextfloat(y)) - exact(xy))
+                ẑ = muladd(complex(x), complex(y), IComplex(ĉ))
+                ok &= encloses(real(ẑ), exact(x) * exact(y) - exact(xy))
             end
             return ok
         end

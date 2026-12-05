@@ -160,7 +160,7 @@ include("../helpers/test_systems.jl")
         paths = diverge.([2.0, 5.0, 10.0, 20.0])
         @test all(is_at_infinity, paths)
         norms = [abs(only(solution(path))) for path in paths]
-        @test issorted(norms; lt = <)
+        @test issorted(norms) && allunique(norms)
         @test issorted(steps.(paths))
     end
 
