@@ -664,7 +664,8 @@ fresh_variable(vars::Vector{Expression})::Expression =
     variable(fresh_variable_name(vars))
 
 solve(
-    F::PolynomialInput, alg::Regeneration, exec::AbstractExecutor = Threaded(),
+    F::Union{CompositionSystem, FixedParameterSystem}, alg::Regeneration,
+    exec::AbstractExecutor = Threaded(),
 ) = solve(as_system(F), alg, exec)
 
 # ── Intersection with a hypersurface ─────────────────────────────────────────

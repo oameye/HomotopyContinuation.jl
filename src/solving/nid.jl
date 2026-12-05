@@ -97,17 +97,12 @@ reseed(alg::Decomposition, seed::UInt32) = Decomposition(
 
 # ── decompose ────────────────────────────────────────────────────────────────
 
-"""
-    solve(W::WitnessSet, alg::Decomposition = Decomposition(), exec = Threaded())
-    solve(Ws::Vector{<:WitnessSet}, alg::Decomposition, exec = Threaded())
-
-Decompose a witness set (or witness superset) into irreducible components. See
-[`Decomposition`](@ref) for the options.
-"""
-function solve(
+# The splitting stage: every witness superset of `Ws` split into irreducible
+# components and unresolved remainders.
+function decompose(
         Ws::Vector{WT},
         alg::Decomposition,
-        exec::AbstractExecutor = Threaded(),
+        exec::AbstractExecutor,
     )::Vector{WT} where {WT <: WitnessSet}
     monodromy_options = alg.monodromy
     max_iters = alg.max_iters
@@ -136,12 +131,8 @@ function solve(
 end
 
 solve(
-    W::WitnessSet, alg::Decomposition = Decomposition(),
+    F::Union{CompositionSystem, FixedParameterSystem}, alg::Decomposition,
     exec::AbstractExecutor = Threaded(),
-) = solve([W], alg, exec)
-
-solve(
-    F::PolynomialInput, alg::Decomposition, exec::AbstractExecutor = Threaded(),
 ) = solve(as_system(F), alg, exec)
 
 # Persistent point identities across repeated monodromy calls. The index owns a
@@ -624,6 +615,26 @@ function degree_table(io::IO, N::NumericalIrreducibleDecomposition)
     return
 end
 
+"""
+    solve(W::WitnessSet, alg::Decomposition = Decomposition(), exec = Threaded())
+    solve(Ws::Vector{<:WitnessSet}, alg::Decomposition, exec = Threaded())
+
+Decompose a witness set, or the witness supersets [`Regeneration`](@ref) returns,
+into irreducible components, returned as a
+[`NumericalIrreducibleDecomposition`](@ref) as `solve(F, Decomposition())` does.
+See [`Decomposition`](@ref) for the options.
+"""
+function solve(
+        Ws::Vector{WT}, alg::Decomposition, exec::AbstractExecutor = Threaded(),
+    )::NumericalIrreducibleDecomposition{WT} where {WT <: WitnessSet}
+    return NumericalIrreducibleDecomposition(decompose(Ws, alg, exec), algorithm_seed(alg))
+end
+
+solve(
+    W::WitnessSet, alg::Decomposition = Decomposition(),
+    exec::AbstractExecutor = Threaded(),
+) = solve([W], alg, exec)
+
 # ── Top-level entry points ───────────────────────────────────────────────────
 
 """
@@ -649,6 +660,6 @@ function solve(
     # Each stage gets a seed derived from this one, so a single `seed` reproduces
     # the whole decomposition.
     Ws = solve(F, reseed(alg.regeneration, rand(rng, UInt32)), exec)
-    dec = solve(Ws, reseed(alg, rand(rng, UInt32)), exec)
+    dec = decompose(Ws, reseed(alg, rand(rng, UInt32)), exec)
     return NumericalIrreducibleDecomposition(dec, seed)
 end

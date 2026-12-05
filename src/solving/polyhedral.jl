@@ -445,7 +445,7 @@ function with_polyhedral_system(f::F, S::System, alg::Polyhedral) where {F}
     if is_homogeneous(S)
         check_single_group(S)
         check_projective_determined(S, "`Polyhedral`")
-        G = as_polynomial_system(S)
+        G = S
         return with_polyhedral_system(
             f, sliced_solve_system(G, full_subspace(nvariables(G)), algorithm_seed(alg)), alg,
         )
@@ -454,8 +454,6 @@ function with_polyhedral_system(f::F, S::System, alg::Polyhedral) where {F}
     return f(S)
 end
 
-with_polyhedral_system(f::F, C::CompositionSystem, alg::Polyhedral) where {F} =
-    with_polyhedral_system(f, System(C), alg)
 
 # The support the mixed cells are computed from: squared up when the system is
 # overdetermined, then padded unless only the torus solutions are wanted.

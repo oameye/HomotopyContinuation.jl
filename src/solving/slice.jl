@@ -140,18 +140,20 @@ function init_sliced_total_degree(
 end
 
 function CommonSolve.init(
-        F::System, L::LinearSubspace, alg::TotalDegree,
+        F::CloneableSystem, L::LinearSubspace, alg::TotalDegree,
         exec::E = Threaded(),
     )::SolveCache{E} where {E <: AbstractExecutor}
-    G, chart = sliced_solve_setup(F, L, algorithm_seed(alg))
+    G, chart = sliced_solve_setup(as_system(F), L, algorithm_seed(alg))
     return init_sliced_total_degree(G, L, chart, alg, exec)
 end
 
 function CommonSolve.init(
-        F::System, L::LinearSubspace, alg::Polyhedral,
+        F::CloneableSystem, L::LinearSubspace, alg::Polyhedral,
         exec::E = Threaded(),
     )::PolyhedralSolveCache{E} where {E <: AbstractExecutor}
-    return CommonSolve.init(sliced_solve_system(F, L, algorithm_seed(alg)), alg, exec)
+    return CommonSolve.init(
+        sliced_solve_system(as_system(F), L, algorithm_seed(alg)), alg, exec,
+    )
 end
 
 """
@@ -172,7 +174,7 @@ result = solve(F, L)
 ```
 """
 function solve(
-        F::System, L::LinearSubspace, alg::TotalDegree = TotalDegree(),
+        F::CloneableSystem, L::LinearSubspace, alg::TotalDegree = TotalDegree(),
         exec::E = Threaded(),
     )::Result where {E <: AbstractExecutor}
     cache::PathSolveCache = CommonSolve.init(F, L, alg, exec)
@@ -180,13 +182,13 @@ function solve(
 end
 
 function solve(
-        F::System, L::LinearSubspace, alg::Polyhedral,
+        F::CloneableSystem, L::LinearSubspace, alg::Polyhedral,
         exec::E = Threaded(),
     )::Result where {E <: AbstractExecutor}
     cache::PathSolveCache = CommonSolve.init(F, L, alg, exec)
     return CommonSolve.solve!(cache)
 end
 
-function solve(F::System, L::LinearSubspace, exec::E)::Result where {E <: AbstractExecutor}
+function solve(F::CloneableSystem, L::LinearSubspace, exec::E)::Result where {E <: AbstractExecutor}
     return solve(F, L, TotalDegree(), exec)
 end

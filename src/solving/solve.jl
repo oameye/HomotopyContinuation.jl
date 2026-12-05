@@ -95,10 +95,6 @@ function check_single_group(F::System)::Nothing
     return nothing
 end
 
-as_polynomial_system(F::System)::System = F
-as_polynomial_system(C::CompositionSystem)::System = System(C)
-as_polynomial_system(F::FixedParameterSystem)::System =
-    fix_parameters(as_polynomial_system(F.system), F.parameters)
 
 # Solved on a random affine chart: the slice by the whole ambient space, whose
 # chart row makes `m = n - 1` square.
@@ -108,7 +104,7 @@ function init_projective(
     # Before the count check, whose message is confusing for grouped input.
     check_single_group(F)
     check_projective_determined(F, route)
-    G = as_polynomial_system(F)
+    G = as_system(F)
     return CommonSolve.init(G, full_subspace(nvariables(G)), alg, exec)
 end
 
@@ -165,6 +161,13 @@ function check_polynomial(C::CompositionSystem, route::String)::Nothing
         ),
     )
 end
+
+# ── Polynomial input: one boundary for every route ─────────────────────────
+
+# A vector of polynomials, or a single one, stands for the `System` it spells on
+# every route, so no route declares a method of its own for it.
+solve(F::PolynomialInput, args...) = solve(as_system(F), args...)
+CommonSolve.init(F::PolynomialInput, args...) = CommonSolve.init(as_system(F), args...)
 
 # ── CommonSolve.init: System + TotalDegree ────────────────────────────────
 
@@ -264,6 +267,18 @@ track_path!(ws::TrackingWorkerState, x₀::Vector{ComplexF64}, k::Int)::PathResu
 
 Solve a polynomial system using homotopy continuation.
 
+The algorithm decides what is computed and so the type of the result:
+`solve(F, TotalDegree())`, `solve(F, L, TotalDegree())` and every other
+path-tracking route return a [`Result`](@ref), `solve(F, Witness())` and
+`solve(F, L, Witness(TotalDegree()))` a [`WitnessSet`](@ref),
+`solve(F, Regeneration())` a vector of witness sets, `solve(F, Decomposition())` a
+[`NumericalIrreducibleDecomposition`](@ref), `solve(F, Monodromy())` a
+[`MonodromyResult`](@ref), and a [`Sweep`](@ref) one entry per target.
+
+Every route takes a [`System`](@ref), a [`CompositionSystem`](@ref), a
+[`FixedParameterSystem`](@ref), a vector of polynomials or a single polynomial
+for `F`. A route that cannot use one of them throws an `ArgumentError` for it.
+
 `F` must be parameter-free; for a parametric system fix the values first with
 [`fix_parameters`](@ref).
 
@@ -310,10 +325,12 @@ npaths(F::CloneableSystem, alg::TotalDegree = TotalDegree())::Int =
 
 # The BKK bound of the prepared support, not a solve: building the start solutions
 # means a binomial solve per mixed cell and both trackers, all of it discarded.
-npaths(F::Union{System, CompositionSystem}, alg::Polyhedral)::Int =
-    with_polyhedral_system(F, alg) do G
+npaths(F::CloneableSystem, alg::Polyhedral)::Int =
+    with_polyhedral_system(as_system(F), alg) do G
     support_mixed_volume(polyhedral_support(G, alg))
 end
+
+npaths(F::PolynomialInput, args...)::Int = npaths(as_system(F), args...)
 
 """
     mixed_volume(F::System) -> Int
@@ -362,18 +379,19 @@ function SemialgebraicSetsHCSolver(args...; kwargs...)
 end
 
 function solve(
-        F::Union{System, CompositionSystem}, alg::Polyhedral, exec::E = Threaded(),
+        F::CloneableSystem, alg::Polyhedral, exec::E = Threaded(),
     )::Result where {E <: AbstractExecutor}
     cache::PathSolveCache = CommonSolve.init(F, alg, exec)
     return CommonSolve.solve!(cache)
 end
 
-# The polyhedral start system is built from the composed monomials, which only
-# the substituted equations carry.
+# The polyhedral start system is built from the monomials, which only the
+# substituted equations carry.
 function CommonSolve.init(
-        C::CompositionSystem, alg::Polyhedral, exec::E = Threaded(),
+        F::Union{CompositionSystem, FixedParameterSystem}, alg::Polyhedral,
+        exec::E = Threaded(),
     )::PolyhedralSolveCache{E} where {E <: AbstractExecutor}
-    return CommonSolve.init(System(C), alg, exec)
+    return CommonSolve.init(as_system(F), alg, exec)
 end
 
 # ── Parameter homotopy ─────────────────────────────────────────────────────
@@ -397,7 +415,7 @@ solve(F, r₁, [1.0], [4.0])
 ```
 """
 function solve(
-        F::SystemLike,
+        F::CloneableSystem,
         starts::StartsLike,
         p_start::AbstractVector{<:Number},
         p_target::AbstractVector{<:Number},
@@ -410,7 +428,7 @@ function solve(
 end
 
 function CommonSolve.init(
-        F::SystemLike,
+        F::CloneableSystem,
         starts::StartsLike,
         p_start::AbstractVector{<:Number},
         p_target::AbstractVector{<:Number},
@@ -419,6 +437,12 @@ function CommonSolve.init(
     )::SolveCache{E} where {E <: AbstractExecutor}
     check_square_or_overdetermined(F)
     check_no_subspace_coords(alg.coords, "A parameter homotopy")
+    F isa FixedParameterSystem && throw(
+        ArgumentError(
+            "a parameter homotopy moves the parameters, which a " *
+                "`FixedParameterSystem` has fixed; pass the parametric system.",
+        ),
+    )
     np = nparameters(F)
     np > 0 || throw(
         ArgumentError(
@@ -452,19 +476,19 @@ end
 for f in (:(solve), :(CommonSolve.init))
     @eval begin
         $f(
-            F::SystemLike, starts::StartsLike, p_start::AbstractVector{<:Number},
+            F::CloneableSystem, starts::StartsLike, p_start::AbstractVector{<:Number},
             p_target::AbstractVector{<:Number}, exec::E,
         ) where {E <: AbstractExecutor} =
             $f(F, starts, p_start, p_target, Continuation(), exec)
 
         $f(
-            ::SystemLike, starts, ::AbstractVector{<:Number},
+            ::CloneableSystem, starts, ::AbstractVector{<:Number},
             ::AbstractVector{<:Number}, ::Continuation = Continuation(),
             ::AbstractExecutor = Threaded(),
         ) = bad_starts(starts)
 
         $f(
-            ::SystemLike, starts, ::AbstractVector{<:Number},
+            ::CloneableSystem, starts, ::AbstractVector{<:Number},
             ::AbstractVector{<:Number}, ::AbstractExecutor,
         ) = bad_starts(starts)
     end

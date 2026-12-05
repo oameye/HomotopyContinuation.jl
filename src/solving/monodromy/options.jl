@@ -438,6 +438,7 @@ without_progress(alg::Monodromy) = with_common(alg, without_progress(alg.common)
 # `as_system` cannot know. Unannotated on purpose: an annotation would assert the
 # UnionAll and lose the concrete `System` parameters.
 monodromy_system(F::SystemLike, ::Monodromy) = F
+monodromy_system(F::FixedParameterSystem, ::Monodromy) = as_system(F)
 monodromy_system(F::AbstractVector{<:MP.AbstractPolynomialLike}, alg::Monodromy) =
     System(F; variables = alg.variables, parameters = alg.parameters)
 monodromy_system(f::MP.AbstractPolynomialLike, alg::Monodromy) =

@@ -403,10 +403,10 @@ Compute a [`WitnessSet`](@ref) for `F` and the given (affine) linear subspace `L
 
 Move the witness set `W` to the new linear subspace `L`.
 
-`F` may be a [`System`](@ref), a single polynomial or a vector of polynomials, and
-must be parameter-free; fix the values first with [`fix_parameters`](@ref): the
-parameters are substituted into `F` and the returned witness set stores the
-resulting parameter-free system.
+`F` may be any system input [`solve`](@ref) takes, and must be parameter-free;
+fix the values first with [`fix_parameters`](@ref): the parameters are
+substituted into `F` and the returned witness set stores the resulting
+parameter-free `System`.
 
 Every random choice descends from the algorithm's `seed`, so passing the same
 `seed` reproduces the same witness set regardless of the state of the global
@@ -420,7 +420,7 @@ W = solve(F, Witness())   # Witness set for dimension 1 of degree 2
 ```
 """
 function solve(
-        F::Union{System, PolynomialInput},
+        F::CloneableSystem,
         alg::Witness{<:SliceSolver},
         exec::AbstractExecutor = Threaded(),
     )::WitnessSet
@@ -454,7 +454,7 @@ end
 # One point of the component, a random subspace of complementary dimension
 # through it, and loops of subspaces from there.
 function solve(
-        F::Union{System, PolynomialInput},
+        F::CloneableSystem,
         alg::Witness{<:Monodromy},
         exec::AbstractExecutor = Threaded(),
     )::WitnessSet
@@ -483,7 +483,7 @@ function solve(
 end
 
 function solve(
-        F::Union{System, PolynomialInput},
+        F::CloneableSystem,
         L::LinearSubspace,
         alg::Witness{<:SliceSolver},
         exec::AbstractExecutor = Threaded(),
@@ -495,7 +495,7 @@ end
 
 # Loops need a point on the given subspace to start from.
 solve(
-    ::Union{System, PolynomialInput}, ::LinearSubspace, ::Witness{<:Monodromy},
+    ::CloneableSystem, ::LinearSubspace, ::Witness{<:Monodromy},
     ::AbstractExecutor = Threaded(),
 ) = throw(
     ArgumentError(

@@ -221,11 +221,17 @@ end
 # ── Parameter sweep ────────────────────────────────────────────────────────
 
 function init_parameter_sweep(
-        F::System, starts, first_target::AbstractVector{<:Number}, exec::E,
+        F::CloneableSystem, starts, first_target::AbstractVector{<:Number}, exec::E,
         p_start::AbstractVector{<:Number}, alg::Sweep,
     )::WorkerSolveCache{E} where {E <: AbstractExecutor}
     check_square_or_overdetermined(F)
     check_no_subspace_coords(alg.coords, "A parameter sweep")
+    F isa FixedParameterSystem && throw(
+        ArgumentError(
+            "a parameter sweep moves the parameters, which a " *
+                "`FixedParameterSystem` has fixed; pass the parametric system.",
+        ),
+    )
     np = nparameters(F)
     np > 0 || throw(
         ArgumentError(
@@ -242,7 +248,7 @@ function init_parameter_sweep(
         ArgumentError("each target must have length $np, the number of parameters."),
     )
     builder = ParameterRetargetBuilder(
-        F, Vector{ComplexF64}(p_start), Vector{ComplexF64}(first_target),
+        as_system(F), Vector{ComplexF64}(p_start), Vector{ComplexF64}(first_target),
         algorithm_tracker_options(alg), algorithm_endgame_options(alg),
     )
     return WorkerSolveCache(
@@ -272,7 +278,7 @@ solve(F, S₀, p₀, targets, Sweep(; transform_result = (r, p) -> real_solution
 ```
 """
 function solve(
-        F::System, starts::StartsLike, p_start::AbstractVector{<:Number},
+        F::CloneableSystem, starts::StartsLike, p_start::AbstractVector{<:Number},
         targets::AbstractVector,
         alg::Sweep,
         exec::AbstractExecutor = Threaded(),
@@ -292,7 +298,7 @@ end
 # ── Subspace sweep ─────────────────────────────────────────────────────────
 
 function solve(
-        F::System, starts::StartsLike, L_start::LinearSubspace,
+        F::CloneableSystem, starts::StartsLike, L_start::LinearSubspace,
         targets::AbstractVector,
         alg::Sweep,
         exec::AbstractExecutor = Threaded(),
@@ -304,7 +310,7 @@ function solve(
     isempty(targets) && throw(ArgumentError("No targets given."))
     L_first = transform_parameters(first(targets))
     G, points, chart, gamma = subspace_solve_setup(
-        F, starts, L_start, L_first, algorithm_seed(alg),
+        as_system(F), starts, L_start, L_first, algorithm_seed(alg),
     )
     cache = if intrinsic
         init_intrinsic_subspace(G, points, L_start, L_first, chart, gamma, exec, alg)
@@ -320,11 +326,11 @@ end
 # Keywords are declared only so a bad `starts` reports itself rather than tripping
 # an "unsupported keyword" MethodError first. Nothing is forwarded.
 solve(
-    ::System, starts, ::AbstractVector{<:Number}, ::AbstractVector, ::Sweep,
+    ::CloneableSystem, starts, ::AbstractVector{<:Number}, ::AbstractVector, ::Sweep,
     ::AbstractExecutor = Threaded(),
 ) = bad_starts(starts)
 
 solve(
-    ::System, starts, ::LinearSubspace, ::AbstractVector, ::Sweep,
+    ::CloneableSystem, starts, ::LinearSubspace, ::AbstractVector, ::Sweep,
     ::AbstractExecutor = Threaded(),
 ) = bad_starts(starts)

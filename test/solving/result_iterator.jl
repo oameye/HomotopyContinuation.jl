@@ -268,4 +268,18 @@ using LinearAlgebra: norm
             @test all(t -> fetch(t) == reference, tasks)
         end
     end
+
+    @testset "a Result and a ResultIterator start the same paths" begin
+        @polyvar x
+        G = System([(x - 1)^2 * (x + 2)])
+        F = System([(x - 2)^2 * (x + 3) + 0.1 * x])
+        alg = TotalDegree(; seed = UInt32(7), show_progress = false)
+        r = solve(G, alg, Serial())
+        @test nresults(r) == 2 && nsolutions(r) == 1
+        moved = Continuation(; seed = UInt32(8), show_progress = false)
+        from_result = result_iterator(G, F, r, moved)
+        from_iterator = result_iterator(G, F, result_iterator(G, alg), moved)
+        @test length(from_result) == length(from_iterator) == 1
+        @test start_solutions(from_iterator) == start_solutions(from_result)
+    end
 end

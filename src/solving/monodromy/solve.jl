@@ -568,7 +568,7 @@ hand to another process as to track.
 See [`Monodromy`](@ref) for the options.
 """
 function solve(
-        F::Union{SystemLike, PolynomialInput},
+        F::CloneableSystem,
         alg::Monodromy,
         exec::E = Threaded(),
     )::ParameterMonodromyResult where {E <: AbstractExecutor}
@@ -588,7 +588,7 @@ function solve(
 end
 
 function solve(
-        F::Union{SystemLike, PolynomialInput},
+        F::CloneableSystem,
         sols::SolutionsLike,
         p::AbstractVector{<:Number},
         alg::Monodromy,
@@ -602,7 +602,7 @@ function solve(
 end
 
 function solve(
-        F::Union{SystemLike, PolynomialInput},
+        F::CloneableSystem,
         sols::SolutionsLike,
         L::LinearSubspace,
         alg::Monodromy,
@@ -614,6 +614,13 @@ function solve(
         tagged_rng(algorithm_seed(alg), 0x0000_0001),
     )
 end
+
+# Polynomial input needs the variable/parameter split the algorithm carries, so
+# these are more specific than the generic polynomial boundary.
+solve(F::PolynomialInput, alg::Monodromy, args...) =
+    solve(monodromy_system(F, alg), alg, args...)
+solve(F::PolynomialInput, sols::SolutionsLike, p, alg::Monodromy, args...) =
+    solve(monodromy_system(F, alg), sols, p, alg, args...)
 
 # A single solution is accepted as itself, not as a list of coordinates.
 monodromy_starts(sols::AbstractVector{<:Number})::Vector{Vector{ComplexF64}} =
@@ -628,14 +635,14 @@ via a parameter homotopy. `R` supplies both the start solutions and the start
 parameters, so only the target end is given.
 """
 function solve(
-        F::SystemLike, R::MonodromyResult, p_target::AbstractVector{<:Number},
+        F::CloneableSystem, R::MonodromyResult, p_target::AbstractVector{<:Number},
         alg::Continuation = Continuation(), exec::E = Threaded(),
     )::Result where {E <: AbstractExecutor}
     return solve(F, solutions(R), Vector(base_point(R)), p_target, alg, exec)
 end
 
 function solve(
-        F::SystemLike, R::MonodromyResult, p_target::AbstractVector{<:Number},
+        F::CloneableSystem, R::MonodromyResult, p_target::AbstractVector{<:Number},
         exec::E,
     )::Result where {E <: AbstractExecutor}
     return solve(F, R, p_target, Continuation(), exec)

@@ -36,7 +36,9 @@ decomposition_regeneration(; options...) = Regeneration(;
         @test sort(degree.(W); rev = true) == [8, 8, 2]
 
         dec = solve(W, Decomposition(; seed = 0x8a1f2c3d))
-        @test all(W -> irreducibility(W) == Irreducibility.IRREDUCIBLE, dec)
+        @test dec isa NumericalIrreducibleDecomposition
+        @test isempty(unresolved_witness_sets(dec))
+        @test ncomponents(dec) == ncomponents(solve(F, Decomposition(; seed = 0x8a1f2c3d)))
 
         # sorting
         W = solve(

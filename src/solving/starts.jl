@@ -36,7 +36,10 @@ ResultIterator(cache::C) where {C} =
     StartsLike
 
 The start-solution inputs every route accepts: a vector of solution vectors, a
-[`Result`](@ref), or a [`ResultIterator`](@ref).
+[`Result`](@ref), or a [`ResultIterator`](@ref). A `Result` and a
+`ResultIterator` select the same set, their nonsingular endpoints, as
+[`solutions`](@ref) returns them; a `ResultIterator` tracks its paths to find
+them. A singular endpoint is not a regular start point, so neither passes one on.
 """
 const StartsLike = Union{
     AbstractVector{<:AbstractVector{<:Number}}, Result, ResultIterator,

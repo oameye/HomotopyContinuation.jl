@@ -251,12 +251,12 @@ end
 # ── Entry points ───────────────────────────────────────────────────────────
 
 """
-    result_iterator(F::System, alg = TotalDegree()) -> ResultIterator
-    result_iterator(F::System, L::LinearSubspace, alg = TotalDegree())
-    result_iterator(F::System, starts, p_start, p_target, alg = Continuation())
-    result_iterator(F::System, starts, L_start::LinearSubspace,
+    result_iterator(F, alg = TotalDegree()) -> ResultIterator
+    result_iterator(F, L::LinearSubspace, alg = TotalDegree())
+    result_iterator(F, starts, p_start, p_target, alg = Continuation())
+    result_iterator(F, starts, L_start::LinearSubspace,
                     L_target::LinearSubspace, alg = Continuation())
-    result_iterator(G::System, F::System, starts, alg = Continuation())
+    result_iterator(G, F, starts, alg = Continuation())
     result_iterator(H::AbstractHomotopy, starts, alg = Continuation())
 
 Build a [`ResultIterator`](@ref) for the same problems [`solve`](@ref) accepts,
@@ -264,7 +264,7 @@ tracking paths lazily instead of all at once. Iterating is serial, so the
 algorithm's `show_progress` is ignored.
 
 A `ResultIterator` may be passed as the start solutions of another `solve` or
-`result_iterator`; its successful endpoints are used.
+`result_iterator`; its nonsingular endpoints are used, as for a [`Result`](@ref).
 
 # Example
 ```julia
@@ -280,22 +280,22 @@ keep = select_paths(is_success, ri)
 restrict(ri, keep)
 ```
 """
-result_iterator(F::System, alg::TotalDegree = TotalDegree())::ResultIterator =
+result_iterator(F::CloneableSystem, alg::TotalDegree = TotalDegree())::ResultIterator =
     ResultIterator(CommonSolve.init(F, without_progress(alg), Serial()))
 
-result_iterator(F::System, alg::Polyhedral)::ResultIterator =
+result_iterator(F::CloneableSystem, alg::Polyhedral)::ResultIterator =
     ResultIterator(CommonSolve.init(F, without_progress(alg), Serial()))
 
 result_iterator(
-    F::System, L::LinearSubspace, alg::TotalDegree = TotalDegree(),
+    F::CloneableSystem, L::LinearSubspace, alg::TotalDegree = TotalDegree(),
 )::ResultIterator = ResultIterator(CommonSolve.init(F, L, without_progress(alg), Serial()))
 
 result_iterator(
-    F::System, L::LinearSubspace, alg::Polyhedral,
+    F::CloneableSystem, L::LinearSubspace, alg::Polyhedral,
 )::ResultIterator = ResultIterator(CommonSolve.init(F, L, without_progress(alg), Serial()))
 
 result_iterator(
-    F::System, starts::StartsLike, p_start::AbstractVector{<:Number},
+    F::CloneableSystem, starts::StartsLike, p_start::AbstractVector{<:Number},
     p_target::AbstractVector{<:Number}, alg::Continuation = Continuation(),
 )::ResultIterator = ResultIterator(
     CommonSolve.init(F, starts, p_start, p_target, without_progress(alg), Serial()),
@@ -309,7 +309,7 @@ result_iterator(
 )
 
 result_iterator(
-    F::System, starts::StartsLike, L_start::LinearSubspace,
+    F::CloneableSystem, starts::StartsLike, L_start::LinearSubspace,
     L_target::LinearSubspace, alg::Continuation = Continuation(),
 )::ResultIterator = ResultIterator(
     CommonSolve.init(F, starts, L_start, L_target, without_progress(alg), Serial()),
@@ -321,8 +321,9 @@ result_iterator(
     CommonSolve.init(H, starts, without_progress(alg), Serial()),
 )
 
-# A `ResultIterator` used as start solutions contributes every successful
-# endpoint, tracked on the spot. Singular endpoints are kept, unlike
-# `start_points(::Result)`, which goes through `solutions` (nonsingular only).
+result_iterator(F::PolynomialInput, args...) = result_iterator(as_system(F), args...)
+
+# Tracked on the spot. Nonsingular endpoints only, as `start_points(::Result)`
+# takes through `solutions`: a singular endpoint is no regular start point.
 start_points(ri::ResultIterator)::Vector{Vector{ComplexF64}} =
-    [solution(pr) for pr in ri if is_success(pr)]
+    [solution(pr) for pr in ri if is_nonsingular(pr)]

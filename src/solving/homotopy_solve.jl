@@ -136,17 +136,18 @@ function homotopy_cache(
 end
 
 """
-    solve(H::AbstractHomotopy, starts, alg = Continuation(), exec = Serial())
+    solve(H::AbstractHomotopy, starts, alg = Continuation(), exec = Threaded())
 
 Track the solutions `starts` of `H(x, 1)` to `t = 0`.
 
 Start points are in `H`'s own coordinates, except for an
 [`AffineChartHomotopy`](@ref), which takes projective representatives.
 
-Anything but `Serial()` rebuilds `H` per task, since it owns the buffers it
-evaluates through. Custom homotopies use `deepcopy` by default. If a type cannot
-be deep-copied safely or cheaply, use `solve(build_homotopy, starts, alg, exec)`
-to construct one independent homotopy per worker.
+Anything but `Serial()`, the default `Threaded()` included, rebuilds `H` per
+task, since it owns the buffers it evaluates through. Custom homotopies use
+`deepcopy` by default. If a type cannot be deep-copied safely or cheaply, pass
+`Serial()`, or use `solve(build_homotopy, starts, alg, exec)` to construct one
+independent homotopy per worker.
 
 # Example
 ```julia
@@ -157,7 +158,7 @@ solve(ParameterHomotopy(F, [1, 0], [2, 4]), [[1, 1]])
 """
 function solve(
         H::AbstractHomotopy, starts::StartsLike,
-        alg::Continuation = Continuation(), exec::E = Serial(),
+        alg::Continuation = Continuation(), exec::E = Threaded(),
     )::Result where {E <: AbstractExecutor}
     return CommonSolve.solve!(CommonSolve.init(H, starts, alg, exec))
 end
@@ -166,7 +167,7 @@ function CommonSolve.init(
         H::AbstractHomotopy,
         starts::StartsLike,
         alg::Continuation = Continuation(),
-        exec::E = Serial(),
+        exec::E = Threaded(),
     )::SolveCache{E} where {E <: AbstractExecutor}
     builder = homotopy_builder(
         exec, H, algorithm_tracker_options(alg), algorithm_endgame_options(alg),
@@ -236,7 +237,7 @@ for f in (:(solve), :(CommonSolve.init))
 
         $f(
             H::Homotopy, starts::StartsLike, alg::Continuation = Continuation(),
-            exec::E = Serial(),
+            exec::E = Threaded(),
         ) where {E <: AbstractExecutor} = $f(as_homotopy(H), starts, alg, exec)
         $f(H::Homotopy, starts::StartsLike, exec::E) where {E <: AbstractExecutor} =
             $f(as_homotopy(H), starts, Continuation(), exec)
@@ -251,13 +252,13 @@ for f in (:(solve), :(CommonSolve.init))
 
         $f(
             ::AbstractHomotopy, starts, ::Continuation = Continuation(),
-            ::AbstractExecutor = Serial(),
+            ::AbstractExecutor = Threaded(),
         ) = bad_starts(starts)
         $f(::AbstractHomotopy, starts, ::AbstractExecutor) = bad_starts(starts)
 
         $f(
             ::Homotopy, starts, ::Continuation = Continuation(),
-            ::AbstractExecutor = Serial(),
+            ::AbstractExecutor = Threaded(),
         ) = bad_starts(starts)
         $f(::Homotopy, starts, ::AbstractExecutor) = bad_starts(starts)
 

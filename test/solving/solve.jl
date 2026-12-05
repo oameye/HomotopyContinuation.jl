@@ -559,4 +559,38 @@ include("../helpers/solution_sets.jl")
             @test_throws Exception solve(F, alg, exec)
         end
     end
+
+    @testset "every route takes every kind of system input" begin
+        @polyvar x y a
+        id = System([x, y])
+        alg = TotalDegree(; seed = UInt32(3), show_progress = false)
+
+        square = [x^2 + y^2 - 5, x * y - 2]
+        F = System(square)
+        for input in (
+                square, System(square) ∘ id,
+                FixedParameterSystem(System([x^2 + y^2 - a, x * y - 2]; parameters = [a]), [5.0]),
+            )
+            @test npaths(input, Polyhedral()) == npaths(F, Polyhedral())
+            @test nsolutions(solve(input, Polyhedral(; show_progress = false), Serial())) == 4
+        end
+
+        circle = [x^2 + y^2 - 5]
+        L = LinearSubspace(ComplexF64[1 -1], ComplexF64[0])
+        @test nsolutions(solve(System(circle), L, alg, Serial())) == 2
+        P = FixedParameterSystem(System([x^2 + y^2 - a]; parameters = [a]), [5.0])
+        for input in (circle, System(circle) ∘ id, P)
+            @test nsolutions(solve(input, L, alg, Serial())) == 2
+            @test length(result_iterator(input, L, alg)) == 2
+        end
+        line = System([x + y - 3])
+        for input in (line, line ∘ System([x, y]))
+            W = solve(input, Witness(; seed = UInt32(4), show_progress = false), Serial())
+            @test degree(W) == 1
+        end
+        @test_throws ArgumentError solve(
+            P, [ComplexF64[1, 2]], [5.0], [4.0],
+            Continuation(; show_progress = false), Serial(),
+        )
+    end
 end

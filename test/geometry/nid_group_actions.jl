@@ -69,17 +69,17 @@ end
     W = WitnessSet(F, L, [ComplexF64[1, 0], ComplexF64[0, 1]])
     @test degree(W) == 2
 
-    dec = solve(
+    N = solve(
         W,
         Decomposition(; max_iters = 0, warning = false, seed = UInt32(0x92)),
         Serial(),
     )
-    @test !isempty(dec)
-    @test sum(degree, dec; init = 0) == degree(W)
-    @test all(Wi -> irreducibility(Wi) == Irreducibility.UNKNOWN, dec)
-
-    N = NumericalIrreducibleDecomposition(dec, UInt32(0x92))
+    @test N isa NumericalIrreducibleDecomposition
     all_sets = witness_sets(N)
+    @test all(
+        Wi -> irreducibility(Wi) == Irreducibility.UNKNOWN,
+        Iterators.flatten(values(all_sets)),
+    )
     @test sum(degree, Iterators.flatten(values(all_sets)); init = 0) == degree(W)
     @test isempty(irreducible_components(N))
     @test ncomponents(N) == 0
