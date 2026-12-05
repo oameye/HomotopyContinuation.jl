@@ -74,10 +74,9 @@ Do not over-abstract, move code without value, trade readability for line count,
 - The ordinary suite is the one test suite: every numerical and behavioural test lives there and uses the public API alone, exported names plus names declared `@public`, and no field of a package struct. A primitive worth testing directly gets a `@public` declaration rather than a private test.
 - Tests run through ParallelTestRunner. Each test file is self-contained, carries no `_test` suffix, and sits in a folder that mirrors `src/`, or in `scenarios/` or `extensions/`. Shared systems live in `test/helpers/`; long reference solves live in `test/extensive/`. A slow file is split along its testsets.
 - Tests do not depend on the Julia version: no hard-coded step counts, and thresholds come from a reference run or a property.
-- A new public feature is added to the shared workloads in `workloads/` (and `lib/HomotopyContinuationCertification/workloads.jl` for certification), so that first-use latency, inference, allocation, JET and behavioral checks cover it without further work.
+- A new public feature is added to the shared workloads in `workloads/` (and `lib/HomotopyContinuationCertification/workloads.jl` for certification), so that first-use latency, inference, allocation and JET checks cover it without further work.
 - The static contracts live in `test/quality/`, one file per kind of check, outside the ordinary suite: `aqua`, `jet`, `explicit_imports`, `concrete_types`, `inference`, `allocations` and `instruction_count`, plus the StrictMode proof in `test/quality/strict_mode/`. Do not weaken one analyzer because another covers a nearby property.
 - **A gate exists only where a maintained package performs the check**, and only when no other gate proves the same property. A rule that no package checks is a review rule, not a hand-written source walk.
-- **A refactor reports no behavioral difference.** `make behavior BASE=<checkout>` compares a branch with its base over the workloads: counts and statuses exactly, solutions within tolerance, step counts exactly unless the change touches arithmetic and says so.
 - Run the affected test files while iterating. The complete suites and the gates run in continuous integration; diagnose a failure from its log before rerunning a long suite.
 - Live comparisons between versions 2 and 3 run in isolated environments and processes, because both have the same package name and UUID.
 
@@ -88,7 +87,6 @@ make test           # core + certification
 make test-cert      # certification only
 make jet            # JET package and workload analysis
 make test-extensive # long reference solves
-make behavior       # behavioral differential against BASE=<checkout>
 make benchmark      # runtime benchmarks
 make ttfx           # fresh-process first-use workloads
 make format         # Runic
