@@ -519,23 +519,23 @@ wide_sqrt(a::Float64) = sqrt(DoubleF64(a))
 end
 
 function Base.:<(a::DoubleF64, b::DoubleF64)
-    ahi, alo = limbs(a)
-    bhi, blo = limbs(b)
-    return ahi < bhi || (ahi == bhi && alo < blo)
+    a_hi, a_lo = limbs(a)
+    b_hi, b_lo = limbs(b)
+    return a_hi < b_hi || (a_hi == b_hi && a_lo < b_lo)
 end
 
 function Base.:<=(a::DoubleF64, b::DoubleF64)
-    ahi, alo = limbs(a)
-    bhi, blo = limbs(b)
-    return ahi < bhi || (ahi == bhi && alo <= blo)
+    a_hi, a_lo = limbs(a)
+    b_hi, b_lo = limbs(b)
+    return a_hi < b_hi || (a_hi == b_hi && a_lo <= b_lo)
 end
 
 # Without this the fallback is `===`, which separates `0.0` from `-0.0` in either
 # limb and equates two NaNs.
 function Base.:(==)(a::DoubleF64, b::DoubleF64)
-    ahi, alo = limbs(a)
-    bhi, blo = limbs(b)
-    return ahi == bhi && alo == blo
+    a_hi, a_lo = limbs(a)
+    b_hi, b_lo = limbs(b)
+    return a_hi == b_hi && a_lo == b_lo
 end
 
 Base.:<(a::DoubleF64, b::Float64) = a < DoubleF64(b)
@@ -883,11 +883,16 @@ One Newton step on whichever of `sin` or `cos` has the larger derivative at the
 function Base.atan(y::DoubleF64, x::DoubleF64)::DoubleF64
     (isnan(x) || isnan(y)) && return double_nan
     if isinf(x) || isinf(y)
-        # The branches below give the approached axis or diagonal exactly.
-        return atan(
-            DoubleF64(isinf(y) ? sign(y.hi) : 0.0),
-            DoubleF64(isinf(x) ? sign(x.hi) : 0.0),
-        )
+        # The approached axis or diagonal fixes the angle exactly.
+        sy = isinf(y) ? sign(y.hi) : 0.0
+        sx = isinf(x) ? sign(x.hi) : 0.0
+        iszero(sx) && return sy > 0.0 ? double_pi2 : -double_pi2
+        if iszero(sy)
+            sx > 0.0 && return zero(DoubleF64)
+            return signbit(y) ? -double_pi : double_pi
+        end
+        sx == sy && return sy > 0.0 ? double_pi4 : -double_3pi4
+        return sy > 0.0 ? double_3pi4 : -double_pi4
     end
     if iszero(x)
         iszero(y) && return zero(DoubleF64)

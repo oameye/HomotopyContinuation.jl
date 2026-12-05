@@ -113,6 +113,13 @@ end
     @test isequal(sort(vals), [DoubleF64(-Inf), DoubleF64(-0.0), DoubleF64(0.0), y, x, DoubleF64(Inf), nan])
 end
 
+@testset "atan with an infinite argument lands in the Float64 quadrant" begin
+    for y in (Inf, -Inf, 1.0, -1.0), x in (Inf, -Inf, 1.0, -1.0)
+        isinf(y) || isinf(x) || continue
+        @test Float64(atan(DoubleF64(y), DoubleF64(x))) == atan(y, x)
+    end
+end
+
 @testset "infinite and NaN values" begin
     for s in (1.0, -1.0)
         inf = DoubleF64(s * Inf)

@@ -138,8 +138,9 @@ include("../helpers/test_systems.jl")
 
     @testset "a singular path that runs out of steps is not a success" begin
         # Path 1 is one of the three cycles of winding number 3 converging to the
-        # triple root x = 2. It needs about 45 steps, most of them in the singular
-        # endgame, so a budget of 40 runs out there.
+        # triple root x = 2, and most of its steps fall in the singular endgame.
+        # Tracking is deterministic, so a run under a step budget either takes
+        # exactly the steps of the unbounded run or ends on the budget.
         @polyvar x y
         F = System([(x - 2)^3 * (x + 1), y - x])
         alg(max_steps) = TotalDegree(;
@@ -150,11 +151,17 @@ include("../helpers/test_systems.jl")
         full = first(path_results(solve(F, alg(10_000), Serial())))
         @test is_success(full)
         @test winding_number(full) == 3
-        @test steps(full) > 40
 
-        cut = first(path_results(solve(F, alg(40), Serial())))
-        @test !is_success(cut)
-        @test return_code(cut) == PathResultCode.PATH_TERMINATED_MAX_STEPS
+        cuts = [
+            first(path_results(solve(F, alg(budget), Serial())))
+                for budget in 16:(steps(full) + 2)
+        ]
+        @test !is_success(first(cuts))
+        @test is_success(last(cuts))
+        @test all(cuts) do cut
+            is_success(cut) ? steps(cut) == steps(full) :
+                return_code(cut) == PathResultCode.PATH_TERMINATED_MAX_STEPS
+        end
     end
 
     @testset "winding-number family remains trackable" begin
