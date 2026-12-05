@@ -9,11 +9,9 @@
 mutable struct MonodromyCertifiedSolutions{D <: DistinctCertifiedSolutions} <:
     AbstractCertifiedSolutions
     # Kept for `empty!`, which rebuilds `distinct` wholesale: its interval tree of
-    # certificates has no `empty!`. The system it is built for lives on `distinct`;
-    # the parameters are empty for a parameter-free one.
+    # certificates has no `empty!`. The system and the options it is built with live
+    # on `distinct`; the parameters are empty for a parameter-free system.
     const parameters::Vector{ComplexF64}
-    const max_precision::Int
-    const refine_solution::Bool
     distinct::D
     # One cache per task index, unassigned until that task certifies its first
     # candidate. Sized to the task count before a threaded solve hands them out, so a
@@ -23,15 +21,13 @@ mutable struct MonodromyCertifiedSolutions{D <: DistinctCertifiedSolutions} <:
     const caches_lock::ReentrantLock
 end
 
-distinct_accumulator(F::System, p::Vector{ComplexF64}, max_precision::Int) =
-    DistinctCertifiedSolutions(F, p; max_precision = max_precision)
-
 function HomotopyContinuation.monodromy_certified_solutions(
         F::System, p::Vector{ComplexF64}, max_precision::Int, refine_solution::Bool,
     )
-    distinct = distinct_accumulator(F, p, max_precision)
+    alg = Certification(; max_precision, refine_solution, show_progress = false)
+    distinct = DistinctCertifiedSolutions(F, p, alg)
     return MonodromyCertifiedSolutions(
-        p, max_precision, refine_solution, distinct,
+        p, distinct,
         # The accumulator's own cache serves the first task, so a serial run
         # allocates none of its own. A cache is scratch for a fixed system, so
         # the caches survive `empty!`.
@@ -40,9 +36,7 @@ function HomotopyContinuation.monodromy_certified_solutions(
 end
 
 function Base.empty!(d::MonodromyCertifiedSolutions)
-    d.distinct = distinct_accumulator(
-        d.distinct.system, d.parameters, d.max_precision,
-    )
+    d.distinct = DistinctCertifiedSolutions(d.distinct.system, d.parameters, d.distinct.alg)
     return d
 end
 
@@ -111,9 +105,7 @@ function HomotopyContinuation.monodromy_certify_candidate(
         d::MonodromyCertifiedSolutions{D}, sol::Vector{ComplexF64}, tid::Int,
     ) where {C, D <: DistinctCertifiedSolutions{<:System, C}}
     cache = thread_cache(d, tid)
-    status, representative, cert = certify_candidate!(
-        d.distinct, sol, cache, 0, d.max_precision, d.refine_solution,
-    )
+    status, representative, cert = certify_candidate!(d.distinct, sol, cache, 0)
     return MonodromyCandidate(status, representative, cert, cache)
 end
 
@@ -135,6 +127,6 @@ end
 function HomotopyContinuation.monodromy_certified_endpoint(
         d::MonodromyCertifiedSolutions{D}, candidate::MonodromyCandidate{C},
     ) where {C, D <: DistinctCertifiedSolutions{<:System, C}}
-    midpoint = solution_approximation(candidate.certificate)::Vector{ComplexF64}
+    midpoint = solution(candidate.certificate)::Vector{ComplexF64}
     return certified_diagnostics(d, midpoint, candidate.cache)
 end
