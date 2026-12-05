@@ -368,15 +368,15 @@ end
 # ---------------------------------------------------------------------------
 
 # `Float64(π)` rounds down, so `π` lies between it and its successor.
-const _PI = Interval(Float64(π), nextfloat(Float64(π)))
-const _HALF_PI = _PI / 2.0
-const _TWO_PI = 2.0 * _PI
+const PI = Interval(Float64(π), nextfloat(Float64(π)))
+const HALF_PI = PI / 2.0
+const TWO_PI = 2.0 * PI
 
 # Base's libm wrappers are accurate to well under one ulp, so two ulps on each
 # side is a rigorous enclosure.
-_enclose(x::Float64) = Interval(prevfloat(x, 2), nextfloat(x, 2))
+enclose(x::Float64) = Interval(prevfloat(x, 2), nextfloat(x, 2))
 
-const _EMPTY_ICOMPLEX = IComplex(Interval(NaN), Interval(NaN))
+const EMPTY_ICOMPLEX = IComplex(Interval(NaN), Interval(NaN))
 
 """
     sqrt(a::Interval{Float64})
@@ -386,19 +386,19 @@ empty (`NaN`); a straddling `a` is restricted to its nonnegative part.
 """
 function Base.sqrt(a::Interval{Float64})::Interval{Float64}
     (isempty(a) || a.hi < 0.0) && return Interval(NaN)
-    lo = a.lo ≤ 0.0 ? 0.0 : max(_enclose(sqrt(a.lo)).lo, 0.0)
-    return Interval(lo, _enclose(sqrt(a.hi)).hi)
+    lo = a.lo ≤ 0.0 ? 0.0 : max(enclose(sqrt(a.lo)).lo, 0.0)
+    return Interval(lo, enclose(sqrt(a.hi)).hi)
 end
 
 Base.sinh(a::Interval{Float64})::Interval{Float64} =
-    Interval(_enclose(sinh(a.lo)).lo, _enclose(sinh(a.hi)).hi)
+    Interval(enclose(sinh(a.lo)).lo, enclose(sinh(a.hi)).hi)
 
 # `exp ≥ 0`, and two ulps below an underflowed endpoint is negative.
 Base.exp(a::Interval{Float64})::Interval{Float64} =
-    Interval(max(_enclose(exp(a.lo)).lo, 0.0), _enclose(exp(a.hi)).hi)
+    Interval(max(enclose(exp(a.lo)).lo, 0.0), enclose(exp(a.hi)).hi)
 
 Base.atan(a::Interval{Float64})::Interval{Float64} =
-    Interval(_enclose(atan(a.lo)).lo, _enclose(atan(a.hi)).hi)
+    Interval(enclose(atan(a.lo)).lo, enclose(atan(a.hi)).hi)
 
 """
     log(a::Interval{Float64})
@@ -409,19 +409,19 @@ narrow.
 """
 function Base.log(a::Interval{Float64})::Interval{Float64}
     (isempty(a) || a.lo ≤ 0.0) && return Interval(NaN)
-    return Interval(_enclose(log(a.lo)).lo, _enclose(log(a.hi)).hi)
+    return Interval(enclose(log(a.lo)).lo, enclose(log(a.hi)).hi)
 end
 
 function Base.cosh(a::Interval{Float64})::Interval{Float64}
-    a.lo ≥ 0.0 && return Interval(_enclose(cosh(a.lo)).lo, _enclose(cosh(a.hi)).hi)
-    a.hi ≤ 0.0 && return Interval(_enclose(cosh(a.hi)).lo, _enclose(cosh(a.lo)).hi)
+    a.lo ≥ 0.0 && return Interval(enclose(cosh(a.lo)).lo, enclose(cosh(a.hi)).hi)
+    a.hi ≤ 0.0 && return Interval(enclose(cosh(a.hi)).lo, enclose(cosh(a.lo)).hi)
     # `cosh ≥ 1` everywhere, with equality at 0 ∈ a.
-    return Interval(1.0, max(_enclose(cosh(a.lo)).hi, _enclose(cosh(a.hi)).hi))
+    return Interval(1.0, max(enclose(cosh(a.lo)).hi, enclose(cosh(a.hi)).hi))
 end
 
 # True when some `offset + k*period`, `k ∈ ℤ`, can meet `[lo, hi]`. `offset` and
 # `period` are enclosures, so a "maybe" answers true.
-function _meets_lattice(
+function meets_lattice(
         lo::Float64, hi::Float64, offset::Interval{Float64}, period::Interval{Float64},
     )::Bool
     k = floor((lo - mid(offset)) / mid(period))
@@ -435,20 +435,20 @@ end
 function Base.sin(a::Interval{Float64})::Interval{Float64}
     isempty(a) && return a
     (!isfinite(a.lo) || !isfinite(a.hi)) && return Interval(-1.0, 1.0)
-    diam(a) ≥ _TWO_PI.lo && return Interval(-1.0, 1.0)
-    ends = hull(_enclose(sin(a.lo)), _enclose(sin(a.hi)))
-    lo = _meets_lattice(a.lo, a.hi, -_HALF_PI, _TWO_PI) ? -1.0 : max(ends.lo, -1.0)
-    hi = _meets_lattice(a.lo, a.hi, _HALF_PI, _TWO_PI) ? 1.0 : min(ends.hi, 1.0)
+    diam(a) ≥ TWO_PI.lo && return Interval(-1.0, 1.0)
+    ends = hull(enclose(sin(a.lo)), enclose(sin(a.hi)))
+    lo = meets_lattice(a.lo, a.hi, -HALF_PI, TWO_PI) ? -1.0 : max(ends.lo, -1.0)
+    hi = meets_lattice(a.lo, a.hi, HALF_PI, TWO_PI) ? 1.0 : min(ends.hi, 1.0)
     return Interval(lo, hi)
 end
 
 function Base.cos(a::Interval{Float64})::Interval{Float64}
     isempty(a) && return a
     (!isfinite(a.lo) || !isfinite(a.hi)) && return Interval(-1.0, 1.0)
-    diam(a) ≥ _TWO_PI.lo && return Interval(-1.0, 1.0)
-    ends = hull(_enclose(cos(a.lo)), _enclose(cos(a.hi)))
-    lo = _meets_lattice(a.lo, a.hi, _PI, _TWO_PI) ? -1.0 : max(ends.lo, -1.0)
-    hi = _meets_lattice(a.lo, a.hi, zero(Interval{Float64}), _TWO_PI) ?
+    diam(a) ≥ TWO_PI.lo && return Interval(-1.0, 1.0)
+    ends = hull(enclose(cos(a.lo)), enclose(cos(a.hi)))
+    lo = meets_lattice(a.lo, a.hi, PI, TWO_PI) ? -1.0 : max(ends.lo, -1.0)
+    hi = meets_lattice(a.lo, a.hi, zero(Interval{Float64}), TWO_PI) ?
         1.0 : min(ends.hi, 1.0)
     return Interval(lo, hi)
 end
@@ -465,7 +465,7 @@ comes from `2uv = Im z`.
 """
 function Base.sqrt(z::IComplex{Float64})::IComplex{Float64}
     x, y = real(z), imag(z)
-    (x.lo < 0.0 && 0.0 ∈ y) && return _EMPTY_ICOMPLEX
+    (x.lo < 0.0 && 0.0 ∈ y) && return EMPTY_ICOMPLEX
     r = sqrt(sqr(x) + sqr(y))
     if x.lo ≥ 0.0
         u = sqrt((r + x) / 2.0)
@@ -530,14 +530,14 @@ which is what makes the enclosure tight next to either axis.
 """
 function Base.log(z::IComplex{Float64})::IComplex{Float64}
     x, y = real(z), imag(z)
-    (x.lo ≤ 0.0 && 0.0 ∈ y) && return _EMPTY_ICOMPLEX
+    (x.lo ≤ 0.0 && 0.0 ∈ y) && return EMPTY_ICOMPLEX
     lr = log(sqr(x) + sqr(y)) / 2.0
     arg = if x.lo > 0.0
         atan(y / x)
     elseif y.lo > 0.0
-        _HALF_PI - atan(x / y)
+        HALF_PI - atan(x / y)
     else
-        -_HALF_PI - atan(x / y)
+        -HALF_PI - atan(x / y)
     end
     return IComplex(lr, arg)
 end

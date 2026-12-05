@@ -21,7 +21,7 @@ function update_progress!(
         dt = progress.dt::Float64
         time() > tlast + dt || return nothing
         showvalues = make_showvalues(stats, queued, solutions)
-        ProgressMeter.update!(progress, solutions, showvalues = showvalues)
+        ProgressMeter.update!(progress, solutions; showvalues = showvalues)
     end
     return nothing
 end

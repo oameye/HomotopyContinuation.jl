@@ -31,30 +31,30 @@ Base.@propagate_inbounds acb_op_sqr!(t, x, m) = Arblib.sqr!(t, x)
 
 # A ball meeting a branch cut breaks the Krawczyk hypotheses, so reject it as the
 # `IComplex{Float64}` operations do. Arb answers on a narrow straddling ball.
-_acb_on_negative_axis(x::Arblib.AcbOrRef)::Bool =
+acb_on_negative_axis(x::Arblib.AcbOrRef)::Bool =
     Arblib.contains_negative(Arblib.realref(x)) &&
     Arblib.contains_zero(Arblib.imagref(x))
 
-function _acb_on_inverse_trig_cut(x::Arblib.AcbOrRef)::Bool
+function acb_on_inverse_trig_cut(x::Arblib.AcbOrRef)::Bool
     Arblib.contains_zero(Arblib.imagref(x)) || return false
     re = Arblib.realref(x)
     return Arblib.ubound(re) > 1 || Arblib.lbound(re) < -1
 end
 
 Base.@propagate_inbounds acb_op_sqrt!(t, x::Arblib.AcbOrRef, m) =
-    _acb_on_negative_axis(x) ? Arblib.indeterminate!(t) : Arblib.sqrt!(t, x)
+    acb_on_negative_axis(x) ? Arblib.indeterminate!(t) : Arblib.sqrt!(t, x)
 Base.@propagate_inbounds acb_op_identity!(t, x, m) = Arblib.set!(t, x)
 Base.@propagate_inbounds acb_op_exp!(t, x, m) = Arblib.exp!(t, x)
 Base.@propagate_inbounds acb_op_log!(t, x::Arblib.AcbOrRef, m) =
-    _acb_on_negative_axis(x) ? Arblib.indeterminate!(t) : Arblib.log!(t, x)
+    acb_on_negative_axis(x) ? Arblib.indeterminate!(t) : Arblib.log!(t, x)
 Base.@propagate_inbounds acb_op_sinh!(t, x, m) = Arblib.sinh!(t, x)
 Base.@propagate_inbounds acb_op_cosh!(t, x, m) = Arblib.cosh!(t, x)
 Base.@propagate_inbounds acb_op_tan!(t, x, m) = Arblib.tan!(t, x)
 Base.@propagate_inbounds acb_op_tanh!(t, x, m) = Arblib.tanh!(t, x)
 Base.@propagate_inbounds acb_op_asin!(t, x::Arblib.AcbOrRef, m) =
-    _acb_on_inverse_trig_cut(x) ? Arblib.indeterminate!(t) : Arblib.asin!(t, x)
+    acb_on_inverse_trig_cut(x) ? Arblib.indeterminate!(t) : Arblib.asin!(t, x)
 Base.@propagate_inbounds acb_op_acos!(t, x::Arblib.AcbOrRef, m) =
-    _acb_on_inverse_trig_cut(x) ? Arblib.indeterminate!(t) : Arblib.acos!(t, x)
+    acb_on_inverse_trig_cut(x) ? Arblib.indeterminate!(t) : Arblib.acos!(t, x)
 
 # arity 2
 Base.@propagate_inbounds acb_op_add!(t, x, y, m) = Arblib.add!(t, x, y)
@@ -63,7 +63,7 @@ Base.@propagate_inbounds acb_op_mul!(t, x, y, m) = Arblib.mul!(t, x, y)
 Base.@propagate_inbounds acb_op_sub!(t, x, y, m) = Arblib.sub!(t, x, y)
 Base.@propagate_inbounds acb_op_pow_int!(t, x, k, m) = Arblib.pow!(t, x, convert(Int, k))
 Base.@propagate_inbounds acb_op_pow!(t, x::Arblib.AcbOrRef, y, m) =
-    _acb_on_negative_axis(x) ? Arblib.indeterminate!(t) : Arblib.pow!(t, x, y)
+    acb_on_negative_axis(x) ? Arblib.indeterminate!(t) : Arblib.pow!(t, x, y)
 
 # arity 3
 Base.@propagate_inbounds function acb_op_add3!(t, x, y, z, m)
@@ -116,7 +116,7 @@ acb_op_call(op::OpType.T)::Symbol = Symbol(:acb_, op_call(op), :!)
 # Generated in-place execution loop
 # ─────────────────────────────────────────────────────────────────────────────
 
-function _build_acb_execute_call(op::OpType.T, fn_name::Symbol)
+function build_acb_execute_call(op::OpType.T, fn_name::Symbol)
     args = Any[:(tape[output])]
     for k in 1:arity(op)
         field = Symbol(:arg_, k)
@@ -126,20 +126,20 @@ function _build_acb_execute_call(op::OpType.T, fn_name::Symbol)
     return Expr(:call, fn_name, args...)
 end
 
-function _generate_acb_execute_arms()
+function generate_acb_execute_arms()
     arms = Expr[]
     for (variant, op) in EXEC_INSTRUCTION_SPECS
         binds = op == OpType.OP_STOP ? Any[] : Any[Symbol(:arg_, k) for k in 1:arity(op)]
         push!(binds, :output)
         pattern = Expr(:call, Expr(:., :ExecInstruction, QuoteNode(variant)), binds...)
         body = op == OpType.OP_STOP ? :(return nothing) :
-            :(@inbounds $(_build_acb_execute_call(op, acb_op_call(op))))
+            :(@inbounds $(build_acb_execute_call(op, acb_op_call(op))))
         push!(arms, Expr(:call, :(=>), pattern, body))
     end
     return arms
 end
 
-let arms = _generate_acb_execute_arms()
+let arms = generate_acb_execute_arms()
     @eval Base.@propagate_inbounds function execute_acb_instructions!(
             tape::AcbRefVector,
             instructions::Vector{ExecInstructionT},
@@ -198,13 +198,13 @@ end
 
 ## input loading / output extraction
 
-Base.@propagate_inbounds function _acb_load!(I::AcbInterpreter, x, ::Nothing)::Nothing
+Base.@propagate_inbounds function acb_load!(I::AcbInterpreter, x, ::Nothing)::Nothing
     @inbounds for (i, k) in enumerate(I.sequence.variables_range)
         Arblib.set!(I.tape[k], x[i])
     end
     return nothing
 end
-Base.@propagate_inbounds function _acb_load!(I::AcbInterpreter, x, p)::Nothing
+Base.@propagate_inbounds function acb_load!(I::AcbInterpreter, x, p)::Nothing
     @inbounds for (i, k) in enumerate(I.sequence.parameters_range)
         Arblib.set!(I.tape[k], p[i])
     end
@@ -214,14 +214,14 @@ Base.@propagate_inbounds function _acb_load!(I::AcbInterpreter, x, p)::Nothing
     return nothing
 end
 
-Base.@propagate_inbounds function _acb_extract_u!(u, I::AcbInterpreter)::Nothing
+Base.@propagate_inbounds function acb_extract_u!(u, I::AcbInterpreter)::Nothing
     I.sequence.all_u_assigned || Arblib.zero!(u)
     @inbounds for (i, k) in I.sequence.u_assignments
         Arblib.set!(u[i], I.tape[k])
     end
     return nothing
 end
-Base.@propagate_inbounds function _acb_extract_U!(U, I::AcbInterpreter)::Nothing
+Base.@propagate_inbounds function acb_extract_U!(U, I::AcbInterpreter)::Nothing
     I.sequence.all_U_assigned || Arblib.zero!(U)
     idx = CartesianIndices((I.sequence.output_dim, size(U, 2)))
     @inbounds for (j, k) in I.sequence.U_assignments
@@ -235,18 +235,18 @@ end
 Base.@propagate_inbounds function acb_execute!(
         u::AcbRefMatrix, I::AcbInterpreter, x, p,
     )
-    _acb_load!(I, x, p)
+    acb_load!(I, x, p)
     execute_acb_instructions!(I.tape, I.instructions)
-    _acb_extract_u!(u, I)
+    acb_extract_u!(u, I)
     return u
 end
 
 Base.@propagate_inbounds function acb_execute!(
         u::Union{Nothing, AcbRefMatrix}, U::AcbRefMatrix, I::AcbInterpreter, x, p,
     )
-    _acb_load!(I, x, p)
+    acb_load!(I, x, p)
     execute_acb_instructions!(I.tape, I.instructions)
-    _acb_extract_U!(U, I)
-    isnothing(u) || _acb_extract_u!(u, I)
+    acb_extract_U!(U, I)
+    isnothing(u) || acb_extract_u!(u, I)
     return u
 end
