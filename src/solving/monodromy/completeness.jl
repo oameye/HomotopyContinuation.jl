@@ -56,8 +56,8 @@ the three witness sets are colinear; the deviation from colinearity is
 measured by the relative third singular value of the trace matrix and
 compared against `trace_tol`.
 
-Returns `true` (complete), `false` (incomplete), or `nothing` when a
-parameter homotopy lost solutions so no verdict is possible.
+Returns a [`Completeness`](@ref) verdict: `COMPLETE`, `INCOMPLETE`, or
+`INCONCLUSIVE` when a parameter homotopy lost solutions so no verdict is possible.
 
 `alg` supplies the seed, the tracker options, the progress setting and
 `max_loops_no_progress` for the auxiliary monodromy computation.

@@ -121,7 +121,7 @@ function cluster_solutions(
         multiplicity[success_idx[j]] = prox_size[prox_root[j]]
     end
 
-    if group_actions !== nothing
+    if has_actions(group_actions)
         orbit_merge!(
             union_roots!, path_results, success_idx, prox_root, norms,
             atol, rtol, group_actions,
@@ -217,7 +217,7 @@ end
 
 function Result(path_results::Vector{PathResult}, tracked_paths::Int, seed::UInt32)
     clusters, multiplicity = cluster_solutions(
-        path_results, DEFAULT_CLUSTER_ATOL, DEFAULT_CLUSTER_RTOL, nothing,
+        path_results, DEFAULT_CLUSTER_ATOL, DEFAULT_CLUSTER_RTOL, GroupActions(),
     )
     # Stamp each path with its multiplicity so `multiplicity(::PathResult)`
     # reports the cluster size without a back-reference to the `Result`.
@@ -226,7 +226,7 @@ function Result(path_results::Vector{PathResult}, tracked_paths::Int, seed::UInt
 end
 
 """
-    recluster(r::Result; group_action = nothing, group_actions = nothing,
+    recluster(r::Result; group_action = (), group_actions = group_action,
               atol = DEFAULT_CLUSTER_ATOL, rtol = DEFAULT_CLUSTER_RTOL)
 
 Redo the solution clustering of `r` and return the reclustered [`Result`](@ref).
@@ -260,8 +260,8 @@ julia> nsolutions(recluster(r; group_action = s -> ([s[2], s[1]],)))
 """
 function recluster(
         r::Result;
-        group_action = nothing,
-        group_actions = group_action === nothing ? nothing : GroupActions(group_action),
+        group_action = (),
+        group_actions = group_action,
         atol::Float64 = DEFAULT_CLUSTER_ATOL,
         rtol::Float64 = DEFAULT_CLUSTER_RTOL,
     )::Result

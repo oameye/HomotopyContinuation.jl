@@ -11,10 +11,9 @@ function dedup_tolerances(opts::MonodromyOptions, res::PathResult)::Tuple{Float6
     return opts.unique_points_atol, rtol
 end
 
-# The id of a stored solution `res` is an orbit image of, and `nothing` when there
-# is none or the run keeps no equivalence classes. Call with the lock guarding the
+# The id of the stored solution `res` is an orbit image of, and `0` when there is
+# none or the run keeps no equivalence classes. Call with the lock guarding the
 # stored solutions held.
-# Returns the id of the stored orbit duplicate, or `0` when there is none.
 function orbit_duplicate(MS::MonodromySolver, res::PathResult)::Int
     MS.options.equivalence_classes || return 0
     atol, rtol = dedup_tolerances(MS.options, res)
@@ -24,9 +23,9 @@ function orbit_duplicate(MS::MonodromySolver, res::PathResult)::Int
 end
 
 # Certify a finished PathResult, which is everything the certified duplicate check
-# can do before the caller takes the lock guarding the stored solutions. `nothing`
-# under `DuplicateCheck.HEURISTIC`, which has nothing to do here; `tid` selects the
-# calling task's certification cache.
+# can do before the caller takes the lock guarding the stored solutions:
+# `NoCandidate()` under `DuplicateCheck.HEURISTIC`, which has nothing to do here.
+# `tid` selects the calling task's certification cache.
 certify_candidate(::HeuristicMonodromySolver, ::PathResult, ::Int = 1) = NoCandidate()
 
 function certify_candidate(MS::CertifiedMonodromySolver, res::PathResult, tid::Int = 1)
@@ -71,7 +70,7 @@ function add!(
     # count was already met when it finished.
     candidate isa NoCandidate && return (0, false, res)
     stats = MS.statistics
-    status, representative, certified = monodromy_file_certified!(
+    status, representative = monodromy_file_certified!(
         MS.certified_solutions, candidate, id,
     )
     if status == AddSolutionCode.DUPLICATE
@@ -81,7 +80,9 @@ function add!(
         Threads.atomic_add!(stats.uncertified_discards, 1)
         return (0, false, res)
     end
-    accepted = certified_endpoint(res, certified::CertifiedEndpoint)
+    accepted = certified_endpoint(
+        res, monodromy_certified_endpoint(MS.certified_solutions, candidate),
+    )
     atol, rtol = dedup_tolerances(MS.options, res)
     add!(MS.unique_points, solution(accepted), id; atol = atol, rtol = rtol)
     return (id, true, accepted)

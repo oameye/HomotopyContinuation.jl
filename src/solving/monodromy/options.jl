@@ -37,6 +37,12 @@ end
     ),
 )
 
+# What a duplicate check files monodromy endpoints into: `NoCertifiedSolutions`
+# under `DuplicateCheck.HEURISTIC`, an `AbstractCertifiedSolutions` under
+# `DuplicateCheck.CERTIFIED`. The two subtypes are disjoint, so the certification
+# hooks below have no method for the heuristic check.
+abstract type DuplicateCheckStore end
+
 """
     AbstractCertifiedSolutions
 
@@ -44,7 +50,7 @@ Supertype of the accumulator of certified-distinct solutions that
 `duplicate_check = DuplicateCheck.CERTIFIED` files monodromy endpoints into.
 `HomotopyContinuationCertification` provides the implementation.
 """
-abstract type AbstractCertifiedSolutions end
+abstract type AbstractCertifiedSolutions <: DuplicateCheckStore end
 
 """
     AbstractCertifiedCandidate
@@ -55,12 +61,16 @@ Supertype of a monodromy endpoint that has been certified but not yet filed into
 abstract type AbstractCertifiedCandidate end
 
 struct NoCandidate <: AbstractCertifiedCandidate end
+
+# The store of a run under `DuplicateCheck.HEURISTIC`, which files nothing.
+struct NoCertifiedSolutions <: DuplicateCheckStore end
+
+# A parameter-free system is certified at the empty parameter vector.
 function monodromy_certified_solutions(
-        ::SystemLike, ::Union{Nothing, Vector{ComplexF64}}, ::Int, ::Bool,
+        ::SystemLike, ::Vector{ComplexF64}, ::Int, ::Bool,
     )::AbstractCertifiedSolutions
     return certification_required()
 end
-
 
 function monodromy_certify_candidate(
         ::AbstractCertifiedSolutions, ::Vector{ComplexF64}, ::Int,
@@ -68,9 +78,18 @@ function monodromy_certify_candidate(
     return certification_required()
 end
 
+# File a certified candidate under `index`: the verdict, and the index of the
+# stored solution the candidate represents.
 function monodromy_file_certified!(
         ::AbstractCertifiedSolutions, ::AbstractCertifiedCandidate, ::Int,
-    )::Tuple{AddSolutionCode.T, Int, Union{Nothing, CertifiedEndpoint}}
+    )::Tuple{AddSolutionCode.T, Int}
+    return certification_required()
+end
+
+# The endpoint stored for a candidate that filed as `CERTIFIED_DISTINCT`.
+function monodromy_certified_endpoint(
+        ::AbstractCertifiedSolutions, ::AbstractCertifiedCandidate,
+    )::CertifiedEndpoint
     return certification_required()
 end
 
@@ -145,10 +164,11 @@ end
     MonodromyOptions(; options...)
 
 Options for [`Monodromy`](@ref). `group_actions` accepts a `Function`,
-`Tuple`, `AbstractVector` or [`GroupActions`](@ref); `reuse_loops` takes a
+`Tuple`, `AbstractVector` or [`GroupActions`](@ref), and an empty
+`GroupActions()` means none; `reuse_loops` takes a
 `ReuseLoops` enum value and `duplicate_check` a `DuplicateCheck` one.
 """
-struct MonodromyOptions{D, GA <: Union{Nothing, GroupActions}, CB, PS}
+struct MonodromyOptions{D, GA <: GroupActions, CB, PS}
     check_startsolutions::Bool
     group_actions::GA
     # Callback and sampler are user closures on the cold path; the type
@@ -183,11 +203,11 @@ end
 
 function MonodromyOptions(;
         check_startsolutions::Bool = true,
-        group_action = nothing,
-        group_actions = group_action === nothing ? nothing : GroupActions(group_action),
+        group_action = (),
+        group_actions = group_action,
         loop_finished_callback = always_false,
         parameter_sampler = independent_normal,
-        equivalence_classes::Bool = group_actions !== nothing,
+        equivalence_classes::Bool = true,
         trace_test::Bool = true,
         trace_test_tol::Float64 = 1.0e-6,
         target_solutions_count::Int = typemax(Int),
@@ -205,15 +225,12 @@ function MonodromyOptions(;
         unique_points_rtol::Float64 = NaN,
         single_loop_per_start_solution::Bool = false,
     )
-    if group_actions isa Function || group_actions isa Tuple ||
-            group_actions isa AbstractVector
-        group_actions = GroupActions(group_actions)
-    end
+    actions = GroupActions(group_actions)
     # Equivalence classes only make sense with group actions.
-    group_actions === nothing && (equivalence_classes = false)
+    equivalence_classes &= has_actions(actions)
     return MonodromyOptions(
         check_startsolutions,
-        group_actions,
+        actions,
         loop_finished_callback,
         parameter_sampler,
         equivalence_classes,
@@ -280,31 +297,20 @@ struct Monodromy{
 end
 
 # `dim`/`codim` are the subspace route's only input, so whether one was given is
-# the route.
-subspace_route(::Nothing, ::Nothing)::Val{false} = Val(false)
-subspace_route(::Int, ::Nothing)::Val{true} = Val(true)
-subspace_route(::Nothing, ::Int)::Val{true} = Val(true)
-subspace_route(::Int, ::Int)::Val{true} = Val(true)
+# the route. The keyword names are part of the call's type, so the route is too.
+subspace_route(kwargs) = Val(haskey(kwargs, :dim) || haskey(kwargs, :codim))
 
-route_dim(::Nothing)::Int = -1
-route_dim(d::Int)::Int = d
-
-monodromy_algorithm(
-    ::Val{S}, common::CommonOptions, options::MO, variables::V, parameters::P,
-    dim::Int, codim::Int, coords::SubspaceCoords.T, catch_interrupt::Bool,
-    warning::Bool,
-) where {S, MO <: MonodromyOptions, V <: AbstractVector, P <: AbstractVector} =
-    Monodromy{MO, V, P, S}(
-    common, options, variables, parameters, dim, codim, coords,
-    catch_interrupt, warning,
-)
+Monodromy(; kwargs...) = monodromy_algorithm(subspace_route(kwargs); kwargs...)
+Monodromy(options::MonodromyOptions; kwargs...) =
+    monodromy_algorithm(subspace_route(kwargs), options; kwargs...)
 
 # The one place monodromy's keyword surface is declared.
-function Monodromy(;
+function monodromy_algorithm(
+        route::Val;
         variables::AbstractVector = Expression[],
         parameters::AbstractVector = Expression[],
-        dim::Union{Nothing, Int} = nothing,
-        codim::Union{Nothing, Int} = nothing,
+        dim::Int = -1,
+        codim::Int = -1,
         coords::SubspaceCoords.T = SubspaceCoords.AUTO,
         catch_interrupt::Bool = true,
         warning::Bool = true,
@@ -312,11 +318,11 @@ function Monodromy(;
         seed::UInt32 = rand(Random.RandomDevice(), UInt32),
         show_progress::Bool = true,
         check_startsolutions::Bool = true,
-        group_action = nothing,
-        group_actions = group_action === nothing ? nothing : GroupActions(group_action),
+        group_action = (),
+        group_actions = group_action,
         loop_finished_callback = always_false,
         parameter_sampler = independent_normal,
-        equivalence_classes::Bool = group_actions !== nothing,
+        equivalence_classes::Bool = true,
         trace_test::Bool = true,
         trace_test_tol::Float64 = 1.0e-6,
         target_solutions_count::Int = typemax(Int),
@@ -358,33 +364,32 @@ function Monodromy(;
         single_loop_per_start_solution,
     )
     return monodromy_algorithm(
-        subspace_route(dim, codim),
-        CommonOptions(tracker_options, MONODROMY_ENDGAME, seed, show_progress),
-        opts, variables, parameters, route_dim(dim), route_dim(codim), coords,
-        catch_interrupt, warning,
+        route, opts; variables, parameters, dim, codim, coords, catch_interrupt,
+        warning, tracker_options, seed, show_progress,
     )
 end
 
 # A pre-built options object. The remaining keywords configure the algorithm
 # rather than the monodromy run, so none of them reach `MonodromyOptions`.
-function Monodromy(
-        options::MonodromyOptions;
+function monodromy_algorithm(
+        ::Val{S}, options::MO;
         variables::AbstractVector = Expression[],
         parameters::AbstractVector = Expression[],
-        dim::Union{Nothing, Int} = nothing,
-        codim::Union{Nothing, Int} = nothing,
+        dim::Int = -1,
+        codim::Int = -1,
         coords::SubspaceCoords.T = SubspaceCoords.AUTO,
         catch_interrupt::Bool = true,
         warning::Bool = true,
         tracker_options::TrackerOptions = TrackerOptions(),
         seed::UInt32 = rand(Random.RandomDevice(), UInt32),
         show_progress::Bool = true,
+    ) where {S, MO <: MonodromyOptions}
+    S && dim < 0 && codim < 0 && throw(
+        ArgumentError("`Monodromy` needs a non-negative `dim` or `codim`, got dim = $dim and codim = $codim"),
     )
-    return monodromy_algorithm(
-        subspace_route(dim, codim),
+    return Monodromy{MO, typeof(variables), typeof(parameters), S}(
         CommonOptions(tracker_options, MONODROMY_ENDGAME, seed, show_progress),
-        options, variables, parameters, route_dim(dim), route_dim(codim), coords,
-        catch_interrupt, warning,
+        options, variables, parameters, dim, codim, coords, catch_interrupt, warning,
     )
 end
 
@@ -393,10 +398,6 @@ end
 # UnionAll and lose the concrete `System` parameters.
 monodromy_system(F::SystemLike, ::Monodromy) = F
 monodromy_system(F::AbstractVector{<:MP.AbstractPolynomialLike}, alg::Monodromy) =
-    System(
-    F;
-    variables = isempty(alg.variables) ? nothing : alg.variables,
-    parameters = isempty(alg.parameters) ? nothing : alg.parameters,
-)
+    System(F; variables = alg.variables, parameters = alg.parameters)
 monodromy_system(f::MP.AbstractPolynomialLike, alg::Monodromy) =
     monodromy_system([f], alg)

@@ -20,7 +20,7 @@ using the pre-allocated state in `arb::AcbCertCache`. The refined point lives in
 """
 function arb_ε_inflation_krawczyk(
         arb::AcbCertCache,
-        p::Union{Nothing, CertificationParameters};
+        p::CertificationParameters;
         prec::Int,
     )
     C = arb.C
@@ -62,7 +62,7 @@ function arb_ε_inflation_krawczyk(
         Arblib.add_error!(x₀[i], m)
     end
 
-    acb_execute!(nothing, J_x₀, arb.jac_interpreter, x₀, ip)
+    acb_execute_jacobian!(J_x₀, arb.jac_interpreter, x₀, ip)
 
     # M = C * J(x₀) - I
     Arblib.mul!(M, C, J_x₀)
@@ -99,7 +99,7 @@ function extended_prec_certify_solution(
         solution_candidate::Vector{ComplexF64},
         x̃₀::AbstractVector,
         C::Matrix{ComplexF64},
-        cert_params::Union{Nothing, CertificationParameters},
+        cert_params::CertificationParameters,
         cert_cache::CertificationCache,
         index::Int,
         is_real_system::Bool,

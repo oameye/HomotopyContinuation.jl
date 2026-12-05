@@ -1,5 +1,5 @@
 update_progress!(
-    progress::Nothing, stats::MonodromyStatistics, queued::Int, solutions::Int, finish::Bool,
+    ::NoProgress, stats::MonodromyStatistics, queued::Int, solutions::Int, finish::Bool,
 ) = nothing
 function update_progress!(
         progress::ProgressSpinner,
@@ -35,7 +35,7 @@ function serial_monodromy_solve!(
         MS::MonodromySolver,
         results::Vector{PathResult},
         seed::UInt32,
-        # `nothing` when quiet; `update_progress!` dispatches, so specializing here
+        # `NoProgress()` when quiet; `update_progress!` dispatches, so specializing here
         # keeps both cases concrete.
         progress::P,
     )::MonodromyCode.T where {P}
@@ -195,7 +195,7 @@ end
         executor::E, catch_interrupt::Bool, warning::Bool,
     )::MonodromyResult{P, P} where {P, E <: AbstractExecutor}
     return monodromy_solve_body!(
-        MS, X, p, seed, nothing, executor, catch_interrupt, warning,
+        MS, X, p, seed, NoProgress(), executor, catch_interrupt, warning,
     )
 end
 
@@ -591,10 +591,10 @@ hand to another process as to track.
 * `equivalence_classes = true`: Only applies with group actions: consider two
   solutions equivalent when one maps to the other under the actions, and only
   track one solution per equivalence class.
-* `group_action = nothing`: A function taking one solution and returning other
-  solutions obtainable constructively (e.g. by symmetry).
-* `group_actions = nothing`: Several group actions chained via
-  [`GroupActions`](@ref).
+* `group_action`: A function taking one solution and returning other
+  solutions obtainable constructively (e.g. by symmetry). None by default.
+* `group_actions`: Several group actions chained via [`GroupActions`](@ref).
+  None by default.
 * `max_loops_no_progress = 5`: Maximal number of loop generations without any
   progress.
 * `min_solutions`: Minimal number of solutions before a stopping heuristic

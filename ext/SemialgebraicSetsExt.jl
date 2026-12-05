@@ -8,19 +8,24 @@ using HomotopyContinuation: HomotopyContinuation
 const HCN = HomotopyContinuation
 const MP = MultivariatePolynomials
 
-function HCN.System(
-        V::SemialgebraicSets.AbstractAlgebraicSet;
-        variables = nothing,
-        variable_groups = nothing,
-        compile::HCN.CompileMode.T = HCN.CompileMode.INTERPRETED,
-    )::HCN.System
+function set_equalities(V::SemialgebraicSets.AbstractAlgebraicSet)
     eqs = SemialgebraicSets.equalities(V)
     isempty(eqs) && throw(
         ArgumentError("the set has no equalities, so there is no system to build"),
     )
+    return eqs
+end
+
+# The variables default to every variable of the equalities, in their order.
+function HCN.System(
+        V::SemialgebraicSets.AbstractAlgebraicSet;
+        variables::AbstractVector = MP.variables(set_equalities(V)),
+        variable_groups::AbstractVector = Vector{HCN.Expression}[],
+        compile::HCN.CompileMode.T = HCN.CompileMode.INTERPRETED,
+    )::HCN.System
     return HCN.System(
-        eqs;
-        variables = variables === nothing ? MP.variables(eqs) : variables,
+        set_equalities(V);
+        variables = variables,
         variable_groups = variable_groups,
         compile = compile,
     )
@@ -56,21 +61,25 @@ function Base.show(io::IO, solver::HCSolver)
     return
 end
 
-function solve_set(
-        V::SemialgebraicSets.AbstractAlgebraicSet, solver::HCSolver,
-    )::Union{Nothing, Vector{Vector{Float64}}}
-    eqs = SemialgebraicSets.equalities(V)
-    isempty(eqs) && return nothing
-    vars = MP.variables(eqs)
-    length(eqs) >= length(vars) || return nothing
-    F = HCN.System(eqs; variables = vars, compile = solver.compile)
+# Fewer equations than unknowns cannot cut out finitely many points.
+finitely_many(eqs::AbstractVector)::Bool =
+    !isempty(eqs) && length(eqs) >= length(MP.variables(eqs))
+
+function solve_set(eqs::AbstractVector, solver::HCSolver)::Vector{Vector{Float64}}
+    F = HCN.System(eqs; variables = MP.variables(eqs), compile = solver.compile)
     result = HCN.solve(F, solver.algorithm, solver.executor)
     return HCN.real_solutions(result; tol = solver.real_tol)
 end
 
-CommonSolve.solve(
-    V::SemialgebraicSets.AbstractAlgebraicSet, solver::HCSolver,
-)::Union{Nothing, Vector{Vector{Float64}}} = solve_set(V, solver)
+# SemialgebraicSets' solver interface returns `nothing` for a set that is not
+# zero-dimensional.
+function CommonSolve.solve(
+        V::SemialgebraicSets.AbstractAlgebraicSet, solver::HCSolver,
+    )::Union{Nothing, Vector{Vector{Float64}}}
+    eqs = SemialgebraicSets.equalities(V)
+    finitely_many(eqs) || return nothing
+    return solve_set(eqs, solver)
+end
 
 HCN.solve(
     V::SemialgebraicSets.AbstractAlgebraicSet,
@@ -82,14 +91,14 @@ function HCN.real_solutions(
         V::SemialgebraicSets.AbstractAlgebraicSet,
         solver::HCSolver = HCN.SemialgebraicSetsHCSolver(),
     )::Vector{Vector{Float64}}
-    points = solve_set(V, solver)
-    points === nothing && throw(
+    eqs = SemialgebraicSets.equalities(V)
+    finitely_many(eqs) || throw(
         ArgumentError(
             "the set has fewer equations than unknowns, so its solutions are " *
                 "not finitely many",
         ),
     )
-    return points
+    return solve_set(eqs, solver)
 end
 
 end # module

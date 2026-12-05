@@ -85,13 +85,20 @@ function (r::SweepReport)(batch::UnitRange{Int}, ::Vector{HCN.PathResult})::Noth
     return nothing
 end
 
+# The report a quiet run passes is `NoReport()`.
+path_report(::HCN.NoProgress) = NoReport()
+path_report(progress) = PathReport(progress)
+sweep_report(::HCN.NoProgress, ::Int, ::Int) = NoReport()
+sweep_report(progress, n_targets::Int, npaths::Int) =
+    SweepReport(progress, n_targets, npaths)
+
 # ── Every path of a solve cache ─────────────────────────────────────────────
 
 function HCN.track_paths(
         exec::HCN.DistributedExecutor, _, work::Union{HCN.TrackWork, HCN.PolyhedralWork},
         n::Int, progress::P, stop::HCN.EarlyStop,
     )::Vector{HCN.PathResult} where {P}
-    report = progress === nothing ? NoReport() : PathReport(progress)
+    report = path_report(progress)
     return HCN.assigned_results(distributed_map(exec, work, n, report, stop))
 end
 
@@ -128,8 +135,7 @@ function sweep_results_distributed(
     n_targets = length(qs)
 
     work = SweepWork(SweepBuilder(cache.builder), starts, qs, np)
-    report = progress === nothing ? NoReport() :
-        SweepReport(progress, n_targets, np)
+    report = sweep_report(progress, n_targets, np)
     flat = distributed_map(cache.executor, work, n_targets * np, report)
 
     prs = [Vector{HCN.PathResult}(undef, np) for _ in 1:n_targets]

@@ -33,7 +33,6 @@ julia> length(GroupActions(f1, f2)(3))
 struct GroupActions{T <: Tuple}
     actions::T
 end
-GroupActions(::Nothing) = GroupActions(())
 GroupActions(actions::GroupActions) = actions
 GroupActions(actions::Function...) = GroupActions(actions)
 GroupActions(actions) = GroupActions(actions...)
@@ -77,10 +76,14 @@ end
 
 apply_actions(cb::G, actions::F, s) where {G, F} = actions(cb, s)
 
-# `nothing`, a `GroupActions` and 2-arg-protocol callables pass through.
+# A `GroupActions` and 2-arg-protocol callables pass through.
 as_group_actions(actions) =
     actions isa Function || actions isa Tuple || actions isa AbstractVector ?
     GroupActions(actions) : actions
+
+# The empty `GroupActions()` is the absence of group actions.
+has_actions(::GroupActions{Tuple{}})::Bool = false
+has_actions(::Any)::Bool = true
 
 # Implemented group actions
 

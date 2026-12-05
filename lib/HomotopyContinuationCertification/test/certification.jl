@@ -7,7 +7,8 @@ using HomotopyContinuationCertification:
     Certification, certify, certificates, is_certified, is_complex, is_positive, ncertified,
     nreal_certified, ncomplex_certified, ndistinct_certified,
     ndistinct_real_certified, ndistinct_complex_certified,
-    certified_solution_interval, solution_candidate, solution_approximation,
+    certified_solution_interval, certified_solution_interval_after_krawczyk,
+    solution_candidate, solution_approximation,
     certificate_index, distinct_certificates, distinct_solutions,
     ExtendedSolutionCertificate, SolutionCertificate, CertificationResult,
     save, DistinctCertifiedSolutions, add_solution!, AddSolutionCode,
@@ -94,14 +95,14 @@ end
 
         # serial path
         cert_nothread = certify(
-            F, result, nothing, Certification(; show_progress = false), Serial(),
+            F, result, Certification(; show_progress = false), Serial(),
         )
         @test ncertified(cert_nothread) == 18
 
         # Double solutions: each true solution appears twice, grouped as duplicates
         S = solutions(result)
         cert2 = certify(
-            F, [S; S], nothing,
+            F, [S; S],
             Certification(; extended_certificate = true, show_progress = false),
         )
         @test ncertified(cert2) == 36
@@ -124,8 +125,7 @@ end
             @test is_certified(c)
             @test is_real(c)
             @test !is_complex(c)
-            I = certified_solution_interval(c)
-            @test I !== nothing
+            @test size(certified_solution_interval(c)) == (2, 1)
             v = solution_approximation(c)      # midpoint of the enclosure
             # the enclosed point satisfies the system to high accuracy
             @test abs(v[1]^2 + v[2]^2 - 1) < 1.0e-12
@@ -233,7 +233,7 @@ end
 
         # certifying a parametric system without parameters is an error
         @test_throws ArgumentError certify(
-            F, real_sols, nothing, Certification(; show_progress = false),
+            F, real_sols, Certification(; show_progress = false),
         )
 
         # streaming accumulator: add solutions one by one, keep only distinct
@@ -256,18 +256,17 @@ end
         F = System([x^2 + y^2 - 1, x - y])
         sols = solutions(solve(F, TotalDegree(; show_progress = false)))
 
-        dcs = DistinctCertifiedSolutions(F, nothing)
-        added, status, representative, sol = add_solution!(dcs, sols[1], 1)
+        dcs = DistinctCertifiedSolutions(F)
+        added, status, representative = add_solution!(dcs, sols[1], 1)
         @test added
         @test status == AddSolutionCode.CERTIFIED_DISTINCT
         @test representative == 1
-        @test sol isa Vector{ComplexF64}
+        @test only(solutions(dcs)) ≈ sols[1]
 
-        added, status, representative, sol = add_solution!(dcs, sols[1], 2)
+        added, status, representative = add_solution!(dcs, sols[1], 2)
         @test !added
         @test status == AddSolutionCode.DUPLICATE
         @test representative == 1
-        @test isnothing(sol)
 
         @test certification_stats(dcs) ==
             (processed = 2, certified_distinct = 1, duplicates = 1, not_certified = 0)
@@ -275,14 +274,13 @@ end
         # A point far from any solution cannot be certified.
         @var xe ye
         C = System([xe^2 + ye^2 - 1, xe - ye]; variables = [xe, ye])
-        not_certified = DistinctCertifiedSolutions(C, nothing)
-        added, status, representative, sol = add_solution!(
+        not_certified = DistinctCertifiedSolutions(C)
+        added, status, representative = add_solution!(
             not_certified, ComplexF64[100.0, -70.0], 3; max_precision = 64,
         )
         @test !added
         @test status == AddSolutionCode.NOT_CERTIFIED
         @test representative == 0
-        @test isnothing(sol)
         @test certification_stats(not_certified) ==
             (processed = 1, certified_distinct = 0, duplicates = 0, not_certified = 1)
 
@@ -290,18 +288,18 @@ end
         # interval-tree key, so the tree must separate them by their intervals.
         @polyvar z
         collision = DistinctCertifiedSolutions(
-            System([z^2 - 1]; variables = [z]), nothing;
+            System([z^2 - 1]; variables = [z]);
             reference_point = ComplexF64[0.0],
         )
-        added, status, representative, _ = add_solution!(collision, ComplexF64[1.0], 1)
+        added, status, representative = add_solution!(collision, ComplexF64[1.0], 1)
         @test added && status == AddSolutionCode.CERTIFIED_DISTINCT && representative == 1
-        added, status, representative, _ = add_solution!(collision, ComplexF64[-1.0], 2)
+        added, status, representative = add_solution!(collision, ComplexF64[-1.0], 2)
         @test added && status == AddSolutionCode.CERTIFIED_DISTINCT && representative == 2
         @test length(collision) == 2
         @test sort(map(s -> real(s[1]), solutions(collision))) == [-1.0, 1.0]
 
         # Two batches into one accumulator: the repeated solution is a duplicate.
-        batches = DistinctCertifiedSolutions(F, nothing)
+        batches = DistinctCertifiedSolutions(F)
         alg = Certification(; show_progress = false)
         distinct_certified_solutions!(batches, sols[1:1], alg, Serial())
         distinct_certified_solutions!(batches, [sols[2], sols[1]], alg, Serial())
@@ -311,8 +309,8 @@ end
         @test nprocessed(batches) == 3
         @test nnotcertified(batches) == 0
 
-        left = distinct_certified_solutions(F, sols[1:1], nothing, alg, Serial())
-        right = distinct_certified_solutions(F, [sols[2], sols[1]], nothing, alg, Serial())
+        left = distinct_certified_solutions(F, sols[1:1], alg, Serial())
+        right = distinct_certified_solutions(F, [sols[2], sols[1]], alg, Serial())
         merge!(left, right)
         @test length(solutions(left)) == 2
         @test nduplicates(left) == 1
@@ -350,14 +348,14 @@ end
         F = System([x^2 + y^2 - 1, x - y])
         res = solve(F, TotalDegree(; show_progress = false))
         cert = certify(
-            F, res, nothing,
+            F, res,
             Certification(; extended_certificate = true, show_progress = false),
         )
         @test ncertified(cert) == 2
         for c in certificates(cert)
             @test c isa ExtendedSolutionCertificate
-            @test certified_solution_interval(c) !== nothing
-            @test c.I′ !== nothing
+            @test size(certified_solution_interval(c)) == (2, 1)
+            @test size(certified_solution_interval_after_krawczyk(c)) == (2, 1)
         end
     end
 
@@ -405,7 +403,7 @@ end
                 HCN.execute!(cache.u_C64, cache.J_C64, cache.jac_interpreter_C64, x̃, params)
             end
             C = inv(cache.J_C64)
-            cert_params = HCNC.certification_parameters(isempty(params) ? nothing : params)
+            cert_params = HCNC.certification_parameters(F, params)
             is_real_system = HCN.is_real(F)
             CertT = extended ? HCNC.ExtendedSolutionCertificate : HCNC.SolutionCertificate
             return HCNC.extended_prec_certify_solution(
@@ -420,7 +418,7 @@ end
         @test is_real(c)
         @test !is_complex(c)
         @test precision(c) == 128
-        @test certified_solution_interval(c) !== nothing
+        @test size(certified_solution_interval(c)) == (2, 1)
         v = solution_approximation(c)
         @test abs(v[1]^2 + v[2]^2 - 1) < 1.0e-14
         @test abs(v[1] - v[2]) < 1.0e-14
@@ -447,8 +445,8 @@ end
         ce = run_arb(F, ComplexF64[sqrt(0.5), sqrt(0.5)], ComplexF64[]; extended = true)
         @test ce isa ExtendedSolutionCertificate
         @test is_certified(ce)
-        @test certified_solution_interval(ce) !== nothing
-        @test ce.I′ !== nothing
+        @test size(certified_solution_interval(ce)) == (2, 1)
+        @test size(certified_solution_interval_after_krawczyk(ce)) == (2, 1)
         @test size(ce.Y) == (2, 2)
     end
 
@@ -458,7 +456,7 @@ end
 
         Fr = System([x / y - 2, x^2 + y^2 - 5])
         cr = certify(
-            Fr, [ComplexF64[2, 1], ComplexF64[-2, -1]], nothing,
+            Fr, [ComplexF64[2, 1], ComplexF64[-2, -1]],
             Certification(; show_progress = false),
         )
         @test ncertified(cr) == 2
@@ -478,7 +476,7 @@ end
 
         Ft = System([sin(x) + y, cos(x) - y - 1]; variables = [x, y])
         ct = certify(
-            Ft, [ComplexF64[0, 0]], nothing, Certification(; show_progress = false),
+            Ft, [ComplexF64[0, 0]], Certification(; show_progress = false),
         )
         @test ncertified(ct) == 1
         @test precision(only(certificates(ct))) == 53
@@ -486,21 +484,21 @@ end
         # A certificate at 53 bits means the interval path carried it, not Arb.
         Fe = System([exp(x) + tan(y) - (exp(0.4) + tan(0.3)), sinh(x) - sinh(0.4)])
         ce = certify(
-            Fe, [ComplexF64[0.4, 0.3]], nothing, Certification(; show_progress = false),
+            Fe, [ComplexF64[0.4, 0.3]], Certification(; show_progress = false),
         )
         @test ncertified(ce) == 1
         @test precision(only(certificates(ce))) == 53
 
         Fi = System([asin(x / 4) - asin(0.1), acos(y / 4) - acos(0.05)])
         ci = certify(
-            Fi, [ComplexF64[0.4, 0.2]], nothing, Certification(; show_progress = false),
+            Fi, [ComplexF64[0.4, 0.2]], Certification(; show_progress = false),
         )
         @test ncertified(ci) == 1
         @test precision(only(certificates(ci))) == 53
 
         Fp = System([(x + 1)^(3 // 2) - 2, y^2 - 4])
         cp = certify(
-            Fp, [ComplexF64[2^(2 / 3) - 1, 2.0], ComplexF64[2^(2 / 3) - 1, -2.0]], nothing,
+            Fp, [ComplexF64[2^(2 / 3) - 1, 2.0], ComplexF64[2^(2 / 3) - 1, -2.0]],
             Certification(; show_progress = false),
         )
         @test ncertified(cp) == 2
@@ -656,5 +654,9 @@ end
     @test ncertified(r) == 0
     cert = only(certificates(r))
     @test !is_certified(cert)
-    @test isnothing(certified_solution_interval(cert))
+    @test_throws ArgumentError certified_solution_interval(cert)
+    @test_throws ArgumentError solution_approximation(cert)
+    @test occursin("is_certified = false", sprint(show, cert))
+    @test isempty(distinct_solutions(r))
+    @test_throws ArgumentError certify(F, 1.0, Certification(; show_progress = false))
 end

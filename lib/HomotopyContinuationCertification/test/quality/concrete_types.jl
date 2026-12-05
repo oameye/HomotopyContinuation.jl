@@ -36,7 +36,7 @@ using CheckConcreteStructs: all_concrete
     @testset "DistinctCertifiedSolutions (concrete instantiation)" begin
         @polyvar x y
         F = System([x^2 - 2, y^2 - 3])
-        d = DistinctCertifiedSolutions(F, nothing)
+        d = DistinctCertifiedSolutions(F)
         @test all_concrete(typeof(d); verbose = false)
     end
 end

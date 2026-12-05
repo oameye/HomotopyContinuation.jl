@@ -409,10 +409,8 @@ function solve(
     ℓ = linear_form(eqs, xvars, ℓ_coeffs)
 
     # core loop: intersect all current witness sets with each hypersurface
-    progress = show_progress ?
-        ProgressMeter.Progress(
-            c; desc = "Regenerating witness sets: ", enabled = true,
-        ) : nothing
+    progress = show_progress ? make_progress(c, "Regenerating witness sets: ") :
+        NoProgress()
     for i in 1:c
         if i == 1
             for p in solutions(H[1])
@@ -435,7 +433,7 @@ function solve(
                 show_monodromy_progress, exec, atol, rtol,
             )
         end
-        progress !== nothing && ProgressMeter.next!(progress)
+        next_progress!(progress)
     end
     pop!(vars)
 
@@ -643,43 +641,56 @@ function intersect_all!(
     # enumerate reversely, so points can be added to already-processed sets
     for k in length(out):-1:1     # k = codim(out[k])
         Wₖ = out[k]
-        if k < i
-            Wₖ₊₁ = k < codim ? out[k + 1] : nothing
-            intersect_with_hypersurface!(
-                Wₖ, Hᵢ, Wₖ₊₁, state, exec, atol, rtol,
-            )
+        if k < codim && k < i
+            intersect_with_hypersurface!(Wₖ, Hᵢ, out[k + 1], state, exec, atol, rtol)
+        elseif k < i
+            intersect_with_hypersurface!(Wₖ, Hᵢ, state, atol, rtol)
         end
     end
     return nothing
 end
 
-function intersect_with_hypersurface!(
-        W::WitnessPoints, H::WitnessSet, X, state::RegenerationState,
-        exec::AbstractExecutor, atol::Float64, rtol::Float64,
+# Points of `W` already contained in `H` stay; the rest are removed from `W` and
+# returned, to go up a codimension. The containment test must move H's own witness
+# points along `system(H)` and check whether x lies on V(H). Passing the
+# accumulated `state.Fᵢ` is wrong: H's points are not on V(Fᵢ), so the move starts
+# off-variety and can land spuriously near x (false positive), mis-routing a point
+# and dropping a whole component.
+function points_off_hypersurface!(
+        W::WitnessPoints, H::WitnessSet, state::RegenerationState,
+        atol::Float64, rtol::Float64,
     )
-    F = state.Fᵢ
-    h = state.eqs[state.i]
-    u = state.u
-    vars = state.vars
-    P = points(W)
-
-    # Step 1: points of W already contained in H stay; the rest go up a dim.
-    # The containment test must move H's own witness points along `system(H)` and
-    # check whether x lies on V(H). Passing the accumulated `state.Fᵢ` is wrong:
-    # H's points are not on V(Fᵢ), so the move starts off-variety and can land
-    # spuriously near x (false positive), mis-routing a point and dropping a
-    # whole component.
     m = .!(
         is_contained(
             W, H, system(H), state.rng, state.projective, atol, rtol,
             state.tracker_options, state.endgame_options,
         )
     )
-    P_next = manage_initial_points!(P, m)
-    isempty(P_next) && return nothing
-    X === nothing && return nothing
+    return manage_initial_points!(points(W), m)
+end
 
-    # Step 2: track P_next × (d-th roots of unity) through the u-homotopy.
+# The largest codimension has no next witness set, so its points off `H` are
+# dropped.
+function intersect_with_hypersurface!(
+        W::WitnessPoints, H::WitnessSet, state::RegenerationState,
+        atol::Float64, rtol::Float64,
+    )
+    points_off_hypersurface!(W, H, state, atol, rtol)
+    return nothing
+end
+
+function intersect_with_hypersurface!(
+        W::WitnessPoints, H::WitnessSet, X::WitnessPoints, state::RegenerationState,
+        exec::AbstractExecutor, atol::Float64, rtol::Float64,
+    )
+    F = state.Fᵢ
+    h = state.eqs[state.i]
+    u = state.u
+    vars = state.vars
+    P_next = points_off_hypersurface!(W, H, state, atol, rtol)
+    isempty(P_next) && return nothing
+
+    # Track P_next × (d-th roots of unity) through the u-homotopy.
     F₀, G₀, d = u_homotopy_systems(W, F, X, h, vars, u, state.ℓ)
     γ = random_gamma(state.rng)
     roots = ComplexF64[cis(2π * k / d) for k in 0:(d - 1)]
@@ -974,7 +985,7 @@ function fill_up!(
     )
     Fᵢ = state.Fᵢ
     for W in out
-        if W !== nothing && dim(W) > 0 && degree(W) > 0
+        if dim(W) > 0 && degree(W) > 0
             opts = regeneration_monodromy_options(monodromy_options, W, atol, rtol)
             res = monodromy_with_options(
                 Fᵢ, W.R, linear_subspace(W), opts, exec, state.tracker_options,
@@ -1063,8 +1074,10 @@ function Base.intersect(
     W₁ = WitnessPoints(
         flagW[1][1], flagW[1][2], [ComplexF64[x; cW] for x in solutions(W)],
     )
-    W₂ = dim(W) == 0 ? nothing :
-        WitnessPoints(flagW[2][1], flagW[2][2], Vector{Vector{ComplexF64}}())
+    # A point set `W` has no next codimension to regenerate into.
+    Ws = WitnessPoints[W₁]
+    dim(W) == 0 ||
+        push!(Ws, WitnessPoints(flagW[2][1], flagW[2][2], Vector{Vector{ComplexF64}}()))
     Hᵤ = WitnessSet(
         System(heqs; parameters = empty(vars_u), variables = vars_u), flagH[1][1],
         [ComplexF64[x; cH] for x in solutions(H)],
@@ -1077,16 +1090,17 @@ function Base.intersect(
         tracker_options, endgame_options, rng,
     )
 
-    intersect_with_hypersurface!(
-        W₁, Hᵤ, W₂, intersect_state, exec, atol, rtol,
-    )
+    if length(Ws) == 2
+        intersect_with_hypersurface!(W₁, Hᵤ, Ws[2], intersect_state, exec, atol, rtol)
+    else
+        intersect_with_hypersurface!(W₁, Hᵤ, intersect_state, atol, rtol)
+    end
     fill_state = RegenerationState(
         [eqs; h], vars_u, u, length(eqs) + 1, 2,
         System([eqs; h]; parameters = empty(vars_u), variables = vars_u),
         projective, ℓ, ℓ_coeffs,
         tracker_options, endgame_options, rng,
     )
-    Ws = W₂ === nothing ? WitnessPoints[W₁] : WitnessPoints[W₁, W₂]
     # The d-th-root tracking can reach the same solution more than once; dedupe
     # the start points so the monodromy fill-up is not seeded with duplicates.
     for Wi in Ws

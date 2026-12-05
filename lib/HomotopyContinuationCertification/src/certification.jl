@@ -57,10 +57,8 @@ struct SolutionCertificate <: AbstractSolutionCertificate
     complex::Bool
     index::Int
     prec::Int
-    # Enclosure of the unique zero. A `0×0` sentinel marks an uncertified
-    # certificate; the public accessors return `nothing` in that case. Keeping
-    # the field concrete (rather than `Union{Nothing,AcbMatrix}`) preserves the
-    # fully-typed struct layout.
+    # Enclosure of the unique zero. An uncertified certificate holds a `0×0`
+    # matrix here, which the public accessors refuse to return.
     I::AcbMatrix
     # Double-precision midpoint of the certified interval, the best available
     # estimate of the true solution (empty when uncertified).
@@ -146,19 +144,26 @@ end
 """
     certified_solution_interval(certificate::AbstractSolutionCertificate)
 
-Return the `Arblib.AcbMatrix` of complex intervals containing a unique zero, or
-`nothing` if `is_certified(certificate)` is `false`.
+Return the `Arblib.AcbMatrix` of complex intervals containing a unique zero.
+Throws an `ArgumentError` if the certificate is not certified; check
+[`is_certified`](@ref) first.
 """
-certified_solution_interval(C::AbstractSolutionCertificate) = is_certified(C) ? C.I : nothing
+function certified_solution_interval(C::AbstractSolutionCertificate)::AcbMatrix
+    require_certified(C, "certified_solution_interval")
+    return C.I
+end
 
 """
     certified_solution_interval_after_krawczyk(certificate::ExtendedSolutionCertificate)
 
 Return the enclosure `I′` obtained by applying the Krawczyk operator to the
-certified interval, or `nothing` if the certificate is not certified.
+certified interval. Throws an `ArgumentError` if the certificate is not
+certified; check [`is_certified`](@ref) first.
 """
-certified_solution_interval_after_krawczyk(C::ExtendedSolutionCertificate) =
-    is_certified(C) ? C.I′ : nothing
+function certified_solution_interval_after_krawczyk(C::ExtendedSolutionCertificate)::AcbMatrix
+    require_certified(C, "certified_solution_interval_after_krawczyk")
+    return C.I′
+end
 
 """
     certificate_index(certificate::AbstractSolutionCertificate)
@@ -166,6 +171,13 @@ certified_solution_interval_after_krawczyk(C::ExtendedSolutionCertificate) =
 Return the index of the solution candidate this certificate was produced from.
 """
 certificate_index(C::AbstractSolutionCertificate)::Int = C.index
+
+function require_certified(C::AbstractSolutionCertificate, accessor::String)::Nothing
+    is_certified(C) || throw(
+        ArgumentError("`$accessor` needs a certified certificate, and this one is not certified."),
+    )
+    return nothing
+end
 
 # The same certificate under another index, for a caller that learns the index only
 # after certifying. The enclosures are shared, not copied.
@@ -182,10 +194,14 @@ Base.precision(C::AbstractSolutionCertificate)::Int = C.prec
 """
     solution_approximation(certificate::AbstractSolutionCertificate)
 
-Return the midpoint of the certified interval as a `Vector{ComplexF64}`, or
-`nothing` if the certificate is not certified.
+Return the midpoint of the certified interval as a `Vector{ComplexF64}`. Throws
+an `ArgumentError` if the certificate is not certified; check
+[`is_certified`](@ref) first.
 """
-solution_approximation(C::AbstractSolutionCertificate) = is_certified(C) ? C.solution : nothing
+function solution_approximation(C::AbstractSolutionCertificate)::Vector{ComplexF64}
+    require_certified(C, "solution_approximation")
+    return C.solution
+end
 
 function Base.show(
         io::IO,
@@ -200,11 +216,10 @@ function Base.show(
     end
     println(io, "]")
     print(io, "is_certified = ", is_certified(cert))
-    interval = certified_solution_interval(cert)
-    if !isnothing(interval)
+    if is_certified(cert)
         println(io)
         println(io, "certified_solution_interval = [")
-        for z in interval
+        for z in certified_solution_interval(cert)
             println(io, "  ", string(z; digits = digits, more = more), ",")
         end
         println(io, "]")
@@ -263,7 +278,8 @@ end
 
 Return the midpoint approximations of the distinct certified solution intervals.
 """
-distinct_solutions(R::CertificationResult) = solution_approximation.(distinct_certificates(R))
+distinct_solutions(R::CertificationResult) =
+    map(solution_approximation, filter(is_certified, distinct_certificates(R)))
 
 """
     ncandidates(R::CertificationResult)
@@ -482,7 +498,8 @@ function add_certificate!(
         cert::S,
     ) where {S <: AbstractSolutionCertificate}
     d = squared_distance_interval(cert, distinct_sols.reference_point)
-    bucket_for_d = nothing
+    # Becomes the bucket stored under `d`, or the existing one if there is one.
+    bucket_for_d = S[]
     for match in intersect(distinct_sols.distinct_tree, d)
         bucket = IntervalTrees.value(match)
         for certᵢ in bucket
@@ -494,11 +511,8 @@ function add_certificate!(
             bucket_for_d = bucket
         end
     end
-    if isnothing(bucket_for_d)
-        distinct_sols.distinct_tree[d] = S[cert]
-    else
-        push!(bucket_for_d, cert)
-    end
+    isempty(bucket_for_d) && (distinct_sols.distinct_tree[d] = bucket_for_d)
+    push!(bucket_for_d, cert)
     return (true, cert)
 end
 
@@ -506,8 +520,9 @@ end
     guaranteed_duplicate_certificate(distinct_sols, s)
 
 Return the stored certificate whose interval provably contains the point `s`, so
-`s` certifies a solution already accounted for, and `nothing` when there is
-none. Used to skip certifying candidates that are guaranteed duplicates.
+`s` certifies a solution already accounted for, as a one-element vector, which is
+empty when there is none. Used to skip certifying candidates that are guaranteed
+duplicates.
 """
 function guaranteed_duplicate_certificate(
         distinct_sols::DistinctSolutionCertificates{S},
@@ -524,11 +539,11 @@ function guaranteed_duplicate_certificate(
         end
         for certᵢ in IntervalTrees.value(match)
             if Bool(Arblib.contains(certᵢ.I, distinct_sols.acb_solution_candidate))
-                return certᵢ
+                return S[certᵢ]
             end
         end
     end
-    return nothing
+    return S[]
 end
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -553,16 +568,19 @@ function CertificationParameters(p::AbstractVector; prec::Int = 256)
     )
 end
 
-certification_parameters(p::AbstractVector; prec::Int = 256) =
-    CertificationParameters(p; prec = prec)
-certification_parameters(::Nothing; prec::Int = 256) = nothing
+# The parameters `F` is certified at, empty for a parameter-free `F`.
+function certification_parameters(F::System, p::AbstractVector; prec::Int = 256)
+    length(p) == nparameters(F) || throw(
+        ArgumentError(
+            "The given system expects $(nparameters(F)) parameters, got $(length(p)).",
+        ),
+    )
+    return CertificationParameters(p; prec = prec)
+end
 
 complexF64_params(C::CertificationParameters) = C.params
 complexF64_interval_params(C::CertificationParameters) = C.interval_params
 arb_interval_params(C::CertificationParameters) = C.arb_interval_params
-complexF64_params(::Nothing) = ComplexF64[]
-complexF64_interval_params(::Nothing) = IComplexF64[]
-arb_interval_params(::Nothing) = nothing
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Arb (arbitrary-precision) certification cache
@@ -805,7 +823,7 @@ approximate inverse `C`. Returns `(certified, x₁, x₀, is_real)`.
 """
 function ε_inflation_krawczyk(
         x̃₀::AbstractVector,
-        p::Union{Nothing, CertificationParameters},
+        p::CertificationParameters,
         C::Matrix{ComplexF64},
         cert_cache::CertificationCache,
     )
@@ -936,7 +954,7 @@ uncertified_certificate(::Type{ExtendedSolutionCertificate}, candidate::Vector{C
 function certify_solution(
         F::System,
         solution_candidate::AbstractVector,
-        cert_params::Union{Nothing, CertificationParameters},
+        cert_params::CertificationParameters,
         cert_cache::CertificationCache,
         index::Int,
         is_real_system::Bool,
@@ -1013,7 +1031,7 @@ end
 function certify_candidates(
         F::System,
         solution_candidates::AbstractVector{<:AbstractVector{<:Number}},
-        p::Union{Nothing, CertificationParameters},
+        p::CertificationParameters,
         cache::CertificationCache,
         alg::Certification,
         exec::Union{Serial, Threaded},
@@ -1026,49 +1044,26 @@ end
 function certify_impl(
         F::System,
         solution_candidates::AbstractVector{<:AbstractVector{<:Number}},
-        p::Union{Nothing, CertificationParameters},
+        p::CertificationParameters,
         cache::CertificationCache,
         ::Type{CertT},
         alg::Certification,
         exec::Union{Serial, Threaded},
     ) where {CertT <: AbstractSolutionCertificate}
-    show_progress = alg.show_progress
-    max_precision = alg.max_precision
-    refine_solution = alg.refine_solution
     m, n = size(F)
     m == n || throw(ArgumentError("We can only certify solutions to square systems."))
-    if isnothing(p) && nparameters(F) > 0
-        throw(ArgumentError("The given system expects parameters but none are given."))
-    end
 
     N = length(solution_candidates)
-    is_real_system = is_real(F)
     certs = Vector{CertT}(undef, N)
-
-    progress = show_progress ?
-        make_progress(N, "Certifying $N solutions... ") : nothing
-
-    if exec isa Threaded && exec.ntasks > 1 && N > 1
-        plock = ReentrantLock()
-        nt = min(exec.ntasks, N)
-        pool = cache_pool(cache_set(F, cache, nt))
-        @tasks for i in 1:N
-            @set ntasks = nt
-            @local task_cache = take!(pool)
-            certs[i] = certify_solution(
-                F, solution_candidates[i], p, task_cache, i, is_real_system, CertT,
-                max_precision, refine_solution,
-            )
-            progress === nothing || (@lock plock ProgressMeter.next!(progress))
-        end
+    # The progress branch is taken once, so each call compiles against one
+    # concrete progress type instead of a union.
+    if alg.show_progress
+        certify_all!(
+            certs, F, solution_candidates, p, cache, alg, exec,
+            make_progress(N, "Certifying $N solutions... "),
+        )
     else
-        for i in 1:N
-            certs[i] = certify_solution(
-                F, solution_candidates[i], p, cache, i, is_real_system, CertT,
-                max_precision, refine_solution,
-            )
-            progress === nothing || ProgressMeter.next!(progress)
-        end
+        certify_all!(certs, F, solution_candidates, p, cache, alg, exec, NoProgress())
     end
 
     # Group certificates that certify the same true solution.
@@ -1090,6 +1085,46 @@ function certify_impl(
     duplicates = isempty(duplicates_dict) ? Vector{Int}[] : collect(values(duplicates_dict))
 
     return CertificationResult(certs, duplicates, F._interp_f64.sequence)
+end
+
+# A quiet run takes no lock: `next_progress!` of a `NoProgress` meter is a no-op.
+function certify_all!(
+        certs::Vector{CertT},
+        F::System,
+        solution_candidates::AbstractVector{<:AbstractVector{<:Number}},
+        p::CertificationParameters,
+        cache::CertificationCache,
+        alg::Certification,
+        exec::Union{Serial, Threaded},
+        progress::Progress,
+    )::Nothing where {CertT <: AbstractSolutionCertificate, Progress}
+    N = length(solution_candidates)
+    is_real_system = is_real(F)
+    max_precision = alg.max_precision
+    refine_solution = alg.refine_solution
+    if exec isa Threaded && exec.ntasks > 1 && N > 1
+        plock = ReentrantLock()
+        nt = min(exec.ntasks, N)
+        pool = cache_pool(cache_set(F, cache, nt))
+        @tasks for i in 1:N
+            @set ntasks = nt
+            @local task_cache = take!(pool)
+            certs[i] = certify_solution(
+                F, solution_candidates[i], p, task_cache, i, is_real_system, CertT,
+                max_precision, refine_solution,
+            )
+            next_progress!(progress, plock)
+        end
+    else
+        for i in 1:N
+            certs[i] = certify_solution(
+                F, solution_candidates[i], p, cache, i, is_real_system, CertT,
+                max_precision, refine_solution,
+            )
+            next_progress!(progress)
+        end
+    end
+    return nothing
 end
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1117,99 +1152,46 @@ certificate at once; see [`IteratorCertification`](@ref).
 """
 function certify end
 
-# Canonical entry point. The other overloads normalize their input to a vector
-# of solution vectors and delegate here. Keyword arguments are named and
-# forwarded explicitly (never splatted) so inference is not blocked.
+# The one method that declares the keywords. Every other input is normalized to a
+# vector of solution vectors by `candidate_solutions`, and the parameter-free
+# forms forward their keywords here.
 function certify(
         F::System,
-        X::AbstractVector{<:AbstractVector{<:Number}},
+        X,
         # Not `fix_parameters(F, p)`: substituting would round the coefficients,
         # and the enclosure has to be of `p` itself.
-        p::Union{Nothing, AbstractArray} = nothing,
+        p::AbstractVector,
         alg::Certification = Certification(),
         exec::Union{Serial, Threaded} = Threaded();
         cache::CertificationCache = CertificationCache(F),
     )
-    cert_params = certification_parameters(p; prec = alg.max_precision)
-    return certify_candidates(F, X, cert_params, cache, alg, exec)
-end
-
-function certify(
-        F::System,
-        x::AbstractVector{<:Number},
-        p::Union{Nothing, AbstractArray} = nothing,
-        alg::Certification = Certification(),
-        exec::Union{Serial, Threaded} = Threaded();
-        cache::CertificationCache = CertificationCache(F),
-    )
-    return certify(
-        F, [convert(Vector{ComplexF64}, x)], p, alg, exec; cache = cache,
-    )
-end
-
-function certify(
-        F::System,
-        X::Result,
-        p::Union{Nothing, AbstractArray} = nothing,
-        alg::Certification = Certification(),
-        exec::Union{Serial, Threaded} = Threaded();
-        cache::CertificationCache = CertificationCache(F),
-    )
-    return certify(
-        F, solution.(results(X)), p, alg, exec; cache = cache,
-    )
-end
-
-function certify(
-        F::System,
-        r::PathResult,
-        p::Union{Nothing, AbstractArray} = nothing,
-        alg::Certification = Certification(),
-        exec::Union{Serial, Threaded} = Threaded();
-        cache::CertificationCache = CertificationCache(F),
-    )
-    return certify(
-        F, [solution(r)], p, alg, exec; cache = cache,
-    )
-end
-
-function certify(
-        F::System,
-        r::AbstractVector{<:PathResult},
-        p::Union{Nothing, AbstractArray} = nothing,
-        alg::Certification = Certification(),
-        exec::Union{Serial, Threaded} = Threaded();
-        cache::CertificationCache = CertificationCache(F),
-    )
-    return certify(
-        F, solution.(r), p, alg, exec; cache = cache,
-    )
-end
-
-function certify(
-        F::System,
-        X::MonodromyResult,
-        alg::Certification = Certification(),
-        exec::Union{Serial, Threaded} = Threaded();
-        cache::CertificationCache = CertificationCache(F),
-    )
-    return certify(
-        F, solutions(X), parameters(X), alg, exec; cache = cache,
-    )
+    cert_params = certification_parameters(F, p; prec = alg.max_precision)
+    return certify_candidates(F, candidate_solutions(X), cert_params, cache, alg, exec)
 end
 
 # A parameter-free system takes no `p` slot at all, so the algorithm may sit
 # where `p` would.
-for XT in (
-        :(AbstractVector{<:AbstractVector{<:Number}}), :(AbstractVector{<:Number}),
-        :(AbstractVector{<:PathResult}), :Result, :PathResult,
-    )
-    @eval certify(
-        F::System, X::$XT, alg::Certification,
-        exec::Union{Serial, Threaded} = Threaded();
-        cache::CertificationCache = CertificationCache(F),
-    ) = certify(F, X, nothing, alg, exec; cache = cache)
-end
+certify(
+    F::System, X, alg::Certification = Certification(),
+    exec::Union{Serial, Threaded} = Threaded(); kwargs...,
+) = certify(F, X, ComplexF64[], alg, exec; kwargs...)
+
+certify(
+    F::System, X::MonodromyResult, alg::Certification = Certification(),
+    exec::Union{Serial, Threaded} = Threaded(); kwargs...,
+) = certify(F, solutions(X), parameters(X), alg, exec; kwargs...)
+
+candidate_solutions(X::AbstractVector{<:AbstractVector{<:Number}}) = X
+candidate_solutions(x::AbstractVector{<:Number}) = [convert(Vector{ComplexF64}, x)]
+candidate_solutions(X::Result) = solution.(results(X))
+candidate_solutions(r::PathResult) = [solution(r)]
+candidate_solutions(r::AbstractVector{<:PathResult}) = solution.(r)
+candidate_solutions(X) = throw(
+    ArgumentError(
+        "`certify` takes solution vectors, a solution vector, a `Result`, a " *
+            "`PathResult` or a vector of them, got $(typeof(X)).",
+    ),
+)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Streaming distinct-certified-solution accumulator
@@ -1236,13 +1218,9 @@ DistinctCertifiedSolutionStats() = DistinctCertifiedSolutionStats(
     Threads.Atomic{Int}(0), Threads.Atomic{Int}(0), Threads.Atomic{Int}(0),
 )
 
-struct DistinctCertifiedSolutions{
-        S <: System,
-        P <: Union{Nothing, CertificationParameters},
-        C <: AbstractSolutionCertificate,
-    }
+struct DistinctCertifiedSolutions{S <: System, C <: AbstractSolutionCertificate}
     system::S
-    parameters::P
+    parameters::CertificationParameters
     cache::CertificationCache
     is_real_system::Bool
     access_lock::ReentrantLock
@@ -1253,34 +1231,29 @@ struct DistinctCertifiedSolutions{
 end
 
 """
-    DistinctCertifiedSolutions(F::System, params; extended_certificate = false, max_precision = 256, reference_point = nothing)
+    DistinctCertifiedSolutions(F::System, [params]; extended_certificate = false, max_precision = 256, reference_point = randn(ComplexF64, nvariables(F)))
 
-Create an empty accumulator for the (parametric) system `F` at parameters
-`params` (`nothing` for a parameter-free `F`). Distinctness is decided by
-distance to a random `reference_point`, which may be given explicitly.
+Create an empty accumulator for the system `F` at parameters `params`, which a
+parameter-free `F` omits. Distinctness is decided by distance to
+`reference_point`, random unless given.
 """
 function DistinctCertifiedSolutions(
         F::System,
-        params;
+        params::AbstractVector = ComplexF64[];
         extended_certificate::Bool = false,
         max_precision::Int = 256,
-        reference_point::Union{Nothing, AbstractVector{ComplexF64}} = nothing,
+        reference_point::AbstractVector{ComplexF64} = randn(ComplexF64, size(F)[2]),
     )
     m, n = size(F)
     m == n || throw(ArgumentError("We can only certify solutions to square systems."))
-    if isnothing(params) && nparameters(F) > 0
-        throw(ArgumentError("The given system expects parameters but none are given."))
-    end
-    if !isnothing(reference_point) && length(reference_point) != n
-        throw(ArgumentError("`reference_point` must have $n entries, got $(length(reference_point))."))
-    end
-    cert_params = certification_parameters(params; prec = max_precision)
-    distinct = isnothing(reference_point) ?
-        DistinctSolutionCertificates(n; extended_certificate = extended_certificate) :
-        DistinctSolutionCertificates(
-            convert(Vector{ComplexF64}, reference_point);
-            extended_certificate = extended_certificate,
-        )
+    length(reference_point) == n || throw(
+        ArgumentError("`reference_point` must have $n entries, got $(length(reference_point))."),
+    )
+    cert_params = certification_parameters(F, params; prec = max_precision)
+    distinct = DistinctSolutionCertificates(
+        convert(Vector{ComplexF64}, reference_point);
+        extended_certificate = extended_certificate,
+    )
     return DistinctCertifiedSolutions(
         F,
         cert_params,
@@ -1350,80 +1323,50 @@ function record_add_solution!(
 end
 
 """
-    add_solution!(d::DistinctCertifiedSolutions, sol, index = 0; max_precision = 256, refine_solution = true)
+    add_solution!(d::DistinctCertifiedSolutions, sol, index = 0, cache = d.cache; max_precision = 256, refine_solution = true)
 
 Certify `sol` and store it if it is a new distinct certified solution. Returns
-`(added, status, representative, certified_solution)`. `status` is an
-[`AddSolutionCode`](@ref) value; `representative` is the index carried by the
-stored certificate `sol` was matched to, or `0` when there is none;
-`certified_solution` is the midpoint of the certified interval when `added` is
-`true` and `nothing` otherwise.
+`(added, status, representative)`. `status` is an [`AddSolutionCode`](@ref)
+value; `representative` is the index carried by the stored certificate `sol` was
+matched to, or `0` when there is none. Concurrent callers certify outside the
+accumulator's lock, so each passes a `cache` of its own.
 """
 function add_solution!(
         d::DistinctCertifiedSolutions,
         sol::AbstractVector{<:Number},
-        index::Integer = 0;
+        index::Integer = 0,
+        cache::CertificationCache = d.cache;
         max_precision::Int = 256,
         refine_solution::Bool = true,
     )
-    return add_solution!(
-        d, sol, index, d.cache;
-        max_precision = max_precision, refine_solution = refine_solution,
-    )
-end
-
-function add_solution!(
-        d::DistinctCertifiedSolutions,
-        sol::AbstractVector{<:Number},
-        index::Integer,
-        cache::CertificationCache;
-        max_precision::Int = 256,
-        refine_solution::Bool = true,
-    )
-    added, status, representative, cert = add_solution_certificate!(
-        d, sol, index, cache, max_precision, refine_solution,
-    )
-    return (added, status, representative, isnothing(cert) ? nothing : solution_approximation(cert))
-end
-
-# Returns the matched certificate rather than its midpoint: the bulk routes
-# discard it, and `solution_approximation` allocates a vector per call. The two
-# options are positional: this runs once per solution, and the keywords belong to
-# the `add_solution!` boundary above.
-function add_solution_certificate!(
-        d::DistinctCertifiedSolutions{S, P, C},
-        sol::AbstractVector{<:Number},
-        index::Integer,
-        cache::CertificationCache,
-        max_precision::Int,
-        refine_solution::Bool,
-    ) where {S, P, C}
     status, representative, cert = certify_candidate!(
         d, convert(Vector{ComplexF64}, sol), cache, index, max_precision, refine_solution,
     )
-    status == AddSolutionCode.CERTIFIED_DISTINCT ||
-        return (false, status, representative, nothing)
-    status, representative, stored = file_certificate!(d, cert::C, index)
-    return (status == AddSolutionCode.CERTIFIED_DISTINCT, status, representative, stored)
+    status == AddSolutionCode.CERTIFIED_DISTINCT || return (false, status, representative)
+    status, representative, _ = file_certificate!(d, cert, index)
+    return (status == AddSolutionCode.CERTIFIED_DISTINCT, status, representative)
 end
 
-# The two halves of `add_solution_certificate!`, split at the certification so that a caller
+# The two halves of `add_solution!`, split at the certification so that a caller
 # holding a lock of its own can certify outside it and file the result inside it.
 # Such a caller learns the index only at filing and certifies under `0`; one that
-# knows it up front passes it here and files without a rewrite.
+# knows it up front passes it here and files without a rewrite. The certificate
+# returned is the new one, or for a guaranteed duplicate the stored one it matched;
+# only a `CERTIFIED_DISTINCT` one is filed.
 function certify_candidate!(
-        d::DistinctCertifiedSolutions{S, P, C},
+        d::DistinctCertifiedSolutions{S, C},
         s::Vector{ComplexF64},
         cache::CertificationCache,
         index::Integer,
         max_precision::Int,
         refine_solution::Bool,
-    ) where {S, P, C}
+    ) where {S, C}
     Base.@lock d.access_lock begin
-        certᵢ = guaranteed_duplicate_certificate(d.distinct, s)
-        if !isnothing(certᵢ)
+        duplicate = guaranteed_duplicate_certificate(d.distinct, s)
+        if !isempty(duplicate)
+            certᵢ = only(duplicate)
             record_add_solution!(d, AddSolutionCode.DUPLICATE)
-            return (AddSolutionCode.DUPLICATE, certificate_index(certᵢ), nothing)
+            return (AddSolutionCode.DUPLICATE, certificate_index(certᵢ), certᵢ)
         end
     end
     # `C` is the concrete certificate type of this accumulator; pass it so
@@ -1434,14 +1377,14 @@ function certify_candidate!(
     )
     if !is_certified(cert)
         record_add_solution!(d, AddSolutionCode.NOT_CERTIFIED)
-        return (AddSolutionCode.NOT_CERTIFIED, 0, nothing)
+        return (AddSolutionCode.NOT_CERTIFIED, 0, cert)
     end
     return (AddSolutionCode.CERTIFIED_DISTINCT, 0, cert)
 end
 
 function file_certificate!(
-        d::DistinctCertifiedSolutions{S, P, C}, cert::C, index::Integer,
-    ) where {S, P, C}
+        d::DistinctCertifiedSolutions{S, C}, cert::C, index::Integer,
+    ) where {S, C}
     stored = certificate_index(cert) == index ? cert : with_index(cert, Int(index))
     Base.@lock d.access_lock begin
         added, certⱼ = add_certificate!(d.distinct, stored)
@@ -1450,7 +1393,7 @@ function file_certificate!(
         )
         return added ?
             (AddSolutionCode.CERTIFIED_DISTINCT, Int(index), stored) :
-            (AddSolutionCode.DUPLICATE, certificate_index(certⱼ), nothing)
+            (AddSolutionCode.DUPLICATE, certificate_index(certⱼ), certⱼ::C)
     end
 end
 
@@ -1476,9 +1419,9 @@ from what `dest` already holds, and return `dest`. Both accumulators must store
 the same certificate type.
 """
 function Base.merge!(
-        dest::DistinctCertifiedSolutions{S₁, P₁, C},
-        src::DistinctCertifiedSolutions{S₂, P₂, C},
-    ) where {S₁, P₁, S₂, P₂, C}
+        dest::DistinctCertifiedSolutions{S₁, C},
+        src::DistinctCertifiedSolutions{S₂, C},
+    ) where {S₁, S₂, C}
     for cert in certificates(src)
         Base.@lock dest.access_lock begin
             added, _ = add_certificate!(dest.distinct, cert)
@@ -1492,15 +1435,16 @@ function Base.merge!(
 end
 
 """
-    distinct_certified_solutions(F, S, p = nothing, alg = Certification(), exec = Threaded())
+    distinct_certified_solutions(F, S, [p], alg = Certification(), exec = Threaded())
 
-Certify the solutions `S` of the (parametric) system `F` and return a
-[`DistinctCertifiedSolutions`](@ref) holding only the distinct certified ones.
+Certify the solutions `S` of the system `F` at parameters `p`, which a
+parameter-free `F` omits, and return a [`DistinctCertifiedSolutions`](@ref)
+holding only the distinct certified ones.
 """
 function distinct_certified_solutions(
         F::System,
         S::AbstractVector{<:AbstractVector{<:Number}},
-        p = nothing,
+        p::AbstractVector,
         alg::Certification = Certification(),
         exec::Union{Serial, Threaded} = Threaded(),
     )
@@ -1511,6 +1455,13 @@ function distinct_certified_solutions(
     )
     return distinct_certified_solutions!(d, S, alg, exec)
 end
+
+distinct_certified_solutions(
+    F::System,
+    S::AbstractVector{<:AbstractVector{<:Number}},
+    alg::Certification = Certification(),
+    exec::Union{Serial, Threaded} = Threaded(),
+) = distinct_certified_solutions(F, S, ComplexF64[], alg, exec)
 
 """
     distinct_certified_solutions!(d::DistinctCertifiedSolutions, S, alg = Certification(), exec = Threaded())
@@ -1523,24 +1474,37 @@ function distinct_certified_solutions!(
         alg::Certification = Certification(),
         exec::Union{Serial, Threaded} = Threaded(),
     )
-    show_progress = alg.show_progress
+    if alg.show_progress
+        add_solutions!(
+            d, S, alg, exec, make_progress(length(S), "Certifying $(length(S)) solutions... "),
+        )
+    else
+        add_solutions!(d, S, alg, exec, NoProgress())
+    end
+    return d
+end
+
+function add_solutions!(
+        d::DistinctCertifiedSolutions,
+        S::AbstractVector{<:AbstractVector{<:Number}},
+        alg::Certification,
+        exec::Union{Serial, Threaded},
+        progress::Progress,
+    )::Nothing where {Progress}
     max_precision = alg.max_precision
     refine_solution = alg.refine_solution
-    progress = show_progress ?
-        make_progress(length(S), "Certifying $(length(S)) solutions... ") :
-        nothing
     if exec isa Threaded && exec.ntasks > 1
         plock = ReentrantLock()
         @tasks for i in eachindex(S)
             @local cache = CertificationCache(d.system)
-            add_solution_certificate!(d, S[i], i, cache, max_precision, refine_solution)
-            progress === nothing || (@lock plock ProgressMeter.next!(progress))
+            add_solution!(d, S[i], i, cache; max_precision, refine_solution)
+            next_progress!(progress, plock)
         end
     else
         for (i, sol) in enumerate(S)
-            add_solution_certificate!(d, sol, i, d.cache, max_precision, refine_solution)
-            progress === nothing || ProgressMeter.next!(progress)
+            add_solution!(d, sol, i; max_precision, refine_solution)
+            next_progress!(progress)
         end
     end
-    return d
+    return nothing
 end

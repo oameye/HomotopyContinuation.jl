@@ -55,7 +55,14 @@ make_many_progress(n::Int)::ProgressBar =
 make_progress_spinner(desc::String, dt::Float64, spinner::Bool)::ProgressSpinner =
     ProgressMeter.ProgressUnknown(spinner, stdout_progress_core(desc, dt))
 
-@inline update_many_progress!(::Nothing, ::Int, ::Int)::Nothing = nothing
+"""
+    NoProgress()
+
+The progress meter of a quiet run: every update is a no-op and takes no lock.
+"""
+struct NoProgress end
+
+@inline update_many_progress!(::NoProgress, ::Int, ::Int)::Nothing = nothing
 function update_many_progress!(
         progress::ProgressBar, nsolved::Int, ntracked::Int,
     )::Nothing
@@ -66,7 +73,7 @@ function update_many_progress!(
     return nothing
 end
 
-@inline update_progress!(::Nothing, ntracked::Int, ::ProgressStats, ::PathResult)::Nothing = nothing
+@inline update_progress!(::NoProgress, ntracked::Int, ::ProgressStats, ::PathResult)::Nothing = nothing
 function update_progress!(
         progress::ProgressBar, ntracked::Int, stats::ProgressStats, r::PathResult,
     )::Nothing
@@ -75,8 +82,34 @@ function update_progress!(
     return nothing
 end
 
-@inline next_progress!(::Nothing)::Nothing = nothing
+# The same for a path finished by one of several tasks, which share `counter`,
+# `stats` and the meter under `plock`.
+@inline update_progress!(
+    ::NoProgress, ::Threads.Atomic{Int}, ::ReentrantLock, ::ProgressStats, ::PathResult,
+)::Nothing = nothing
+function update_progress!(
+        progress::ProgressBar, counter::Threads.Atomic{Int}, plock::ReentrantLock,
+        stats::ProgressStats, r::PathResult,
+    )::Nothing
+    ntracked = Threads.atomic_add!(counter, 1) + 1
+    @lock plock update_progress!(progress, ntracked, stats, r)
+    return nothing
+end
+
+"""
+    next_progress!(progress)
+    next_progress!(progress, plock::ReentrantLock)
+
+Advance `progress` by one item. The second form is for items finished by several
+tasks that share the meter under `plock`; a [`NoProgress`](@ref) meter takes no lock.
+"""
+@inline next_progress!(::NoProgress)::Nothing = nothing
 function next_progress!(progress::ProgressBar)::Nothing
     ProgressMeter.next!(progress)
+    return nothing
+end
+@inline next_progress!(::NoProgress, ::ReentrantLock)::Nothing = nothing
+function next_progress!(progress::ProgressBar, plock::ReentrantLock)::Nothing
+    @lock plock next_progress!(progress)
     return nothing
 end

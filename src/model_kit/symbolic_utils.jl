@@ -106,8 +106,7 @@ function any_depends_on(args::Vector{Expression}, var_to_idx::Dict{Symbol, Int})
 end
 
 @inline function accumulate_term!(acc::ExprTermDict, m::Vector{Int}, c::Expression)::Nothing
-    old = get(acc, m, nothing)
-    acc[m] = old === nothing ? c : old + c
+    acc[m] = haskey(acc, m) ? acc[m] + c : c
     return nothing
 end
 
@@ -466,8 +465,8 @@ function coeffs_as_dense_poly(
     terms = terms_or_throw(f, vars)
     out = zeros(ComplexF64, length(exponents))
     for (i, e) in enumerate(exponents)
-        c = get(terms, e, nothing)
-        c === nothing && continue
+        haskey(terms, e) || continue
+        c = terms[e]
         v = expr_number(c)
         v.found || throw(
             ArgumentError("the coefficient `" * string(c) * "` is not a number"),

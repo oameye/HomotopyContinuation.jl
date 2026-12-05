@@ -661,7 +661,7 @@ function membership(
     else
         membership_run!(
             out, P, W, exec, F, chart, x0, Rs, gamma, tracker_options,
-            endgame_options, atol, rtol, nothing,
+            endgame_options, atol, rtol, NoProgress(),
         )
     end
 end

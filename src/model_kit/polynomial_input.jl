@@ -41,12 +41,6 @@ end
     return all_vars
 end
 
-# Return an empty vector with the correct variable element type
-@noinline function empty_vars(polys)
-    Base.@nospecialize polys
-    return empty(MP.variables(first(polys)))
-end
-
 # `MP.variables` is undefined on `MP.RationalPoly`, so gather from numerator and
 # denominator. `parameters` are matched by name: they may arrive as MP variables
 # or as `Expression`s.

@@ -6,38 +6,34 @@
 # one certification cache per task index, since every task certifies its own
 # candidates.
 
-mutable struct MonodromyCertifiedSolutions{
-        P <: Union{Nothing, Vector{ComplexF64}},
-        D <: DistinctCertifiedSolutions,
-    } <: AbstractCertifiedSolutions
+mutable struct MonodromyCertifiedSolutions{D <: DistinctCertifiedSolutions} <:
+    AbstractCertifiedSolutions
     # Kept for `empty!`, which rebuilds `distinct` wholesale: its interval tree of
-    # certificates has no `empty!`. The system it is built for lives on `distinct`.
-    const parameters::P
+    # certificates has no `empty!`. The system it is built for lives on `distinct`;
+    # the parameters are empty for a parameter-free one.
+    const parameters::Vector{ComplexF64}
     const max_precision::Int
     const refine_solution::Bool
     distinct::D
     # The parameter values in the shape the diagnostics' Newton step takes them.
     const newton_params::FSVec{ComplexF64}
-    # One cache per task index, `nothing` until that task certifies its first
+    # One cache per task index, unassigned until that task certifies its first
     # candidate. Sized to the task count before a threaded solve hands them out, so a
     # task only ever reads and writes its own slot and needs no lock for it;
     # `caches_lock` covers the sizing itself.
-    const caches::Vector{Union{Nothing, CertificationCache}}
+    const caches::Vector{CertificationCache}
     const caches_lock::ReentrantLock
 end
 
-distinct_accumulator(
-    F::System, p::Union{Nothing, Vector{ComplexF64}}, max_precision::Int,
-) = DistinctCertifiedSolutions(F, p; max_precision = max_precision)
+distinct_accumulator(F::System, p::Vector{ComplexF64}, max_precision::Int) =
+    DistinctCertifiedSolutions(F, p; max_precision = max_precision)
 
 function HomotopyContinuation.monodromy_certified_solutions(
-        F::System, p::Union{Nothing, Vector{ComplexF64}}, max_precision::Int,
-        refine_solution::Bool,
+        F::System, p::Vector{ComplexF64}, max_precision::Int, refine_solution::Bool,
     )
     distinct = distinct_accumulator(F, p, max_precision)
     return MonodromyCertifiedSolutions(
-        p, max_precision, refine_solution, distinct,
-        FSVec{ComplexF64}(isnothing(p) ? ComplexF64[] : p),
+        p, max_precision, refine_solution, distinct, FSVec{ComplexF64}(p),
         # The accumulator's own cache serves the first task, so a serial run
         # allocates none of its own. A cache is scratch for a fixed system, so
         # the caches survive `empty!`.
@@ -57,7 +53,7 @@ Base.show(io::IO, d::MonodromyCertifiedSolutions) = print(
 )
 
 function initial_caches(first::CertificationCache)
-    caches = Vector{Union{Nothing, CertificationCache}}(nothing, Threads.nthreads())
+    caches = Vector{CertificationCache}(undef, Threads.nthreads())
     caches[1] = first
     return caches
 end
@@ -66,9 +62,7 @@ function HomotopyContinuation.monodromy_size_caches!(
         d::MonodromyCertifiedSolutions, ntasks::Int,
     )
     Base.@lock d.caches_lock begin
-        while length(d.caches) < ntasks
-            push!(d.caches, nothing)
-        end
+        length(d.caches) < ntasks && resize!(d.caches, ntasks)
     end
     return nothing
 end
@@ -76,8 +70,7 @@ end
 function thread_cache(d::MonodromyCertifiedSolutions, tid::Int)::CertificationCache
     tid <= length(d.caches) ||
         HomotopyContinuation.monodromy_size_caches!(d, tid)
-    cache = d.caches[tid]
-    cache === nothing || return cache
+    isassigned(d.caches, tid) && return d.caches[tid]
     fresh = CertificationCache(d.distinct.system)
     d.caches[tid] = fresh
     return fresh
@@ -106,43 +99,43 @@ end
 # A candidate that has been certified but not yet filed: the verdict, the index of
 # the solution a guaranteed duplicate was matched to, and the certificate together
 # with the cache that produced it, which is the one the diagnostics of its midpoint
-# are measured on. The certificate is stored exactly when the verdict is
-# `CERTIFIED_DISTINCT`, so filing dispatches on the verdict.
+# are measured on. Only a `CERTIFIED_DISTINCT` certificate is filed; the others are
+# what `certify_candidate!` returned for their verdict.
 struct MonodromyCandidate{C <: AbstractSolutionCertificate} <: AbstractCertifiedCandidate
     status::AddSolutionCode.T
     representative::Int
-    certificate::Union{Nothing, C}
+    certificate::C
     cache::CertificationCache
-
-    function MonodromyCandidate{C}(
-            status::AddSolutionCode.T, representative::Int,
-            certificate::Union{Nothing, C}, cache::CertificationCache,
-        ) where {C <: AbstractSolutionCertificate}
-        return new{C}(status, representative, certificate, cache)
-    end
 end
 
 function HomotopyContinuation.monodromy_certify_candidate(
-        d::MonodromyCertifiedSolutions{P, D}, sol::Vector{ComplexF64}, tid::Int,
-    ) where {P, C, D <: DistinctCertifiedSolutions{<:System, <:Any, C}}
+        d::MonodromyCertifiedSolutions{D}, sol::Vector{ComplexF64}, tid::Int,
+    ) where {C, D <: DistinctCertifiedSolutions{<:System, C}}
     cache = thread_cache(d, tid)
     status, representative, cert = certify_candidate!(
         d.distinct, sol, cache, 0, d.max_precision, d.refine_solution,
     )
-    return MonodromyCandidate{C}(status, representative, cert, cache)
+    return MonodromyCandidate(status, representative, cert, cache)
+end
+
+function HomotopyContinuation.monodromy_file_certified!(
+        d::MonodromyCertifiedSolutions{D}, candidate::MonodromyCandidate{C},
+        index::Int,
+    ) where {C, D <: DistinctCertifiedSolutions{<:System, C}}
+    candidate.status == AddSolutionCode.CERTIFIED_DISTINCT ||
+        return (candidate.status, candidate.representative)
+    status, representative, _ =
+        file_certificate!(d.distinct, candidate.certificate, index)
+    return (status, representative)
 end
 
 # The diagnostics are measured here rather than when the candidate was certified:
 # only a candidate that files as distinct is ever reported, and the others outnumber
-# it once the run saturates.
-function HomotopyContinuation.monodromy_file_certified!(
-        d::MonodromyCertifiedSolutions{P, D}, candidate::MonodromyCandidate{C},
-        index::Int,
-    ) where {P, C, D <: DistinctCertifiedSolutions{<:System, <:Any, C}}
-    cert = candidate.certificate
-    cert === nothing && return (candidate.status, candidate.representative, nothing)
-    status, representative, stored = file_certificate!(d.distinct, cert, index)
-    stored === nothing && return (status, representative, nothing)
-    midpoint = solution_approximation(stored)::Vector{ComplexF64}
-    return (status, representative, certified_diagnostics(d, midpoint, candidate.cache))
+# it once the run saturates. Filing changes only the index of the certificate, so
+# the candidate's own certificate carries the stored midpoint.
+function HomotopyContinuation.monodromy_certified_endpoint(
+        d::MonodromyCertifiedSolutions{D}, candidate::MonodromyCandidate{C},
+    ) where {C, D <: DistinctCertifiedSolutions{<:System, C}}
+    midpoint = solution_approximation(candidate.certificate)::Vector{ComplexF64}
+    return certified_diagnostics(d, midpoint, candidate.cache)
 end

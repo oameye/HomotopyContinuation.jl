@@ -198,12 +198,6 @@ end
 
 ## input loading / output extraction
 
-Base.@propagate_inbounds function acb_load!(I::AcbInterpreter, x, ::Nothing)::Nothing
-    @inbounds for (i, k) in enumerate(I.sequence.variables_range)
-        Arblib.set!(I.tape[k], x[i])
-    end
-    return nothing
-end
 Base.@propagate_inbounds function acb_load!(I::AcbInterpreter, x, p)::Nothing
     @inbounds for (i, k) in enumerate(I.sequence.parameters_range)
         Arblib.set!(I.tape[k], p[i])
@@ -241,12 +235,20 @@ Base.@propagate_inbounds function acb_execute!(
     return u
 end
 
-Base.@propagate_inbounds function acb_execute!(
-        u::Union{Nothing, AcbRefMatrix}, U::AcbRefMatrix, I::AcbInterpreter, x, p,
+# The Jacobian alone; `acb_execute!(u, U, I, x, p)` also extracts the system value.
+Base.@propagate_inbounds function acb_execute_jacobian!(
+        U::AcbRefMatrix, I::AcbInterpreter, x, p,
     )
     acb_load!(I, x, p)
     execute_acb_instructions!(I.tape, I.instructions)
     acb_extract_U!(U, I)
-    isnothing(u) || acb_extract_u!(u, I)
+    return U
+end
+
+Base.@propagate_inbounds function acb_execute!(
+        u::AcbRefMatrix, U::AcbRefMatrix, I::AcbInterpreter, x, p,
+    )
+    acb_execute_jacobian!(U, I, x, p)
+    acb_extract_u!(u, I)
     return u
 end

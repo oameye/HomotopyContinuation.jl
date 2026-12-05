@@ -191,19 +191,40 @@ function flatten_eadd!(
     return const_sum
 end
 
+# How `tally!` finds a key among the ones seen so far: a linear scan of `bases`,
+# or a hash index beside it.
+struct LinearScan end
+const BaseIndex = Dict{Expression, Int}
+
+find_base(::LinearScan, bases::Vector{Expression}, base::Expression)::Int =
+    find_expr(bases, base)
+find_base(index::BaseIndex, ::Vector{Expression}, base::Expression)::Int =
+    get(index, base, 0)
+index_base!(::LinearScan, ::Expression, ::Int)::Nothing = nothing
+index_base!(index::BaseIndex, base::Expression, k::Int)::Nothing = (index[base] = k; nothing)
+
 # `split` maps a term to the key it is tallied under and the value added to it.
 function tally!(
         split::F, bases::Vector{Expression}, vals::Vector{T},
         terms::Vector{Expression},
     )::Nothing where {F, T}
-    index = length(terms) > LINEAR_SCAN_MAX ? Dict{Expression, Int}() : nothing
+    length(terms) > LINEAR_SCAN_MAX ?
+        tally!(split, bases, vals, terms, BaseIndex()) :
+        tally!(split, bases, vals, terms, LinearScan())
+    return nothing
+end
+
+function tally!(
+        split::F, bases::Vector{Expression}, vals::Vector{T},
+        terms::Vector{Expression}, index::Union{LinearScan, BaseIndex},
+    )::Nothing where {F, T}
     for t in terms
         (base, v) = split(t)
-        k = index === nothing ? find_expr(bases, base) : get(index, base, 0)
+        k = find_base(index, bases, base)
         if k == 0
             push!(bases, base)
             push!(vals, v)
-            index === nothing || (index[base] = length(bases))
+            index_base!(index, base, length(bases))
         else
             @inbounds vals[k] += v
         end

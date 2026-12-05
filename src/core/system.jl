@@ -19,9 +19,9 @@ so users pay the compilation cost once and reuse across multiple `solve` calls.
 
 Construct from MultivariatePolynomials or from [`Expression`](@ref)s:
 
-    F = System(polys; parameters=[], variables=...)
+    F = System(polys; parameters = [], variables = [])
 
-Either input is stored as `Expression`s, so `variables(F)`,
+Empty `variables`, the default, are inferred from the equations. Either input is stored as `Expression`s, so `variables(F)`,
 `parameters(F)` and the equations of `F` are `Expression`s.
 
 # Examples
@@ -71,11 +71,15 @@ function System(
 end
 
 """
-    System(polys; parameters=[], variables=..., variable_groups=nothing,
-           compile=CompileMode.INTERPRETED) -> System
+    System(polys; parameters = [], variables = [], variable_groups = [],
+           compile = CompileMode.INTERPRETED) -> System
 
 Build a `System` from a vector of MultivariatePolynomials polynomials.
 Compiles the full interpreter pipeline and caches everything for reuse.
+
+`variables` empty, the default, means the variables are inferred: those of
+`variable_groups` in group order when groups are given, and otherwise every
+variable of `polys` that is not a parameter.
 
 `compile` controls the evaluation backend:
 - `CompileMode.INTERPRETED` (default): tape-based interpreter
@@ -91,7 +95,8 @@ repeatedly solving the same system.
 instead of one total degree. [`solve`](@ref) with [`TotalDegree`](@ref) then
 tracks the multi-homogeneous Bezout number of paths, which is at most the total
 Bezout number and usually far below it. The groups must cover every variable
-exactly once, and when `variables` is omitted they also fix the variable order.
+exactly once, and when `variables` is empty they also fix the variable order.
+Empty `variable_groups` means one group of all variables.
 
 ```julia
 @polyvar x y v w
@@ -100,28 +105,27 @@ System([x * y - 2v * w, x^2 - 4v^2]; variable_groups = [[x, v], [y, w]])
 """
 function System(
         polys::AbstractVector{<:MP.AbstractPolynomialLike};
-        parameters = nothing,
-        variables = nothing,
-        variable_groups = nothing,
+        parameters::AbstractVector = Expression[],
+        variables::AbstractVector = Expression[],
+        variable_groups::AbstractVector = Vector{Expression}[],
         compile::CompileMode.T = CompileMode.INTERPRETED,
     )::System
-    parameters === nothing && (parameters = empty_vars(polys))
-    if variables === nothing
-        variables = variable_groups === nothing ?
-            effective_variables_excluding(polys, parameters) : reduce(vcat, variable_groups)
+    vars = system_variables(variables, variable_groups) do
+        effective_variables_excluding(polys, parameters)
     end
     return System(
-        as_expressions(polys), as_variables(parameters), as_variables(variables),
-        compile, variable_group_indices(variable_groups, variables),
+        as_expressions(polys), as_variables(parameters), vars, compile,
+        variable_group_indices(variable_groups, vars),
     )
 end
 
 """
-    System(exprs::AbstractVector{Expression}; parameters=[], variables=..., compile=...) -> System
+    System(exprs::AbstractVector{Expression}; parameters = [], variables = [],
+           variable_groups = [], compile = CompileMode.INTERPRETED) -> System
 
 Build a `System` from symbolic [`Expression`](@ref)s. This is the front-end for
 input that is not a polynomial: division, negative integer powers, `sqrt`, `sin`
-and `cos`.
+and `cos`. The keywords mean what they mean for polynomial input.
 
 ```julia
 @var x y a b
@@ -130,17 +134,13 @@ System([sqrt(a + b) * x^2 - y, (x * y + a - sqrt(b))^2 - 3]; parameters = [a, b]
 """
 function System(
         exprs::AbstractVector{Expression};
-        parameters = nothing,
-        variables = nothing,
-        variable_groups = nothing,
+        parameters::AbstractVector = Expression[],
+        variables::AbstractVector = Expression[],
+        variable_groups::AbstractVector = Vector{Expression}[],
         compile::CompileMode.T = CompileMode.INTERPRETED,
     )::System
-    params = parameters === nothing ? Expression[] : as_variables(parameters)
-    vars = if variables !== nothing
-        as_variables(variables)
-    elseif variable_groups !== nothing
-        as_variables(reduce(vcat, variable_groups))
-    else
+    params = as_variables(parameters)
+    vars = system_variables(variables, variable_groups) do
         default_variables(exprs, params)
     end
     return System(
@@ -153,25 +153,28 @@ end
 # expression front-end, keeping the MP variable order.
 function System(
         polys::AbstractVector{<:MP.RationalPoly};
-        parameters = nothing,
-        variables = nothing,
-        variable_groups = nothing,
+        parameters::AbstractVector = Expression[],
+        variables::AbstractVector = Expression[],
+        variable_groups::AbstractVector = Vector{Expression}[],
         compile::CompileMode.T = CompileMode.INTERPRETED,
     )::System
-    params = parameters === nothing ? Expression[] : as_variables(parameters)
-    vars = if variables !== nothing
-        as_variables(variables)
-    elseif variable_groups !== nothing
-        as_variables(reduce(vcat, variable_groups))
-    else
-        as_variables(
-            rational_variables(polys, parameters === nothing ? () : parameters),
-        )
+    vars = system_variables(variables, variable_groups) do
+        rational_variables(polys, parameters)
     end
     return System(
-        as_expressions(polys), params, vars, compile,
+        as_expressions(polys), as_variables(parameters), vars, compile,
         variable_group_indices(variable_groups, vars),
     )
+end
+
+# The one place an empty `variables` keyword is resolved: the variables of the
+# groups in group order, or else the ones `infer` finds in the equations.
+function system_variables(
+        infer::F, variables::AbstractVector, variable_groups::AbstractVector,
+    )::Vector{Expression} where {F}
+    isempty(variables) || return as_variables(variables)
+    isempty(variable_groups) || return as_variables(reduce(vcat, variable_groups))
+    return as_variables(infer())
 end
 
 function as_variables(vars::AbstractVector)::Vector{Expression}
@@ -257,13 +260,13 @@ end
 
 ## ── Variable groups ─────────────────────────────────────────────────────────
 
-variable_group_indices(::Nothing, ::AbstractVector)::Vector{Vector{Int}} = Vector{Int}[]
-
-# Matched by name, so either front-end's variable type is accepted.
+# Matched by name, so either front-end's variable type is accepted. No groups is
+# one group of all variables, which the field stores as empty.
 @noinline function variable_group_indices(
-        groups, variables::AbstractVector,
+        groups::AbstractVector, variables::AbstractVector,
     )::Vector{Vector{Int}}
     Base.@nospecialize groups variables
+    isempty(groups) && return Vector{Int}[]
     index = Dict{Symbol, Int}(Symbol(v) => i for (i, v) in enumerate(variables))
     assigned = fill(0, length(variables))
     out = Vector{Vector{Int}}(undef, length(groups))
