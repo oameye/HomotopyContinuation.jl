@@ -11,14 +11,15 @@ const DECOMPOSITION_ENDGAME = EndgameOptions(;
     max_endgame_steps = 100, max_endgame_extended_steps = 100, singular_accuracy = 1.0e-10,
 )
 
-decompose_stage_monodromy() =
-    Monodromy(; trace_test_tol = 1.0e-10, parameter_sampler = weighted_normal)
+decompose_stage_monodromy() = Monodromy(;
+    trace_test_tol = 1.0e-10, parameter_sampler = weighted_normal,
+    show_progress = false, warning = false,
+)
 
 decomposition_regeneration() = Regeneration(; endgame_options = DECOMPOSITION_ENDGAME)
 
 """
-    Decomposition(regeneration; monodromy, max_iters, warning, atol, rtol,
-                  show_monodromy_progress, tracker_options, seed)
+    Decomposition(regeneration; monodromy, max_iters, warning, atol, rtol, seed)
     Decomposition(; options...)
 
 Compute the numerical irreducible decomposition of a variety: run the
@@ -36,34 +37,29 @@ options; the keywords below configure the splitting stage alone.
 ## Options
 
 * `monodromy = Monodromy(; trace_test_tol = 1e-10, parameter_sampler =
-  weighted_normal)`: the [`Monodromy`](@ref) whose loop, symmetry, stopping and
-  deduplication options run the splitting stage. This algorithm fixes their
+  weighted_normal, show_progress = false, warning = false)`: the
+  [`Monodromy`](@ref) that runs the splitting stage. Its loops track with its
+  `tracker_options` in its `coords`, and its `show_progress`, `catch_interrupt`
+  and `warning` apply to every monodromy run. This algorithm fixes its
   `permutations`, `trace_test`, `single_loop_per_start_solution`,
   `equivalence_classes`, `unique_points_atol` and `unique_points_rtol`: the
   splitting runs trace-tested single loops that record permutations and identifies
-  points by `atol` and `rtol`. The splitting tracks with this algorithm's
-  `tracker_options`, draws its seeds from this algorithm's `seed`, shows progress
-  by `show_monodromy_progress` and picks its coordinates itself, so the
-  `tracker_options`, `seed`, `show_progress`, `coords`, `catch_interrupt`,
-  `warning`, `variables` and `parameters` of `monodromy` are not read. The two
-  stages use different trace-test tolerances, hence the separate `monodromy`.
+  points by `atol` and `rtol`. As for every nested algorithm, its `seed` is
+  replaced by seeds drawn from this algorithm's `seed`. The two stages use
+  different trace-test tolerances, hence the separate `monodromy`.
 * `max_iters = 50`: iterations of the splitting stage per witness superset.
   Non-negative.
 * `warning = true`: warn when a trace test fails or does not run, and when the
   splitting stops at `max_iters` with witness points unresolved.
 * `atol = 1e-14`, `rtol = sqrt(eps())`: two points closer than
   `max(atol, rtol * ‖x‖∞)` in the infinity norm are the same point. Non-negative.
-* `show_monodromy_progress = false`: draw the bar of every monodromy run.
-* `tracker_options = TrackerOptions()`: the [`TrackerOptions`](@ref) of the
-  splitting loops, which run no endgame.
-* `seed`: the `UInt32` both stages descend from; the `seed` of `regeneration` is
-  replaced by one drawn from it. Random by default.
+* `seed`: the `UInt32` both stages descend from; the `seed` of `regeneration` and
+  of `monodromy` is replaced by one drawn from it. Random by default.
 """
-struct Decomposition{R <: Regeneration, MO <: MonodromyOptions} <: AbstractAlgorithm
-    common::CommonOptions
+struct Decomposition{R <: Regeneration, M <: Monodromy} <: AbstractAlgorithm
+    seed::UInt32
     regeneration::R
-    monodromy::MO
-    show_monodromy_progress::Bool
+    monodromy::M
     max_iters::Int
     warning::Bool
     atol::Float64
@@ -77,57 +73,49 @@ function Decomposition(
         warning::Bool = true,
         atol::Real = 1.0e-14,
         rtol::Real = sqrt(eps()),
-        show_monodromy_progress::Bool = false,
-        tracker_options::TrackerOptions = TrackerOptions(),
         seed::UInt32 = rand(Random.RandomDevice(), UInt32),
     )
     check_option(max_iters >= 0, :max_iters, max_iters, "non-negative")
     check_point_tolerances(atol, rtol)
     return Decomposition(
-        CommonOptions(tracker_options, MONODROMY_ENDGAME, seed, show_monodromy_progress),
-        regeneration, monodromy.options, show_monodromy_progress, max_iters, warning,
-        atol, rtol,
+        seed, regeneration, monodromy, max_iters, warning, atol, rtol,
     )
 end
 
+algorithm_seed(alg::Decomposition)::UInt32 = alg.seed
+seed(alg::Decomposition)::UInt32 = alg.seed
+
 reseed(alg::Decomposition, seed::UInt32) = Decomposition(
-    with_seed(alg.common, seed), alg.regeneration, alg.monodromy,
-    alg.show_monodromy_progress, alg.max_iters, alg.warning, alg.atol, alg.rtol,
+    seed, alg.regeneration, alg.monodromy, alg.max_iters, alg.warning, alg.atol,
+    alg.rtol,
 )
 
 # ── decompose ────────────────────────────────────────────────────────────────
 
-"""
-    solve(W::WitnessSet, alg::Decomposition = Decomposition(), exec = Threaded())
-    solve(Ws::Vector{<:WitnessSet}, alg::Decomposition, exec = Threaded())
-
-Decompose a witness set (or witness superset) into irreducible components. See
-[`Decomposition`](@ref) for the options.
-"""
-function solve(
+# The splitting stage: every witness superset of `Ws` split into irreducible
+# components and unresolved remainders.
+function decompose(
         Ws::Vector{WT},
         alg::Decomposition,
-        exec::AbstractExecutor = Threaded(),
+        exec::AbstractExecutor,
     )::Vector{WT} where {WT <: WitnessSet}
-    monodromy_options = alg.monodromy
+    monodromy = alg.monodromy
     max_iters = alg.max_iters
     warning = alg.warning
-    show_monodromy_progress = alg.show_monodromy_progress
-    tracker_options = algorithm_tracker_options(alg)
     atol = alg.atol
     rtol = alg.rtol
     rng = Random.MersenneTwister(algorithm_seed(alg))
 
     Ws = stable_sort!(copy(Ws), dim_greater)
-    options = decompose_monodromy_options(monodromy_options, atol, rtol)
+    options = decompose_monodromy_options(monodromy.options, atol, rtol)
     out = WT[]
     isempty(Ws) && return out
 
     for witness in Ws
         if degree(witness) > 0
             dec = decompose_with_monodromy(
-                witness, options, max_iters, warning, rng, exec,
-                show_monodromy_progress, tracker_options, atol, rtol,
+                witness, monodromy, options, max_iters, warning, rng, exec,
+                atol, rtol,
             )
             append!(out, dec)
         end
@@ -136,12 +124,8 @@ function solve(
 end
 
 solve(
-    W::WitnessSet, alg::Decomposition = Decomposition(),
+    F::Union{CompositionSystem, FixedParameterSystem}, alg::Decomposition,
     exec::AbstractExecutor = Threaded(),
-) = solve([W], alg, exec)
-
-solve(
-    F::PolynomialInput, alg::Decomposition, exec::AbstractExecutor = Threaded(),
 ) = solve(as_system(F), alg, exec)
 
 # Persistent point identities across repeated monodromy calls. The index owns a
@@ -236,22 +220,19 @@ end
 
 # The trace as a gate value. `Inf` unless the test actually ran over every path
 # of the loop, so that no evidence fails a gate which accepts on a small value:
-# an untouched trace reads as `0`, a short one is missing whatever the lost paths
-# would have contributed, and a parameter run has no trace and reports `NaN`,
-# which compares false against everything.
+# an untouched trace reads as `0`, and a short one is missing whatever the lost
+# paths would have contributed.
 function trace_gate(MS::MonodromySolver, res::MonodromyResult)::Float64
-    trace_conclusive(MS) || return Inf
-    t = trace(res)
-    return isnan(t) ? Inf : t
+    (trace_conclusive(MS) && has_trace_test(res)) || return Inf
+    return trace_residual(res)
 end
 
 function decompose_with_monodromy(
-        W::WT, options::MonodromyOptions, max_iters::Int,
+        W::WT, monodromy::Monodromy, options::MonodromyOptions, max_iters::Int,
         warning::Bool, rng::Random.MersenneTwister, exec::AbstractExecutor,
-        show_monodromy_progress::Bool, tracker_options::TrackerOptions,
         atol::Float64, rtol::Float64,
     )::Vector{WT} where {WT <: WitnessSet}
-    P = points(W)
+    P = solutions(W)
     L = linear_subspace(W)
     G = system(W)
     n = ambient_dim(L)
@@ -267,24 +248,22 @@ function decompose_with_monodromy(
 
     cp = convert(LinearSubspace{ComplexF64}, L)
     return with_monodromy_solver(
-        G, cp, options, tracker_options, SubspaceCoords.AUTO, rng, P,
+        G, cp, options, algorithm_tracker_options(monodromy), monodromy.coords, rng, P,
     ) do MS
         decompose_with_solver(
-            MS, decomposition, G, L, cp, P, n, options, max_iters, warning, rng,
-            exec, show_monodromy_progress, atol, rtol,
+            MS, decomposition, G, L, cp, P, n, monodromy, options, max_iters, warning,
+            rng, exec, atol, rtol,
         )
     end
 end
 
 function decompose_with_solver(
         MS::MonodromySolver, decomposition::Vector{WT}, G, L, cp, P, n::Int,
-        options::MonodromyOptions, max_iters::Int, warning::Bool,
-        rng::Random.MersenneTwister, exec::AbstractExecutor,
-        show_monodromy_progress::Bool, atol::Float64, rtol::Float64,
+        monodromy::Monodromy, options::MonodromyOptions, max_iters::Int,
+        warning::Bool, rng::Random.MersenneTwister, exec::AbstractExecutor,
+        atol::Float64, rtol::Float64,
     )::Vector{WT} where {WT <: WitnessSet}
-    res = monodromy_solve!(
-        MS, P, cp, rand(rng, UInt32), show_monodromy_progress, exec,
-    )
+    res = monodromy_solve!(MS, P, cp, monodromy, rand(rng, UInt32), exec)
 
     if warning && trace_gate(MS, res) > options.trace_test_tol
         if trace_conclusive(MS)
@@ -328,7 +307,7 @@ function decompose_with_solver(
             active = [master[k] for k in eachindex(master) if !done[k]]
             n_before = length(master)
             res = monodromy_solve!(
-                MS, active, cp, rand(rng, UInt32), show_monodromy_progress, exec,
+                MS, active, cp, monodromy, rand(rng, UInt32), exec,
             )
             absorb_monodromy_result!(identity, res, atol, rtol)
             d += length(master) - n_before      # new points grow the total degree
@@ -350,7 +329,7 @@ function decompose_with_solver(
             P_orbit = master[live_orbit]
             n_before = length(master)
             res_orbit = monodromy_solve!(
-                MS, P_orbit, cp, rand(rng, UInt32), show_monodromy_progress, exec,
+                MS, P_orbit, cp, monodromy, rand(rng, UInt32), exec,
             )
 
             # Trace-test monodromy is itself allowed to discover points and orbit
@@ -462,58 +441,67 @@ end
 # selection of every query below.
 witness_dims(N::NumericalIrreducibleDecomposition) = collect(Int, keys(N.Witness_Sets))
 
-"""
-    witness_sets(N::NumericalIrreducibleDecomposition; dims, irreducibility = instances(Irreducibility.T))
-
-Return the witness sets stored in `N` as a `Dict` keyed by dimension, restricted
-to the dimensions in `dims`, by default every dimension present in `N`; an empty
-`dims` selects nothing. `irreducibility` is the tuple of accepted
-[`Irreducibility`](@ref) states; the default accepts every state, so unresolved
-witness sets are included: incomplete numerical work is never hidden.
-"""
-function witness_sets(
-        N::NumericalIrreducibleDecomposition;
-        dims::Vector{Int} = witness_dims(N),
-        irreducibility::Tuple{Vararg{Irreducibility.T}} = instances(Irreducibility.T),
-    )
+# The witness sets of `N` in the dimensions `dims` whose irreducibility `keep`
+# accepts, keyed by dimension; a dimension with none is left out.
+function select_witness_sets(
+        keep::K, N::NumericalIrreducibleDecomposition, dims::Vector{Int},
+    ) where {K}
     D = N.Witness_Sets
     out = empty(D)
     for k in dims
         haskey(D, k) || continue
-        Ws = filter(W -> is_irreducible(W) in irreducibility, D[k])
+        Ws = filter(W -> keep(W.irreducibility), D[k])
         isempty(Ws) || (out[k] = Ws)
     end
     return out
 end
-witness_sets(
-    N::NumericalIrreducibleDecomposition, dim::Int;
-    irreducibility::Tuple{Vararg{Irreducibility.T}} = instances(Irreducibility.T),
-) = witness_sets(N; dims = [dim], irreducibility = irreducibility)
+
+"""
+    witness_sets(N::NumericalIrreducibleDecomposition; dims)
+
+Return the witness sets stored in `N` as a `Dict` keyed by dimension, restricted
+to the dimensions in `dims`, by default every dimension present in `N`; an empty
+`dims` selects nothing. Unresolved witness sets are included, so incomplete
+numerical work is never hidden: [`irreducible_components`](@ref) and
+[`unresolved_witness_sets`](@ref) select by [`Irreducibility`](@ref).
+"""
+witness_sets(N::NumericalIrreducibleDecomposition; dims::Vector{Int} = witness_dims(N)) =
+    select_witness_sets(Returns(true), N, dims)
+
 seed(N::NumericalIrreducibleDecomposition) = N.seed
 
-"""Return only witness sets proven irreducible by the decomposition trace tests."""
+"""
+    irreducible_components(N::NumericalIrreducibleDecomposition; dims)
+
+The witness sets of `N` in the dimensions `dims` proven irreducible by the
+decomposition trace tests, keyed by dimension.
+"""
 irreducible_components(
     N::NumericalIrreducibleDecomposition; dims::Vector{Int} = witness_dims(N),
-) = witness_sets(N; dims = dims, irreducibility = (Irreducibility.IRREDUCIBLE,))
-irreducible_components(N::NumericalIrreducibleDecomposition, dim::Int) =
-    irreducible_components(N; dims = [dim])
+) = select_witness_sets(==(Irreducibility.IRREDUCIBLE), N, dims)
 
-"""Return witness sets whose irreducibility has not yet been decided."""
+"""
+    unresolved_witness_sets(N::NumericalIrreducibleDecomposition; dims)
+
+The witness sets of `N` in the dimensions `dims` whose irreducibility has not
+been decided, keyed by dimension.
+"""
 unresolved_witness_sets(
     N::NumericalIrreducibleDecomposition; dims::Vector{Int} = witness_dims(N),
-) = witness_sets(N; dims = dims, irreducibility = (Irreducibility.UNKNOWN,))
-unresolved_witness_sets(N::NumericalIrreducibleDecomposition, dim::Int) =
-    unresolved_witness_sets(N; dims = [dim])
+) = select_witness_sets(==(Irreducibility.UNKNOWN), N, dims)
 
-"""Return the total witness degree whose irreducibility is still unresolved."""
+"""
+    unresolved_degree(N::NumericalIrreducibleDecomposition; dims) -> Int
+
+The total degree of the witness sets in the dimensions `dims` whose
+irreducibility is still unresolved.
+"""
 function unresolved_degree(
         N::NumericalIrreducibleDecomposition; dims::Vector{Int} = witness_dims(N),
     )::Int
     D = unresolved_witness_sets(N; dims = dims)
     return sum((degree(W) for Ws in values(D) for W in Ws); init = 0)
 end
-unresolved_degree(N::NumericalIrreducibleDecomposition, dim::Int)::Int =
-    unresolved_degree(N; dims = [dim])
 
 """
     ncomponents(N::NumericalIrreducibleDecomposition; dims)
@@ -529,10 +517,6 @@ function ncomponents(
     D = irreducible_components(N; dims = dims)
     return sum(length, values(D); init = 0)
 end
-ncomponents(N::NumericalIrreducibleDecomposition, dim::Int) = ncomponents(N; dims = [dim])
-n_components(N::NumericalIrreducibleDecomposition; dims::Vector{Int} = witness_dims(N)) =
-    ncomponents(N; dims = dims)
-n_components(N::NumericalIrreducibleDecomposition, dim::Int) = ncomponents(N; dims = [dim])
 
 """
     degrees(N::NumericalIrreducibleDecomposition; dims)
@@ -621,6 +605,26 @@ function degree_table(io::IO, N::NumericalIrreducibleDecomposition)
     return
 end
 
+"""
+    solve(W::WitnessSet, alg::Decomposition = Decomposition(), exec = Threaded())
+    solve(Ws::Vector{<:WitnessSet}, alg::Decomposition, exec = Threaded())
+
+Decompose a witness set, or the witness supersets [`Regeneration`](@ref) returns,
+into irreducible components, returned as a
+[`NumericalIrreducibleDecomposition`](@ref) as `solve(F, Decomposition())` does.
+See [`Decomposition`](@ref) for the options.
+"""
+function solve(
+        Ws::Vector{WT}, alg::Decomposition, exec::AbstractExecutor = Threaded(),
+    )::NumericalIrreducibleDecomposition{WT} where {WT <: WitnessSet}
+    return NumericalIrreducibleDecomposition(decompose(Ws, alg, exec), algorithm_seed(alg))
+end
+
+solve(
+    W::WitnessSet, alg::Decomposition = Decomposition(),
+    exec::AbstractExecutor = Threaded(),
+) = solve([W], alg, exec)
+
 # ── Top-level entry points ───────────────────────────────────────────────────
 
 """
@@ -646,6 +650,6 @@ function solve(
     # Each stage gets a seed derived from this one, so a single `seed` reproduces
     # the whole decomposition.
     Ws = solve(F, reseed(alg.regeneration, rand(rng, UInt32)), exec)
-    dec = solve(Ws, reseed(alg, rand(rng, UInt32)), exec)
+    dec = decompose(Ws, reseed(alg, rand(rng, UInt32)), exec)
     return NumericalIrreducibleDecomposition(dec, seed)
 end

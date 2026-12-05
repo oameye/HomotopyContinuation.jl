@@ -22,7 +22,7 @@ using HomotopyContinuation: UniquePoints, GroupActions, add!, multiplicities,
     @test length(X) == 4
 
     # one group action: the orbit splits into 2 classes
-    up1 = UniquePoints(4; group_action = permutation1)
+    up1 = UniquePoints(4; group_actions = permutation1)
     add!.(up1, X, 1:length(X), 1.0e-5)
     @test length(up1) == 2
 
@@ -34,7 +34,7 @@ using HomotopyContinuation: UniquePoints, GroupActions, add!, multiplicities,
     # group action identifying scalar multiples by roots of unity
     xr = randn(4)
     Y = [im .* xr, xr, randn(ComplexF64, 4)]
-    up3 = UniquePoints(4; group_action = x -> (im .* x, (-1) .* x, (-im) .* x))
+    up3 = UniquePoints(4; group_actions = x -> (im .* x, (-1) .* x, (-im) .* x))
     add!.(up3, Y, 1:length(Y), 1.0e-5)
     @test length(up3) == 2
 end
@@ -70,7 +70,7 @@ end
     permutation2(x) = ([x[1]; x[2]; x[4]; x[3]],)
     X = collect(GroupActions(permutation1, permutation2)(x))
 
-    m1 = sort(multiplicities(X; group_action = permutation1))
+    m1 = sort(multiplicities(X; group_actions = permutation1))
     @test m1 == [[1, 2], [3, 4]]
 
     m2 = multiplicities(X; group_actions = GroupActions(permutation1, permutation2))
@@ -79,7 +79,7 @@ end
     # docstring example
     Xd = [[1, 2, 3, 4], [2, 1, 3, 4], [1, 2, 4, 3], [2, 1, 4, 3]]
     permutation(x) = [x[2], x[1], x[3], x[4]]
-    md = sort(multiplicities(Xd; group_action = permutation))
+    md = sort(multiplicities(Xd; group_actions = permutation))
     @test md == [[1, 2], [3, 4]]
 end
 

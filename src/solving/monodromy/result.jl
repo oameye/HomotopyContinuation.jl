@@ -16,8 +16,9 @@ struct MonodromyResult{P, LP} <: AbstractSolutionResult
     equivalence_classes::Bool
     duplicate_check::DuplicateCheck.T
     seed::UInt32
-    # `NaN` when no trace test ran: the test only applies to subspace monodromy.
-    trace::Float64
+    has_trace_test::Bool
+    # Read only when `has_trace_test` holds.
+    trace_residual::Float64
 end
 
 """
@@ -45,18 +46,11 @@ function Base.show(io::IO, result::MonodromyResult)
     end
     println(io, "• $(result.statistics.tracked_loops[]) tracked loops")
     print(io, "• random_seed → ", sprint(show, result.seed))
-    if !isnan(result.trace)
-        print(io, "\n• trace → ", sprint(show, result.trace))
+    if result.has_trace_test
+        print(io, "\n• trace_residual → ", sprint(show, result.trace_residual))
     end
     return
 end
-
-"""
-    is_success(result::MonodromyResult)
-
-Returns true if the monodromy computation achieved its target solution count.
-"""
-is_success(result::MonodromyResult)::Bool = result.returncode == MonodromyCode.SUCCESS
 
 """
     is_heuristic_stop(result::MonodromyResult)
@@ -76,15 +70,30 @@ Return why the monodromy computation stopped: `MonodromyCode.SUCCESS`,
 return_code(result::MonodromyResult)::MonodromyCode.T = result.returncode
 
 """
-    ncertified_distinct(result::MonodromyResult)
+    ncertified(R) -> Int
 
-Return the number of solutions that certified as pairwise distinct, which is `0`
-unless the run used `duplicate_check = DuplicateCheck.CERTIFIED`. With
-`equivalence_classes = true` these are certified distinct points, one per orbit
-found, but whether two of them lie in the same orbit is still decided by distance.
+The number of solution candidates of `R` that certified, duplicates included.
+Methods are defined for a [`MonodromyResult`](@ref) and for the results of the
+certification package.
+
+For a `MonodromyResult` the candidates are the tracked endpoints: the
+[`nsolutions`](@ref) solutions that certified as pairwise distinct plus the
+endpoints that certified as one of them. With `equivalence_classes = true` the
+distinct solutions are one point per orbit found, but whether two of them lie in
+the same orbit is still decided by distance. Throws an `ArgumentError` unless the
+run used `duplicate_check = DuplicateCheck.CERTIFIED`.
 """
-ncertified_distinct(r::MonodromyResult)::Int =
-    r.duplicate_check == DuplicateCheck.CERTIFIED ? nresults(r) : 0
+function ncertified end
+
+function ncertified(r::MonodromyResult)::Int
+    r.duplicate_check == DuplicateCheck.CERTIFIED || throw(
+        ArgumentError(
+            "the run did not certify its solutions; pass " *
+                "`duplicate_check = DuplicateCheck.CERTIFIED` to `Monodromy`.",
+        ),
+    )
+    return nresults(r) + r.statistics.certified_duplicates[]
+end
 
 """
     ndiscarded_uncertified(result::MonodromyResult)
@@ -106,11 +115,13 @@ path_results(r::MonodromyResult)::Vector{PathResult} = r.results
 solution_indices(r::MonodromyResult) = eachindex(r.results)
 
 """
-    parameters(result::MonodromyResult)
+    base_point(result::MonodromyResult)
 
-Return the parameters corresponding to the given result `r`.
+The point of the loops' base: the parameter vector of a parameter monodromy, or
+the [`LinearSubspace`](@ref) of a subspace monodromy. The solutions of `result`
+lie over it.
 """
-parameters(r::MonodromyResult) = r.parameters
+base_point(r::MonodromyResult) = r.parameters
 
 """
     seed(result::MonodromyResult)
@@ -120,13 +131,31 @@ Return the random seed used for the computations.
 seed(r::MonodromyResult)::UInt32 = r.seed
 
 """
-    trace(result::MonodromyResult)
+    has_trace_test(result::MonodromyResult) -> Bool
 
-Return the result of the trace test computed during the monodromy. It is `NaN`
-when no trace test ran (it applies to subspace monodromy only) and when the test
-is inconclusive because a path of the loop is missing from the sum.
+Whether `result` carries a conclusive trace test, which [`trace_residual`](@ref)
+then returns. `false` for a parameter monodromy, where the test does not apply,
+and when a path of the last loop is missing from the sum.
 """
-trace(r::MonodromyResult)::Float64 = r.trace
+has_trace_test(r::MonodromyResult)::Bool = r.has_trace_test
+
+"""
+    trace_residual(result::MonodromyResult) -> Float64
+
+The relative deviation from collinearity of the traces in the last trace test of
+a subspace monodromy: the smallest over the largest singular value of the trace
+matrix, which vanishes for a complete witness set. Throws an `ArgumentError`
+unless [`has_trace_test`](@ref) holds.
+"""
+function trace_residual(r::MonodromyResult)::Float64
+    r.has_trace_test || throw(
+        ArgumentError(
+            "the monodromy run carries no conclusive trace test; check " *
+                "`has_trace_test(result)` first.",
+        ),
+    )
+    return r.trace_residual
+end
 
 """
     permutations(r::MonodromyResult; reduced = true)

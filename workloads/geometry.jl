@@ -30,7 +30,7 @@ end
 function run(::Val{:result_iterator_lazy})
     F, L = conic_and_line()
     ri = result_iterator(F, L, TotalDegree(; seed = SEED))
-    return first(ri), Result(restrict(ri, selection(is_real, ri)))
+    return first(ri), Result(restrict(ri, select_paths(is_real, ri)))
 end
 
 function sphere_witness_set()
@@ -53,7 +53,7 @@ function run(::Val{:trace_test})
     @polyvar z[1:3]
     Q = System([z[1]^4 + 2z[2]^4 + 3z[3]^4 + z[1] * z[2] - 1]; variables = z)
     W = solve(Q, Witness(; seed = UInt32(5), show_progress = false), Serial())
-    return trace_test(W; seed = UInt32(1))
+    return trace_test(W, Witness(; seed = UInt32(1)))
 end
 
 function sphere_and_plane()

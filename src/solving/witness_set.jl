@@ -104,7 +104,6 @@ linear_subspace(W::WitnessSet) = W.L
 Return the witness points stored in `W`.
 """
 solutions(W::WitnessSet) = W.R
-points(W::WitnessSet) = W.R
 
 """
     degree(W::WitnessSet)
@@ -130,12 +129,12 @@ The codimension of the algebraic set encoded by the witness set.
 codim(W::WitnessSet)::Int = dim(W.L)
 
 """
-    is_irreducible(W::WitnessSet) -> Irreducibility.T
+    irreducibility(W::WitnessSet) -> Irreducibility.T
 
 `Irreducibility.IRREDUCIBLE` if `W` was computed to be irreducible and
 `Irreducibility.UNKNOWN` if [`Decomposition`](@ref) has not decided.
 """
-is_irreducible(W::WitnessSet)::Irreducibility.T = W.irreducibility
+irreducibility(W::WitnessSet)::Irreducibility.T = W.irreducibility
 
 function Base.show(io::IO, W::WitnessSet)
     print(io, "Witness set for dimension $(dim(W)) of degree $(degree(W))")
@@ -234,32 +233,47 @@ reseed(alg::Witness, seed::UInt32) =
     Witness(with_seed(alg.common, seed), alg.dim, alg.codim, alg.solver)
 
 """
-    Membership(; options...)
+    Membership(; atol, rtol, options...)
 
 Decide whether a point lies on the variety a [`WitnessSet`](@ref) describes, by
 moving the witness points to a subspace through the query point.
 
-`options...` are the [`CommonOptions`](@ref) keywords. The default
-`endgame_options` differ from `EndgameOptions()`: `max_endgame_steps = 100`,
-`max_endgame_extended_steps = 100` and `singular_cond = 1e12`, so a witness move
-that degenerates (the query point is not on the component) fails fast instead of
-grinding through the full endgame.
+## Options
+
+* `atol = 1e-14`, `rtol = sqrt(eps())`: a moved witness point `y` equals the query
+  point `x` when their infinity-norm distance is below
+  `max(atol, rtol * norm(x, Inf))`. For a projective witness set `x` and `y` are
+  representatives on one fixed affine chart, so the test does not depend on the
+  scaling of the query. Non-negative.
+* `options...`: the [`CommonOptions`](@ref) keywords. The default
+  `endgame_options` differ from `EndgameOptions()`: `max_endgame_steps = 100`,
+  `max_endgame_extended_steps = 100` and `singular_cond = 1e12`, so a witness move
+  that degenerates (the query point is not on the component) fails fast instead
+  of grinding through the full endgame.
 """
 struct Membership <: AbstractAlgorithm
     common::CommonOptions
+    atol::Float64
+    rtol::Float64
 end
 
-Membership(;
-    tracker_options::TrackerOptions = TrackerOptions(),
-    endgame_options::EndgameOptions = EndgameOptions(;
-        max_endgame_steps = 100, max_endgame_extended_steps = 100,
-        singular_cond = 1.0e12,
-    ),
-    seed::UInt32 = rand(Random.RandomDevice(), UInt32),
-    show_progress::Bool = true,
-) = Membership(
-    CommonOptions(tracker_options, endgame_options, seed, show_progress),
-)
+function Membership(;
+        atol::Real = 1.0e-14,
+        rtol::Real = sqrt(eps()),
+        tracker_options::TrackerOptions = TrackerOptions(),
+        endgame_options::EndgameOptions = EndgameOptions(;
+            max_endgame_steps = 100, max_endgame_extended_steps = 100,
+            singular_cond = 1.0e12,
+        ),
+        seed::UInt32 = rand(Random.RandomDevice(), UInt32),
+        show_progress::Bool = true,
+    )
+    check_point_tolerances(atol, rtol)
+    return Membership(
+        CommonOptions(tracker_options, endgame_options, seed, show_progress),
+        Float64(atol), Float64(rtol),
+    )
+end
 
 # ── Internal primitives ──────────────────────────────────────────────────────
 
@@ -389,10 +403,10 @@ Compute a [`WitnessSet`](@ref) for `F` and the given (affine) linear subspace `L
 
 Move the witness set `W` to the new linear subspace `L`.
 
-`F` may be a [`System`](@ref), a single polynomial or a vector of polynomials, and
-must be parameter-free; fix the values first with [`fix_parameters`](@ref): the
-parameters are substituted into `F` and the returned witness set stores the
-resulting parameter-free system.
+`F` may be any system input [`solve`](@ref) takes, and must be parameter-free;
+fix the values first with [`fix_parameters`](@ref): the parameters are
+substituted into `F` and the returned witness set stores the resulting
+parameter-free `System`.
 
 Every random choice descends from the algorithm's `seed`, so passing the same
 `seed` reproduces the same witness set regardless of the state of the global
@@ -406,7 +420,7 @@ W = solve(F, Witness())   # Witness set for dimension 1 of degree 2
 ```
 """
 function solve(
-        F::Union{System, PolynomialInput},
+        F::CloneableSystem,
         alg::Witness{<:SliceSolver},
         exec::AbstractExecutor = Threaded(),
     )::WitnessSet
@@ -440,14 +454,14 @@ end
 # One point of the component, a random subspace of complementary dimension
 # through it, and loops of subspaces from there.
 function solve(
-        F::Union{System, PolynomialInput},
+        F::CloneableSystem,
         alg::Witness{<:Monodromy},
         exec::AbstractExecutor = Threaded(),
     )::WitnessSet
     rng = Random.MersenneTwister(algorithm_seed(alg))
     reseeded = reseed(alg.solver, rand(rng, UInt32))
     solver = algorithm_show_progress(alg) ? reseeded : without_progress(reseeded)
-    G = monodromy_system(F, solver)
+    G = monodromy_system(F)
     check_parameter_free(G, "`Witness`")
     x = monodromy_start_pair(G, rng).x
     projective = is_homogeneous(G)
@@ -461,7 +475,7 @@ function solve(
         throw(ArgumentError("Both `dim` and `codim` specified; give exactly one."))
     end
     result = monodromy_subspace(G, [x], L, solver, exec, rng)
-    solver.warning && !is_success(result) && @warn(
+    solver.warning && return_code(result) != MonodromyCode.SUCCESS && @warn(
         "Monodromy stopped with $(return_code(result)) before the trace test " *
             "passed: the witness set may be incomplete."
     )
@@ -469,7 +483,7 @@ function solve(
 end
 
 function solve(
-        F::Union{System, PolynomialInput},
+        F::CloneableSystem,
         L::LinearSubspace,
         alg::Witness{<:SliceSolver},
         exec::AbstractExecutor = Threaded(),
@@ -481,7 +495,7 @@ end
 
 # Loops need a point on the given subspace to start from.
 solve(
-    ::Union{System, PolynomialInput}, ::LinearSubspace, ::Witness{<:Monodromy},
+    ::CloneableSystem, ::LinearSubspace, ::Witness{<:Monodromy},
     ::AbstractExecutor = Threaded(),
 ) = throw(
     ArgumentError(
@@ -524,31 +538,33 @@ end
 # ── Trace test ───────────────────────────────────────────────────────────────
 
 """
-    trace_test(W::WitnessSet, exec = Threaded(); options...)
+    trace_test(W::WitnessSet, alg::Witness = Witness(), exec = Threaded()) -> Float64
 
-Perform a trace test to verify whether the witness set `W` is complete, moving
-the witness points on `exec`. Returns
-the (normalized) trace, which is theoretically `0` for a complete witness set.
-Due to floating-point arithmetic the value is small but nonzero and must be
-compared against a tolerance. Returns `NaN` if a path-tracking failure prevented
-the test.
+Trace test of the witness set `W`: move its points to two parallel translates of
+its subspace on `exec`, and return the relative deviation of the three
+barycenters from a line, the smallest over the largest singular value of the
+trace matrix. It vanishes for a complete witness set; in floating point it is
+small but nonzero, so compare it against a tolerance. When a witness point does
+not reach a translate, nothing shows the set complete and `Inf` is returned, so a
+test that accepts on a small value rejects it.
 
-Every random choice descends from `seed`, so passing the same `seed` reproduces
-the same trace regardless of the state of the global random number generator.
+`alg` supplies the `tracker_options`, `endgame_options` and `seed` of the moves;
+the same seed reproduces the same trace regardless of the state of the global
+random number generator. Throws an `ArgumentError` for a witness set without
+points.
 
 [^LRS18]: Leykin, Rodriguez, Sottile. "Trace test." Arnold Math. J. 4.1 (2018).
 """
 function trace_test(
-        W::WitnessSet, exec::AbstractExecutor = Threaded();
-        tracker_options::TrackerOptions = TrackerOptions(),
-        endgame_options::EndgameOptions = EndgameOptions(),
-        seed::UInt32 = rand(Random.RandomDevice(), UInt32),
+        W::WitnessSet, alg::Witness = Witness(), exec::AbstractExecutor = Threaded(),
     )::Float64
     L₀ = W.L
     F = W.F
     S₀ = W.R
-    isempty(S₀) && return NaN
-    rng = Random.MersenneTwister(seed)
+    isempty(S₀) && throw(ArgumentError("the trace test needs a witness set with points."))
+    tracker_options = algorithm_tracker_options(alg)
+    endgame_options = algorithm_endgame_options(alg)
+    rng = Random.MersenneTwister(algorithm_seed(alg))
 
     # In the projective setting we fix a single affine chart `c` and place all
     # witness points (and both translated sets) on it, so the barycenters are
@@ -574,12 +590,12 @@ function trace_test(
     R₁ = move_witness_points(
         F, S₀, L₀, L₁, rng, W.geometry, chart, tracker_options, endgame_options, exec,
     )
-    length(R₁) == degree(W) || return NaN
+    length(R₁) == degree(W) || return Inf
     R₋₁ = move_witness_points(
         F, S₀, L₀, L₋₁, rng, W.geometry, chart, tracker_options, endgame_options,
         exec,
     )
-    length(R₋₁) == degree(W) || return NaN
+    length(R₋₁) == degree(W) || return Inf
 
     s₁ = sum(R₁)
     s₋₁ = sum(R₋₁)
@@ -594,32 +610,21 @@ end
 # ── Membership ───────────────────────────────────────────────────────────────
 
 """
-    membership(p, W::WitnessSet, alg = Membership(), exec = Threaded(); atol, rtol)
+    membership(p, W::WitnessSet, alg = Membership(), exec = Threaded())
     membership(P::AbstractVector{<:AbstractVector}, W::WitnessSet, alg = Membership(),
-               exec = Threaded(); atol, rtol)
+               exec = Threaded())
 
 Test whether the point `p` (resp. each point in `P`) lies on the algebraic set
 encoded by the witness set `W`. Returns a `Bool` (resp. a `Vector{Bool}`).
 For a projective witness set the query points are projective representatives
-(any scaling).
-
-`atol = 1e-14` and `rtol = sqrt(eps())` set the tolerance: a point `y` equals `x`
-when their distance is below `max(atol, norm(x, Inf) * rtol)`. For a projective
-witness set `x` and `y` are representatives on one fixed affine chart, so the
-test does not depend on the scaling of `p`. See [`Membership`](@ref) for the
-rest.
+(any scaling). `alg` carries every setting, the point tolerances included; see
+[`Membership`](@ref).
 """
 function membership(
         p::AbstractVector{<:Number}, W::WitnessSet,
-        alg::Membership = Membership(), exec::AbstractExecutor = Threaded();
-        atol::Float64 = 1.0e-14,
-        rtol::Float64 = sqrt(eps()),
+        alg::Membership = Membership(), exec::AbstractExecutor = Threaded(),
     )::Bool
-    return first(
-        membership(
-            [Vector{ComplexF64}(p)], W, alg, exec; atol = atol, rtol = rtol,
-        ),
-    )
+    return first(membership([Vector{ComplexF64}(p)], W, alg, exec))
 end
 
 # Per-task membership state: a cloned evaluator for the cheap residual reject
@@ -743,9 +748,7 @@ function membership(
         P::AbstractVector{<:AbstractVector},
         W::WitnessSet{S},
         alg::Membership = Membership(),
-        exec::AbstractExecutor = Threaded();
-        atol::Float64 = 1.0e-14,
-        rtol::Float64 = sqrt(eps()),
+        exec::AbstractExecutor = Threaded(),
     )::Vector{Bool} where {S <: System}
     tracker_options = algorithm_tracker_options(alg)
     endgame_options = algorithm_endgame_options(alg)
@@ -769,7 +772,7 @@ function membership(
     builder = MembershipBuilder(
         F, W.L, W.geometry, chart, gamma, tracker_options, endgame_options,
     )
-    work = MembershipWork(builder, W, collect(P), chart, x0, Rs, atol, rtol)
+    work = MembershipWork(builder, W, collect(P), chart, x0, Rs, alg.atol, alg.rtol)
     pool = WorkerPool{MembershipState}(builder)
     # The progress branch is taken once, so each call compiles against one
     # concrete report type instead of a union.

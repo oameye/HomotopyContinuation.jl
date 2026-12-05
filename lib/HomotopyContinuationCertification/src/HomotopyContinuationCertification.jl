@@ -25,12 +25,12 @@ using SciMLPublic: @public
 # Certification uses the exported and `@public` interface of HomotopyContinuation.
 using HomotopyContinuation:
     HomotopyContinuation,
-    System, LinearSubspace, slice, nparameters, parameters,
+    System, LinearSubspace, slice, nparameters, parameters, base_point,
     InstructionSequence, Interpreter, execute!, instruction_sequences,
     newton, NewtonCache, solution, accuracy, residual,
     PathResult, MonodromyResult, AbstractSolutionResult,
     AbstractCertifiedSolutions, AbstractCertifiedCandidate, AddSolutionCode,
-    ResultIterator, selection, restrict, is_success,
+    ResultIterator, selection, restrict, is_success, npaths,
     foreach_path, replay_ntasks,
     make_progress, make_progress_spinner, NoProgress, next_progress!,
     Serial, Threaded
@@ -42,7 +42,7 @@ using HomotopyContinuation:
     compile_exec_instructions
 
 import HomotopyContinuation: is_real, solution, solutions, real_solutions, nsolutions,
-    nreal, statistics, add!, nstart_solutions, ntracked
+    nreal, statistics, add!, ncertified
 
 include("interval_arithmetic.jl")
 include("interval_arblib.jl")

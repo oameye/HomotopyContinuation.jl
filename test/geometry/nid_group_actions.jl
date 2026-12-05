@@ -31,9 +31,9 @@ decomposition_regeneration(; options...) = Regeneration(;
         return (seen[]::Vector{ComplexF64},)
     end
 
-    plain = Monodromy(; trace_test = true)
+    plain = Monodromy(; trace_test = true, show_progress = false, warning = false)
     symmetric = Monodromy(;
-        trace_test = true,
+        trace_test = true, show_progress = false, warning = false,
         group_actions = collapse_to_first,
         equivalence_classes = true,
     )
@@ -69,17 +69,17 @@ end
     W = WitnessSet(F, L, [ComplexF64[1, 0], ComplexF64[0, 1]])
     @test degree(W) == 2
 
-    dec = solve(
+    N = solve(
         W,
         Decomposition(; max_iters = 0, warning = false, seed = UInt32(0x92)),
         Serial(),
     )
-    @test !isempty(dec)
-    @test sum(degree, dec; init = 0) == degree(W)
-    @test all(Wi -> is_irreducible(Wi) == Irreducibility.UNKNOWN, dec)
-
-    N = NumericalIrreducibleDecomposition(dec, UInt32(0x92))
+    @test N isa NumericalIrreducibleDecomposition
     all_sets = witness_sets(N)
+    @test all(
+        Wi -> irreducibility(Wi) == Irreducibility.UNKNOWN,
+        Iterators.flatten(values(all_sets)),
+    )
     @test sum(degree, Iterators.flatten(values(all_sets)); init = 0) == degree(W)
     @test isempty(irreducible_components(N))
     @test ncomponents(N) == 0
@@ -87,6 +87,27 @@ end
     @test sum(degree, Iterators.flatten(values(unresolved_witness_sets(N))); init = 0) == degree(W)
     @test unresolved_degree(N) == degree(W)
     @test occursin("unresolved", sprint(show, N))
+end
+
+@testset "Decomposition tracks with the tracker options of its Monodromy" begin
+    @polyvar x y
+    F = System([x * y]; variables = [x, y])
+    L = LinearSubspace(ComplexF64[1 1], ComplexF64[1])
+    W = WitnessSet(F, L, [ComplexF64[1, 0], ComplexF64[0, 1]])
+    decompose(max_steps) = solve(
+        W,
+        Decomposition(;
+            monodromy = Monodromy(;
+                tracker_options = TrackerOptions(; max_steps),
+                show_progress = false, warning = false,
+            ),
+            warning = false, seed = UInt32(0x92),
+        ),
+        Serial(),
+    )
+    @test unresolved_degree(decompose(10_000)) == 0
+    # A loop that may take a single step never closes, so nothing is resolved.
+    @test unresolved_degree(decompose(1)) == degree(W)
 end
 
 @testset "Decomposition preserves component identity under nested monodromy group actions" begin
@@ -99,9 +120,9 @@ end
         return (seen[]::Vector{ComplexF64},)
     end
 
-    plain = Monodromy(; trace_test = true)
+    plain = Monodromy(; trace_test = true, show_progress = false, warning = false)
     symmetric = Monodromy(;
-        trace_test = true,
+        trace_test = true, show_progress = false, warning = false,
         group_actions = collapse_to_first,
         equivalence_classes = true,
     )

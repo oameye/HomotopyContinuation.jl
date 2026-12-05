@@ -73,7 +73,7 @@ function CommonSolve.solve(
     finitely_many(eqs) || return nothing
     F = HCN.System(eqs; variables = MP.variables(eqs), compile = solver.compile)
     result = HCN.solve(F, solver.algorithm, solver.executor)
-    return HCN.real_solutions(result; tol = solver.real_tol)
+    return HCN.real_solutions(result; real_tol = solver.real_tol)
 end
 
 HCN.solve(

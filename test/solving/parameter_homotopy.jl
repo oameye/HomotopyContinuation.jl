@@ -116,6 +116,16 @@ end
         @test key(Result(result_iterator(F, base, [1.0], [4.0]))) == reference
 
         @test_throws ArgumentError solve(
+            F, base, [1.0], [4.0],
+            Continuation(; coords = SubspaceCoords.INTRINSIC, show_progress = false),
+            Serial(),
+        )
+        @test_throws ArgumentError solve(
+            F, base, [1.0], [[4.0]],
+            Sweep(; coords = SubspaceCoords.EXTRINSIC, show_progress = false), Serial(),
+        )
+
+        @test_throws ArgumentError solve(
             F,
             "not start solutions",
             [1.0],

@@ -1,5 +1,4 @@
 using Test
-using LinearAlgebra: cond
 using HomotopyContinuation
 
 @testset "path diagnostics on a two-solution problem" begin
@@ -9,14 +8,13 @@ using HomotopyContinuation
     paths = path_results(result)
 
     @test nfailed(result) == 0
-    @test ntracked(result) == length(paths)
+    @test npaths(result) == length(paths)
     @test nsolutions(result) == 2
     @test seed(result) == UInt32(0x1234)
 
     @testset "successful endpoints satisfy the mathematical system" begin
         for path in paths
             @test is_success(path)
-            @test is_finite(path)
             @test !is_failed(path)
             @test !is_at_infinity(path)
             @test !is_excess_solution(path)
@@ -33,14 +31,13 @@ using HomotopyContinuation
             @test accuracy(path) >= 0
             @test isfinite(accuracy(path))
             @test isfinite(condition_jacobian(path))
-            @test cond(path) == condition_jacobian(path)
 
             point, t = last_path_point(path)
             @test length(point) == length(solution(path))
             @test isfinite(real(t))
             @test isfinite(imag(t))
 
-            @test 1 <= path_number(path) <= ntracked(result)
+            @test 1 <= path_number(path) <= npaths(result)
             @test length(start_solution(path)) == length(solution(path))
             v = valuation(path)
             @test isempty(v) || length(v) == length(solution(path))
@@ -50,13 +47,12 @@ using HomotopyContinuation
 
     @testset "realness and result partitions agree" begin
         for path in paths
-            @test isreal(path) == is_real(path)
-            @test is_real(path, 1.0e-6) == is_real(path; tol = 1.0e-6)
+            @test is_real(path) == is_real(path; real_tol = 1.0e-6)
         end
         @test isempty(failed(result))
         @test isempty(at_infinity(result))
-        @test length(nonsingular(result)) == 2
-        @test isempty(singular(result))
+        @test length(results(result; singularity = Singularity.NONSINGULAR)) == 2
+        @test isempty(results(result; singularity = Singularity.SINGULAR))
     end
 
     @testset "aggregate statistics agree with public result queries" begin

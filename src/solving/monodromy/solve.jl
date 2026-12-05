@@ -160,23 +160,21 @@ end
 ## Entrypoint ##
 ################
 
-# The last two default to what monodromy-as-a-subroutine wants; `Monodromy`
-# passes both, since there they are the user's to set.
+# One run of `alg` from `X` at `p`. `seed` is passed apart from `alg` because a
+# stage that nests `alg` draws a fresh seed for every run.
 function monodromy_solve!(
         MS::MonodromySolver{P},
         X::AbstractVector{<:AbstractVector},
         p::P,
+        alg::Monodromy,
         seed::UInt32,
-        show_progress::Bool,
         executor::E,
-        catch_interrupt::Bool = true,
-        warning::Bool = false,
     )::MonodromyResult{P, P} where {P, E <: AbstractExecutor}
-    show_progress && return monodromy_with_progress!(
-        MS, X, p, seed, executor, catch_interrupt, warning,
+    algorithm_show_progress(alg) && return monodromy_with_progress!(
+        MS, X, p, seed, executor, alg.catch_interrupt, alg.warning,
     )
     return monodromy_without_progress!(
-        MS, X, p, seed, executor, catch_interrupt, warning,
+        MS, X, p, seed, executor, alg.catch_interrupt, alg.warning,
     )
 end
 
@@ -518,6 +516,7 @@ function monodromy_solve_body!(
         end
     end
 
+    traced = p isa LinearSubspace && trace_conclusive(MS)
     return MonodromyResult(
         retcode,
         results,
@@ -527,7 +526,8 @@ function monodromy_solve_body!(
         MS.options.equivalence_classes,
         MS.options.duplicate_check,
         seed,
-        p isa LinearSubspace && trace_conclusive(MS) ? trace_colinearity(MS) : NaN,
+        traced,
+        traced ? trace_colinearity(MS) : 0.0,
     )
 end
 
@@ -550,7 +550,10 @@ solutions `sols` by monodromy techniques. This makes loops in the parameter
 space of `F` to find new solutions. If the parameters occur only *linearly* in
 `F`, a start pair `(x₀, p₀)` can be computed automatically; in this case `sols`
 and `p` can be omitted and the generated parameters can be obtained with
-[`parameters`](@ref) from the [`MonodromyResult`](@ref).
+[`base_point`](@ref) from the [`MonodromyResult`](@ref).
+
+Polynomial input `F` becomes `System(F)`, which has no parameters; split the
+symbols with `System(F; variables, parameters)` to loop in a parameter space.
 
 With a [`LinearSubspace`](@ref) in place of `p` the system `[F(x); L(x)] = 0` is
 solved instead. To start from neither `sols` nor `L`, compute a witness set with
@@ -566,11 +569,11 @@ hand to another process as to track.
 See [`Monodromy`](@ref) for the options.
 """
 function solve(
-        F::Union{SystemLike, PolynomialInput},
+        F::CloneableSystem,
         alg::Monodromy,
         exec::E = Threaded(),
     )::ParameterMonodromyResult where {E <: AbstractExecutor}
-    G = monodromy_system(F, alg)
+    G = monodromy_system(F)
     # A tagged stream: `monodromy_solve!` seeds loop generation from `seed`
     # directly, so the setup draws here must stay uncorrelated with it.
     rng = tagged_rng(algorithm_seed(alg), 0x0000_0001)
@@ -586,13 +589,13 @@ function solve(
 end
 
 function solve(
-        F::Union{SystemLike, PolynomialInput},
+        F::CloneableSystem,
         sols::SolutionsLike,
         p::AbstractVector{<:Number},
         alg::Monodromy,
         exec::E = Threaded(),
     )::MonodromyResult where {E <: AbstractExecutor}
-    G = monodromy_system(F, alg)
+    G = monodromy_system(F)
     return monodromy_parameters(
         G, monodromy_starts(sols), p, alg, exec,
         tagged_rng(algorithm_seed(alg), 0x0000_0001),
@@ -600,13 +603,13 @@ function solve(
 end
 
 function solve(
-        F::Union{SystemLike, PolynomialInput},
+        F::CloneableSystem,
         sols::SolutionsLike,
         L::LinearSubspace,
         alg::Monodromy,
         exec::E = Threaded(),
     )::MonodromyResult where {E <: AbstractExecutor}
-    G = monodromy_system(F, alg)
+    G = monodromy_system(F)
     return monodromy_subspace(
         G, monodromy_starts(sols), L, alg, exec,
         tagged_rng(algorithm_seed(alg), 0x0000_0001),
@@ -626,14 +629,14 @@ via a parameter homotopy. `R` supplies both the start solutions and the start
 parameters, so only the target end is given.
 """
 function solve(
-        F::SystemLike, R::MonodromyResult, p_target::AbstractVector{<:Number},
+        F::CloneableSystem, R::MonodromyResult, p_target::AbstractVector{<:Number},
         alg::Continuation = Continuation(), exec::E = Threaded(),
     )::Result where {E <: AbstractExecutor}
-    return solve(F, solutions(R), Vector(parameters(R)), p_target, alg, exec)
+    return solve(F, solutions(R), Vector(base_point(R)), p_target, alg, exec)
 end
 
 function solve(
-        F::SystemLike, R::MonodromyResult, p_target::AbstractVector{<:Number},
+        F::CloneableSystem, R::MonodromyResult, p_target::AbstractVector{<:Number},
         exec::E,
     )::Result where {E <: AbstractExecutor}
     return solve(F, R, p_target, Continuation(), exec)
@@ -647,18 +650,8 @@ function monodromy_parameters(
     return with_monodromy_solver(
         F, cp, alg.options, algorithm_tracker_options(alg), rng, S,
     ) do MS
-        parameter_monodromy_solve!(MS, S, cp, alg, exec)
+        monodromy_solve!(MS, S, cp, alg, algorithm_seed(alg), exec)
     end
-end
-
-function parameter_monodromy_solve!(
-        MS::MonodromySolver{Vector{ComplexF64}}, S::AbstractVector{<:AbstractVector},
-        p::Vector{ComplexF64}, alg::Monodromy, exec::E,
-    )::ParameterMonodromyResult where {E <: AbstractExecutor}
-    return monodromy_solve!(
-        MS, S, p, algorithm_seed(alg), algorithm_show_progress(alg), exec,
-        alg.catch_interrupt, alg.warning,
-    )
 end
 
 function monodromy_subspace(
@@ -679,10 +672,7 @@ function monodromy_subspace(
                     "overstated for this system.",
             ),
         )
-        monodromy_solve!(
-            MS, S, cp, algorithm_seed(alg), algorithm_show_progress(alg), exec,
-            alg.catch_interrupt, alg.warning,
-        )
+        monodromy_solve!(MS, S, cp, alg, algorithm_seed(alg), exec)
     end
 end
 

@@ -50,12 +50,15 @@ include("../helpers/solution_sets.jl")
             Serial(),
         )
         @test nsolutions(result) == 2
-        @test is_success(result) || is_heuristic_stop(result)
+        @test return_code(result) == MonodromyCode.SUCCESS || is_heuristic_stop(result)
         for x in solutions(result)
-            p0 = parameters(result)
+            p0 = base_point(result)
             @test abs(x[1]^2 + x[2]^2 - p0[1]) < 1.0e-8
             @test abs(x[1] + x[2] - p0[2]) < 1.0e-8
         end
+
+        @test !has_trace_test(result)
+        @test_throws ArgumentError trace_residual(result)
 
         perm = permutations(result)
         @test size(perm, 1) == 2
@@ -68,7 +71,7 @@ include("../helpers/solution_sets.jl")
             Serial(),
         )
         @test nsolutions(counted) == 2
-        @test is_success(counted)
+        @test return_code(counted) == MonodromyCode.SUCCESS
         @test return_code(counted) == MonodromyCode.SUCCESS
     end
 
@@ -218,21 +221,21 @@ include("../helpers/solution_sets.jl")
             Monodromy(; target_solutions_count = 2, seed = UInt32(21), show_progress = false),
             Serial(),
         )
-        @test verify_solution_completeness(F, result, Monodromy(; show_progress = false)) ==
+        @test verify_solution_completeness(F, result, Monodromy(; trace_test_tol = 1.0e-14, show_progress = false)) ==
             Completeness.COMPLETE
 
         incomplete = verify_solution_completeness(
             F,
             [solutions(result)[1]],
-            Vector(parameters(result)),
-            Monodromy(; seed = UInt32(1), show_progress = false),
+            Vector(base_point(result)),
+            Monodromy(; trace_test_tol = 1.0e-14, seed = UInt32(1), show_progress = false),
         )
         @test incomplete == Completeness.INCOMPLETE
 
         s = solutions(result)
-        q0 = Vector(parameters(result))
+        q0 = Vector(base_point(result))
         verdict(sols) = verify_solution_completeness(
-            F, sols, q0, Monodromy(; seed = UInt32(1), show_progress = false), Serial(),
+            F, sols, q0, Monodromy(; trace_test_tol = 1.0e-14, seed = UInt32(1), show_progress = false), Serial(),
         )
         # A repeated point is one witness, not two.
         @test verdict([s[1], s[1]]) == Completeness.INCOMPLETE
@@ -241,18 +244,35 @@ include("../helpers/solution_sets.jl")
         @test verdict([s[1], s[1] .+ 0.3]) == Completeness.INCONCLUSIVE
     end
 
+    @testset "the default completeness verdict holds the trace to 1e-14" begin
+        @polyvar x y a b c
+        F = System(
+            [x^2 + y^2 - 1, a * x + b * y + c]; variables = [x, y], parameters = [a, b, c],
+        )
+        p = ComplexF64[1, 2, 3]
+        # Both roots, each moved off the fiber by 1e-10: a trace residual far
+        # above 1e-14 and far below the 1e-6 that stops a monodromy run.
+        roots = [
+            ComplexF64[-0.6 - 0.8im, -1.2 + 0.4im] .+ 1.0e-10,
+            ComplexF64[-0.6 + 0.8im, -1.2 - 0.4im] .+ 1.0e-10,
+        ]
+        @test verify_solution_completeness(F, roots, p) == Completeness.INCOMPLETE
+        loose = Monodromy(; trace_test_tol = 1.0e-6, seed = UInt32(1), show_progress = false)
+        @test verify_solution_completeness(F, roots, p, loose) == Completeness.COMPLETE
+    end
+
     @testset "an incomplete witness set is never reported complete" begin
         @polyvar z[1:3]
         Q = System([z[1]^4 + 2z[2]^4 + 3z[3]^4 + z[1] * z[2] - 1]; variables = z)
         W = solve(Q, Witness(; seed = UInt32(5), show_progress = false))
         L = linear_subspace(W)
-        P = points(W)
+        P = solutions(W)
         @test degree(W) == length(P) == 4
 
         # The trace of the complete set is rounding noise; a strict subset's is not.
-        @test trace_test(W; seed = UInt32(1)) < 1.0e-10
+        @test trace_test(W, Witness(; seed = UInt32(1))) < 1.0e-10
         for k in 1:3
-            @test trace_test(WitnessSet(Q, L, P[1:k]); seed = UInt32(1)) > 1.0e-6
+            @test trace_test(WitnessSet(Q, L, P[1:k]), Witness(; seed = UInt32(1))) > 1.0e-6
         end
 
         incomplete_runs = 0
@@ -266,11 +286,11 @@ include("../helpers/solution_sets.jl")
                 Serial(),
             )
             @test nsolutions(r) <= 4
-            @test is_success(r) == (nsolutions(r) == 4)
+            @test (return_code(r) == MonodromyCode.SUCCESS) == (nsolutions(r) == 4)
             if nsolutions(r) < 4
                 incomplete_runs += 1
                 @test is_heuristic_stop(r)
-                @test trace(r) > 1.0e-6
+                @test trace_residual(r) > 1.0e-6
             end
         end
         # The budget is tight enough that some runs stop short of the fiber.
@@ -292,13 +312,13 @@ include("../helpers/solution_sets.jl")
         # x = 0 is not a root of x² - 1 and has a singular derivative.
         rejected = @test_logs (:warn,) run([ComplexF64[0]])
         @test nsolutions(rejected) == 0
-        @test !is_success(rejected)
+        @test return_code(rejected) != MonodromyCode.SUCCESS
         @test return_code(rejected) == MonodromyCode.INVALID_STARTVALUE
 
         for starts in ([ComplexF64[1.01]], [ComplexF64[0], ComplexF64[1.01]])
             refined = run(starts)
             @test nsolutions(refined) == 2
-            @test is_success(refined)
+            @test return_code(refined) == MonodromyCode.SUCCESS
             @test all(s -> abs(s[1]^2 - 1) < 1.0e-10, solutions(refined))
             @test same_solution_set(solutions(refined), [ComplexF64[1], ComplexF64[-1]])
         end
@@ -371,7 +391,7 @@ include("../helpers/solution_sets.jl")
             Serial(),
         )
         @test nsolutions(heuristic) == 2
-        @test ncertified_distinct(heuristic) == 0
+        @test_throws ArgumentError ncertified(heuristic)
         @test ndiscarded_uncertified(heuristic) == 0
 
         @test_throws TypeError Monodromy(; duplicate_check = :certified)

@@ -2,7 +2,7 @@ using Test, Random
 using LinearAlgebra
 using HomotopyContinuation
 using HomotopyContinuation: find_start_pair, permutations,
-    is_heuristic_stop, verify_solution_completeness, parameters, trace,
+    is_heuristic_stop, verify_solution_completeness,
     SymmetricGroup, multiplicities, InfNorm
 using DynamicPolynomials: @polyvar, subs, differentiate, monomials, coefficient
 
@@ -41,7 +41,7 @@ end
         ),
         Serial(),
     )
-    @test is_success(r)
+    @test return_code(r) == MonodromyCode.SUCCESS
     @test nsolutions(r) == 21
     @test isempty(multiplicities(solutions(r)))
     @test isempty(sprint(show, r)) == false
@@ -70,7 +70,7 @@ end
         ),
         Threaded(),
     )
-    @test is_success(rt)
+    @test return_code(rt) == MonodromyCode.SUCCESS
     @test nsolutions(rt) == 21
 
     # timeout stops the run before all solutions are found
@@ -467,17 +467,16 @@ end
     @test nsolutions(mres) == 2
     sols = solutions(mres)
     p123 = [1.0 + 0im, 2.0 + 0im, 3.0 + 0im]
-    @test verify_solution_completeness(sys, sols, p123, Monodromy(; show_progress = false)) ==
+    @test verify_solution_completeness(sys, sols, p123, Monodromy(; trace_test_tol = 1.0e-14, show_progress = false)) ==
         Completeness.COMPLETE
-    @test verify_solution_completeness(sys, sols[1:1], p123, Monodromy(; show_progress = false)) !=
+    @test verify_solution_completeness(sys, sols[1:1], p123, Monodromy(; trace_test_tol = 1.0e-14, show_progress = false)) !=
         Completeness.COMPLETE
     # an impossibly strict trace tolerance rejects even the full set
     @test verify_solution_completeness(
         sys,
         sols,
         p123,
-        Monodromy(; show_progress = false);
-        trace_tol = 1.0e-60
+        Monodromy(; show_progress = false, trace_test_tol = 1.0e-60),
     ) != Completeness.COMPLETE
 end
 
@@ -565,7 +564,7 @@ end
         ),
         Serial(),
     )
-    @test is_success(points)
+    @test return_code(points) == MonodromyCode.SUCCESS
     @test nsolutions(points) == 305
     @test length(
         unique_points(

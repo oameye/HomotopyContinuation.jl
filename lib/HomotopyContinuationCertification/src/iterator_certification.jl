@@ -539,7 +539,7 @@ certificate_pass(
 function leaf_iterator(
         ri::ResultIterator, selected::Vector{Int}, entries::Vector{BSPLeafEntry},
     )::ResultIterator
-    mask = falses(nstart_solutions(ri))
+    mask = falses(npaths(ri))
     for entry in entries
         mask[selected[entry.index]] = true
     end
@@ -771,7 +771,7 @@ function certify_iterator(
     stats = ctx.stats
 
     bsp = build_partition(alg.boundaries)
-    start_length = nstart_solutions(ri)
+    start_length = npaths(ri)
     by_leaf = assign_initial_leaves!(bsp, ri, ctx, exec)
     stats.phase = IteratorCertificationPhase.refinement
     draw_progress!(ctx)
@@ -811,7 +811,7 @@ end
 
 # A lazily filtered iterator is certified by carrying its predicate rather than
 # by materializing the filter, so `certify` still sees every path exactly once
-# per pass. `restrict(ri, selection(f, ri))` is the eager spelling and arrives
+# per pass. `restrict(ri, select_paths(f, ri))` is the eager spelling and arrives
 # here as a plain `ResultIterator`.
 iterator_and_predicate(ri::ResultIterator) = (ri, Returns(true))
 function iterator_and_predicate(it::Iterators.Filter)

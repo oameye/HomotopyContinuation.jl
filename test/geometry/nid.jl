@@ -36,7 +36,9 @@ decomposition_regeneration(; options...) = Regeneration(;
         @test sort(degree.(W); rev = true) == [8, 8, 2]
 
         dec = solve(W, Decomposition(; seed = 0x8a1f2c3d))
-        @test all(W -> is_irreducible(W) == Irreducibility.IRREDUCIBLE, dec)
+        @test dec isa NumericalIrreducibleDecomposition
+        @test isempty(unresolved_witness_sets(dec))
+        @test ncomponents(dec) == ncomponents(solve(F, Decomposition(; seed = 0x8a1f2c3d)))
 
         # sorting
         W = solve(
@@ -99,7 +101,11 @@ decomposition_regeneration(; options...) = Regeneration(;
                 decomposition_regeneration(;
                     tracker_options = TrackerOptions(; extended_precision = false),
                 );
-                tracker_options = TrackerOptions(; extended_precision = false),
+                monodromy = Monodromy(;
+                    trace_test_tol = 1.0e-10, parameter_sampler = weighted_normal,
+                    tracker_options = TrackerOptions(; extended_precision = false),
+                    show_progress = false, warning = false,
+                ),
             ),
         )
         @test isa(N2, NumericalIrreducibleDecomposition)
@@ -110,7 +116,9 @@ decomposition_regeneration(; options...) = Regeneration(;
             F,
             Decomposition(
                 decomposition_regeneration();
-                monodromy = Monodromy(; trace_test_tol = 1.0e-5),
+                monodromy = Monodromy(;
+                    trace_test_tol = 1.0e-5, show_progress = false, warning = false,
+                ),
                 seed = UInt32(0x1234),
             ),
         )
@@ -119,13 +127,10 @@ decomposition_regeneration(; options...) = Regeneration(;
         # number of components
         @test ncomponents(N3) == 11
         @test ncomponents(N3; dims = [1, 2]) == 3
-        @test ncomponents(N3, 1) == 2
-        @test n_components(N3) == 11
-        @test n_components(N3; dims = [1, 2]) == 3
-        @test n_components(N3, 1) == 2
+        @test ncomponents(N3; dims = [1]) == 2
         @test ncomponents(N3; dims = Int[]) == 0
         @test isempty(witness_sets(N3; dims = Int[]))
-        @test_throws TypeError witness_sets(N3; irreducibility = Irreducibility.IRREDUCIBLE)
+        @test_throws MethodError witness_sets(N3, 1)
 
         # max_codim = 1
         N4 = solve(

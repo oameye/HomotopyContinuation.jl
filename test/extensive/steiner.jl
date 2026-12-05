@@ -50,7 +50,7 @@ const REAL_CONICS = [
     generic = solve(
         fix_parameters(F, p), Polyhedral(; seed = STEINER_SEED, show_progress = false),
     )
-    @test ntracked(generic) == 27072
+    @test npaths(generic) == 27072
     @test nsolutions(generic) == 3264
     @test nsolutions(certify(F, generic, p)) == 3264
 

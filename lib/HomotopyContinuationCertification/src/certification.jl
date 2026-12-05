@@ -1138,8 +1138,8 @@ certify(
 certify(
     F::System, X::MonodromyResult, alg::Certification = Certification(),
     exec::Union{Serial, Threaded} = Threaded();
-    cache::CertificationCache = CertificationCache(certified_system(F, parameters(X))),
-) = certify_at(F, solutions(X), parameters(X), alg, exec, cache)
+    cache::CertificationCache = CertificationCache(certified_system(F, base_point(X))),
+) = certify_at(F, solutions(X), base_point(X), alg, exec, cache)
 
 certified_system(F::System, ::AbstractVector) = F
 certified_system(F::System, L::LinearSubspace) = slice(F, L)

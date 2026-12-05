@@ -142,13 +142,6 @@ The random seed of the underlying solve.
 seed(ri::ResultIterator)::UInt32 = ri.cache.seed
 
 """
-    path_results(ri::ResultIterator)
-
-Track every selected path and collect the results.
-"""
-path_results(ri::ResultIterator)::Vector{PathResult} = collect(ri)
-
-"""
     start_solutions(ri::ResultIterator)
 
 The start solutions of the underlying solve, including the ones `ri` does not
@@ -159,12 +152,12 @@ start_solutions(ri::ResultIterator)::Vector{Vector{ComplexF64}} =
     start_points(ri.cache.start_solutions)
 
 """
-    nstart_solutions(ri::ResultIterator)
+    npaths(ri::ResultIterator) -> Int
 
-The number of start solutions of the underlying solve, including the ones `ri`
-does not track. `length(ri)` counts only the paths it does.
+The number of paths of the underlying solve, one per start solution, including
+the ones `ri` does not track. `length(ri)` counts only the paths it does.
 """
-nstart_solutions(ri::ResultIterator)::Int = length(ri.mask)
+npaths(ri::ResultIterator)::Int = length(ri.mask)
 
 """
     selection(ri::ResultIterator)
@@ -174,14 +167,14 @@ The paths `ri` tracks, as a `BitVector` with one entry per start solution.
 selection(ri::ResultIterator)::BitVector = copy(ri.mask)
 
 """
-    selection(f, ri::ResultIterator)
+    select_paths(f, ri::ResultIterator)
 
 Track every path `ri` selects and record `f(path_result)` as a `BitVector` with
 one entry per start solution, `false` for every path `ri` does not track. Pass
 it to [`restrict`](@ref) to replay only the paths it selects; use
 [`filter`](@ref) instead when the results themselves are wanted.
 """
-function selection(f, ri::ResultIterator)::BitVector
+function select_paths(f, ri::ResultIterator)::BitVector
     mask = falses(length(ri.mask))
     for i in eachindex(ri.mask)
         ri.mask[i] || continue
@@ -195,7 +188,7 @@ end
 
 A [`ResultIterator`](@ref) over the paths `mask` selects, which has one entry
 per start solution of `ri`. Nothing is tracked here, and a path `ri` already
-skips stays skipped; `mask` usually comes from [`selection`](@ref).
+skips stays skipped; `mask` usually comes from [`select_paths`](@ref).
 """
 function restrict(ri::ResultIterator, mask::BitVector)::ResultIterator
     length(mask) == length(ri.mask) || throw(
@@ -213,7 +206,7 @@ end
     filter(f, ri::ResultIterator)
 
 Track every path `ri` selects and keep the results with `f(path_result)`. Use
-`Iterators.filter` to keep the tracking lazy, or [`selection`](@ref) to record
+`Iterators.filter` to keep the tracking lazy, or [`select_paths`](@ref) to record
 which paths passed without keeping their results.
 """
 Base.filter(f, ri::ResultIterator)::Vector{PathResult} =
@@ -237,7 +230,7 @@ function trace(ri::ResultIterator)::Vector{ComplexF64}
             t = zeros(ComplexF64, length(solution(r)))
             started = true
         end
-        isfinite(r) && (t .+= solution(r))
+        is_success(r) && (t .+= solution(r))
     end
     return t
 end
@@ -258,12 +251,12 @@ end
 # ── Entry points ───────────────────────────────────────────────────────────
 
 """
-    result_iterator(F::System, alg = TotalDegree()) -> ResultIterator
-    result_iterator(F::System, L::LinearSubspace, alg = TotalDegree())
-    result_iterator(F::System, starts, p_start, p_target, alg = Continuation())
-    result_iterator(F::System, starts, L_start::LinearSubspace,
+    result_iterator(F, alg = TotalDegree()) -> ResultIterator
+    result_iterator(F, L::LinearSubspace, alg = TotalDegree())
+    result_iterator(F, starts, p_start, p_target, alg = Continuation())
+    result_iterator(F, starts, L_start::LinearSubspace,
                     L_target::LinearSubspace, alg = Continuation())
-    result_iterator(G::System, F::System, starts, alg = Continuation())
+    result_iterator(G, F, starts, alg = Continuation())
     result_iterator(H::AbstractHomotopy, starts, alg = Continuation())
 
 Build a [`ResultIterator`](@ref) for the same problems [`solve`](@ref) accepts,
@@ -271,7 +264,7 @@ tracking paths lazily instead of all at once. Iterating is serial, so the
 algorithm's `show_progress` is ignored.
 
 A `ResultIterator` may be passed as the start solutions of another `solve` or
-`result_iterator`; its successful endpoints are used.
+`result_iterator`; its nonsingular endpoints are used, as for a [`Result`](@ref).
 
 # Example
 ```julia
@@ -283,26 +276,26 @@ first(ri)                  # tracks exactly one path
 real_paths = filter(is_real, ri)
 
 # Record which paths are worth tracking, then replay only those.
-keep = selection(is_success, ri)
+keep = select_paths(is_success, ri)
 restrict(ri, keep)
 ```
 """
-result_iterator(F::System, alg::TotalDegree = TotalDegree())::ResultIterator =
+result_iterator(F::CloneableSystem, alg::TotalDegree = TotalDegree())::ResultIterator =
     ResultIterator(CommonSolve.init(F, without_progress(alg), Serial()))
 
-result_iterator(F::System, alg::Polyhedral)::ResultIterator =
+result_iterator(F::CloneableSystem, alg::Polyhedral)::ResultIterator =
     ResultIterator(CommonSolve.init(F, without_progress(alg), Serial()))
 
 result_iterator(
-    F::System, L::LinearSubspace, alg::TotalDegree = TotalDegree(),
+    F::CloneableSystem, L::LinearSubspace, alg::TotalDegree = TotalDegree(),
 )::ResultIterator = ResultIterator(CommonSolve.init(F, L, without_progress(alg), Serial()))
 
 result_iterator(
-    F::System, L::LinearSubspace, alg::Polyhedral,
+    F::CloneableSystem, L::LinearSubspace, alg::Polyhedral,
 )::ResultIterator = ResultIterator(CommonSolve.init(F, L, without_progress(alg), Serial()))
 
 result_iterator(
-    F::System, starts::StartsLike, p_start::AbstractVector{<:Number},
+    F::CloneableSystem, starts::StartsLike, p_start::AbstractVector{<:Number},
     p_target::AbstractVector{<:Number}, alg::Continuation = Continuation(),
 )::ResultIterator = ResultIterator(
     CommonSolve.init(F, starts, p_start, p_target, without_progress(alg), Serial()),
@@ -316,7 +309,7 @@ result_iterator(
 )
 
 result_iterator(
-    F::System, starts::StartsLike, L_start::LinearSubspace,
+    F::CloneableSystem, starts::StartsLike, L_start::LinearSubspace,
     L_target::LinearSubspace, alg::Continuation = Continuation(),
 )::ResultIterator = ResultIterator(
     CommonSolve.init(F, starts, L_start, L_target, without_progress(alg), Serial()),
@@ -328,8 +321,9 @@ result_iterator(
     CommonSolve.init(H, starts, without_progress(alg), Serial()),
 )
 
-# A `ResultIterator` used as start solutions contributes every successful
-# endpoint, tracked on the spot. Singular endpoints are kept, unlike
-# `start_points(::Result)`, which goes through `solutions` (nonsingular only).
+result_iterator(F::PolynomialInput, args...) = result_iterator(as_system(F), args...)
+
+# Tracked on the spot. Nonsingular endpoints only, as `start_points(::Result)`
+# takes through `solutions`: a singular endpoint is no regular start point.
 start_points(ri::ResultIterator)::Vector{Vector{ComplexF64}} =
-    [solution(pr) for pr in ri if is_success(pr)]
+    [solution(pr) for pr in ri if is_nonsingular(pr)]

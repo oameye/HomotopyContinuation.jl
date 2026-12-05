@@ -48,12 +48,17 @@ const PolynomialInput = Union{
     AbstractVector{<:MP.AbstractPolynomialLike}, MP.AbstractPolynomialLike,
 }
 
-# One normalizer, so no route carries a duplicate method per input form. The
-# identity method is unannotated on purpose: `::System` would assert the UnionAll
-# and lose the concrete parameters that `WitnessSet{S}` return types depend on.
+# The one normalizer of system input. Polynomial input reaches every route
+# through it, by the generic methods in `solve.jl`; a route that needs a `System`
+# calls it on a composition or a fixed-parameter system. The identity method is
+# unannotated on purpose: `::System` would assert the UnionAll and lose the
+# concrete parameters that `WitnessSet{S}` return types depend on.
 as_system(F::System) = F
 as_system(F::AbstractVector{<:MP.AbstractPolynomialLike}) = System(collect(F))
 as_system(f::MP.AbstractPolynomialLike) = System([f])
+as_system(C::CompositionSystem)::System = System(C)
+as_system(F::FixedParameterSystem)::System =
+    fix_parameters(as_system(F.system), F.parameters)
 
 algorithm_tracker_options(alg::AbstractAlgorithm)::TrackerOptions = alg.common.tracker_options
 algorithm_endgame_options(alg::AbstractAlgorithm)::EndgameOptions = alg.common.endgame_options
@@ -71,7 +76,7 @@ seed(alg::AbstractAlgorithm)::UInt32 = alg.common.seed
 with_seed(o::CommonOptions, seed::UInt32)::CommonOptions =
     CommonOptions(o.tracker_options, o.endgame_options, seed, o.show_progress)
 
-# Routes that track nothing (`paths_to_track`) or track lazily
+# Routes that track nothing (`npaths`) or track lazily
 # (`result_iterator`) have no progress to report, so they silence the algorithm
 # they were handed rather than rejecting one that asks for a bar.
 without_progress(o::CommonOptions)::CommonOptions =
@@ -143,8 +148,8 @@ and [`Polyhedral`](@ref).
 ## Options
 
 * `coords = SubspaceCoords.AUTO`: the [`SubspaceCoords`](@ref) to track subspace
-  endpoints in; `AUTO` picks intrinsic when `dim(L_start) <= codim(L_start)`.
-  Ignored by the other homotopies, which have no subspace.
+  endpoints in; `AUTO` picks intrinsic when `dim(L_start) <= codim(L_start)`. A
+  route without a subspace throws an `ArgumentError` for any other value.
 * `early_stop_callback`: see [`early_stop_callback`](@ref). Stops nothing by
   default.
 * `options...`: the [`CommonOptions`](@ref) keywords.
@@ -173,6 +178,18 @@ early_stop_callback(alg::Continuation)::EarlyStop = alg.early_stop
 without_progress(alg::Continuation)::Continuation =
     Continuation(without_progress(alg.common), alg.coords, alg.early_stop)
 
+# A route whose homotopy has no subspace cannot honour a coordinate choice, so it
+# rejects one rather than drop it.
+function check_no_subspace_coords(coords::SubspaceCoords.T, route::String)::Nothing
+    coords == SubspaceCoords.AUTO || throw(
+        ArgumentError(
+            "$route tracks no linear subspace, so `coords = $coords` has nothing to " *
+                "choose; leave it at `SubspaceCoords.AUTO`.",
+        ),
+    )
+    return nothing
+end
+
 # ── Sweep: one homotopy retargeted over many targets ────────────────────────
 
 """
@@ -187,14 +204,14 @@ single homotopy per target, and return one entry per target.
 * `transform_parameters = identity`: `transform_parameters(target)` maps each
   element of the target vector to the actual target, so the vector may hold
   indices or other metadata.
-* `coords = SubspaceCoords.AUTO`: as for [`Continuation`](@ref).
+* `coords = SubspaceCoords.AUTO`: as for [`Continuation`](@ref); a parameter
+  sweep throws an `ArgumentError` for any other value.
 * `options...`: the [`CommonOptions`](@ref) keywords.
 
 The transforms exist so a long sweep need not retain every [`Result`](@ref).
 
-The result is always the vector of per-target entries. Pass it to
-[`flatten_results`](@ref) to concatenate array-valued entries: doing that here would
-make `solve`'s return type depend on an option value rather than on its arguments.
+The result is always the vector of per-target entries; `reduce(vcat, entries)`
+concatenates array-valued ones.
 """
 struct Sweep{TR, TP} <: AbstractAlgorithm
     common::CommonOptions

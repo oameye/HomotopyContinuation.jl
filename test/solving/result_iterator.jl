@@ -83,10 +83,10 @@ using LinearAlgebra: norm
         ri = result_iterator(F)
         @test length(ri) == 4
         @test selection(ri) == trues(4)
-        bm = selection(is_real, ri)
+        bm = select_paths(is_real, ri)
         @test bm isa BitVector
         @test count(bm) == 4                      # all four solutions are real
-        filtered = restrict(ri, selection(pr -> real(solution(pr)[1]) > 0, ri))
+        filtered = restrict(ri, select_paths(pr -> real(solution(pr)[1]) > 0, ri))
         @test length(filtered) == 2
         @test all(pr -> real(solution(pr)[1]) > 0, collect(filtered))
         @test count(selection(filtered)) == 2
@@ -101,7 +101,7 @@ using LinearAlgebra: norm
         F = System([x^3 + y^2 - 2, x * y^2 - 3x + 2y - 1]; variables = [x, y])
         ri = result_iterator(F, TotalDegree(; seed = UInt32(11)))
         shown(pr) = sprint(show, MIME("text/plain"), pr)
-        for it in (ri, restrict(ri, selection(pr -> real(solution(pr)[1]) > 0, ri)))
+        for it in (ri, restrict(ri, select_paths(pr -> real(solution(pr)[1]) > 0, ri)))
             expected = [shown(pr) for pr in it]
             for exec in (Serial(), Threaded(), Threaded(min(2, Threads.nthreads())))
                 got = Vector{String}(undef, length(it))
@@ -193,7 +193,7 @@ using LinearAlgebra: norm
         G = System([y - x^2, y - x^3]; variables = [x, y])
         td = result_iterator(G, TotalDegree(; seed = UInt32(2)))
         @test length(td) == 6
-        finite = selection(isfinite, td)
+        finite = select_paths(is_success, td)
         @test count(finite) == 3
         @test norm(trace(restrict(td, finite)) - [1.0 + 0im, 1.0 + 0im]) < 1.0e-12
 
@@ -234,7 +234,7 @@ using LinearAlgebra: norm
         full = result_iterator(G, F, S, alg)
         @test length(full) == 120
 
-        B = selection(is_success, full)
+        B = select_paths(is_success, full)
         @test count(B) < 120
         compressed = restrict(full, B)
         @test compressed isa ResultIterator
@@ -267,5 +267,19 @@ using LinearAlgebra: norm
             @test iterated == reference
             @test all(t -> fetch(t) == reference, tasks)
         end
+    end
+
+    @testset "a Result and a ResultIterator start the same paths" begin
+        @polyvar x
+        G = System([(x - 1)^2 * (x + 2)])
+        F = System([(x - 2)^2 * (x + 3) + 0.1 * x])
+        alg = TotalDegree(; seed = UInt32(7), show_progress = false)
+        r = solve(G, alg, Serial())
+        @test nresults(r) == 2 && nsolutions(r) == 1
+        moved = Continuation(; seed = UInt32(8), show_progress = false)
+        from_result = result_iterator(G, F, r, moved)
+        from_iterator = result_iterator(G, F, result_iterator(G, alg), moved)
+        @test length(from_result) == length(from_iterator) == 1
+        @test start_solutions(from_iterator) == start_solutions(from_result)
     end
 end

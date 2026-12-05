@@ -172,14 +172,14 @@ end
 # Three routes, chosen from the coordinates and whether the problem is projective:
 # intrinsic, extrinsic, extrinsic on an affine chart.
 function CommonSolve.init(
-        F::System, starts::StartsLike, L_start::LinearSubspace, L_target::LinearSubspace,
-        alg::Continuation = Continuation(),
+        F::CloneableSystem, starts::StartsLike, L_start::LinearSubspace,
+        L_target::LinearSubspace, alg::Continuation = Continuation(),
         exec::E = Threaded(),
     )::WorkerSolveCache{E} where {E <: AbstractExecutor}
     seed = algorithm_seed(alg)
     intrinsic = use_intrinsic(alg.coords, L_start)
     G, points, chart, gamma = subspace_solve_setup(
-        F, starts, L_start, L_target, seed,
+        as_system(F), starts, L_start, L_target, seed,
     )
     return if intrinsic
         init_intrinsic_subspace(G, points, L_start, L_target, chart, gamma, exec, alg)
@@ -213,7 +213,7 @@ result = solve(F, S₁, L₁, L₂)
 ```
 """
 function solve(
-        F::System, starts::StartsLike, L_start::LinearSubspace,
+        F::CloneableSystem, starts::StartsLike, L_start::LinearSubspace,
         L_target::LinearSubspace, alg::Continuation = Continuation(),
         exec::E = Threaded(),
     )::Result where {E <: AbstractExecutor}
@@ -225,17 +225,17 @@ end
 for f in (:(solve), :(CommonSolve.init))
     @eval begin
         $f(
-            F::System, starts::StartsLike, L_start::LinearSubspace,
+            F::CloneableSystem, starts::StartsLike, L_start::LinearSubspace,
             L_target::LinearSubspace, exec::E,
         ) where {E <: AbstractExecutor} =
             $f(F, starts, L_start, L_target, Continuation(), exec)
 
         $f(
-            ::System, starts, ::LinearSubspace, ::LinearSubspace,
+            ::CloneableSystem, starts, ::LinearSubspace, ::LinearSubspace,
             ::Continuation = Continuation(), ::AbstractExecutor = Threaded(),
         ) = bad_starts(starts)
         $f(
-            ::System, starts, ::LinearSubspace, ::LinearSubspace,
+            ::CloneableSystem, starts, ::LinearSubspace, ::LinearSubspace,
             ::AbstractExecutor,
         ) = bad_starts(starts)
     end
