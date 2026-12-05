@@ -73,9 +73,9 @@ Builder for the multi-homogeneous total-degree homotopy. The start system is a
 chart rows, one per variable group, and is codimension zero when the system is
 not homogeneous; `perm` is empty unless the charted target is squared up.
 """
-struct MultiHomogeneousBuilder{G <: System, S <: System} <: AbstractPathBuilder
-    start_system::G
-    target_system::S
+struct MultiHomogeneousBuilder <: AbstractPathBuilder
+    start_system::System
+    target_system::System
     A::FSMat{ComplexF64}
     perm::Vector{Int}
     subspace::LinearSubspace{ComplexF64}
@@ -206,9 +206,9 @@ target is a [`SlicedSystem`](@ref) wrapping a fresh clone of `F`'s evaluator.
 Each worker gets independent interpreter tapes and its own copy of the linear
 block; the polynomials are never rebuilt.
 """
-struct SlicedStraightLineBuilder{S <: System} <: AbstractPathBuilder
+struct SlicedStraightLineBuilder <: AbstractPathBuilder
     degrees::Vector{Int}
-    target_system::S
+    target_system::System
     subspace::LinearSubspace{ComplexF64}
     chart::Vector{ComplexF64}
     γ::ComplexF64
@@ -232,8 +232,8 @@ Builder for a parameter homotopy whose target is retargeted between solves.
 Unlike [`ParameterBuilder`](@ref) it returns an [`AmbientWorkerState`](@ref), so
 the caller keeps the concrete `ParameterHomotopy` handle.
 """
-struct ParameterRetargetBuilder{S <: System} <: AbstractPathBuilder
-    param_system::S
+struct ParameterRetargetBuilder <: AbstractPathBuilder
+    param_system::System
     start_parameters::Vector{ComplexF64}
     target_parameters::Vector{ComplexF64}
     tracker_options::TrackerOptions
@@ -254,8 +254,8 @@ Builder for moving ambient points from one linear subspace to another via
 `ExtrinsicSubspaceHomotopy`. `gamma` is shared across workers so every path
 traces the same perturbed homotopy.
 """
-struct ExtrinsicSubspaceBuilder{S <: System} <: AbstractPathBuilder
-    system::S
+struct ExtrinsicSubspaceBuilder <: AbstractPathBuilder
+    system::System
     start::LinearSubspace{ComplexF64}
     target::LinearSubspace{ComplexF64}
     gamma::ComplexF64
@@ -277,8 +277,8 @@ end
 positive-dimensional, so the homotopy is wrapped in an `AffineChartHomotopy`.
 A separate type keeps the produced worker-state type concrete.
 """
-struct ChartExtrinsicSubspaceBuilder{S <: System} <: AbstractPathBuilder
-    system::S
+struct ChartExtrinsicSubspaceBuilder <: AbstractPathBuilder
+    system::System
     start::LinearSubspace{ComplexF64}
     target::LinearSubspace{ComplexF64}
     chart::Vector{ComplexF64}
@@ -305,8 +305,8 @@ Builder for tracking inside a linear subspace via `IntrinsicSubspaceHomotopy`.
 For a projective problem `chart` is nonempty and the chart row is appended to
 the *system*, which leaves the homotopy type unchanged.
 """
-struct IntrinsicSubspaceBuilder{S <: System} <: AbstractPathBuilder
-    system::S
+struct IntrinsicSubspaceBuilder <: AbstractPathBuilder
+    system::System
     start::LinearSubspace{ComplexF64}
     target::LinearSubspace{ComplexF64}
     chart::Vector{ComplexF64}

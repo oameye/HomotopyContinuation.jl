@@ -1,7 +1,7 @@
 ## System — compiled polynomial system with cached interpreter pipeline.
 #
 # The System constructor runs the full pipeline:
-#   Expression → SExpr → CSE → SystemSpec → `lower` → SystemEvaluator
+#   Expression → SExpr → CSE → SystemSpec → `lower` → EvaluatorKernels
 # MultivariatePolynomials input is converted to `Expression` first, so one concrete
 # `System` serves every front-end.
 abstract type SystemShape end
@@ -14,8 +14,9 @@ const SupportCoefficients = Tuple{Vector{Matrix{Int32}}, Vector{Vector{ComplexF6
 """
     System
 
-Compiled, ready-to-evaluate polynomial system. Caches the interpreter pipeline
-so users pay the compilation cost once and reuse across multiple `solve` calls.
+Compiled, ready-to-evaluate polynomial system. Lowers its equations once, so users
+pay the compilation cost once and reuse it across multiple `solve` calls. It holds
+no evaluation buffers, so one `System` is shared freely between tasks.
 
 Construct from MultivariatePolynomials or from [`Expression`](@ref)s:
 
@@ -36,7 +37,7 @@ struct System
     polys::FSVec{Expression}
     parameters::FSVec{Expression}
     variables::FSVec{Expression}
-    evaluator::SystemEvaluator
+    kernels::EvaluatorKernels
     degrees::Vector{Int}
     equation_scales::Vector{Float64}
     nvars::Int
@@ -45,8 +46,6 @@ struct System
     group_degrees::Matrix{Int}
     is_homogeneous::Bool
     _support_coefficients::LazyRef{SupportCoefficients}
-    spec::SystemSpec
-    compile_mode::CompileMode.T
 end
 
 ## ── System constructor ──────────────────────────────────────────────────────
@@ -71,7 +70,7 @@ function System(
         (length(polys), length(variables)), length(parameters),
     )
     return build_system(
-        compile, normalized, parameters, variables, spec, degrees, scales,
+        lower(spec, compile), normalized, parameters, variables, degrees, scales,
         variable_groups, group_degrees, is_homogeneous,
     )
 end
@@ -206,13 +205,17 @@ end
 
 ## ── Accessors ────────────────────────────────────────────────────────────────
 
-Base.size(F::System)::Tuple{Int, Int} = size(F.evaluator)
+Base.size(F::System)::Tuple{Int, Int} = F.kernels.spec.size
 @inline function with_system_shape(f::F, S::System) where {F}
     m, n = size(S)
     return m < n ? f(UnderdeterminedShape()) :
         m == n ? f(SquareShape()) : f(OverdeterminedShape())
 end
 degrees(F::System)::Vector{Int} = F.degrees
+compile_mode(F::System)::CompileMode.T = F.kernels.mode
+
+# A fresh evaluator around the shared kernels of `F`, whose tapes belong to the caller.
+clone_system_evaluator(F::System)::SystemEvaluator = F.kernels()
 
 """
     equation_scales(F) -> Vector{Float64}
@@ -245,21 +248,7 @@ must not be mutated.
 instruction_sequences(
     F::System,
 )::@NamedTuple{evaluate::InstructionSequence, jacobian::InstructionSequence} =
-    (evaluate = F.spec.eval_sequence, jacobian = F.spec.jacobian_sequence)
-
-"""
-    copy(F::System) -> System
-
-A `System` equal to `F` with its own evaluation buffers, so it can be evaluated, for
-example by [`newton`](@ref), on one task while `F` is evaluated on another. The
-equations and instruction sequences are shared with `F`.
-"""
-Base.copy(F::System)::System = System(
-    F.polys, F.parameters, F.variables, clone_system_evaluator(F.evaluator),
-    F.degrees, F.equation_scales, F.nvars, F.nparams, F.variable_groups,
-    F.group_degrees, F.is_homogeneous, LazyRef{SupportCoefficients}(), F.spec,
-    F.compile_mode,
-)
+    (evaluate = F.kernels.spec.eval_sequence, jacobian = F.kernels.spec.jacobian_sequence)
 
 """
     multi_degrees(F::System) -> Matrix{Int}
@@ -397,17 +386,17 @@ end
 ## ── System assembly ─────────────────────────────────────────────────────────
 
 function build_system(
-        compile::CompileMode.T, polys::Vector{Expression}, parameters::Vector{Expression},
-        variables::Vector{Expression}, spec::SystemSpec, degrees::Vector{Int},
-        scales::Vector{Float64}, variable_groups::Vector{Vector{Int}},
-        group_degrees::Matrix{Int}, is_homogeneous::Bool,
+        kernels::EvaluatorKernels, polys::Vector{Expression},
+        parameters::Vector{Expression}, variables::Vector{Expression},
+        degrees::Vector{Int}, scales::Vector{Float64},
+        variable_groups::Vector{Vector{Int}}, group_degrees::Matrix{Int},
+        is_homogeneous::Bool,
     )::System
     return System(
         FSVec{Expression}(copy(polys)),
         FSVec{Expression}(copy(parameters)),
         FSVec{Expression}(copy(variables)),
-        lower(spec, compile)(), degrees, scales, length(variables), length(parameters),
-        variable_groups, group_degrees, is_homogeneous,
-        LazyRef{SupportCoefficients}(), spec, compile,
+        kernels, degrees, scales, length(variables), length(parameters),
+        variable_groups, group_degrees, is_homogeneous, LazyRef{SupportCoefficients}(),
     )
 end

@@ -96,7 +96,7 @@ ParameterHomotopy(
     F::System,
     start_parameters::AbstractVector{<:Number},
     target_parameters::AbstractVector{<:Number},
-) = ParameterHomotopy(F.evaluator, start_parameters, target_parameters)
+) = ParameterHomotopy(clone_system_evaluator(F), start_parameters, target_parameters)
 
 Base.size(H::LinearParameterHomotopy) = size(H.system)
 

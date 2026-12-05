@@ -116,6 +116,40 @@ end
     return nothing
 end
 
+# One evaluation on a system that holds no tapes: the compiled kernels need none,
+# and the interpreted route builds only the tape this call reads, not the full
+# evaluator a worker keeps.
+function evaluate_once!(
+        u::FSVec{ComplexF64}, kernels::EvaluatorKernels,
+        x::FSVec{ComplexF64}, p::FSVec{ComplexF64},
+    )::Nothing
+    if kernels.mode == CompileMode.INTERPRETED
+        interp = Interpreter(
+            Vector{ComplexF64}, kernels.spec.eval_sequence, kernels.eval_instructions,
+        )
+        execute_eval_fw!(u, interp, x, p)
+    else
+        kernels.evaluate(u, x, p)
+    end
+    return nothing
+end
+
+function evaluate_and_jacobian_once!(
+        u::FSVec{ComplexF64}, U::FSMat{ComplexF64}, kernels::EvaluatorKernels,
+        x::FSVec{ComplexF64}, p::FSVec{ComplexF64},
+    )::Nothing
+    if kernels.mode == CompileMode.INTERPRETED
+        interp = Interpreter(
+            Vector{ComplexF64}, kernels.spec.jacobian_sequence,
+            kernels.jacobian_instructions,
+        )
+        execute_jac_fw!(u, U, interp, x, p)
+    else
+        kernels.jacobian(u, U, x, p)
+    end
+    return nothing
+end
+
 function interpreted_df64_fws(interp_df64::Interpreter{Vector{ComplexDF64}})
     return (
         SysEvalDF64FW((u, x, p) -> (execute_eval_fw!(u, interp_df64, x, p); nothing)),

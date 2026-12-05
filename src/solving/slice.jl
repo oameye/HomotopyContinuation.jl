@@ -74,7 +74,7 @@ function slice(
     )
     return sliced_system(
         polynomials(F), collect(variables(F)), L, chart, collect(parameters(F)),
-        F.compile_mode,
+        compile_mode(F),
     )
 end
 

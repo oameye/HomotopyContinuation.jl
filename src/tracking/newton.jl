@@ -72,8 +72,9 @@ end
 """
     NewtonCache(F::SystemLike)
 
-Pre-allocate the scratch buffers and matrix workspace used by [`newton`](@ref).
-Pass the same cache to repeated `newton` calls on `F` to avoid re-allocating.
+Pre-allocate the evaluator of `F`, the scratch buffers and the matrix workspace used
+by [`newton`](@ref). Pass the same cache to repeated `newton` calls on `F` to avoid
+re-allocating; a cache belongs to one task at a time.
 Square and overdetermined systems (`m ≥ n`) use the LU-based `MatrixWorkspace`;
 underdetermined systems (`m < n`) store the Jacobian in `J_wide` and solve each
 Newton step with an allocating column-pivoted QR.
@@ -81,6 +82,7 @@ Empty-size sentinels mark the unused branch: `J_wide` is `0×0` when `m ≥ n`,
 and `workspace` is a `1×1` placeholder when `m < n`.
 """
 struct NewtonCache
+    evaluator::SystemEvaluator
     x::FSVec{ComplexF64}
     Δx::FSVec{ComplexF64}
     x_ext::FSVec{ComplexDF64}
@@ -89,10 +91,7 @@ struct NewtonCache
     J_wide::FSMat{ComplexF64}
 end
 
-function NewtonCache(F::SystemLike)::NewtonCache
-    m, n = size(F)
-    return newton_cache(m, n)
-end
+NewtonCache(F::SystemLike)::NewtonCache = newton_cache(clone_system_evaluator(F))
 
 """
     LinearAlgebra.cond(cache::NewtonCache) -> Float64
@@ -104,7 +103,8 @@ final update. NaN for an underdetermined system, whose steps factorize no worksp
 LA.cond(cache::NewtonCache)::Float64 =
     isempty(cache.J_wide) ? LA.cond(cache.workspace) : NaN
 
-function newton_cache(m::Int, n::Int)::NewtonCache
+function newton_cache(S::SystemEvaluator)::NewtonCache
+    m, n = size(S)
     workspace = m >= n ? MatrixWorkspace(m, n) : MatrixWorkspace(1, 1)
     J_wide = if m < n
         FSMat{ComplexF64}(zeros(ComplexF64, m, n))
@@ -112,6 +112,7 @@ function newton_cache(m::Int, n::Int)::NewtonCache
         FSMat{ComplexF64}(zeros(ComplexF64, 0, 0))
     end
     return NewtonCache(
+        S,
         FSVec{ComplexF64}(zeros(ComplexF64, n)),
         FSVec{ComplexF64}(zeros(ComplexF64, n)),
         FSVec{ComplexDF64}(zeros(ComplexDF64, n)),
@@ -187,14 +188,13 @@ function newton(
         FSVec{ComplexF64}(ComplexF64.(p))
     end
     return newton_iterate(
-        F.evaluator, cache, x₀, params, atol, rtol, max_iters, extended_precision,
+        cache, x₀, params, atol, rtol, max_iters, extended_precision,
         contraction_factor, min_contraction_iters, max_abs_norm_first_update,
         max_rel_norm_first_update,
     )
 end
 
 function newton_iterate(
-        S::SystemEvaluator,
         cache::NewtonCache,
         x₀::AbstractVector,
         p::FSVec{ComplexF64},
@@ -207,6 +207,7 @@ function newton_iterate(
         max_abs_norm_first_update::Float64,
         max_rel_norm_first_update::Float64,
     )::NewtonResult
+    S = cache.evaluator
     x = cache.x
     Δx = cache.Δx
     x_ext = cache.x_ext

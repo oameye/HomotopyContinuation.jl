@@ -484,7 +484,7 @@ function with_monodromy_solver(
         F, copy(p), chart, n, tracker_options, complex(1.0),
         SubspaceCoords.EXTRINSIC,
     )
-    worker = monodromy_worker(F.evaluator, builder)
+    worker = monodromy_worker(clone_system_evaluator(F), builder)
     return with_certified_accumulator(F, options, copy(p), chart) do cs
         with_monodromy_solver_from_builder(
             f, worker, builder, n, options, chart, projective, cs,
