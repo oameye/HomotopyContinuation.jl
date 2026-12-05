@@ -260,6 +260,14 @@ Run:
 * `warning = true`: warn when none of the given start solutions is valid.
 
 Loops:
+
+The run proceeds in generations: each draws a new loop and tracks every known
+solution along it. In a parameter run the first new solution of generation 1
+also opens a second loop for every known solution, so that generation 1 is not a
+single chain of loops; a run that finds nothing new in generation 1 tracks one
+loop there. A subspace run and `single_loop_per_start_solution` keep one loop per
+generation.
+
 * `parameter_sampler = independent_normal`: a function `sampler(rng, p)` returning
   new random parameters `q` near `p`, see [`independent_normal`](@ref) and
   [`weighted_normal`](@ref). Drawing from the given `rng` is what makes `seed`

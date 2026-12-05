@@ -114,8 +114,22 @@ function admit!(
         end
         push!(jobs, monodromy_job(MS, id, k, results))
     end
+    if opens_second_loop(MS)
+        add_loop!(MS, rng, results)
+        for i in eachindex(results)
+            push!(jobs, monodromy_job(MS, i, nloops(MS), results))
+        end
+    end
     return nothing
 end
+
+# Generation 1 tracks a chain on its one loop: each new solution queues the next
+# job. The first new solution it admits therefore opens a second loop for every
+# known solution, so that two chains run side by side. A subspace run keeps one
+# loop per generation, which its trace test sums over.
+opens_second_loop(MS::MonodromySolver{Vector{ComplexF64}})::Bool =
+    nloops(MS) == 1 && !MS.options.single_loop_per_start_solution
+opens_second_loop(::MonodromySolver{LinearSubspace{ComplexF64}})::Bool = false
 
 path_worker(work::LoopWork) = work.builder()
 
