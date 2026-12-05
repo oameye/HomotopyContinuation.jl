@@ -1,6 +1,13 @@
 # Tracker — main path tracker for homotopy continuation.
 # Combines predictor-corrector steps with adaptive step size control.
 
+"""
+    TrackerCode.T
+
+How [`track!`](@ref) on a [`Tracker`](@ref) stopped: `TRACKER_SUCCESS` when the
+path reached `t₀`, `TRACKING` while it is under way, and a `TERMINATED_*` value
+naming the reason of a failure.
+"""
 @enumx TrackerCode::Int8 begin
     TRACKING
     TRACKER_SUCCESS
@@ -172,6 +179,18 @@ function TrackerState(m::Int, n::Int, segment::SegmentStepper)
     )
 end
 
+"""
+    Tracker(H; options = TrackerOptions())
+
+Adaptive predictor-corrector tracker for the paths of the homotopy `H`, an
+[`AbstractHomotopy`](@ref) or a parameter-free [`Homotopy`](@ref). It tracks
+from `t₁` to `t₀` without an endgame, so it suits a path that stays regular up
+to `t₀`; [`EndgameTracker`](@ref) adds the endgame for paths ending at `t = 0`.
+`options` are the [`TrackerOptions`](@ref).
+
+Track a path with [`track`](@ref) or [`track!`](@ref). A tracker owns mutable
+buffers, so concurrent tasks each need their own.
+"""
 struct Tracker
     homotopy::HomotopyEvaluator
     predictor::Predictor
@@ -181,14 +200,14 @@ struct Tracker
     constants::TrackerConstants
 end
 
+Tracker(H::HomotopyLike; options::TrackerOptions = TrackerOptions())::Tracker =
+    Tracker(HomotopyEvaluator(as_homotopy(H)); options = options)
+
 function Tracker(
-        H::HomotopyEvaluator;
-        start::ComplexF64 = complex(1.0),
-        target::ComplexF64 = complex(0.0),
-        options::TrackerOptions = TrackerOptions(),
-    )
+        H::HomotopyEvaluator; options::TrackerOptions = TrackerOptions(),
+    )::Tracker
     m, n = size(H)
-    segment = SegmentStepper(start, target)
+    segment = SegmentStepper(complex(1.0), complex(0.0))
     return Tracker(
         H,
         Predictor(m, n),
@@ -633,21 +652,26 @@ resume_from!(tracker::Tracker, t₀::ComplexF64)::TrackerCode.T =
 # ---------------------------------------------------------------------------
 
 """
-    track!(tracker::Tracker, x₀, t₁, t₀) -> TrackerCode.T
+    track!(tracker::Tracker, x₀, t₁ = 1.0, t₀ = 0.0) -> TrackerCode.T
+    track!(tracker::EndgameTracker, x₀, t₁ = 1.0, t₀ = 0.0) -> EndgameCode.T
 
-Track a path from `t₁` to `t₀` starting at `x₀`. Returns the final tracker code.
+Track the path of the tracker's homotopy that starts at `x₀` for `t = t₁` until
+`t₀` or until it fails, leaving the endpoint and its diagnostics in `tracker`,
+and return how it stopped. `TrackerCode.TRACKER_SUCCESS` or
+`EndgameCode.SUCCESS` means the path reached its target. [`track`](@ref) reads
+the outcome into a [`PathResult`](@ref).
 """
 function track!(
         tracker::Tracker,
-        x₀::AbstractVector{ComplexF64},
-        t₁::ComplexF64 = complex(1.0),
-        t₀::ComplexF64 = complex(0.0),
+        x₀::AbstractVector{<:Number},
+        t₁::Number = 1.0,
+        t₀::Number = 0.0,
         ω::Float64 = NaN,
         μ::Float64 = NaN,
         extended_precision::Bool = false,
     )::TrackerCode.T
     code = init!(
-        tracker, x₀, t₁, t₀, ω, μ, extended_precision,
+        tracker, x₀, ComplexF64(t₁), ComplexF64(t₀), ω, μ, extended_precision,
     )
     if code != TrackerCode.TRACKING
         return code

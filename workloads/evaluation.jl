@@ -34,14 +34,14 @@ end
 
 function run(::Val{:homotopy_evaluate})
     @var x y t a
-    H = Homotopy([x^2 - a * (1 + 3t), y - x * (1 + t)], [x, y], t; parameters = [a])
+    H = Homotopy([x^2 - a * (1 + 3t), y - x * (1 + t)], t; variables = [x, y], parameters = [a])
     x0, p = ComplexF64[2.0, 4.0], ComplexF64[1.0]
     return evaluate(H, x0, 0.5, p), jacobian(H, x0, 0.5, p)
 end
 
 function run(::Val{:symbolic_homotopy_solve})
     @var x y t
-    H = Homotopy([x^2 - (1 + 3t), y - x * (1 + t)], [x, y], t)
+    H = Homotopy([x^2 - (1 + 3t), y - x * (1 + t)], t; variables = [x, y])
     starts = [ComplexF64[2.0, 4.0], ComplexF64[-2.0, -4.0]]
     return solve(H, starts, Continuation(; seed = SEED, show_progress = false), Serial())
 end

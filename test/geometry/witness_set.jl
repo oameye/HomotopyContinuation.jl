@@ -67,8 +67,8 @@ witness_rand_poly(vars, d; homogeneous = false) =
 
         for L in (
                 LinearSubspace([1 1 1]),
-                rand_subspace(3; codim = 1, affine = false),
-                rand_subspace([x, y, z]; codim = 1, affine = false),
+                rand_subspace(3; codim = 1, linear = true),
+                rand_subspace([x, y, z]; codim = 1, linear = true),
             )
             moved = solve(W, L, Witness())
             @test degree(moved) == 2
@@ -77,7 +77,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
 
         @test_throws ErrorException solve(
             W,
-            rand_subspace(3; codim = 1, affine = true),
+            rand_subspace(3; codim = 1),
             Witness(),
         )
     end
@@ -319,7 +319,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
         Faff = System([x^2 + y^2 - 5]; variables = [x, y])
         Fhom = System([x^2 + y^2 - z^2]; variables = [x, y, z])
         Laff = rand_subspace(2; codim = 1)
-        Lhom = rand_subspace(3; codim = 1, affine = false)
+        Lhom = rand_subspace(3; codim = 1, linear = true)
 
         points_agree(a, b) =
             length(a) == length(b) && all(u ≈ v for (u, v) in zip(a, b))

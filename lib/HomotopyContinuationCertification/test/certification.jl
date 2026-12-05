@@ -393,7 +393,7 @@ end
             cache = HCNC.CertificationCache(F)
             cand = ComplexF64.(candidate)
             r = HCN.newton(
-                F, cand; p = params, atol = 0.0, rtol = 8 * eps(),
+                F, cand, params; atol = 0.0, rtol = 8 * eps(),
                 extended_precision = true, max_iters = 8, cache = cache.newton_cache,
             )
             x̃ = HCN.solution(r)

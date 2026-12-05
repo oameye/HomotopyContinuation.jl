@@ -1,6 +1,6 @@
 using Test
 using HomotopyContinuation
-using HomotopyContinuation: TaylorVector
+using HomotopyContinuation: TaylorVector, taylor!
 
 include("../helpers/cauchy_oracle.jl")
 

@@ -73,7 +73,7 @@ function slice(
         ),
     )
     return sliced_system(
-        polynomials(F), collect(variables(F)), L, chart, collect(parameters(F)),
+        expressions(F), collect(variables(F)), L, chart, collect(parameters(F)),
         compile_mode(F),
     )
 end

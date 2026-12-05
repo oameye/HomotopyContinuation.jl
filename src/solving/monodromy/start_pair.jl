@@ -81,7 +81,7 @@ end
             x = res.x[1:n]
             p = res.x[(n + 1):end]
             refined = newton(
-                C, x; p = p, atol = refine_atol, rtol = rtol, cache = cache,
+                C, x, p; atol = refine_atol, rtol = rtol, cache = cache,
             )
             if refined.return_code == NewtonReturnCode.NEWTON_SUCCESS
                 return StartPair(refined.x, p)
@@ -147,7 +147,7 @@ end
             x = res.x[1:nvars]
             p = res.x[(nvars + 1):end]
             refined = newton(
-                F, x; p = p, atol = refine_atol, rtol = rtol, cache = F_cache,
+                F, x, p; atol = refine_atol, rtol = rtol, cache = F_cache,
             )
             if refined.return_code == NewtonReturnCode.NEWTON_SUCCESS
                 return StartPair(refined.x, p)
@@ -178,7 +178,7 @@ function linear_in_params_start_pair(
     for (i, f) in enumerate(F.polys)
         g = subs(f, vars => x₀)
         # Not polynomial in the parameters, or of degree two or more.
-        degree(g, params) == 1 || return StartPair()
+        is_polynomial(g, params) && degree(g, params) == 1 || return StartPair()
         E, c = exponents_coefficients(g, params)
         has_param_term = false
         for k in eachindex(c)

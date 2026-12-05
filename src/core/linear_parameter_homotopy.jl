@@ -42,16 +42,15 @@ const CoefficientHomotopy = LinearParameterHomotopy{true}
 
 """
     ParameterHomotopy(F::System, start_parameters, target_parameters)
-    ParameterHomotopy(system::SystemEvaluator, start_parameters, target_parameters)
 
 The homotopy `H(x, t) = F(x; p(t))` where `p(t) = t·p₁ + (1 - t)·p₀` moves
 linearly from the `start_parameters` `p₁` (at `t = 1`) to the
-`target_parameters` `p₀` (at `t = 0`).
+`target_parameters` `p₀` (at `t = 0`). Both have `nparameters(F)` entries.
+It takes no γ-constant: the segment between generic complex parameter values
+avoids the discriminant with probability one. [`set_parameters!`](@ref)
+retargets the homotopy.
 
-Unlike [`CoefficientHomotopy`](@ref) (valid only for systems linear and
-homogeneous in the parameters), all Taylor orders including `Val(1)` go through
-the interpreter's parameter-Taylor convolution, which is exact for arbitrary
-parameter dependence.
+Its Taylor coefficients are exact for arbitrary parameter dependence.
 """
 const ParameterHomotopy = LinearParameterHomotopy{false}
 
@@ -108,11 +107,19 @@ clone_homotopy(H::LinearParameterHomotopy{S}) where {S} =
 ## Retargeting (cold path, e.g. 4 calls per monodromy loop). Recomputes dp and
 ## invalidates the p(t) cache so the next evaluate!/taylor! rebuilds p(t).
 
-function parameters!(
-        H::LinearParameterHomotopy, p::AbstractVector{<:Number}, q::AbstractVector{<:Number},
+function check_parameter_length(
+        H::LinearParameterHomotopy, p::AbstractVector{<:Number}, which::String,
     )::Nothing
-    copyto!(H.start_p, p)
-    copyto!(H.target_p, q)
+    length(p) == length(H.start_p) || throw(
+        ArgumentError(
+            "$which parameters have length $(length(p)), but the homotopy has " *
+                "$(length(H.start_p)) parameter(s).",
+        ),
+    )
+    return nothing
+end
+
+function retargeted!(H::LinearParameterHomotopy)::Nothing
     @inbounds for i in eachindex(H.dp)
         H.dp[i] = H.start_p[i] - H.target_p[i]
     end
@@ -120,22 +127,36 @@ function parameters!(
     return nothing
 end
 
-function start_parameters!(H::LinearParameterHomotopy, p::AbstractVector{<:Number})::Nothing
+"""
+    set_parameters!(H, start, target) -> nothing
+
+Move the parameter homotopy `H` to track from the parameter values `start` (at
+`t = 1`) to `target` (at `t = 0`), keeping its buffers. Both have
+`nparameters` entries of the system `H` was built from.
+[`start_parameters!`](@ref) and [`target_parameters!`](@ref) change one end
+only. Defined for a [`ParameterHomotopy`](@ref), also on an affine chart.
+[`set_subspaces!`](@ref) is the counterpart for subspace homotopies.
+"""
+function set_parameters!(
+        H::LinearParameterHomotopy, p::AbstractVector{<:Number}, q::AbstractVector{<:Number},
+    )::Nothing
+    check_parameter_length(H, p, "start")
+    check_parameter_length(H, q, "target")
     copyto!(H.start_p, p)
-    @inbounds for i in eachindex(H.dp)
-        H.dp[i] = H.start_p[i] - H.target_p[i]
-    end
-    H.t_cache[] = complex(NaN)
-    return nothing
+    copyto!(H.target_p, q)
+    return retargeted!(H)
+end
+
+function start_parameters!(H::LinearParameterHomotopy, p::AbstractVector{<:Number})::Nothing
+    check_parameter_length(H, p, "start")
+    copyto!(H.start_p, p)
+    return retargeted!(H)
 end
 
 function target_parameters!(H::LinearParameterHomotopy, q::AbstractVector{<:Number})::Nothing
+    check_parameter_length(H, q, "target")
     copyto!(H.target_p, q)
-    @inbounds for i in eachindex(H.dp)
-        H.dp[i] = H.start_p[i] - H.target_p[i]
-    end
-    H.t_cache[] = complex(NaN)
-    return nothing
+    return retargeted!(H)
 end
 
 ## p(t) interpolation cache

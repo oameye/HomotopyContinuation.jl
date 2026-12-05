@@ -24,17 +24,17 @@ algorithm as `endgame_options`.
   reliable winding number. Positive.
 * `val_at_infinity_tol = 0.01`: tolerance on the valuation for marking a
   coordinate as diverging. Positive.
-* `singular_min_accuracy = 1e-6`: accuracy, the norm of the last Newton update, a
-  singular endpoint prediction must reach to be accepted. Positive.
+* `singular_max_accuracy = 1e-6`: largest accuracy, the norm of the last Newton
+  update, with which a singular endpoint prediction is accepted. Positive.
 * `min_cond = 1e6`: condition number a singular classification requires.
   Positive.
 * `min_cond_growth = 1e4`: factor by which the condition number must grow to
   confirm a diverging path; a condition number above `max(1e8, min_cond)` confirms
   it too. Non-negative.
-* `min_coord_growth = 100`: cap on the factor by which a coordinate must grow, from
+* `max_coord_growth = 100`: cap on the factor by which a coordinate must grow, from
   the moment it is marked as diverging, before the path is declared at infinity. A
   coordinate of valuation `v` must grow by `256^(-v)`, at least `20`;
-  `min_coord_growth` bounds that demand from above, the floor of `20` included.
+  `max_coord_growth` bounds that demand from above, the floor of `20` included.
   Non-negative.
 * `singular_cond = 1/eps()`: an endpoint whose condition number exceeds this is
   singular. Positive.
@@ -44,7 +44,7 @@ algorithm as `endgame_options`.
   exceeds this is at infinity. Positive.
 * `refine_steps = 3`: Newton steps in extended precision at the endpoint, after a
   first one that always runs. Non-negative.
-* `lambda = 0.25`: factor by which the singular endgame shrinks `t` per sample.
+* `λ = 0.25`: factor by which the singular endgame shrinks `t` per sample.
   In `(0, 1)`.
 
 An invalid value throws an `ArgumentError`.
@@ -59,15 +59,15 @@ struct EndgameOptions
     max_winding_number::Int
     val_finite_tol::Float64
     val_at_infinity_tol::Float64
-    singular_min_accuracy::Float64
+    singular_max_accuracy::Float64
     min_cond::Float64
     min_cond_growth::Float64
-    min_coord_growth::Float64
+    max_coord_growth::Float64
     singular_cond::Float64
     singular_accuracy::Float64
     max_residual::Float64
     refine_steps::Int
-    lambda::Float64
+    λ::Float64
 end
 
 function EndgameOptions(;
@@ -80,15 +80,15 @@ function EndgameOptions(;
         max_winding_number::Int = 6,
         val_finite_tol::Real = 0.05,
         val_at_infinity_tol::Real = 0.01,
-        singular_min_accuracy::Real = 1.0e-6,
+        singular_max_accuracy::Real = 1.0e-6,
         min_cond::Real = 1.0e6,
         min_cond_growth::Real = 1.0e4,
-        min_coord_growth::Real = 100.0,
+        max_coord_growth::Real = 100.0,
         singular_cond::Real = inv(eps(Float64)),
         singular_accuracy::Real = 1.0e-12,
         max_residual::Real = 1.0e-3,
         refine_steps::Int = 3,
-        lambda::Real = 0.25,
+        λ::Real = 0.25,
     )::EndgameOptions
     check_option(endgame_start >= 0, :endgame_start, endgame_start, "non-negative")
     check_option(
@@ -106,28 +106,36 @@ function EndgameOptions(;
         val_at_infinity_tol > 0, :val_at_infinity_tol, val_at_infinity_tol, "positive",
     )
     check_option(
-        singular_min_accuracy > 0, :singular_min_accuracy, singular_min_accuracy,
+        singular_max_accuracy > 0, :singular_max_accuracy, singular_max_accuracy,
         "positive",
     )
     check_option(min_cond > 0, :min_cond, min_cond, "positive")
     check_option(min_cond_growth >= 0, :min_cond_growth, min_cond_growth, "non-negative")
     check_option(
-        min_coord_growth >= 0, :min_coord_growth, min_coord_growth, "non-negative",
+        max_coord_growth >= 0, :max_coord_growth, max_coord_growth, "non-negative",
     )
     check_option(singular_cond > 0, :singular_cond, singular_cond, "positive")
     check_option(singular_accuracy > 0, :singular_accuracy, singular_accuracy, "positive")
     check_option(max_residual > 0, :max_residual, max_residual, "positive")
     check_option(refine_steps >= 0, :refine_steps, refine_steps, "non-negative")
-    check_option(0 < lambda < 1, :lambda, lambda, "in (0, 1)")
+    check_option(0 < λ < 1, :λ, λ, "in (0, 1)")
     return EndgameOptions(
         endgame_start, max_endgame_steps, max_endgame_extended_steps,
         only_nonsingular, at_infinity_check, zero_is_at_infinity, max_winding_number,
-        val_finite_tol, val_at_infinity_tol, singular_min_accuracy, min_cond,
-        min_cond_growth, min_coord_growth, singular_cond, singular_accuracy,
-        max_residual, refine_steps, lambda,
+        val_finite_tol, val_at_infinity_tol, singular_max_accuracy, min_cond,
+        min_cond_growth, max_coord_growth, singular_cond, singular_accuracy,
+        max_residual, refine_steps, λ,
     )
 end
 
+"""
+    EndgameCode.T
+
+How [`track!`](@ref) on an [`EndgameTracker`](@ref) stopped: `SUCCESS` when the
+path reached its target, `AT_INFINITY` or `AT_ZERO` for a path classified as
+diverging, `TRACKING` while it is under way, and a `TERMINATED_*` value naming
+the reason of a failure.
+"""
 @enumx EndgameCode::Int8 begin
     TRACKING
     SUCCESS
@@ -212,6 +220,19 @@ function EndgameState(n::Int)
     )
 end
 
+"""
+    EndgameTracker(H; options = EndgameOptions(), tracker_options = TrackerOptions())
+    EndgameTracker(tracker::Tracker; options = EndgameOptions())
+
+A [`Tracker`](@ref) for the paths of `H` followed by the endgame near `t = 0`,
+which classifies each path as regular, singular or diverging and recovers the
+endpoints of singular paths. `H` is an [`AbstractHomotopy`](@ref) or a
+parameter-free [`Homotopy`](@ref); `options` are the [`EndgameOptions`](@ref)
+and `tracker_options` the [`TrackerOptions`](@ref) of the tracker it builds.
+
+Track a path with [`track`](@ref) or [`track!`](@ref). An endgame tracker owns
+mutable buffers, so concurrent tasks each need their own.
+"""
 struct EndgameTracker
     tracker::Tracker
     state::EndgameState
@@ -220,18 +241,24 @@ struct EndgameTracker
 end
 
 function EndgameTracker(
-        tracker::Tracker,
-        options::EndgameOptions = EndgameOptions(),
-    )
+        tracker::Tracker; options::EndgameOptions = EndgameOptions(),
+    )::EndgameTracker
     n = size(tracker.state.jacobian.workspace, 2)
     return EndgameTracker(tracker, EndgameState(n), Valuation(n), options)
 end
+
+EndgameTracker(
+    H::HomotopyLike;
+    options::EndgameOptions = EndgameOptions(),
+    tracker_options::TrackerOptions = TrackerOptions(),
+)::EndgameTracker = endgame_tracker(as_homotopy(H), tracker_options, options)
 
 function endgame_tracker(
         H::AbstractHomotopy, tracker_options::TrackerOptions,
         endgame_options::EndgameOptions,
     )::EndgameTracker
     return EndgameTracker(
-        Tracker(HomotopyEvaluator(H); options = tracker_options), endgame_options,
+        Tracker(HomotopyEvaluator(H); options = tracker_options);
+        options = endgame_options,
     )
 end

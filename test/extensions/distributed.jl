@@ -309,7 +309,7 @@ include("../helpers/solution_sets.jl")
             # Loops of lines through one point of the quadric.
             q0 = ComplexF64[1, 0, 0]
             seed!(0x51ab)
-            Lq = rand_subspace(q0; dim = 1)
+            Lq = rand_subspace(length(q0); dim = 1, through = q0)
             q_opts = (; seed = UInt32(99), show_progress = false)
             serial_q = solve(Q, [q0], Lq, Monodromy(; q_opts...), Serial())
             @test nsolutions(serial_q) == 2 && is_success(serial_q)

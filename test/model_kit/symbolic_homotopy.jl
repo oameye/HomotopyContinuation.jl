@@ -8,7 +8,7 @@ using HomotopyContinuation: Homotopy, Expression, System, ParameterHomotopy,
 @testset "Homotopy: symbolic surface" begin
     @var x y z t
     h = [x^2 + y + z + 2t, 4 * x^2 * z^2 * y + 4z - 6x * y * z^2]
-    H = Homotopy(h, [x, y, z], t)
+    H = Homotopy(h, t; variables = [x, y, z])
 
     @test nvariables(H) == 3
     @test nparameters(H) == 0
@@ -26,11 +26,12 @@ using HomotopyContinuation: Homotopy, Expression, System, ParameterHomotopy,
     @test sprint(show, H; context = :compact => true) ==
         string("[", h[1], ", ", h[2], "]")
 
-    @test Homotopy(convert(Vector{Any}, h), [x, y, z], t) == H
-    @test Homotopy(h, [x, y, z], t; compile = CompileMode.COMPILED) == H
+    @test Homotopy(convert(Vector{Any}, h), t; variables = [x, y, z]) == H
+    @test Homotopy(h, t; variables = [x, y, z], compile = CompileMode.COMPILED) == H
+    @test variables(Homotopy(h, t)) == [x, y, z]
 
     @var a b
-    P = Homotopy([x^2 - a, y - b * t], [x, y], t; parameters = [a, b])
+    P = Homotopy([x^2 - a, y - b * t], t; variables = [x, y], parameters = [a, b])
     @test nparameters(P) == 2
     @test parameters(P) == [a, b]
     pout = sprint(show, P)
@@ -62,7 +63,7 @@ using HomotopyContinuation: Homotopy, Expression, System, ParameterHomotopy,
 
     @testset "MultivariatePolynomials input" begin
         @polyvar u v s
-        M = Homotopy([u^2 + v + 2s, u * v - s], [u, v], s)
+        M = Homotopy([u^2 + v + 2s, u * v - s], s; variables = [u, v])
         @test nvariables(M) == 2
         @test nparameters(M) == 0
         @test M([2, 3], 0.5) == [8.0, 5.5]
@@ -70,11 +71,11 @@ using HomotopyContinuation: Homotopy, Expression, System, ParameterHomotopy,
 
     @testset "rejected input" begin
         # The path parameter must be a variable, and must not double as one.
-        @test_throws ArgumentError Homotopy(h, [x, y, z], t + 1)
-        @test_throws ArgumentError Homotopy(h, [x, y, z, t], t)
-        @test_throws ArgumentError Homotopy(h, [x, y, z], t; parameters = [t])
+        @test_throws ArgumentError Homotopy(h, t + 1; variables = [x, y, z])
+        @test_throws ArgumentError Homotopy(h, t; variables = [x, y, z, t])
+        @test_throws ArgumentError Homotopy(h, t; variables = [x, y, z], parameters = [t])
         # An undeclared symbol is an error rather than a silent free variable.
-        @test_throws ArgumentError Homotopy(h, [x, y], t)
+        @test_throws ArgumentError Homotopy(h, t; variables = [x, y])
         @test_throws ArgumentError fix_parameters(P, [1.0])
         @test_throws ArgumentError fix_parameters(H, [1.0])
         @test_throws ArgumentError P([2, 3], 0.5, [4])
@@ -88,7 +89,7 @@ end
     F = [x^2 + 2 * y^2 - 3, x * y - 1]
     starts = [[1.0 + 0im, 1.0], [1.0, -1.0], [-1.0, 1.0], [-1.0, -1.0]]
 
-    H = Homotopy(t .* G .+ (1 - t) .* F, [x, y], t)
+    H = Homotopy(t .* G .+ (1 - t) .* F, t; variables = [x, y])
     r = solve(H, starts)
     @test nsolutions(r) == 4
     # (±1, ±1) and (±√2, ±1/√2)
@@ -118,8 +119,8 @@ end
     @testset "parameters must be bound before tracking" begin
         @var c
         P = Homotopy(
-            t .* G .+ (1 - t) .* [x^2 + 2 * y^2 - c, x * y - 1], [x, y], t;
-            parameters = [c]
+            t .* G .+ (1 - t) .* [x^2 + 2 * y^2 - c, x * y - 1], t;
+            variables = [x, y], parameters = [c]
         )
         @test_throws ArgumentError solve(P, starts)
         @test nsolutions(solve(fix_parameters(P, [3.0]), starts)) == 4

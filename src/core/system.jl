@@ -231,7 +231,18 @@ Defined for a [`System`](@ref) and a [`Homotopy`](@ref).
 equation_scales(F::System)::Vector{Float64} = F.equation_scales
 nvariables(F::System)::Int = F.nvars
 nparameters(F::System)::Int = F.nparams
-polynomials(F::System) = F.polys
+"""
+    expressions(F) -> AbstractVector{Expression}
+
+The equations of `F` as [`Expression`](@ref)s, one per equation. An equation
+whose coefficients sat far from unit scale is reported divided by that scale
+(see [`equation_scales`](@ref)).
+
+Defined for a [`System`](@ref) and a [`Homotopy`](@ref). A
+[`CompositionSystem`](@ref) has its equations only after substitution, through
+`expressions(System(C))`.
+"""
+expressions(F::System)::FSVec{Expression} = F.polys
 variables(F::System) = F.variables
 parameters(F::System) = F.parameters
 variable_groups(F::System) = F.variable_groups

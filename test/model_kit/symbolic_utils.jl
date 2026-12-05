@@ -38,7 +38,7 @@ end
 
 @testset "monomials" begin
     @var x y
-    @test monomials([x, y], 2; affine = false) == [x^2, x * y, y^2]
+    @test monomials([x, y], 2; homogeneous = true) == [x^2, x * y, y^2]
     @test monomials([x, y], 2; homogeneous = true) == [x^2, x * y, y^2]
     @test monomials([x, y], 2) == [x^2, x * y, y^2, x, y, Expression(1)]
     @test monomials([x, y], [1, 2]) == [x^2, x * y, y^2, x, y]
@@ -100,7 +100,7 @@ end
     # Every coefficient of a generic quintic in 4 variables restricted to a line.
     n = 4
     @var x[1:n]
-    ν = monomials(x, 5; affine = false)
+    ν = monomials(x, 5; homogeneous = true)
     @var q[1:(length(ν) - 1)]
     F = sum(q[i] * ν[i] for i in 1:(length(ν) - 1)) + 1
     @var a[1:(n - 1)] b[1:(n - 1)] t

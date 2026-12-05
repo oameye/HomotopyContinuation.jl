@@ -97,7 +97,7 @@ function initialize_witness_sets(
     affine = geometry == Geometry.AFFINE
     d = affine ? 1 : 2
     L₀ = d == n ? LinearSubspace(zeros(ComplexF64, 0, n)) :
-        rand_subspace(rng, n; dim = d, affine = affine)
+        rand_subspace(rng, n; dim = d, linear = !affine)
     flag = get_flag(1:codim, L₀, rng)
     out = Vector{WitnessPoints}(undef, length(flag))
     for (i, (L, Lᵤ)) in enumerate(flag)
@@ -113,7 +113,7 @@ function initialize_hypersurfaces(
         rng::Random.MersenneTwister, exec::AbstractExecutor,
         tracker_options::TrackerOptions, endgame_options::EndgameOptions,
     )::Vector{WitnessSet{System}}
-    fs = polynomials(F)
+    fs = expressions(F)
     hyper_alg = Witness(
         TotalDegree(; tracker_options = tracker_options, endgame_options = endgame_options);
         show_progress = false,
@@ -266,7 +266,7 @@ struct Regeneration{MO <: MonodromyOptions} <: AbstractAlgorithm
     monodromy::MO
     show_monodromy_progress::Bool
     sorted::EquationSorting.T
-    # `-1` means no bound, as in `rand_subspace`.
+    # `-1` means no bound.
     max_codim::Int
     atol::Float64
     rtol::Float64
@@ -502,14 +502,14 @@ end
 # front-end supplies the equations, the degree that sets the number of roots of
 # unity, the deformation start equation and the hypersurface to seed from.
 
-regeneration_equations(F::System)::Vector{Expression} = collect(polynomials(F))
+regeneration_equations(F::System)::Vector{Expression} = collect(expressions(F))
 
 # Every equation must be a polynomial or a ratio of polynomials in the variables.
 function check_regeneration_input(F::System, route::String)::Nothing
     vars = collect(variables(F))
-    for f in polynomials(F)
+    for f in expressions(F)
         (p, q) = num_den(f)
-        (degree(p, vars) < 0 || degree(q, vars) < 0) && throw(
+        !(is_polynomial(p, vars) && is_polynomial(q, vars)) && throw(
             ArgumentError(
                 "$route needs equations that are polynomial or rational in the " *
                     "variables, but `$(f)` is neither. Clear the denominators " *
@@ -868,7 +868,7 @@ function u_homotopy_systems(
     )
     d = u_degree(h, vars)
     h0 = u_start_equation(h, d, u, ℓ)
-    eqs = polynomials(F)
+    eqs = expressions(F)
 
     L = linear_subspace_u(W)      # start: u free
     K = linear_subspace(X)        # target: u = c
@@ -1227,7 +1227,7 @@ hypersurface_witness(alg::Intersection, seed::UInt32)::Witness{TotalDegree} =
 )
 
 hypersurface_slice(rng::Random.MersenneTwister, n::Int, geometry::Geometry.T) =
-    geometry == Geometry.PROJECTIVE ? rand_subspace(rng, n; dim = 2, affine = false) :
+    geometry == Geometry.PROJECTIVE ? rand_subspace(rng, n; dim = 2, linear = true) :
     rand_subspace(rng, n; dim = 1)
 
 # A rational `f` is solved through its numerator, with its poles dropped.
@@ -1243,7 +1243,7 @@ function hypersurface_witness_set(
         ),
     )
     (p, q) = num_den(f)
-    (degree(p, vars) < 0 || degree(q, vars) < 0) && throw(
+    !(is_polynomial(p, vars) && is_polynomial(q, vars)) && throw(
         ArgumentError(
             "`intersect` needs a hypersurface that is polynomial or rational in " *
                 "the variables, but `$(f)` is neither.",

@@ -162,7 +162,7 @@ include("../helpers/solution_sets.jl")
         target_roots = solutions(solve(target_system, TotalDegree(; show_progress = false), Serial()))
         starts = [A \ (s - c) for s in target_roots]
 
-        corrected = newton(C, starts[1] .+ 1.0e-6; p = p0)
+        corrected = newton(C, starts[1] .+ 1.0e-6, p0)
         @test is_success(corrected)
         @test norm(A * solution(corrected) + c - target_roots[1], Inf) < 1.0e-8
 

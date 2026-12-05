@@ -109,18 +109,18 @@ include("../helpers/test_systems.jl")
         @test nfailed(result) == 0
     end
 
-    @testset "min_coord_growth bounds the growth demanded of a diverging coordinate" begin
+    @testset "max_coord_growth bounds the growth demanded of a diverging coordinate" begin
         # z = p⁻³ has valuation -3, so the at-infinity test asks for growth
-        # 256³ ≈ 1.7e7 capped at min_coord_growth.
+        # 256³ ≈ 1.7e7 capped at max_coord_growth.
         @var z p
         F = System([z * p^3 - 1]; variables = [z], parameters = [p])
-        diverge(min_coord_growth) = only(
+        diverge(max_coord_growth) = only(
             path_results(
                 solve(
                     F, [ComplexF64[1]], ComplexF64[1], ComplexF64[0],
                     Continuation(;
                         seed = UInt32(0x56),
-                        endgame_options = EndgameOptions(; min_coord_growth),
+                        endgame_options = EndgameOptions(; max_coord_growth),
                         show_progress = false,
                     ),
                     Serial(),
@@ -136,20 +136,20 @@ include("../helpers/test_systems.jl")
         @test abs(only(solution(uncapped))) > 100 * abs(only(solution(capped)))
     end
 
-    @testset "min_coord_growth below the floor of 20 still lowers the demand" begin
+    @testset "max_coord_growth below the floor of 20 still lowers the demand" begin
         # z = p^(-1/4) grows by 256^(1/4) = 4 while p shrinks by 256, under the
-        # floor of 20, so min_coord_growth alone sets the demand once it is below 20.
+        # floor of 20, so max_coord_growth alone sets the demand once it is below 20.
         # min_cond_growth = 0 leaves the coordinate growth as the binding test.
         @var z p
         F = System([z^4 * p - 1]; variables = [z], parameters = [p])
-        diverge(min_coord_growth) = only(
+        diverge(max_coord_growth) = only(
             path_results(
                 solve(
                     F, [ComplexF64[1]], ComplexF64[1], ComplexF64[0],
                     Continuation(;
                         seed = UInt32(0x56),
                         endgame_options = EndgameOptions(;
-                            min_coord_growth, min_cond_growth = 0.0,
+                            max_coord_growth, min_cond_growth = 0.0,
                         ),
                         show_progress = false,
                     ),
