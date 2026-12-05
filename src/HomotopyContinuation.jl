@@ -95,6 +95,8 @@ export write_solutions, read_solutions, write_parameters, read_parameters
 
 @public TaylorVector, DoubleF64, ComplexDF64
 @public MatrixWorkspace, updated!, factorize!, iterative_refinement!
+@public inf_norm, inf_distance, euclidean_norm, euclidean_distance
+@public WeightedNorm, weighted_norm, weighted_distance
 
 const MP = MultivariatePolynomials
 @static if VERSION < v"1.11"

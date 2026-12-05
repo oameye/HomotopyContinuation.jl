@@ -1,4 +1,4 @@
-# Norms — InfNorm, EuclideanNorm and WeightedNorm for homotopy continuation.
+# Norms: InfNorm, EuclideanNorm and WeightedNorm for homotopy continuation.
 # Only the infinity norm is used internally. WeightedNorm is hardcoded to infinity norm.
 # Weights are stored in FSVec{Float64} for a single concrete type regardless of size.
 
@@ -109,6 +109,8 @@ Base.length(w::WeightedNorm) = length(w.weights)
 # inf_norm: max_i |x_i|, using abs2 for speed with an `abs` fallback when the
 # largest squared modulus overflows or underflows.
 # FSVec is always 1-based, so we initialize with x[1] and loop from 2.
+# The IEEE `max` returns NaN once any operand is NaN, so a NaN coordinate gives a
+# NaN norm in this and the three kernels below; `@fastmath max` would drop it.
 # ---------------------------------------------------------------------------
 
 """
@@ -123,7 +125,7 @@ overflows or underflows.
     @inbounds dmax = abs2(x[1])
     for i in 2:n
         @inbounds dᵢ = abs2(x[i])
-        dmax = @fastmath max(dmax, dᵢ)
+        dmax = max(dmax, dᵢ)
     end
     if sumsq_out_of_range(dmax)
         @inbounds dmax = abs(x[1])
@@ -150,7 +152,7 @@ Compute the infinity-norm distance ``\\max_i |x_i - y_i|``.
     @inbounds dmax = abs2(x[1] - y[1])
     for i in 2:n
         @inbounds dᵢ = abs2(x[i] - y[i])
-        dmax = @fastmath max(dmax, dᵢ)
+        dmax = max(dmax, dᵢ)
     end
     if sumsq_out_of_range(dmax)
         @inbounds dmax = abs(x[1] - y[1])
@@ -178,7 +180,7 @@ Compute ``||D^{-1}x||_\\infty = \\max_i |x_i / w_i|``.
     @inbounds dmax = abs2(x[1] / weights[1])
     for i in 2:n
         @inbounds dᵢ = abs2(x[i] / weights[i])
-        dmax = @fastmath max(dmax, dᵢ)
+        dmax = max(dmax, dᵢ)
     end
     if sumsq_out_of_range(dmax)
         @inbounds dmax = abs(x[1] / weights[1])
@@ -210,7 +212,7 @@ Compute ``||D^{-1}(x-y)||_\\infty = \\max_i |(x_i - y_i) / w_i|``.
     @inbounds dmax = abs2((x[1] - y[1]) / weights[1])
     for i in 2:n
         @inbounds dᵢ = abs2((x[i] - y[i]) / weights[i])
-        dmax = @fastmath max(dmax, dᵢ)
+        dmax = max(dmax, dᵢ)
     end
     if sumsq_out_of_range(dmax)
         @inbounds dmax = abs((x[1] - y[1]) / weights[1])

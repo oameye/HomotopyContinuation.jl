@@ -83,6 +83,77 @@ end
     @test b === DoubleF64(2.0)
 end
 
+@testset "comparison follows IEEE semantics" begin
+    nan = DoubleF64(NaN)
+    one_ = DoubleF64(1.0)
+    for (a, b) in ((nan, one_), (one_, nan), (nan, nan), (nan, 1.0), (1.0, nan))
+        @test !(a < b)
+        @test !(a <= b)
+        @test !(a > b)
+        @test !(a >= b)
+        @test !(a == b)
+        @test a != b
+    end
+
+    # The low limb orders values that share a high limb.
+    x = DoubleF64(1.0) + 1.0e-20
+    y = DoubleF64(1.0) - 1.0e-20
+    @test y < one_ < x
+    @test y < 1.0 < x
+    @test y <= y && !(x <= y)
+    @test x != one_ && x != 1.0
+
+    @test isless(one_, nan)
+    @test !isless(nan, one_)
+    @test !isless(nan, nan)
+    @test isless(DoubleF64(-0.0), DoubleF64(0.0))
+    @test isless(DoubleF64(-Inf), one_) && isless(one_, DoubleF64(Inf))
+    @test isless(DoubleF64(Inf), nan)
+    vals = [nan, DoubleF64(Inf), x, DoubleF64(-0.0), y, DoubleF64(-Inf), DoubleF64(0.0)]
+    @test isequal(sort(vals), [DoubleF64(-Inf), DoubleF64(-0.0), DoubleF64(0.0), y, x, DoubleF64(Inf), nan])
+end
+
+@testset "infinite and NaN values" begin
+    for s in (1.0, -1.0)
+        inf = DoubleF64(s * Inf)
+        @test isinf(inf) && !isnan(inf) && !isfinite(inf)
+        @test inf == s * Inf && s * Inf == inf
+        @test Float64(inf) === s * Inf
+        @test inf == DoubleF64(Float32(s * Inf)) == DoubleF64(Float16(s * Inf))
+        @test inf == DoubleF64(big(s * Inf))
+        @test inf == DoubleF64(s * big(2.0)^1100)
+        # An infinite high limb is the value whatever the low limb holds.
+        stray = DoubleF64(s * Inf, NaN)
+        @test isinf(stray) && !isnan(stray) && stray == inf
+        @test isequal(stray, inf) && hash(stray) == hash(inf)
+    end
+    @test DoubleF64(-Inf) < DoubleF64(0.0) < DoubleF64(Inf)
+    @test isnan(DoubleF64(NaN)) && !isinf(DoubleF64(NaN)) && !isfinite(DoubleF64(NaN))
+    @test isnan(DoubleF64(big(NaN)))
+    # A finite high limb with a non-finite low limb is NaN.
+    for lo in (NaN, Inf)
+        z = DoubleF64(1.0, lo)
+        @test isnan(z) && !isinf(z) && !isfinite(z)
+        @test !(z < DoubleF64(2.0)) && !(z <= DoubleF64(2.0)) && !(z == z)
+    end
+    x = DoubleF64(1.0) + 1.0e-20
+    @test isfinite(x) && !isnan(x) && !isinf(x)
+end
+
+@testset "isequal and hash agree" begin
+    for v in (2.0, -3.5, 1.0e-300, 1.0e300, 0.0, -0.0, Inf, -Inf, NaN)
+        @test isequal(DoubleF64(v), v)
+        @test hash(DoubleF64(v)) == hash(v)
+    end
+    @test !isequal(DoubleF64(0.0), DoubleF64(-0.0))
+    @test DoubleF64(0.0) == DoubleF64(-0.0)
+    @test signbit(DoubleF64(-0.0)) && !signbit(DoubleF64(0.0))
+    x = DoubleF64(1.0) + 1.0e-20
+    @test isequal(x, big(x)) && hash(x) == hash(big(x))
+    @test hash(x) != hash(1.0)
+    @test length(Set([DoubleF64(2.0), DoubleF64(2.0) + 0.0, 2.0])) == 1
+end
+
 @testset "special values and rounding" begin
     @test iszero(zero(DoubleF64))
     @test isone(one(DoubleF64))

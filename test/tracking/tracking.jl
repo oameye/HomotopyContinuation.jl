@@ -94,4 +94,24 @@ using DynamicPolynomials: @polyvar
         @test solution(path)[1] ≈ 9 atol = 1.0e-12
         @test steps(path) < 10
     end
+
+    @testset "a path needing steps below min_step_size stops on the step size" begin
+        # The root z = √p passes within 1e-6 of the branch point p = 0, where the
+        # tracker must take steps far shorter than 1e-3.
+        @var z p
+        F = System([z^2 - p]; variables = [z], parameters = [p])
+        result = solve(
+            F, [ComplexF64[1]], ComplexF64[1], ComplexF64[-1 + 1.0e-6im],
+            Continuation(;
+                seed = UInt32(0x55),
+                tracker_options = TrackerOptions(; min_step_size = 1.0e-3),
+                show_progress = false,
+            ),
+            Serial(),
+        )
+        path = only(path_results(result))
+        @test is_failed(path)
+        @test return_code(path) == PathResultCode.PATH_TERMINATED_STEP_SIZE
+        @test steps(path) < 100
+    end
 end

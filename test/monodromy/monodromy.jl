@@ -164,6 +164,27 @@ include("../helpers/solution_sets.jl")
         )
     end
 
+    @testset "a trace that summed no path does not stop the run" begin
+        @polyvar z[1:3]
+        Q = System(
+            [z[1]^2 + 2z[2]^2 + 3z[3]^2 + z[1] * z[2] - 1];
+            variables = z,
+        )
+        # Two steps cannot reach the halfway subspace, so every loop fails before
+        # it contributes to the trace.
+        algorithm = Monodromy(;
+            dim = 2, seed = UInt32(99), show_progress = false,
+            max_loops_no_progress = 2,
+            tracker_options = TrackerOptions(; max_steps = 2),
+        )
+        for exec in (Serial(), Threaded())
+            r = solve(Q, algorithm, exec)
+            @test nsolutions(r) == 1
+            @test !is_success(r)
+            @test return_code(r) == MonodromyCode.HEURISTIC_STOP
+        end
+    end
+
     @testset "Serial and Threaded recover the same four-sheeted fiber" begin
         @polyvar y[1:2] q[1:2]
         F = System(

@@ -109,6 +109,54 @@ include("../helpers/test_systems.jl")
         @test nfailed(result) == 0
     end
 
+    @testset "min_coord_growth bounds the growth demanded of a diverging coordinate" begin
+        # z = p⁻³ has valuation -3, so the at-infinity test asks for growth
+        # 256³ ≈ 1.7e7 capped at min_coord_growth.
+        @var z p
+        F = System([z * p^3 - 1]; variables = [z], parameters = [p])
+        diverge(min_coord_growth) = only(
+            path_results(
+                solve(
+                    F, [ComplexF64[1]], ComplexF64[1], ComplexF64[0],
+                    Continuation(;
+                        seed = UInt32(0x56),
+                        endgame_options = EndgameOptions(; min_coord_growth),
+                        show_progress = false,
+                    ),
+                    Serial(),
+                ),
+            ),
+        )
+        capped = diverge(100.0)
+        uncapped = diverge(1.0e8)
+        @test is_at_infinity(capped)
+        @test is_at_infinity(uncapped)
+        @test valuation(uncapped)[1] ≈ -3 atol = 1.0e-3
+        @test steps(uncapped) > steps(capped)
+        @test abs(only(solution(uncapped))) > 100 * abs(only(solution(capped)))
+    end
+
+    @testset "a singular path that runs out of steps is not a success" begin
+        # Path 1 is one of the three cycles of winding number 3 converging to the
+        # triple root x = 2. It needs about 45 steps, most of them in the singular
+        # endgame, so a budget of 40 runs out there.
+        @polyvar x y
+        F = System([(x - 2)^3 * (x + 1), y - x])
+        alg(max_steps) = TotalDegree(;
+            seed = UInt32(3),
+            tracker_options = TrackerOptions(; max_steps),
+            show_progress = false,
+        )
+        full = first(path_results(solve(F, alg(10_000), Serial())))
+        @test is_success(full)
+        @test winding_number(full) == 3
+        @test steps(full) > 40
+
+        cut = first(path_results(solve(F, alg(40), Serial())))
+        @test !is_success(cut)
+        @test return_code(cut) == PathResultCode.PATH_TERMINATED_MAX_STEPS
+    end
+
     @testset "winding-number family remains trackable" begin
         for d in 2:2:6
             @testset "d=$d" begin

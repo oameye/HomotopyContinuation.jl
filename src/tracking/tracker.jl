@@ -269,7 +269,7 @@ function update_stepsize!(
         end
     end
 
-    propose_step!(state.segment, max(Δs, opts.min_step_size))
+    propose_step!(state.segment, Δs)
     return nothing
 end
 

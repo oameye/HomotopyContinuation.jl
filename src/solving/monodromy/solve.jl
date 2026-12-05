@@ -56,7 +56,7 @@ function serial_monodromy_solve!(
             break
         end
         if is_subspace && nloops(MS) > 0 && opts.trace_test &&
-                trace_colinearity(MS) < opts.trace_test_tol
+                trace_conclusive(MS) && trace_colinearity(MS) < opts.trace_test_tol
             retcode = MonodromyCode.SUCCESS
             break
         end
@@ -421,6 +421,7 @@ function threaded_monodromy_solve!(
                     end
 
                     if is_subspace && nloops(MS) > 0 && opts.trace_test &&
+                            trace_conclusive(MS) &&
                             trace_colinearity(MS) < opts.trace_test_tol
                         retcode[] = MonodromyCode.SUCCESS
                         break
@@ -526,7 +527,7 @@ function monodromy_solve_body!(
         MS.options.equivalence_classes,
         MS.options.duplicate_check,
         seed,
-        p isa LinearSubspace ? trace_colinearity(MS) : NaN,
+        p isa LinearSubspace && trace_conclusive(MS) ? trace_colinearity(MS) : NaN,
     )
 end
 
