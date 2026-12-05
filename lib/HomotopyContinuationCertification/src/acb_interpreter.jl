@@ -21,8 +21,6 @@ Base.@propagate_inbounds function acb_op_cb!(t, x, m)
 end
 Base.@propagate_inbounds acb_op_cos!(t, x, m) = Arblib.cos!(t, x)
 Base.@propagate_inbounds acb_op_inv!(t, x, m) = Arblib.inv!(t, x)
-Base.@propagate_inbounds acb_op_inv_not_zero!(t, x, m) =
-    iszero(x) ? Arblib.set!(t, x) : Arblib.inv!(t, x)
 Base.@propagate_inbounds function acb_op_invsqr!(t, x, m)
     Arblib.sqr!(m[1], x)
     return Arblib.inv!(t, m[1])

@@ -17,9 +17,6 @@ struct ToricHomotopy <: AbstractHomotopy
     dt_cache::Base.RefValue{ComplexF64}  # cached t for dt_coeffs
     d2t_cache::Base.RefValue{ComplexF64} # cached t for d2t_coeffs
     d3t_cache::Base.RefValue{ComplexF64} # cached t for d3t_coeffs
-    # Scratch buffers
-    u_cache::FSVec{ComplexF64}
-    U_cache::FSMat{ComplexF64}
     # Parameter TaylorVectors for Cauchy product convolution
     tp2::TaylorVector{3, ComplexF64}     # [p₀, p₁, p₂] for Val(2)
     tp3::TaylorVector{4, ComplexF64}     # [p₀, p₁, p₂, p₃] for Val(3)
@@ -42,7 +39,6 @@ function ToricHomotopy(
         append!(flat_coeffs, c)
     end
 
-    m, n = size(system)
     return ToricHomotopy(
         system,
         FSVec{ComplexF64}(flat_coeffs),
@@ -56,8 +52,6 @@ function ToricHomotopy(
         Ref(complex(NaN)),
         Ref(complex(NaN)),
         Ref(complex(NaN)),
-        FSVec{ComplexF64}(zeros(ComplexF64, m)),
-        FSMat{ComplexF64}(zeros(ComplexF64, m, n)),
         TaylorVector{3, ComplexF64}(nparams),
         TaylorVector{4, ComplexF64}(nparams),
     )

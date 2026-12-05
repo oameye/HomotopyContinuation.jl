@@ -16,7 +16,6 @@
     min_coord_growth::Float64 = 100.0
     sing_cond::Float64 = inv(eps(Float64))
     sing_accuracy::Float64 = 1.0e-12
-    scaling_threshold::Float64 = -30.0
     max_residual::Float64 = 1.0e-3
     refine_steps::Int = 3
     lambda::Float64 = 0.25
@@ -31,7 +30,6 @@ end
     TERMINATED_MAX_EXTENDED_STEPS
     TERMINATED_MAX_WINDING_NUMBER
     TERMINATED_ACCURACY_LIMIT
-    TERMINATED_ILL_CONDITIONED
     TERMINATED_INVALID_STARTVALUE
     TERMINATED_INVALID_STARTVALUE_SINGULAR_JACOBIAN
     TERMINATED_STEP_SIZE_TOO_SMALL
@@ -68,11 +66,9 @@ mutable struct EndgameState
     const samples::Vector{TaylorVector{2, ComplexF64}}
     const sample_times::FSVec{Float64}
     const sample_conds::FSVec{Float64}
-    singular_start::Float64
     singular_steps::Int
     const prediction::FSVec{ComplexF64}
     const prev_prediction::FSVec{ComplexF64}
-    prev_accuracy::Float64
     # Best singular prediction handed back to the tracker, so a later regular
     # endpoint cannot replace it with a worse one.
     const best_singular::FSVec{ComplexF64}
@@ -103,10 +99,9 @@ function EndgameState(m::Int, n::Int)
         [TaylorVector{2, ComplexF64}(n) for _ in 1:3],   # samples
         FSVec{Float64}(zeros(3)),                         # sample_times
         FSVec{Float64}(zeros(3)),                         # sample_conds
-        NaN, 0,                                           # singular_start, singular_steps
+        0,                                                # singular_steps
         FSVec{ComplexF64}(zeros(ComplexF64, n)),          # prediction
         FSVec{ComplexF64}(zeros(ComplexF64, n)),          # prev_prediction
-        Inf,                                              # prev_accuracy
         FSVec{ComplexF64}(zeros(ComplexF64, n)),          # best_singular
         Inf, 0,                                           # best_singular_accuracy, _winding
         FSVec{Float64}(zeros(n)),                         # col_scaling

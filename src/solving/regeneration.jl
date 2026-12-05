@@ -608,10 +608,6 @@ function drop_poles(
     return out
 end
 
-# Express `eqs`, given in the variables `from`, in the variables `to`.
-rename_variables(eqs::Vector{Expression}, from, to)::Vector{Expression} =
-    [subs(f, from => to) for f in eqs]
-
 # Mint a fresh variable not colliding with any name in `vars`.
 function fresh_variable_name(vars::AbstractVector)::String
     names = Set(string(v) for v in vars)

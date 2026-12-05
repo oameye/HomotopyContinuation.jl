@@ -23,7 +23,6 @@ end
     OP_CB # a ^ 3
     OP_COS # cos(a)
     OP_INV # 1 / a
-    OP_INV_NOT_ZERO # a ≠ 0 ? 1 / a : a
     OP_INVSQR # 1 / a^2
     OP_NEG # -a
     OP_SIN # sin(a)
@@ -69,7 +68,7 @@ end
 
 const OP_ARITY = (
     0,
-    1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+    1, 1, 1, 1, 1, 1, 1, 1, 1,
     2, 2, 2, 2, 2,
     3, 3, 3, 3, 3,
     4, 4, 4, 4,
@@ -79,7 +78,7 @@ const OP_ARITY = (
 
 const OP_CALL = (
     :op_stop,
-    :op_cb, :op_cos, :op_inv, :op_inv_not_zero, :op_invsqr, :op_neg, :op_sin, :op_sqr,
+    :op_cb, :op_cos, :op_inv, :op_invsqr, :op_neg, :op_sin, :op_sqr,
     :op_sqrt, :op_identity,
     :op_add, :op_div, :op_mul, :op_sub, :op_pow_int,
     :op_add3, :op_mul3, :op_muladd, :op_mulsub, :op_submul,
@@ -92,7 +91,7 @@ const OP_CALL = (
 # `Instruction` input is an `Int32` slot and a real exponent does not fit one.
 const OP_IMMEDIATE_INPUT = (
     0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 2,
     0, 0, 0, 0, 0,
     0, 0, 0, 0,
@@ -128,13 +127,6 @@ end
 @inline op_identity(x) = identity(x)
 @inline op_inv(x) = inv(x)
 @inline op_inv(x::Complex) = Base.FastMath.inv_fast(x)
-
-"""
-    op_inv_not_zero(x)
-
-Invert x unless it is 0, then return 0.
-"""
-@inline op_inv_not_zero(x) = iszero(x) ? x : op_inv(x)
 
 @inline op_invsqr(x) = op_sqr(op_inv(x))
 @inline op_neg(x) = -x

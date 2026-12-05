@@ -20,8 +20,6 @@ mutable struct Valuation
     const val_x_2::FSVec{Float64}
     const val_ẋ_1::FSVec{Float64}
     const val_ẋ_2::FSVec{Float64}
-    const logx_1::FSVec{Float64}
-    const logx_2::FSVec{Float64}
     const logẋ_1::FSVec{Float64}
     const logẋ_2::FSVec{Float64}
     logt_1::Float64
@@ -35,7 +33,6 @@ function Valuation(n::Int)
         nanvec(), nanvec(), nanvec(), nanvec(),  # val_x, val_tẋ, Δval_x, Δval_tẋ
         nanvec(), nanvec(),                          # val_x_1, val_x_2
         nanvec(), nanvec(),                          # val_ẋ_1, val_ẋ_2
-        nanvec(), nanvec(),                          # logx_1, logx_2
         nanvec(), nanvec(),                          # logẋ_1, logẋ_2
         NaN, NaN,                                       # logt_1, logt_2
         0,                                              # samples
@@ -46,7 +43,7 @@ function init!(val::Valuation)::Nothing
     for v in (
             val.val_x, val.val_tẋ, val.Δval_x, val.Δval_tẋ,
             val.val_x_1, val.val_x_2, val.val_ẋ_1, val.val_ẋ_2,
-            val.logx_1, val.logx_2, val.logẋ_1, val.logẋ_2,
+            val.logẋ_1, val.logẋ_2,
         )
         fill!(v, NaN)
     end
@@ -169,7 +166,6 @@ function update!(val::Valuation, pred::Predictor, t::Float64)::Nothing
         x2i = pred.tx3.data[3, i]
         x3i = pred.tx3.data[4, i]
 
-        logxi = log(fast_abs(xi))
         logẋi = log(fast_abs(ẋi))
 
         if use_fd
@@ -213,8 +209,6 @@ function update!(val::Valuation, pred::Predictor, t::Float64)::Nothing
         val.val_x_2[i] = val.val_x[i]
         val.val_ẋ_1[i] = val.val_ẋ_2[i]
         val.val_ẋ_2[i] = val.val_tẋ[i] - 1.0
-        val.logx_1[i] = val.logx_2[i]
-        val.logx_2[i] = logxi
         val.logẋ_1[i] = val.logẋ_2[i]
         val.logẋ_2[i] = logẋi
     end

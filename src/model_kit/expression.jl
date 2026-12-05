@@ -114,7 +114,6 @@ end
     end
 end
 
-is_number(e::Expression)::Bool = isa_variant(e, SymExpr.ENum)
 is_variable(e::Expression)::Bool = isa_variant(e, SymExpr.EVar)
 
 function Base.Symbol(e::Expression)::Symbol
@@ -947,14 +946,6 @@ function degree_bounds(
         end
     end
 end
-
-"""
-    is_polynomial(f::Expression, vars) -> Bool
-
-Whether `f` is a polynomial in `vars`.
-"""
-is_polynomial(f::Expression, vars::AbstractVector{Expression})::Bool =
-    degree_bounds(f, unit_weights(vars)) != NOT_POLYNOMIAL
 
 unit_weights(vars::AbstractVector{Expression})::Dict{Symbol, Int} =
     Dict{Symbol, Int}(Symbol(v) => 1 for v in vars)
