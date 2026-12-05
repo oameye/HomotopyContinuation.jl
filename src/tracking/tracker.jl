@@ -265,7 +265,7 @@ function update_stepsize!(
         end
     end
 
-    propose_step!(state.segment, max(Δs, opts.min_step_size))
+    propose_step!(state.segment, Δs)
     return nothing
 end
 
@@ -289,7 +289,7 @@ function check_terminated!(
         end
         if state.ω * state.μ > tol_acc
             state.code = TrackerCode.TERMINATED_ACCURACY_LIMIT
-        elseif abs(state.segment.Δs) < opts.min_step_size ||
+        elseif !(abs(state.segment.Δs) >= opts.min_step_size) ||
                 fast_abs(state.segment.t′ - state.segment.t) <=
                 2eps(fast_abs(state.segment.t))
             state.code = TrackerCode.TERMINATED_STEP_SIZE_TOO_SMALL

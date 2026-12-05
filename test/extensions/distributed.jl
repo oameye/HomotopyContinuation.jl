@@ -283,6 +283,27 @@ include("../helpers/solution_sets.jl")
                 @test !isnan(trace(r)) && trace(r) < 1.0e-10
             end
 
+            # Two steps cannot complete a loop, so every loop fails: it maps its
+            # start to no solution, counts as untracked, and the trace sums no path.
+            failing = (;
+                q_opts..., max_loops_no_progress = 2, permutations = true,
+                tracker_options = TrackerOptions(; max_steps = 2),
+            )
+            serial_failing = solve(Q, Monodromy(; failing...), Serial())
+            @test nsolutions(serial_failing) == 1
+            @test all(iszero, permutations(serial_failing; reduced = false))
+            @test occursin("• 0 tracked loops", sprint(show, serial_failing))
+            for exec in (DistributedExecutor(), lockstep)
+                r = solve(Q, Monodromy(; failing...), exec)
+                @test nsolutions(r) == 1
+                @test all(is_success, path_results(r))
+                @test return_code(r) == return_code(serial_failing) ==
+                    MonodromyCode.HEURISTIC_STOP
+                @test permutations(r; reduced = false) ==
+                    permutations(serial_failing; reduced = false)
+                @test occursin("• 0 tracked loops", sprint(show, r))
+            end
+
             timed = solve(
                 G,
                 Monodromy(;

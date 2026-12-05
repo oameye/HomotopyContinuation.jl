@@ -74,6 +74,37 @@ end
         @test 1.0 ∈ hull(Interval(0.0, 0.5), Interval(0.9, 1.0))
     end
 
+    @testset "muladd encloses and propagates empty operands" begin
+        rng = MersenneTwister(0x6d61)
+        boxes = (Interval(-2.0, 3.0), Interval(-3.0, -1.0), Interval(1.0, 2.0))
+        for a in boxes, b in boxes, c in boxes
+            r = muladd(a, b, c)
+            rs = muladd(a, b.lo, c)
+            sr = muladd(a.hi, b, c)
+            for _ in 1:20
+                s = a.lo + rand(rng) * diam(a)
+                t = b.lo + rand(rng) * diam(b)
+                u = c.lo + rand(rng) * diam(c)
+                @test s * t + u ∈ r
+                @test s * b.lo + u ∈ rs
+                @test a.hi * t + u ∈ sr
+            end
+        end
+        # An endpoint NaN marks an empty operand; each enclosure term it reaches
+        # is NaN and the result must stay empty rather than drop that term.
+        one_ = Interval(1.0)
+        for e in (Interval(NaN, 1.0), Interval(1.0, NaN), Interval(NaN, NaN))
+            @test isempty(muladd(e, Interval(1.0, 2.0), one_))
+            @test isempty(muladd(Interval(1.0, 2.0), e, one_))
+            @test isempty(muladd(one_, one_, e))
+            @test isempty(muladd(e, 2.0, one_))
+            @test isempty(muladd(2.0, e, one_))
+            @test isempty(muladd(one_, 2.0, e))
+        end
+        @test isempty(muladd(Interval(1.0, 2.0), NaN, one_))
+        @test isempty(muladd(NaN, Interval(1.0, 2.0), one_))
+    end
+
     @testset "IComplex arithmetic" begin
         z = IComplexF64(1.0, 1.0)   # 1 + i
         w = IComplexF64(2.0, -1.0)  # 2 - i

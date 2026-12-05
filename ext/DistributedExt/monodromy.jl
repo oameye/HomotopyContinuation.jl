@@ -169,6 +169,7 @@ function drive_monodromy!(
             break
         end
         if is_subspace && HCN.nloops(MS) > 0 && opts.trace_test &&
+                HCN.trace_conclusive(MS) &&
                 HCN.trace_colinearity(MS) < opts.trace_test_tol
             retcode = HCN.MonodromyCode.SUCCESS
             break
@@ -255,7 +256,7 @@ function handle_monodromy_result!(
     end
 
     res = r.result
-    if res.singular
+    if !HCN.is_success(res) || res.singular
         HCN.loop_failed!(stats)
         if opts.permutations
             HCN.add_permutation!(stats, r.loop_id, r.id, 0)

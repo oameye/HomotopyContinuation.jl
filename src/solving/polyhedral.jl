@@ -479,14 +479,14 @@ function fine_mixed_cells_canonical(
         max_tries::Int,
     )::Tuple{Vector{MixedSubdivisions.MixedCell}, Vector{Vector{Int32}}}
     lifting = Vector{Int32}[Int32[] for _ in support]
-    try
-        for attempt in 1:max_tries
-            for i in eachindex(support)
-                lifting[i] = lifting_sampler(size(support[i], 2), attempt)::Vector{Int32}
-            end
+    for attempt in 1:max_tries
+        for i in eachindex(support)
+            lifting[i] = lifting_sampler(size(support[i], 2), attempt)::Vector{Int32}
+        end
 
-            cells = MixedSubdivisions.MixedCell[]
-            all_valid = true
+        cells = MixedSubdivisions.MixedCell[]
+        all_valid = true
+        try
             for cell in canonical_mixed_cell_iterator(support, lifting)
                 if !MixedSubdivisions.is_fine(cell)
                     all_valid = false
@@ -494,12 +494,12 @@ function fine_mixed_cells_canonical(
                 end
                 push!(cells, copy(cell))
             end
-            all_valid && return cells, lifting
+        catch err
+            err isa InexactError || err isa LinearAlgebra.SingularException ||
+                rethrow()
+            all_valid = false
         end
-    catch err
-        if !(err isa InexactError || err isa LinearAlgebra.SingularException)
-            rethrow()
-        end
+        all_valid && return cells, lifting
     end
     has_zero_mixed_volume(support) && return MixedSubdivisions.MixedCell[], lifting
     return fine_mixed_cells_failure()

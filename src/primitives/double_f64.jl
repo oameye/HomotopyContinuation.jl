@@ -1,4 +1,4 @@
-# DoubleF64 — extended-precision arithmetic using error-free transformations.
+# DoubleF64: extended-precision arithmetic using error-free transformations.
 # The transcendental surface is limited to what the tape can execute: `exp`,
 # `log`, `sin`, `cos`, `sincos`, `tan`, `asin`, `acos`, `atan`, `sinh`, `cosh`
 # and `tanh`.
@@ -97,23 +97,35 @@ DoubleF64(x::Real, r::RoundingMode) = DoubleF64(round(Float64(x), r))
 DoubleF64(x::DoubleF64) = DoubleF64(x.hi, x.lo)
 
 function DoubleF64(x::Float64)
-    return DoubleF64(x, isinf(x) ? Inf : 0.0)
+    return DoubleF64(x, 0.0)
 end
 
 function DoubleF64(x::Float32)
-    return DoubleF64(convert(Float64, x), isinf(x) ? Inf : 0.0)
+    return DoubleF64(convert(Float64, x), 0.0)
 end
 
 function DoubleF64(x::Float16)
-    return DoubleF64(convert(Float64, x), isinf(x) ? Inf : 0.0)
+    return DoubleF64(convert(Float64, x), 0.0)
 end
 
+# Integers below 2^53 in magnitude are exact in `hi`. A larger one leaves an
+# integer remainder of at most half an ulp of `hi`, which `lo` holds exactly.
 function DoubleF64(x::Integer)
-    return DoubleF64(convert(Float64, x), 0.0)
+    hi = convert(Float64, x)
+    (abs(hi) < 0x1p53 || !isfinite(hi)) && return DoubleF64(hi, 0.0)
+    return DoubleF64(hi, convert(Float64, x - trunc(BigInt, hi)))
+end
+
+function DoubleF64(x::Union{Int64, UInt64})
+    hi = convert(Float64, x)
+    abs(hi) < 0x1p53 && return DoubleF64(hi, 0.0)
+    return DoubleF64(hi, convert(Float64, Int128(x) - trunc(Int128, hi)))
 end
 
 function DoubleF64(x::BigFloat)
     z = convert(Float64, x)
+    # `x - z` is NaN once `x` overflows to an infinite `z`.
+    isfinite(z) || return DoubleF64(z, 0.0)
     return DoubleF64(z, convert(Float64, x - z))
 end
 
@@ -215,7 +227,7 @@ const double_3pi4 = DoubleF64(BigFloat(Base.pi) * 0.75)
 const double_nan = DoubleF64(NaN, NaN)
 const double_inf = DoubleF64(Inf)
 
-const double_eps = 5.048709793414476e-29 # 2^-94 — conservative for basic arithmetic
+const double_eps = 5.048709793414476e-29 # 2^-94, conservative for basic arithmetic
 
 Base.nextfloat(x::DoubleF64) = DoubleF64(x.hi, x.lo + double_eps * abs(x.hi))
 Base.prevfloat(x::DoubleF64) = DoubleF64(x.hi, x.lo - double_eps * abs(x.hi))
@@ -460,21 +472,54 @@ end
 # Comparison and equality
 # ---------------------------------------------------------------------------
 
-Base.:<(a::DoubleF64, b::DoubleF64) = a.hi + a.lo < b.hi + b.lo
-Base.:<(a::DoubleF64, b::Float64) = a.hi < b || (a.hi == b) && a.lo < 0.0
-Base.:<(a::Float64, b::DoubleF64) = a < b.hi || (a == b.hi) && b.lo > 0.0
+# A finite `hi` stands for `hi + lo` and an infinite `hi` for itself, whatever
+# `lo` holds. A finite `hi` with a non-finite `lo` is NaN. Normalized limbs
+# satisfy |lo| ≤ ulp(hi)/2, so the pair returned here orders values
+# lexicographically, and a NaN `hi` makes every ordered comparison false.
+@inline function limbs(a::DoubleF64)
+    isinf(a.hi) && return (a.hi, 0.0)
+    isfinite(a.lo) && return (a.hi, a.lo)
+    return (NaN, NaN)
+end
 
-Base.isless(a::DoubleF64, b::DoubleF64) = isless(a.hi + a.lo, b.hi + b.lo)
+function Base.:<(a::DoubleF64, b::DoubleF64)
+    a_hi, a_lo = limbs(a)
+    b_hi, b_lo = limbs(b)
+    return a_hi < b_hi || (a_hi == b_hi && a_lo < b_lo)
+end
 
-Base.:<=(a::DoubleF64, b::DoubleF64) = !(b < a)
-Base.:<=(a::DoubleF64, b::Float64) = !(b < a)
-Base.:<=(a::Float64, b::DoubleF64) = !(b < a)
+function Base.:<=(a::DoubleF64, b::DoubleF64)
+    a_hi, a_lo = limbs(a)
+    b_hi, b_lo = limbs(b)
+    return a_hi < b_hi || (a_hi == b_hi && a_lo <= b_lo)
+end
 
-Base.:(==)(a::DoubleF64, b::Float64) = a.hi == b && a.lo == 0.0
-Base.:(==)(a::Float64, b::DoubleF64) = b == a
 # Without this the fallback is `===`, which separates `0.0` from `-0.0` in either
 # limb and equates two NaNs.
-Base.:(==)(a::DoubleF64, b::DoubleF64) = a.hi == b.hi && a.lo == b.lo
+function Base.:(==)(a::DoubleF64, b::DoubleF64)
+    a_hi, a_lo = limbs(a)
+    b_hi, b_lo = limbs(b)
+    return a_hi == b_hi && a_lo == b_lo
+end
+
+Base.:<(a::DoubleF64, b::Float64) = a < DoubleF64(b)
+Base.:<(a::Float64, b::DoubleF64) = DoubleF64(a) < b
+Base.:<=(a::DoubleF64, b::Float64) = a <= DoubleF64(b)
+Base.:<=(a::Float64, b::DoubleF64) = DoubleF64(a) <= b
+Base.:(==)(a::DoubleF64, b::Float64) = a == DoubleF64(b)
+Base.:(==)(a::Float64, b::DoubleF64) = DoubleF64(a) == b
+
+# Base's `isequal` and `isless` for `AbstractFloat` build on `isnan`, `signbit`
+# and `<`, which gives the IEEE total order with NaN last and -0.0 before 0.0.
+Base.signbit(a::DoubleF64) = signbit(a.hi)
+
+# `isequal` values hash alike: a NaN or a zero `lo` hashes as the `Float64` it
+# equals, and any other value as the `BigFloat` that `==` promotes it to.
+function Base.hash(a::DoubleF64, h::UInt)
+    hi, lo = limbs(a)
+    (iszero(lo) || isnan(hi)) && return hash(hi, h)
+    return hash(big(hi) + big(lo), h)
+end
 
 # ---------------------------------------------------------------------------
 # Predicates and special value queries
@@ -491,9 +536,10 @@ Base.floatmin(::Type{DoubleF64}) = 2.0041683600089728e-292  # = 2^(-1022 + 53)
 Base.floatmax(::Type{DoubleF64}) =
     DoubleF64(1.79769313486231570815e+308, 9.97920154767359795037e+291)
 
-Base.isnan(a::DoubleF64) = isnan(a.hi) || isnan(a.lo)
+# Exactly one of `isnan`, `isinf` and `isfinite` holds, matching `limbs`.
+Base.isnan(a::DoubleF64) = isnan(a.hi) | (isfinite(a.hi) & !isfinite(a.lo))
 Base.isinf(a::DoubleF64) = isinf(a.hi)
-Base.isfinite(a::DoubleF64) = isfinite(a.hi)
+Base.isfinite(a::DoubleF64) = isfinite(a.hi) & isfinite(a.lo)
 
 # ---------------------------------------------------------------------------
 # Rounding
@@ -801,11 +847,16 @@ One Newton step on whichever of `sin` or `cos` has the larger derivative at the
 function Base.atan(y::DoubleF64, x::DoubleF64)::DoubleF64
     (isnan(x) || isnan(y)) && return double_nan
     if isinf(x) || isinf(y)
-        # The branches below give the approached axis or diagonal exactly.
-        return atan(
-            DoubleF64(isinf(y) ? sign(y.hi) : 0.0),
-            DoubleF64(isinf(x) ? sign(x.hi) : 0.0),
-        )
+        # The approached axis or diagonal fixes the angle exactly.
+        sy = isinf(y) ? sign(y.hi) : 0.0
+        sx = isinf(x) ? sign(x.hi) : 0.0
+        iszero(sx) && return sy > 0.0 ? double_pi2 : -double_pi2
+        if iszero(sy)
+            sx > 0.0 && return DoubleF64(copysign(0.0, y.hi))
+            return signbit(y) ? -double_pi : double_pi
+        end
+        sx == sy && return sy > 0.0 ? double_pi4 : -double_3pi4
+        return sy > 0.0 ? double_3pi4 : -double_pi4
     end
     if iszero(x)
         iszero(y) && return zero(DoubleF64)

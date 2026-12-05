@@ -150,14 +150,14 @@ function Base.muladd(a::Interval, b::Interval, c::Interval)
         lo2 = muladd(a.lo, b.hi, c.lo)
         lo3 = muladd(a.hi, b.lo, c.lo)
         lo4 = muladd(a.hi, b.hi, c.lo)
-        round_down(Base.FastMath.min_fast(lo1, lo2, lo3, lo4))
+        round_down(min(lo1, lo2, lo3, lo4))
     end
     hi = let
         hi1 = muladd(a.lo, b.lo, c.hi)
         hi2 = muladd(a.lo, b.hi, c.hi)
         hi3 = muladd(a.hi, b.lo, c.hi)
         hi4 = muladd(a.hi, b.hi, c.hi)
-        round_up(Base.FastMath.max_fast(hi1, hi2, hi3, hi4))
+        round_up(max(hi1, hi2, hi3, hi4))
     end
     return Interval(lo, hi)
 end
@@ -165,12 +165,12 @@ function Base.muladd(a::Interval{T}, b::T, c::Interval) where {T}
     lo = let
         lo1 = muladd(a.lo, b, c.lo)
         lo2 = muladd(a.hi, b, c.lo)
-        round_down(Base.FastMath.min_fast(lo1, lo2))
+        round_down(min(lo1, lo2))
     end
     hi = let
         hi1 = muladd(a.lo, b, c.hi)
         hi2 = muladd(a.hi, b, c.hi)
-        round_up(Base.FastMath.max_fast(hi1, hi2))
+        round_up(max(hi1, hi2))
     end
     return Interval(lo, hi)
 end
@@ -178,12 +178,12 @@ function Base.muladd(a::T, b::Interval{T}, c::Interval) where {T}
     lo = let
         lo1 = muladd(a, b.lo, c.lo)
         lo2 = muladd(a, b.hi, c.lo)
-        round_down(Base.FastMath.min_fast(lo1, lo2))
+        round_down(min(lo1, lo2))
     end
     hi = let
         hi1 = muladd(a, b.lo, c.hi)
         hi2 = muladd(a, b.hi, c.hi)
-        round_up(Base.FastMath.max_fast(hi1, hi2))
+        round_up(max(hi1, hi2))
     end
     return Interval(lo, hi)
 end
