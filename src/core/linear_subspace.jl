@@ -196,14 +196,20 @@ Base.copy(A::IntrinsicDescription{T}) where {T} =
 
 Base.broadcastable(A::IntrinsicDescription) = Ref(A)
 
-function IntrinsicDescription(E::ExtrinsicDescription{T})::IntrinsicDescription{T} where {T}
-    svd = LA.svd(E.A; full = true)
-    m = size(E.A, 1)
+IntrinsicDescription(E::ExtrinsicDescription{T}) where {T} =
+    solution_space(E.A, E.b)
+
+# The intrinsic description of `{x | M x = c}` for any full-rank rows `M`: the SVD
+# gives an orthonormal kernel basis and the minimum-norm offset whether or not the
+# rows are orthonormal.
+function solution_space(M::Matrix{T}, c::Vector{T})::IntrinsicDescription{T} where {T}
+    svd = LA.svd(M; full = true)
+    m = size(M, 1)
     A = Matrix((@view svd.Vt[(m + 1):end, :])')
-    b = if all_entries_zero(E.b)
-        zeros(eltype(E.b), size(A, 1))
+    b = if all_entries_zero(c)
+        zeros(eltype(c), size(A, 1))
     else
-        svd \ E.b
+        svd \ c
     end
     return IntrinsicDescription(A, b)
 end

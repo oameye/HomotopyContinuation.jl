@@ -942,9 +942,9 @@ function is_contained(
                 ExtrinsicDescription(Ax, zeros(ComplexF64, cY); orthonormal = true),
             )
         else
-            L_x = LinearSubspace(
-                ExtrinsicDescription(A, A * xc; orthonormal = true),
-            )
+            # The structured rows are not orthonormal; the homotopy reads only
+            # the intrinsic description, which the SVD makes exact for them.
+            L_x = LinearSubspace(solution_space(A, A * xc))
         end
         set_subspaces!(Hom, LY, L_x)
         rad = max(atol, LA.norm(xc, Inf) * rtol)
