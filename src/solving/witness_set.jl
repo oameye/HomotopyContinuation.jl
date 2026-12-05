@@ -169,6 +169,9 @@ bound on the dimension of `V(F)`.
 corank(F::System, rng::Random.AbstractRNG = Random.default_rng())::Int =
     nvariables(F) - LA.rank(F; rng = rng)
 
+# The solvers that intersect with a subspace by solving the sliced system.
+const SliceSolver = Union{TotalDegree, Polyhedral}
+
 """
     Witness(; dim, codim, solver, options...)
 
@@ -189,7 +192,7 @@ witness set may be incomplete; [`trace_test`](@ref) checks a witness set afterwa
 """
 # `-1` marks an unset dimension: both unset means the dimension is estimated from
 # the rank of the system.
-struct Witness{S <: Union{TotalDegree, Polyhedral, Monodromy}} <: AbstractAlgorithm
+struct Witness{S <: Union{SliceSolver, Monodromy}} <: AbstractAlgorithm
     common::CommonOptions
     dim::Int
     codim::Int
@@ -203,7 +206,7 @@ function Witness(;
         endgame_options::EndgameOptions = EndgameOptions(),
         seed::UInt32 = rand(Random.RandomDevice(), UInt32),
         show_progress::Bool = true,
-        solver::Union{TotalDegree, Polyhedral, Monodromy} = TotalDegree(;
+        solver::Union{SliceSolver, Monodromy} = TotalDegree(;
             tracker_options = tracker_options, endgame_options = endgame_options,
             seed = seed, show_progress = show_progress,
         ),
@@ -261,7 +264,7 @@ function witness_init(
         F::System,
         L::LinearSubspace,
         rng::Random.MersenneTwister,
-        alg::Witness,
+        alg::Witness{<:SliceSolver},
         exec::AbstractExecutor,
     )::Vector{Vector{ComplexF64}}
     chart = witness_geometry(F, L) == Geometry.PROJECTIVE ?
@@ -366,7 +369,7 @@ W = solve(F, Witness())   # Witness set for dimension 1 of degree 2
 """
 function solve(
         F::Union{System, PolynomialInput},
-        alg::Witness,
+        alg::Witness{<:SliceSolver},
         exec::AbstractExecutor = Threaded(),
     )::WitnessSet
     F = as_system(F)
@@ -424,7 +427,7 @@ end
 function solve(
         F::Union{System, PolynomialInput},
         L::LinearSubspace,
-        alg::Witness,
+        alg::Witness{<:SliceSolver},
         exec::AbstractExecutor = Threaded(),
     )::WitnessSet
     F = as_system(F)
@@ -432,9 +435,21 @@ function solve(
     return witness_set(F, L, Random.MersenneTwister(algorithm_seed(alg)), alg, exec)
 end
 
+# Loops need a point on the given subspace to start from.
+solve(
+    ::Union{System, PolynomialInput}, ::LinearSubspace, ::Witness{<:Monodromy},
+    ::AbstractExecutor = Threaded(),
+) = throw(
+    ArgumentError(
+        "`Witness` with a `Monodromy` solver draws its own subspace. To intersect " *
+            "with a given subspace `L` from known points, use " *
+            "`solve(F, sols, L, Monodromy())`.",
+    ),
+)
+
 function witness_set(
         F::System, L::LinearSubspace, rng::Random.MersenneTwister,
-        alg::Witness, exec::AbstractExecutor,
+        alg::Witness{<:SliceSolver}, exec::AbstractExecutor,
     )::WitnessSet
     return WitnessSet(F, L, witness_init(F, L, rng, alg, exec))
 end
