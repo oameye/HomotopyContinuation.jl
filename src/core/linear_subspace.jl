@@ -406,9 +406,6 @@ ambient_dimension(n)::Int = throw(
     ),
 )
 
-subspace_eltype(::Type{T}, ::Unspecified) where {T} = T
-subspace_eltype(::Type{T}, x::AbstractVector) where {T} = float(eltype(x))
-
 """
     rand_subspace([rng], [T::Type], n; dim | codim, linear = false, through)
 
@@ -442,9 +439,15 @@ rand_subspace(
     rng::Random.AbstractRNG, n;
     dim = Unspecified(), codim = Unspecified(), linear::Bool = false,
     through = Unspecified(),
-) = rand_subspace(
-    rng, subspace_eltype(ComplexF64, through), n;
-    dim = dim, codim = codim, linear = linear, through = through,
+) = rand_subspace_through(rng, n, dim, codim, linear, through)
+
+# The element type follows the point when one is given.
+rand_subspace_through(rng::Random.AbstractRNG, n, dim, codim, linear::Bool, ::Unspecified) =
+    rand_subspace(rng, ComplexF64, n; dim = dim, codim = codim, linear = linear)
+rand_subspace_through(
+    rng::Random.AbstractRNG, n, dim, codim, linear::Bool, x::AbstractVector{S},
+) where {S} = rand_subspace(
+    rng, float(S), n; dim = dim, codim = codim, linear = linear, through = x,
 )
 rand_subspace(
     ::Type{T}, n;

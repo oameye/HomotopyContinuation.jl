@@ -28,7 +28,7 @@ using HomotopyContinuation:
     System, LinearSubspace, slice, nparameters, parameters,
     InstructionSequence, Interpreter, execute!, instruction_sequences,
     newton, NewtonCache, solution, accuracy, residual,
-    Result, PathResult, MonodromyResult, AbstractSolutionResult,
+    PathResult, MonodromyResult, AbstractSolutionResult,
     AbstractCertifiedSolutions, AbstractCertifiedCandidate, AddSolutionCode,
     ResultIterator, selection, restrict, is_success,
     foreach_path, replay_ntasks,
