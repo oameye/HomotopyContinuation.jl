@@ -89,7 +89,7 @@ struct ExtendedSolutionCertificate <: AbstractSolutionCertificate
 end
 
 # Sentinel enclosure marking an uncertified certificate.
-_empty_acb() = AcbMatrix(0, 0)
+empty_acb() = AcbMatrix(0, 0)
 
 """
     solution_candidate(certificate::AbstractSolutionCertificate)
@@ -169,7 +169,7 @@ certificate_index(C::AbstractSolutionCertificate)::Int = C.index
 
 # The same certificate under another index, for a caller that learns the index only
 # after certifying. The enclosures are shared, not copied.
-_with_index(C::AbstractSolutionCertificate, index::Int) =
+with_index(C::AbstractSolutionCertificate, index::Int) =
     with_fields(C, (index = index,))
 
 """
@@ -618,7 +618,7 @@ AcbCertCache(F::System; prec::Int = 128) =
     AcbCertCache(F._interp_f64.sequence, F._interp_jac.sequence, first(size(F)); prec = prec)
 
 # Re-view an `AcbRefMatrix` at a new working precision, sharing the underlying data.
-_setprec(A::AcbRefMatrix, p::Int) = Base.setprecision(A, p)
+setprec(A::AcbRefMatrix, p::Int) = Base.setprecision(A, p)
 
 """
     set_arb_precision!(cache::AcbCertCache, p::Int)
@@ -628,15 +628,15 @@ Raise the working precision of every Arb buffer and interpreter tape to `p`.
 function set_arb_precision!(cache::AcbCertCache, p::Int)
     cache.prec == p && return cache
     cache.prec = p
-    cache.C = _setprec(cache.C, p)
-    cache.r₀ = _setprec(cache.r₀, p)
-    cache.Δx₀ = _setprec(cache.Δx₀, p)
-    cache.x̃₀ = _setprec(cache.x̃₀, p)
-    cache.x₀ = _setprec(cache.x₀, p)
-    cache.x₁ = _setprec(cache.x₁, p)
-    cache.J_x₀ = _setprec(cache.J_x₀, p)
-    cache.M = _setprec(cache.M, p)
-    cache.δx = _setprec(cache.δx, p)
+    cache.C = setprec(cache.C, p)
+    cache.r₀ = setprec(cache.r₀, p)
+    cache.Δx₀ = setprec(cache.Δx₀, p)
+    cache.x̃₀ = setprec(cache.x̃₀, p)
+    cache.x₀ = setprec(cache.x₀, p)
+    cache.x₁ = setprec(cache.x₁, p)
+    cache.J_x₀ = setprec(cache.J_x₀, p)
+    cache.M = setprec(cache.M, p)
+    cache.δx = setprec(cache.δx, p)
     setprecision!(cache.eval_interpreter, p)
     setprecision!(cache.jac_interpreter, p)
     return cache
@@ -677,7 +677,7 @@ mutable struct CertificationCache
     const seq_eval::InstructionSequence
     const seq_jac::InstructionSequence
     const m::Int
-    # Arbitrary-precision fallback state, initialized lazily (see `_arb`).
+    # Arbitrary-precision fallback state, initialized lazily (see `arb_cert_cache`).
     arb::AcbCertCache
 
     function CertificationCache(
@@ -724,20 +724,20 @@ function CertificationCache(F::System)
 end
 
 """
-    _arb(cache::CertificationCache) -> AcbCertCache
+    arb_cert_cache(cache::CertificationCache) -> AcbCertCache
 
 Return the arbitrary-precision fallback state, building it on first use. Each
 `CertificationCache` is used by a single task, so this lazy initialization is
 not shared across threads.
 """
-function _arb(cache::CertificationCache)::AcbCertCache
+function arb_cert_cache(cache::CertificationCache)::AcbCertCache
     isdefined(cache, :arb) || (cache.arb = AcbCertCache(cache.seq_eval, cache.seq_jac, cache.m))
     return cache.arb
 end
 
 # `ntasks` caches, one per task, since `certify_solution` mutates a cache's
 # buffers. The caller's own cache is reused as the first rather than discarded.
-function _cache_set(
+function cache_set(
         F::System, cache::CertificationCache, ntasks::Int,
     )::Vector{CertificationCache}
     caches = CertificationCache[cache]
@@ -750,7 +750,7 @@ end
 # A task takes whichever cache is free rather than owning one by index, so they are
 # handed out through a channel. Cheap enough to rebuild per threaded region, which
 # is what lets one cache set serve several of them.
-function _cache_pool(caches::Vector{CertificationCache})::Channel{CertificationCache}
+function cache_pool(caches::Vector{CertificationCache})::Channel{CertificationCache}
     pool = Channel{CertificationCache}(length(caches))
     for cache in caches
         put!(pool, cache)
@@ -785,12 +785,12 @@ function all2(f::F, a::AbstractVector, b::AbstractVector) where {F}
 end
 
 # Evaluate an interval interpreter with correct parameter arity.
-Base.@propagate_inbounds function _exec_eval!(
+Base.@propagate_inbounds function exec_eval!(
         u, I::Interpreter, x, p::AbstractVector,
     )
     return isempty(I.sequence.parameters_range) ? execute!(u, I, x) : execute!(u, I, x, p)
 end
-Base.@propagate_inbounds function _exec_jac!(
+Base.@propagate_inbounds function exec_jac!(
         u, U, I::Interpreter, x, p::AbstractVector,
     )
     return isempty(I.sequence.parameters_range) ? execute!(u, U, I, x) :
@@ -821,7 +821,7 @@ function ε_inflation_krawczyk(
 
     ix̃₀ .= IComplexF64.(x̃₀)
     # r₀ = F(ix̃₀)
-    _exec_eval!(r₀, cert_cache.eval_interpreter_F64, ix̃₀, ip)
+    exec_eval!(r₀, cert_cache.eval_interpreter_F64, ix̃₀, ip)
     # Δx₀ = C * r₀
     sqr_mul!(Δx₀, C, r₀)
 
@@ -835,7 +835,7 @@ function ε_inflation_krawczyk(
         )
     end
 
-    _exec_jac!(cert_cache.u_scratch, J_x₀, cert_cache.jac_interpreter_F64, x₀, ip)
+    exec_jac!(cert_cache.u_scratch, J_x₀, cert_cache.jac_interpreter_F64, x₀, ip)
 
     # x₁ = (x̃₀ - Δx₀) - (C * J(x₀) - I) * (x₀ - x̃₀)
     sqr_mul!(M, C, J_x₀)
@@ -872,7 +872,7 @@ end
 # branch, which forced a `Union` return and broke inference.
 
 # Build a certified Float64 certificate from Krawczyk data at 53-bit precision.
-function _float64_certificate(
+function float64_certificate(
         ::Type{SolutionCertificate},
         candidate::Vector{ComplexF64}, is_real::Bool, is_complex_sol::Bool, index::Int,
         x₀::Vector{IComplexF64}, x₁::Vector{IComplexF64}, x̃₀::AbstractVector,
@@ -883,7 +883,7 @@ function _float64_certificate(
         AcbMatrix(x₁; prec = 53), collect(mid.(x₁)),
     )
 end
-function _float64_certificate(
+function float64_certificate(
         ::Type{ExtendedSolutionCertificate},
         candidate::Vector{ComplexF64}, is_real::Bool, is_complex_sol::Bool, index::Int,
         x₀::Vector{IComplexF64}, x₁::Vector{IComplexF64}, x̃₀::AbstractVector,
@@ -898,7 +898,7 @@ end
 
 # Build a certified Arb certificate. `x̃₀_ref`/`C_ref` are only copied into an
 # `AcbMatrix` for the extended variant, so the plain variant pays nothing.
-function _arb_certificate(
+function arb_certificate(
         ::Type{SolutionCertificate},
         candidate::Vector{ComplexF64}, is_real::Bool, is_complex_sol::Bool, index::Int,
         prec::Int, x₀::AcbMatrix, x₁::AcbMatrix,
@@ -908,7 +908,7 @@ function _arb_certificate(
         candidate, true, is_real, is_complex_sol, index, prec, x₁, sol,
     )
 end
-function _arb_certificate(
+function arb_certificate(
         ::Type{ExtendedSolutionCertificate},
         candidate::Vector{ComplexF64}, is_real::Bool, is_complex_sol::Bool, index::Int,
         prec::Int, x₀::AcbMatrix, x₁::AcbMatrix,
@@ -921,12 +921,12 @@ function _arb_certificate(
 end
 
 # Build an uncertified (failed) certificate with sentinel enclosures.
-_uncertified_certificate(::Type{SolutionCertificate}, candidate::Vector{ComplexF64}, index::Int, prec::Int) =
-    SolutionCertificate(candidate, false, false, false, index, prec, _empty_acb(), ComplexF64[])
-_uncertified_certificate(::Type{ExtendedSolutionCertificate}, candidate::Vector{ComplexF64}, index::Int, prec::Int) =
+uncertified_certificate(::Type{SolutionCertificate}, candidate::Vector{ComplexF64}, index::Int, prec::Int) =
+    SolutionCertificate(candidate, false, false, false, index, prec, empty_acb(), ComplexF64[])
+uncertified_certificate(::Type{ExtendedSolutionCertificate}, candidate::Vector{ComplexF64}, index::Int, prec::Int) =
     ExtendedSolutionCertificate(
     candidate, false, false, false, index, prec,
-    _empty_acb(), _empty_acb(), _empty_acb(), _empty_acb(), ComplexF64[],
+    empty_acb(), empty_acb(), empty_acb(), empty_acb(), ComplexF64[],
 )
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -974,7 +974,7 @@ function certify_solution(
 
     # C ≈ J(x̃₀)⁻¹, computed in place into the pre-allocated `C_C64` buffer
     # (`inv(J)` would allocate a fresh matrix per solution).
-    _exec_jac!(cert_cache.u_C64, cert_cache.J_C64, cert_cache.jac_interpreter_C64, x̃₀, params_c64)
+    exec_jac!(cert_cache.u_C64, cert_cache.J_C64, cert_cache.jac_interpreter_C64, x̃₀, params_c64)
     C = cert_cache.C_C64
     copyto!(C, cert_cache.J_C64)
     J_lu = LinearAlgebra.lu!(C; check = false)
@@ -983,7 +983,7 @@ function certify_solution(
     # handing over every endpoint of a solve, not only the nonsingular ones, hits
     # this: an endpoint at a condition number past 1/eps has an exact zero pivot.
     LinearAlgebra.issuccess(J_lu) ||
-        return _uncertified_certificate(CertT, candidate, index, 53)
+        return uncertified_certificate(CertT, candidate, index, 53)
     LinearAlgebra.inv!(J_lu)
 
     certified, x₁, x₀, is_real = ε_inflation_krawczyk(x̃₀, cert_params, C, cert_cache)
@@ -992,7 +992,7 @@ function certify_solution(
     if certified
         is_complex_sol = any(xi -> !(0.0 in imag(xi)), x₁)
         is_complex_sol && (is_real = false)
-        return _float64_certificate(
+        return float64_certificate(
             CertT, candidate, is_real, is_complex_sol, index, x₀, x₁, x̃₀, C,
         )
     end
@@ -1010,7 +1010,7 @@ end
 
 # Boundary: resolve the runtime `extended_certificate` flag to a concrete
 # certificate type once, then dispatch to the type-stable implementation.
-function _certify(
+function certify_candidates(
         F::System,
         solution_candidates::AbstractVector{<:AbstractVector{<:Number}},
         p::Union{Nothing, CertificationParameters},
@@ -1020,10 +1020,10 @@ function _certify(
     )
     CertT = alg.extended_certificate ? ExtendedSolutionCertificate :
         SolutionCertificate
-    return _certify_impl(F, solution_candidates, p, cache, CertT, alg, exec)
+    return certify_impl(F, solution_candidates, p, cache, CertT, alg, exec)
 end
 
-function _certify_impl(
+function certify_impl(
         F::System,
         solution_candidates::AbstractVector{<:AbstractVector{<:Number}},
         p::Union{Nothing, CertificationParameters},
@@ -1051,7 +1051,7 @@ function _certify_impl(
     if exec isa Threaded && exec.ntasks > 1 && N > 1
         plock = ReentrantLock()
         nt = min(exec.ntasks, N)
-        pool = _cache_pool(_cache_set(F, cache, nt))
+        pool = cache_pool(cache_set(F, cache, nt))
         @tasks for i in 1:N
             @set ntasks = nt
             @local task_cache = take!(pool)
@@ -1131,7 +1131,7 @@ function certify(
         cache::CertificationCache = CertificationCache(F),
     )
     cert_params = certification_parameters(p; prec = alg.max_precision)
-    return _certify(F, X, cert_params, cache, alg, exec)
+    return certify_candidates(F, X, cert_params, cache, alg, exec)
 end
 
 function certify(
@@ -1337,7 +1337,7 @@ stats(d::DistinctCertifiedSolutions) = (
     not_certified = nnotcertified(d),
 )
 
-function _record_add_solution!(
+function record_add_solution!(
         d::DistinctCertifiedSolutions, status::AddSolutionCode.T,
     )
     Threads.atomic_add!(d.stats.processed, 1)
@@ -1380,7 +1380,7 @@ function add_solution!(
         max_precision::Int = 256,
         refine_solution::Bool = true,
     )
-    added, status, representative, cert = _add_solution!(
+    added, status, representative, cert = add_solution_certificate!(
         d, sol, index, cache, max_precision, refine_solution,
     )
     return (added, status, representative, isnothing(cert) ? nothing : solution_approximation(cert))
@@ -1390,7 +1390,7 @@ end
 # discard it, and `solution_approximation` allocates a vector per call. The two
 # options are positional: this runs once per solution, and the keywords belong to
 # the `add_solution!` boundary above.
-function _add_solution!(
+function add_solution_certificate!(
         d::DistinctCertifiedSolutions{S, P, C},
         sol::AbstractVector{<:Number},
         index::Integer,
@@ -1398,20 +1398,20 @@ function _add_solution!(
         max_precision::Int,
         refine_solution::Bool,
     ) where {S, P, C}
-    status, representative, cert = _certify_candidate!(
+    status, representative, cert = certify_candidate!(
         d, convert(Vector{ComplexF64}, sol), cache, index, max_precision, refine_solution,
     )
     status == AddSolutionCode.CERTIFIED_DISTINCT ||
         return (false, status, representative, nothing)
-    status, representative, stored = _file_certificate!(d, cert::C, index)
+    status, representative, stored = file_certificate!(d, cert::C, index)
     return (status == AddSolutionCode.CERTIFIED_DISTINCT, status, representative, stored)
 end
 
-# The two halves of `_add_solution!`, split at the certification so that a caller
+# The two halves of `add_solution_certificate!`, split at the certification so that a caller
 # holding a lock of its own can certify outside it and file the result inside it.
 # Such a caller learns the index only at filing and certifies under `0`; one that
 # knows it up front passes it here and files without a rewrite.
-function _certify_candidate!(
+function certify_candidate!(
         d::DistinctCertifiedSolutions{S, P, C},
         s::Vector{ComplexF64},
         cache::CertificationCache,
@@ -1422,7 +1422,7 @@ function _certify_candidate!(
     Base.@lock d.access_lock begin
         certᵢ = guaranteed_duplicate_certificate(d.distinct, s)
         if !isnothing(certᵢ)
-            _record_add_solution!(d, AddSolutionCode.DUPLICATE)
+            record_add_solution!(d, AddSolutionCode.DUPLICATE)
             return (AddSolutionCode.DUPLICATE, certificate_index(certᵢ), nothing)
         end
     end
@@ -1433,19 +1433,19 @@ function _certify_candidate!(
         max_precision, refine_solution,
     )
     if !is_certified(cert)
-        _record_add_solution!(d, AddSolutionCode.NOT_CERTIFIED)
+        record_add_solution!(d, AddSolutionCode.NOT_CERTIFIED)
         return (AddSolutionCode.NOT_CERTIFIED, 0, nothing)
     end
     return (AddSolutionCode.CERTIFIED_DISTINCT, 0, cert)
 end
 
-function _file_certificate!(
+function file_certificate!(
         d::DistinctCertifiedSolutions{S, P, C}, cert::C, index::Integer,
     ) where {S, P, C}
-    stored = certificate_index(cert) == index ? cert : _with_index(cert, Int(index))
+    stored = certificate_index(cert) == index ? cert : with_index(cert, Int(index))
     Base.@lock d.access_lock begin
         added, certⱼ = add_certificate!(d.distinct, stored)
-        _record_add_solution!(
+        record_add_solution!(
             d, added ? AddSolutionCode.CERTIFIED_DISTINCT : AddSolutionCode.DUPLICATE,
         )
         return added ?
@@ -1482,7 +1482,7 @@ function Base.merge!(
     for cert in certificates(src)
         Base.@lock dest.access_lock begin
             added, _ = add_certificate!(dest.distinct, cert)
-            _record_add_solution!(
+            record_add_solution!(
                 dest,
                 added ? AddSolutionCode.CERTIFIED_DISTINCT : AddSolutionCode.DUPLICATE,
             )
@@ -1533,12 +1533,12 @@ function distinct_certified_solutions!(
         plock = ReentrantLock()
         @tasks for i in eachindex(S)
             @local cache = CertificationCache(d.system)
-            _add_solution!(d, S[i], i, cache, max_precision, refine_solution)
+            add_solution_certificate!(d, S[i], i, cache, max_precision, refine_solution)
             progress === nothing || (@lock plock ProgressMeter.next!(progress))
         end
     else
         for (i, sol) in enumerate(S)
-            _add_solution!(d, sol, i, d.cache, max_precision, refine_solution)
+            add_solution_certificate!(d, sol, i, d.cache, max_precision, refine_solution)
             progress === nothing || ProgressMeter.next!(progress)
         end
     end

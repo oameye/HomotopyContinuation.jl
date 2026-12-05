@@ -26,7 +26,7 @@ mutable struct MonodromyCertifiedSolutions{
     const caches_lock::ReentrantLock
 end
 
-_distinct_accumulator(
+distinct_accumulator(
     F::System, p::Union{Nothing, Vector{ComplexF64}}, max_precision::Int,
 ) = DistinctCertifiedSolutions(F, p; max_precision = max_precision)
 
@@ -34,19 +34,19 @@ function HomotopyContinuation.monodromy_certified_solutions(
         F::System, p::Union{Nothing, Vector{ComplexF64}}, max_precision::Int,
         refine_solution::Bool,
     )
-    distinct = _distinct_accumulator(F, p, max_precision)
+    distinct = distinct_accumulator(F, p, max_precision)
     return MonodromyCertifiedSolutions(
         p, max_precision, refine_solution, distinct,
         FSVec{ComplexF64}(isnothing(p) ? ComplexF64[] : p),
         # The accumulator's own cache serves the first task, so a serial run
         # allocates none of its own. A cache is scratch for a fixed system, so
         # the caches survive `empty!`.
-        _initial_caches(distinct.cache), ReentrantLock(),
+        initial_caches(distinct.cache), ReentrantLock(),
     )
 end
 
 function Base.empty!(d::MonodromyCertifiedSolutions)
-    d.distinct = _distinct_accumulator(
+    d.distinct = distinct_accumulator(
         d.distinct.system, d.parameters, d.max_precision,
     )
     return d
@@ -56,7 +56,7 @@ Base.show(io::IO, d::MonodromyCertifiedSolutions) = print(
     io, "MonodromyCertifiedSolutions with ", length(d.distinct), " distinct solutions",
 )
 
-function _initial_caches(first::CertificationCache)
+function initial_caches(first::CertificationCache)
     caches = Vector{Union{Nothing, CertificationCache}}(nothing, Threads.nthreads())
     caches[1] = first
     return caches
@@ -73,7 +73,7 @@ function HomotopyContinuation.monodromy_size_caches!(
     return nothing
 end
 
-function _task_cache(d::MonodromyCertifiedSolutions, tid::Int)::CertificationCache
+function thread_cache(d::MonodromyCertifiedSolutions, tid::Int)::CertificationCache
     tid <= length(d.caches) ||
         HomotopyContinuation.monodromy_size_caches!(d, tid)
     cache = d.caches[tid]
@@ -88,7 +88,7 @@ end
 # the update norm and the residual, and the workspace it factorized supplies the
 # condition estimate, all three the quantities core's own accessors name. The
 # update is discarded, so the point stays the midpoint of the proven enclosure.
-function _certified_diagnostics(
+function certified_diagnostics(
         d::MonodromyCertifiedSolutions, x::Vector{ComplexF64}, cache::CertificationCache,
     )::CertifiedEndpoint
     step = newton_iterate(
@@ -125,8 +125,8 @@ end
 function HomotopyContinuation.monodromy_certify_candidate(
         d::MonodromyCertifiedSolutions{P, D}, sol::Vector{ComplexF64}, tid::Int,
     ) where {P, C, D <: DistinctCertifiedSolutions{<:System, <:Any, C}}
-    cache = _task_cache(d, tid)
-    status, representative, cert = _certify_candidate!(
+    cache = thread_cache(d, tid)
+    status, representative, cert = certify_candidate!(
         d.distinct, sol, cache, 0, d.max_precision, d.refine_solution,
     )
     return MonodromyCandidate{C}(status, representative, cert, cache)
@@ -141,8 +141,8 @@ function HomotopyContinuation.monodromy_file_certified!(
     ) where {P, C, D <: DistinctCertifiedSolutions{<:System, <:Any, C}}
     cert = candidate.certificate
     cert === nothing && return (candidate.status, candidate.representative, nothing)
-    status, representative, stored = _file_certificate!(d.distinct, cert, index)
+    status, representative, stored = file_certificate!(d.distinct, cert, index)
     stored === nothing && return (status, representative, nothing)
     midpoint = solution_approximation(stored)::Vector{ComplexF64}
-    return (status, representative, _certified_diagnostics(d, midpoint, candidate.cache))
+    return (status, representative, certified_diagnostics(d, midpoint, candidate.cache))
 end

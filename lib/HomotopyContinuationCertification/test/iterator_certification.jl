@@ -10,7 +10,7 @@ using HomotopyContinuationCertification:
     nreal_certified, ncomplex_certified, nnotcertified, ndistinct_certified,
     ndistinct_real_certified, ndistinct_complex_certified, nleaves, max_leaf_size,
     oversized_leaves, unsplittable_leaves, nleaf_splits,
-    BSPLeafEntry, _build_partition, _ensure_leaf!, _inside
+    BSPLeafEntry, build_partition, ensure_leaf!, inside
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Certification of a `ResultIterator`: the solutions are filed into a binary
@@ -223,15 +223,15 @@ end
     # Two enclosures touching exactly at a cut can enclose the same solution, so
     # that cut may not separate them: filing either one merges the leaves it
     # touches, and both end up in the leaf that is certified jointly.
-    bsp = _build_partition([0.0])
+    bsp = build_partition([0.0])
     by_leaf = Dict{Float64, Vector{BSPLeafEntry}}()
 
-    @test _ensure_leaf!(bsp, by_leaf, -1.0, 0.0) == 1
-    @test _ensure_leaf!(bsp, by_leaf, 0.0, 1.0) == 1
+    @test ensure_leaf!(bsp, by_leaf, -1.0, 0.0) == 1
+    @test ensure_leaf!(bsp, by_leaf, 0.0, 1.0) == 1
     @test length(bsp) == 1
     # The check a re-tracked leaf is held to is the same convention.
-    @test !_inside(BSPLeafEntry(1, -1.0, 0.0), -1.0, 0.0)
-    @test _inside(BSPLeafEntry(1, -1.0, 0.0), -1.0, 1.0)
+    @test !inside(BSPLeafEntry(1, -1.0, 0.0), -1.0, 0.0)
+    @test inside(BSPLeafEntry(1, -1.0, 0.0), -1.0, 1.0)
 end
 
 @testset "iterator certification: threaded agrees with serial" begin

@@ -106,7 +106,7 @@ function extended_prec_certify_solution(
         ::Type{CertT},
         max_precision::Int,
     ) where {CertT <: AbstractSolutionCertificate}
-    arb = _arb(cert_cache)
+    arb = arb_cert_cache(cert_cache)
     n = size(C, 1)
 
     prec = 128
@@ -137,7 +137,7 @@ function extended_prec_certify_solution(
             )
             is_complex_sol && (is_real = false)
             solution = ComplexF64[ComplexF64(Arblib.ref(x₁, i, 1)) for i in 1:n]
-            return _arb_certificate(
+            return arb_certificate(
                 CertT, solution_candidate, is_real, is_complex_sol, index, prec,
                 x₀, x₁, arb.x̃₀, arb.C, solution,
             )
@@ -149,5 +149,5 @@ function extended_prec_certify_solution(
     end
 
     # Certification failed at every attempted precision.
-    return _uncertified_certificate(CertT, solution_candidate, index, prec)
+    return uncertified_certificate(CertT, solution_candidate, index, prec)
 end
