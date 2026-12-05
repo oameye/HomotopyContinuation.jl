@@ -1,7 +1,5 @@
 ## support.jl — extract support (exponent matrices) and coefficients from expressions.
 
-# `exponents_coefficients` expands an `Expression` into one term per monomial, in the
-# column order `td_order_perm` produces.
 """
     support_coefficients(polys, variables) → (supports, coefficients)
 
@@ -21,34 +19,6 @@ function support_coefficients(
         supports[k], coeffs[k] = exponents_coefficients(p, variables)
     end
     return supports, coeffs
-end
-
-"""
-    td_order_perm(S::Matrix{Int32}) → Vector{Int}
-
-Compute permutation that sorts support columns by descending total degree,
-with ties broken by descending lexicographic order of exponent vectors.
-"""
-function td_order_perm(S::Matrix{Int32})::Vector{Int}
-    ncols = size(S, 2)
-    nrows = size(S, 1)
-    return stable_sort!(
-        collect(1:ncols), (a, b) -> begin
-            sa = zero(Int32)
-            sb = zero(Int32)
-            @inbounds for i in 1:nrows
-                sa += S[i, a]
-                sb += S[i, b]
-            end
-            if sa != sb
-                return sa > sb
-            end
-            @inbounds for i in 1:nrows
-                S[i, a] != S[i, b] && return S[i, a] > S[i, b]
-            end
-            return false
-        end,
-    )
 end
 
 """

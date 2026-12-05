@@ -55,11 +55,3 @@ function Base.setindex!(
     Arblib.ref(A, i, j)[] = x
     return A
 end
-
-# Column `Acb` matrix to a `Vector{ComplexF64}` of midpoints. A named function
-# rather than a `Vector{ComplexF64}` constructor overload, which would be type
-# piracy (both types are foreign to this package).
-function acb_complex_vector(A::Union{Arblib.AcbMatrix, Arblib.AcbRefMatrix})
-    @assert size(A, 2) == 1
-    return ComplexF64[ComplexF64(Arblib.ref(A, i, 1)) for i in 1:size(A, 1)]
-end

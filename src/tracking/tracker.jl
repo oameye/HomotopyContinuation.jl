@@ -6,7 +6,6 @@
     TRACKER_SUCCESS
     TERMINATED_MAX_STEPS
     TERMINATED_ACCURACY_LIMIT
-    TERMINATED_ILL_CONDITIONED
     TERMINATED_INVALID_STARTVALUE
     TERMINATED_INVALID_STARTVALUE_SINGULAR_JACOBIAN
     TERMINATED_STEP_SIZE_TOO_SMALL
@@ -26,8 +25,6 @@ algorithm as `tracker_options`.
 * `extended_precision = true`: refine in double-double precision when double
   precision no longer resolves the path.
 * `min_step_size = 1e-48`: below this the path is declared failed.
-* `terminate_cond = 1e13`: condition-number estimate above which the path is
-  declared ill-conditioned.
 * `a = 0.125`: target accuracy of the Newton corrector; a smaller value corrects
   harder per step.
 * `β_a = 1.0`, `β_ω = 3.0`, `β_τ = 0.4`: safety factors trimming the step length
@@ -46,7 +43,6 @@ See [`DEFAULT_TRACKER_OPTIONS`](@ref), [`FAST_TRACKER_OPTIONS`](@ref) and
     max_initial_step_size::Float64 = Inf
     extended_precision::Bool = true
     min_step_size::Float64 = 1.0e-48
-    terminate_cond::Float64 = 1.0e13
     a::Float64 = 0.125
     β_a::Float64 = 1.0
     β_ω::Float64 = 3.0
@@ -297,13 +293,6 @@ function check_terminated!(
                 fast_abs(state.segment.t′ - state.segment.t) <=
                 2eps(fast_abs(state.segment.t))
             state.code = TrackerCode.TERMINATED_STEP_SIZE_TOO_SMALL
-            # NOTE: the ill-conditioned termination below is intentionally
-            # disabled. It would kill paths passing briefly through an
-            # ill-conditioned region (e.g. monodromy loops between two nearby
-            # positive-dimensional components), which should keep tracking under
-            # step-size/accuracy control. Enabling it made `decompose` lose paths.
-            # elseif state.last_steps_failed >= 3 && state.cond_J_ẋ > opts.terminate_cond
-            #     state.code = TrackerCode.TERMINATED_ILL_CONDITIONED
         end
     end
     return nothing

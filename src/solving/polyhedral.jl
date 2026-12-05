@@ -663,7 +663,6 @@ function init_polyhedral(
         max_initial_step_size = min(algorithm_tracker_options(alg).max_initial_step_size, 0.2),
         extended_precision = algorithm_tracker_options(alg).extended_precision,
         min_step_size = algorithm_tracker_options(alg).min_step_size,
-        terminate_cond = algorithm_tracker_options(alg).terminate_cond,
         a = algorithm_tracker_options(alg).a,
         β_a = algorithm_tracker_options(alg).β_a,
         β_ω = algorithm_tracker_options(alg).β_ω,

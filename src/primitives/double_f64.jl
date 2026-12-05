@@ -207,12 +207,10 @@ Base.big(x::DoubleF64) = big(x.hi) + big(x.lo)
 # Constants
 # ---------------------------------------------------------------------------
 
-const double_π = DoubleF64(pi)
 const double_2pi = DoubleF64(2 * BigFloat(Base.pi))
 const double_pi = DoubleF64(BigFloat(Base.pi))
 const double_pi2 = DoubleF64(BigFloat(Base.pi) * 0.5)
 const double_pi4 = DoubleF64(BigFloat(Base.pi) * 0.25)
-const double_pi16 = DoubleF64(BigFloat(Base.pi) * (1 / 16))
 const double_3pi4 = DoubleF64(BigFloat(Base.pi) * 0.75)
 const double_nan = DoubleF64(NaN, NaN)
 const double_inf = DoubleF64(Inf)
@@ -260,16 +258,6 @@ end
 # Subtraction
 # ---------------------------------------------------------------------------
 
-"""
-    wide_sub(a::Float64, b::Float64)
-
-Subtract two `Float64`s with `DoubleF64` precision.
-"""
-@inline function wide_sub(a::Float64, b::Float64)
-    hi, lo = two_diff(a, b)
-    return DoubleF64(hi, lo)
-end
-
 @inline function Base.:-(a::DoubleF64, b::Float64)
     hi, lo = two_diff(a.hi, b)
     lo += a.lo
@@ -298,16 +286,6 @@ Base.:-(a::DoubleF64) = DoubleF64(-a.hi, -a.lo)
 # Multiplication
 # ---------------------------------------------------------------------------
 
-"""
-    wide_mul(a::Float64, b::Float64)
-
-Multiply two `Float64`s with `DoubleF64` precision.
-"""
-@inline function wide_mul(a::Float64, b::Float64)
-    hi, lo = two_prod(a, b)
-    return DoubleF64(hi, lo)
-end
-
 @inline function Base.:*(a::DoubleF64, b::Float64)
     p1, p2 = two_prod(a.hi, b)
     p2 += a.lo * b
@@ -331,23 +309,6 @@ end
 # ---------------------------------------------------------------------------
 # Division
 # ---------------------------------------------------------------------------
-
-"""
-    wide_div(a::Float64, b::Float64)
-
-Divide two `Float64`s with `DoubleF64` precision.
-"""
-@inline function wide_div(a::Float64, b::Float64)
-    q1 = a / b
-    # Compute a - q1 * b
-    p1, p2 = two_prod(q1, b)
-    s, e = two_diff(a, p1)
-    e -= p2
-    # get next approximation
-    q2 = (s + e) / b
-    s, e = quick_two_sum(q1, q2)
-    return DoubleF64(s, e)
-end
 
 @inline function Base.:/(a::DoubleF64, b::Float64)
     q1 = a.hi / b
@@ -494,13 +455,6 @@ Base.:^(a::DoubleF64, p::Integer) = power_by_squaring(a, p)
     ax = a.hi * x
     return wide_add(ax, (a - square(ax)).hi * (x * 0.5))
 end
-
-"""
-    wide_sqrt(x::Float64)
-
-Convert `x` to a `DoubleF64` and compute `sqrt(x)`.
-"""
-wide_sqrt(a::Float64) = sqrt(DoubleF64(a))
 
 # ---------------------------------------------------------------------------
 # Comparison and equality

@@ -20,11 +20,6 @@
         output::Int32
     end
 
-    struct InvNotZero
-        arg_1::Int32
-        output::Int32
-    end
-
     struct InvSqr
         arg_1::Int32
         output::Int32
@@ -209,7 +204,6 @@ const EXEC_INSTRUCTION_SPECS = (
     (:Cb, OpType.OP_CB),
     (:Cos, OpType.OP_COS),
     (:Inv, OpType.OP_INV),
-    (:InvNotZero, OpType.OP_INV_NOT_ZERO),
     (:InvSqr, OpType.OP_INVSQR),
     (:Neg, OpType.OP_NEG),
     (:Sin, OpType.OP_SIN),

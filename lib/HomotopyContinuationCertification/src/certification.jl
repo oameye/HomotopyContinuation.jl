@@ -90,7 +90,6 @@ end
 
 # Sentinel enclosure marking an uncertified certificate.
 _empty_acb() = AcbMatrix(0, 0)
-_is_empty_acb(A::AcbMatrix) = size(A, 1) == 0
 
 """
     solution_candidate(certificate::AbstractSolutionCertificate)
@@ -187,13 +186,6 @@ Return the midpoint of the certified interval as a `Vector{ComplexF64}`, or
 `nothing` if the certificate is not certified.
 """
 solution_approximation(C::AbstractSolutionCertificate) = is_certified(C) ? C.solution : nothing
-
-"""
-    krawczyk_operator_parameters(cert::ExtendedSolutionCertificate)
-
-Return `(x = x̃, Y = Y)`, the Krawczyk operator parameters.
-"""
-krawczyk_operator_parameters(C::ExtendedSolutionCertificate) = (x = C.x̃, Y = C.Y)
 
 function Base.show(
         io::IO,
@@ -538,17 +530,6 @@ function guaranteed_duplicate_certificate(
     end
     return nothing
 end
-
-"""
-    is_solution_candidate_guaranteed_duplicate(distinct_sols, s)
-
-Return `true` when the point `s` is provably contained in the interval of an
-already-stored certificate, so it certifies a solution already accounted for.
-"""
-is_solution_candidate_guaranteed_duplicate(
-    distinct_sols::DistinctSolutionCertificates,
-    s::AbstractVector{ComplexF64},
-) = !isnothing(guaranteed_duplicate_certificate(distinct_sols, s))
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Certification parameters

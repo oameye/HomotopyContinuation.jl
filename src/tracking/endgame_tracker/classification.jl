@@ -54,13 +54,11 @@ function switch_to_singular!(eg::EndgameTracker, t::Float64)::Nothing
     tracker = eg.tracker
 
     state.in_singular_endgame = true
-    state.singular_start = t
     state.singular_steps = 0
     fill!(state.sample_times, 0.0)
     fill!(state.sample_conds, 0.0)
     fill!(state.prediction, zero(ComplexF64))
     fill!(state.prev_prediction, zero(ComplexF64))
-    state.prev_accuracy = Inf
     for s in state.samples
         fill!(s.data, zero(ComplexF64))
     end

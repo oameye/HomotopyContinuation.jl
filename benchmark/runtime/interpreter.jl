@@ -50,7 +50,9 @@ function benchmark_interpreter!(SUITE::BenchmarkGroup)
     SUITE["interpreter"]["jac_cyclic7"] = @benchmarkable execute!($u_cyc7, $U_cyc7, $I_jac7, $x_cyc7)
 
     # --- Taylor ---
-    I_taylor = sys_katsura._interp_t3
+    I_taylor = Interpreter(
+        Vector{TruncatedTaylorSeries{4, ComplexF64}}, sys_katsura._interp_f64.sequence,
+    )
     tx = TaylorVector{4, ComplexF64}(4)
     for i in 1:4
         tx[i] = ntuple(k -> randn(ComplexF64), Val(4))

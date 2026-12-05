@@ -23,11 +23,9 @@ function reset_state!(state::EndgameState)::Nothing
     end
     fill!(state.sample_times, 0.0)
     fill!(state.sample_conds, 0.0)
-    state.singular_start = NaN
     state.singular_steps = 0
     fill!(state.prediction, zero(ComplexF64))
     fill!(state.prev_prediction, zero(ComplexF64))
-    state.prev_accuracy = Inf
     fill!(state.best_singular, zero(ComplexF64))
     state.best_singular_accuracy = Inf
     state.best_singular_winding = 0
@@ -46,8 +44,6 @@ function tracker_code_to_endgame_code(code::TrackerCode.T)::EndgameCode.T
         return EndgameCode.TERMINATED_MAX_STEPS
     elseif code == TrackerCode.TERMINATED_ACCURACY_LIMIT
         return EndgameCode.TERMINATED_ACCURACY_LIMIT
-    elseif code == TrackerCode.TERMINATED_ILL_CONDITIONED
-        return EndgameCode.TERMINATED_ILL_CONDITIONED
     elseif code == TrackerCode.TERMINATED_INVALID_STARTVALUE
         return EndgameCode.TERMINATED_INVALID_STARTVALUE
     elseif code == TrackerCode.TERMINATED_INVALID_STARTVALUE_SINGULAR_JACOBIAN

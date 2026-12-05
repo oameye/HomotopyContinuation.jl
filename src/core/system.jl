@@ -46,11 +46,7 @@ struct System
     is_homogeneous::Bool
     _support_coefficients::LazyRef{SupportCoefficients}
     _interp_f64::Interpreter{Vector{ComplexF64}}
-    _interp_df64::Interpreter{Vector{ComplexDF64}}
     _interp_jac::Interpreter{Vector{ComplexF64}}
-    _interp_t1::Interpreter{Vector{TruncatedTaylorSeries{2, ComplexF64}}}
-    _interp_t2::Interpreter{Vector{TruncatedTaylorSeries{3, ComplexF64}}}
-    _interp_t3::Interpreter{Vector{TruncatedTaylorSeries{4, ComplexF64}}}
     compile_mode::CompileMode.T
 end
 
@@ -431,17 +427,10 @@ end
     seq_jac = lowered.seq_jac
 
     interp_f64 = Interpreter(Vector{ComplexF64}, seq_eval)
-    interp_df64 = Interpreter(Vector{ComplexDF64}, seq_eval)
     interp_jac = Interpreter(Vector{ComplexF64}, seq_jac)
-    interp_t1 = Interpreter(Vector{TruncatedTaylorSeries{2, ComplexF64}}, seq_eval)
-    interp_t2 = Interpreter(Vector{TruncatedTaylorSeries{3, ComplexF64}}, seq_eval)
-    interp_t3 = Interpreter(Vector{TruncatedTaylorSeries{4, ComplexF64}}, seq_eval)
 
     evaluator = build_mode_evaluator(
-        strategy, seq_eval, seq_jac,
-        interp_f64, interp_df64, interp_jac,
-        interp_t1, interp_t2, interp_t3,
-        neqs, nvars, nparams,
+        strategy, interp_f64, interp_jac, neqs, nvars, nparams,
     )
     M = compile_mode_of(strategy)
 
@@ -452,8 +441,7 @@ end
         evaluator, lowered.degrees, lowered.scales, nvars, nparams,
         lowered.variable_groups, lowered.group_degrees, lowered.is_homogeneous,
         LazyRef{SupportCoefficients}(),
-        interp_f64, interp_df64, interp_jac,
-        interp_t1, interp_t2, interp_t3,
+        interp_f64, interp_jac,
         M,
     )
 end
@@ -463,42 +451,32 @@ end
 @inline compile_mode_of(::CompiledAllCompile) = CompileMode.COMPILED_ALL
 
 function build_mode_evaluator(
-        ::InterpretedCompile, ::InstructionSequence, ::InstructionSequence,
-        interp_f64, interp_df64, interp_jac, interp_t1, interp_t2, interp_t3,
+        ::InterpretedCompile,
+        interp_f64::Interpreter{Vector{ComplexF64}},
+        interp_jac::Interpreter{Vector{ComplexF64}},
         neqs::Int, nvars::Int, nparams::Int,
     )::SystemEvaluator
+    seq_eval = interp_f64.sequence
     return build_system_evaluator(
-        interp_f64, interp_df64, interp_jac,
-        interp_t1, interp_t2, interp_t3,
+        interp_f64,
+        Interpreter(Vector{ComplexDF64}, seq_eval),
+        interp_jac,
+        Interpreter(Vector{TruncatedTaylorSeries{2, ComplexF64}}, seq_eval),
+        Interpreter(Vector{TruncatedTaylorSeries{3, ComplexF64}}, seq_eval),
+        Interpreter(Vector{TruncatedTaylorSeries{4, ComplexF64}}, seq_eval),
         neqs, nvars, nparams,
     )
 end
 
 function build_mode_evaluator(
-        mode::CompiledCompile, seq_eval::InstructionSequence,
-        seq_jac::InstructionSequence,
-        ::Interpreter{Vector{ComplexF64}}, interp_df64,
-        ::Interpreter{Vector{ComplexF64}}, interp_t1, interp_t2, interp_t3,
+        mode::Union{CompiledCompile, CompiledAllCompile},
+        interp_f64::Interpreter{Vector{ComplexF64}},
+        interp_jac::Interpreter{Vector{ComplexF64}},
         neqs::Int, nvars::Int, nparams::Int,
     )::SystemEvaluator
-    return build_compiled_evaluator(
-        mode, seq_eval, seq_jac, interp_df64,
-        build_taylor_fws(interp_t1, interp_t2, interp_t3),
-        neqs, nvars, nparams,
-    )
-end
-
-function build_mode_evaluator(
-        mode::CompiledAllCompile, seq_eval::InstructionSequence,
-        seq_jac::InstructionSequence,
-        ::Interpreter{Vector{ComplexF64}}, interp_df64,
-        ::Interpreter{Vector{ComplexF64}}, ::Interpreter, ::Interpreter, ::Interpreter,
-        neqs::Int, nvars::Int, nparams::Int,
-    )::SystemEvaluator
-    return build_compiled_evaluator(
-        mode, seq_eval, seq_jac, interp_df64, build_taylor_fws(seq_eval),
-        neqs, nvars, nparams,
-    )
+    return CompiledCloner(
+        mode, interp_f64.sequence, interp_jac.sequence, neqs, nvars, nparams,
+    )()
 end
 
 # One cloner per compile mode: the sequences are the whole recipe, the tapes

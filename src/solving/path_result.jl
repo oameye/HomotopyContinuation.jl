@@ -6,7 +6,6 @@
     PATH_AT_ZERO
     PATH_EXCESS_SOLUTION
     PATH_TERMINATED_ACCURACY
-    PATH_TERMINATED_ILL_CONDITIONED
     PATH_TERMINATED_MAX_STEPS
     PATH_TERMINATED_STEP_SIZE
     PATH_TERMINATED_INVALID_START
@@ -74,7 +73,7 @@ is_success(r::PathResult)::Bool = r.return_code == PathResultCode.PATH_SUCCESS
 
 Return how the path ended: `PathResultCode.PATH_SUCCESS`, `PATH_AT_INFINITY`,
 `PATH_AT_ZERO`, `PATH_EXCESS_SOLUTION`, or one of the `PATH_TERMINATED_*` codes
-for a failed path (`ACCURACY`, `ILL_CONDITIONED`, `MAX_STEPS`, `STEP_SIZE`,
+for a failed path (`ACCURACY`, `MAX_STEPS`, `STEP_SIZE`,
 `INVALID_START`, `INVALID_START_SINGULAR_JACOBIAN`).
 """
 return_code(r::PathResult)::PathResultCode.T = r.return_code
@@ -317,8 +316,6 @@ function tracker_code_to_path_code(code::TrackerCode.T)::PathResultCode.T
         return PathResultCode.PATH_TERMINATED_MAX_STEPS
     elseif code == TrackerCode.TERMINATED_ACCURACY_LIMIT
         return PathResultCode.PATH_TERMINATED_ACCURACY
-    elseif code == TrackerCode.TERMINATED_ILL_CONDITIONED
-        return PathResultCode.PATH_TERMINATED_ILL_CONDITIONED
     elseif code == TrackerCode.TERMINATED_INVALID_STARTVALUE
         return PathResultCode.PATH_TERMINATED_INVALID_START
     elseif code == TrackerCode.TERMINATED_INVALID_STARTVALUE_SINGULAR_JACOBIAN
@@ -343,8 +340,6 @@ function endgame_code_to_path_code(code::EndgameCode.T)::PathResultCode.T
         return PathResultCode.PATH_TERMINATED_MAX_STEPS
     elseif code == EndgameCode.TERMINATED_ACCURACY_LIMIT
         return PathResultCode.PATH_TERMINATED_ACCURACY
-    elseif code == EndgameCode.TERMINATED_ILL_CONDITIONED
-        return PathResultCode.PATH_TERMINATED_ILL_CONDITIONED
     elseif code == EndgameCode.TERMINATED_INVALID_STARTVALUE
         return PathResultCode.PATH_TERMINATED_INVALID_START
     elseif code == EndgameCode.TERMINATED_INVALID_STARTVALUE_SINGULAR_JACOBIAN

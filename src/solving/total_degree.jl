@@ -173,5 +173,3 @@ function total_degree_start_solutions(degrees::Vector{Int})::Vector{Vector{Compl
     end
     return result
 end
-
-total_degree_count(degrees::Vector{Int})::Int = prod(degrees)

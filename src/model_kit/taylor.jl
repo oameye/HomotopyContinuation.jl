@@ -322,12 +322,6 @@ end
     return taylor_op_mul(taylor_op_sqr(a), a)
 end
 
-# OP_INV_NOT_ZERO # a ≠ 0 ? 1/a : a
-@inline function taylor_op_inv_not_zero(a::TTS{N, T}) where {N, T}
-    iszero(a.val[1]) && return a
-    return taylor_op_inv(a)
-end
-
 # OP_INVSQR # 1 / a^2
 @inline function taylor_op_invsqr(a::TTS{N, T}) where {N, T}
     return taylor_op_inv(taylor_op_sqr(a))

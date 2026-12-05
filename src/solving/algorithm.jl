@@ -9,52 +9,23 @@
     AbstractAlgorithm
 
 Supertype of the algorithms [`solve`](@ref) dispatches on. Every subtype accepts
-the [`CommonOptions`](@ref) keywords alongside its own.
+the keywords `tracker_options`, `seed` and `show_progress` alongside its own, and
+every subtype except [`Monodromy`](@ref), which fixes its endgame, accepts
+`endgame_options`. They are stored as its [`CommonOptions`](@ref).
 """
 abstract type AbstractAlgorithm end
 
 """
-    CommonOptions(; tracker_options, endgame_options, seed, show_progress, tracker keywords...)
+    CommonOptions(tracker_options, endgame_options, seed, show_progress)
 
 The settings every algorithm carries: path-tracker and endgame options, the seed
 every random choice descends from, and whether to draw a progress bar.
-
-The [`TrackerOptions`](@ref) fields may be given directly instead of a pre-built
-`tracker_options`, so `CommonOptions(; max_steps = 500)` and
-`CommonOptions(; tracker_options = TrackerOptions(; max_steps = 500))` agree.
 """
 struct CommonOptions
     tracker_options::TrackerOptions
     endgame_options::EndgameOptions
     seed::UInt32
     show_progress::Bool
-end
-
-# The only place the flattened `TrackerOptions` keywords are spelled out. Every
-# algorithm takes a pre-built `tracker_options`, so none of them repeats this.
-function CommonOptions(;
-        tracker_options::TrackerOptions = TrackerOptions(),
-        endgame_options::EndgameOptions = EndgameOptions(),
-        seed::UInt32 = rand(Random.RandomDevice(), UInt32),
-        show_progress::Bool = true,
-        max_steps::Int = tracker_options.max_steps,
-        max_step_size::Float64 = tracker_options.max_step_size,
-        max_initial_step_size::Float64 = tracker_options.max_initial_step_size,
-        extended_precision::Bool = tracker_options.extended_precision,
-        min_step_size::Float64 = tracker_options.min_step_size,
-        terminate_cond::Float64 = tracker_options.terminate_cond,
-        a::Float64 = tracker_options.a,
-        β_a::Float64 = tracker_options.β_a,
-        β_ω::Float64 = tracker_options.β_ω,
-        β_τ::Float64 = tracker_options.β_τ,
-        strict_β_τ::Float64 = tracker_options.strict_β_τ,
-    )::CommonOptions
-    opts = TrackerOptions(;
-        max_steps, max_step_size, max_initial_step_size,
-        extended_precision, min_step_size, terminate_cond,
-        a, β_a, β_ω, β_τ, strict_β_τ,
-    )
-    return CommonOptions(opts, endgame_options, seed, show_progress)
 end
 
 """

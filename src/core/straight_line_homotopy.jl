@@ -24,8 +24,6 @@ struct StraightLineHomotopy <: AbstractHomotopy
     U_target::FSMat{ComplexF64}
     tx1::TaylorVector{2, ComplexF64}
     tx2::TaylorVector{3, ComplexF64}
-    dv_start::TaylorVector{4, ComplexF64}
-    dv_target::TaylorVector{4, ComplexF64}
 end
 
 function StraightLineHomotopy(
@@ -51,8 +49,6 @@ function StraightLineHomotopy(
         FSMat{ComplexF64}(zeros(ComplexF64, m, n)),
         TaylorVector{2, ComplexF64}(n),
         TaylorVector{3, ComplexF64}(n),
-        TaylorVector{4, ComplexF64}(m),
-        TaylorVector{4, ComplexF64}(m),
     )
 end
 

@@ -20,13 +20,12 @@
     Irreducibility
 
 Whether a [`WitnessSet`](@ref) has been shown to be irreducible:
-`Irreducibility.IRREDUCIBLE`, `Irreducibility.REDUCIBLE`, or
-`Irreducibility.UNKNOWN` before [`Decomposition`](@ref) has decided.
+`Irreducibility.IRREDUCIBLE`, or `Irreducibility.UNKNOWN` before
+[`Decomposition`](@ref) has decided.
 """
 @enumx Irreducibility::Int8 begin
     UNKNOWN
     IRREDUCIBLE
-    REDUCIBLE
 end
 
 """
@@ -117,9 +116,8 @@ codim(W::WitnessSet)::Int = dim(W.L)
 """
     is_irreducible(W::WitnessSet) -> Irreducibility.T
 
-`Irreducibility.IRREDUCIBLE` if `W` was computed to be irreducible,
-`Irreducibility.REDUCIBLE` if reducible, and `Irreducibility.UNKNOWN` if
-[`Decomposition`](@ref) has not decided.
+`Irreducibility.IRREDUCIBLE` if `W` was computed to be irreducible and
+`Irreducibility.UNKNOWN` if [`Decomposition`](@ref) has not decided.
 """
 is_irreducible(W::WitnessSet)::Irreducibility.T = W.irreducibility
 
