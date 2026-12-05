@@ -575,7 +575,7 @@ function init_polyhedral(
         support_system, start_coeffs, flat_start, flat_target,
         toric_opts, algorithm_tracker_options(alg), algorithm_endgame_options(alg),
     )
-    pool = WorkerPool{PolyhedralWorkerState}(PolyhedralPathBuilder(builder), builder())
+    pool = WorkerPool{PolyhedralWorkerState}(PolyhedralPathBuilder(builder))
 
     return PolyhedralSolveCache(
         exec, pool,

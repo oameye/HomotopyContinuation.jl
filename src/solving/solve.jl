@@ -180,7 +180,7 @@ function solve_cache(
         show_progress::Bool,
         early_stop::EarlyStop = NEVER_STOP,
     )::SolveCache{E} where {E <: AbstractExecutor}
-    pool = WorkerPool{TrackingWorkerState}(TrackingBuilder(builder), builder())
+    pool = WorkerPool{TrackingWorkerState}(TrackingBuilder(builder))
     return SolveCache(
         exec, pool, starts, seed, excess_checkers, show_progress, early_stop,
     )

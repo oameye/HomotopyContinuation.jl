@@ -10,8 +10,12 @@
 
 # ── One path per cache kind ────────────────────────────────────────────────
 
-path_result_at(cache::PathSolveCache, i::Int)::PathResult =
-    @lock cache.pool.lock path_work(cache)(cache.pool.states[1], i)
+function path_result_at(cache::PathSolveCache, i::Int)::PathResult
+    return @lock cache.pool.lock begin
+        grow!(cache.pool, 1)
+        path_work(cache)(cache.pool.states[1], i)
+    end
+end
 
 # ── Iteration ──────────────────────────────────────────────────────────────
 

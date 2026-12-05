@@ -173,6 +173,7 @@ function sweep_entries(
         transform_result::TR, transform_parameters::TP, report::P,
     ) where {TR, TP, P}
     n = length(idxs)
+    grow!(cache.pool, 1)
     pool = WorkerPool{SweepState{PathWorker}}(
         SweepBuilder(cache.pool.builder), SweepState(cache.pool.states[1], 0),
     )
