@@ -61,6 +61,14 @@ function wait_tasks(tasks::Vector{Task})::Nothing
     return nothing
 end
 
+"""
+    PathWork{R}
+
+A work unit of [`map_paths`](@ref): `work(state, i)` returns an `R` for index `i`,
+and `work.builder()` makes the worker state it runs on.
+"""
+abstract type PathWork{R} end
+
 # ── Reports and stops ───────────────────────────────────────────────────────
 #
 # `report(i, r)` sees each admitted result once, never concurrently. `stop(r)` is
@@ -172,7 +180,7 @@ stops_after(stop::S, r::PathResult) where {S} = is_success(r) && stop(r)::Bool
     map_paths(ntasks::Int, pool::WorkerPool, work, idxs::UnitRange{Int}, report, stop)
 
 Run `work(state, i)` for every `i` in `idxs` and return the results in index
-order, a `Vector{result_type(work)}`. `state` is a worker state of `pool`, one per
+order, a `Vector{R}` for a `work::PathWork{R}`. `state` is a worker state of `pool`, one per
 task. `report(i, r)` sees each admitted result once, never concurrently.
 
 A run stops early at the smallest position `k` whose result `r` satisfies
@@ -197,9 +205,9 @@ end
 
 function map_paths(
         ntasks::Int, pool::WorkerPool, work::W, idxs::UnitRange{Int}, report::P, stop::S,
-    ) where {W, P, S}
+    ) where {R, W <: PathWork{R}, P, S}
     n = length(idxs)
-    results = Vector{result_type(work)}(undef, n)
+    results = Vector{R}(undef, n)
     n == 0 && return results
     nt = pool_ntasks(ntasks, pool, n)
     grow!(pool, nt)

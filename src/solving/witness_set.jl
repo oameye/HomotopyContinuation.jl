@@ -328,7 +328,7 @@ builds_independent_workers(::MoveBuilder)::Bool = true
 
 # Projective start points are representatives, rescaled onto the chart before
 # tracking.
-struct MoveWork{A, B}
+struct MoveWork{A, B} <: PathWork{PathResult}
     builder::MoveBuilder{A, B}
     starts::Vector{Vector{ComplexF64}}
 end
@@ -340,7 +340,6 @@ function (w::MoveWork)(eg::EndgameTracker, i::Int)::PathResult
     return PathResult(eg; path_number = 0, start_solution = Vector{ComplexF64}(x₀))
 end
 
-result_type(::MoveWork) = PathResult
 
 # Move a set of witness points from the subspace `L_start` to `L_target`, in
 # ambient coordinates. Returns the nonsingular endpoints in start order. The gamma
@@ -793,7 +792,7 @@ end
 builds_independent_workers(::MembershipBuilder)::Bool = true
 
 # Query `i` tests `points[i]` with the pre-drawn matrix `Rs[i]`.
-struct MembershipWork{S <: System, V}
+struct MembershipWork{S <: System, V} <: PathWork{Bool}
     builder::MembershipBuilder
     W::WitnessSet{S}
     points::Vector{V}
@@ -808,7 +807,6 @@ end
     st, w.W, w.chart, w.x0, w.points[i], w.Rs[i], w.atol, w.rtol,
 )
 
-result_type(::MembershipWork) = Bool
 
 # Orthonormalize the rows of `R` in place of a fresh matrix (the rowspace is
 # preserved by the SVD).

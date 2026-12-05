@@ -76,7 +76,7 @@ end
 
 builds_independent_workers(b::ReplayBuilder)::Bool = builds_independent_workers(b.builder)
 
-struct ReplayWork{F, P}
+struct ReplayWork{F, P} <: PathWork{Nothing}
     f::F
     work::P
     idxs::Vector{Int}
@@ -87,7 +87,6 @@ function (w::ReplayWork)(state::ReplayState, k::Int)::Nothing
     return nothing
 end
 
-result_type(::ReplayWork) = Nothing
 
 """
     foreach_path(f, make_state, ri::ResultIterator, exec::Union{Serial, Threaded})

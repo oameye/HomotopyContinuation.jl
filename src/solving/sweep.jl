@@ -77,7 +77,7 @@ The work unit of a [`Sweep`](@ref) block: index `f` of the (target, path) produc
 tracks start solution `i` towards target `k`, where `(k, i) = fldmod1(f, npaths)`.
 `qs` holds the transformed targets `first_target`, `first_target + 1`, ...
 """
-struct SweepWork{B, Q}
+struct SweepWork{B, Q} <: PathWork{PathResult}
     builder::SweepBuilder{B}
     starts::Vector{Vector{ComplexF64}}
     qs::Vector{Q}
@@ -94,7 +94,6 @@ function (w::SweepWork)(state::SweepState, f::Int)::PathResult
     return track_path!(state.worker, w.starts[i], i)
 end
 
-result_type(::SweepWork) = PathResult
 
 """
     SweepReport(progress, n_targets, npaths)
