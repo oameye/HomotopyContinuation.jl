@@ -29,6 +29,14 @@ type `X`, which is a point unless the route pairs it with more), the
 tracker and endgame options, the checkers that re-test squared-up endpoints, and
 the seed every random draw descends from. Immutable and shared by every task and
 process; [`path_worker`](@ref) builds the buffers one task tracks with.
+
+A `DistributedExecutor` ships the plan once per process through Julia's
+serializer. `System` and `SystemEvaluator` have wire formats that ship only the
+lowered spec, so a package route is plain data on the wire. The routes around a
+caller's homotopy are the boundary: [`ClonedHomotopyRoute`](@ref) ships the
+homotopy through the generic serializer, and [`BuiltHomotopyRoute`](@ref) ships
+its build function as Julia ships functions, so a function defined outside
+`Main` must be loaded on every worker process.
 """
 struct TrackingPlan{R <: PathRoute, X} <: PathWork{PathResult}
     route::R
@@ -159,6 +167,10 @@ end
 route_homotopy(r::ParameterRoute)::ParameterHomotopy = ParameterHomotopy(
     clone_system_evaluator(r.system), r.start_parameters, r.target_parameters,
 )
+
+# The three routes around a caller's homotopy stay separate types: each gives its
+# workers something different (the caller's object, a clone, a fresh build), and
+# only the shared one cannot run on several tasks.
 
 """
     SharedHomotopyRoute{H}

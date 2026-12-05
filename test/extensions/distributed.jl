@@ -353,6 +353,62 @@ include("../helpers/solution_sets.jl")
             @test return_code(timed) == MonodromyCode.TIMEOUT
         end
 
+        # One seeded problem per tracking route: every executor admits the same
+        # paths, solutions and return codes.
+        @testset "every route agrees on Serial, Threaded and Distributed" begin
+            opts = (; seed = UInt32(41), show_progress = false)
+            td = TotalDegree(; opts...)
+            cont = Continuation(; opts...)
+            q = ComplexF64[2.3, 0.9]
+            F_cone = System([x^2 + y^2 - 2z^2]; variables = [x, y, z])
+            seed!(0x9a7e)
+            V_lin = rand_subspace(3; codim = 1, linear = true)
+            W_lin = rand_subspace(3; codim = 1, linear = true)
+            W_aff = rand_subspace(3; codim = 1)
+            starts_cone = solutions(solve(F_cone, V_lin, td, Serial()))
+            @test length(starts_cone) == 2
+            hom = ParameterHomotopy(F_param, p₀, q)
+            routes = [
+                "total degree" => exec -> solve(F, td, exec),
+                "squared up" => exec -> solve(F_over, td, exec),
+                "projective" => exec -> solve(System([x^2 + y^2 - z^2, x * y - z^2]), td, exec),
+                "sliced" => exec -> solve(F_curve, V, td, exec),
+                "variable groups" => exec -> solve(
+                    System([x * y - 2, x^2 - 4]; variable_groups = [[x], [y]]), td, exec,
+                ),
+                "polyhedral" => exec -> solve(F, Polyhedral(; opts...), exec),
+                "parameter" => exec -> solve(F_param, starts, p₀, q, cont, exec),
+                "start and target" => exec -> solve(
+                    fix_parameters(F_param, p₀), fix_parameters(F_param, q), starts, cont, exec,
+                ),
+                "homotopy" => exec -> solve(hom, starts, cont, exec),
+                "intrinsic subspace" => exec -> solve(
+                    F_curve, starts_V, V, W_aff,
+                    Continuation(; coords = SubspaceCoords.INTRINSIC, opts...), exec,
+                ),
+                "extrinsic subspace" => exec -> solve(
+                    F_curve, starts_V, V, W_aff,
+                    Continuation(; coords = SubspaceCoords.EXTRINSIC, opts...), exec,
+                ),
+                "extrinsic subspace on a chart" => exec -> solve(
+                    F_cone, starts_cone, V_lin, W_lin,
+                    Continuation(; coords = SubspaceCoords.EXTRINSIC, opts...), exec,
+                ),
+            ]
+            for (name, run) in routes
+                serial = run(Serial())
+                @test npaths(serial) > 0
+                @test same_path_semantics(serial, run(Threaded()))
+                @test same_path_semantics(serial, run(DistributedExecutor()))
+            end
+            # A build function crosses to a worker process by reference, so only
+            # the local executors run it.
+            build = () -> ParameterHomotopy(F_param, p₀, q)
+            serial = solve(build, starts, cont, Serial())
+            @test same_path_semantics(serial, solve(build, starts, cont, Threaded()))
+            @test same_path_semantics(serial, solve(hom, starts, cont, Serial()))
+        end
+
         @testset "public error reporting" begin
             alg = TotalDegree(; seed = UInt32(99), show_progress = false)
             bare = addprocs(1; exeflags = ["--project=$(Base.active_project())"])
