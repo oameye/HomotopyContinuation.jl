@@ -427,10 +427,13 @@ function squared_distance_interval(
     return IntervalTrees.Interval(d.lo, d.hi)
 end
 
-# Certificates are bucketed per interval key: two distinct certificates can share
-# a `squared_distance_interval` key, and a one-per-key map would drop one of them.
+# `stored` holds the certificates in the order they were added, and the tree
+# indexes them by distance to the reference point. Certificates are bucketed per
+# interval key: two distinct certificates can share a `squared_distance_interval`
+# key, and a one-per-key map would drop one of them.
 struct DistinctSolutionCertificates{S <: AbstractSolutionCertificate}
     reference_point::Vector{ComplexF64}
+    stored::Vector{S}
     distinct_tree::IntervalTrees.IntervalMap{Float64, Vector{S}}
     acb_solution_candidate::AcbMatrix
 end
@@ -439,22 +442,22 @@ function DistinctSolutionCertificates(
         reference_point::Vector{ComplexF64};
         extended_certificate::Bool = false,
     )
-    S = extended_certificate ? ExtendedSolutionCertificate : SolutionCertificate
-    return DistinctSolutionCertificates(
-        reference_point,
-        IntervalTrees.IntervalMap{Float64, Vector{S}}(),
-        AcbMatrix(length(reference_point), 1),
-    )
+    return extended_certificate ?
+        DistinctSolutionCertificates{ExtendedSolutionCertificate}(reference_point) :
+        DistinctSolutionCertificates{SolutionCertificate}(reference_point)
 end
+DistinctSolutionCertificates{S}(reference_point::Vector{ComplexF64}) where {S} =
+    DistinctSolutionCertificates{S}(
+    reference_point, S[], IntervalTrees.IntervalMap{Float64, Vector{S}}(),
+    AcbMatrix(length(reference_point), 1),
+)
 DistinctSolutionCertificates(dim::Integer; kwargs...) =
     DistinctSolutionCertificates(randn(ComplexF64, dim); kwargs...)
 
-Base.length(d::DistinctSolutionCertificates) =
-    sum(length, Base.values(d.distinct_tree); init = 0)
+Base.length(d::DistinctSolutionCertificates) = length(d.stored)
 
-# Every stored certificate, bucket order flattened.
-all_certificates(d::DistinctSolutionCertificates{S}) where {S} =
-    collect(Iterators.flatten(Base.values(d.distinct_tree)))::Vector{S}
+# Every stored certificate, in the order they were added.
+all_certificates(d::DistinctSolutionCertificates{S}) where {S} = copy(d.stored)
 Base.show(io::IO, d::DistinctSolutionCertificates) =
     print(io, "DistinctSolutionCertificates with $(length(d)) certificates")
 
@@ -484,6 +487,7 @@ function add_certificate!(
     end
     isempty(bucket_for_d) && (distinct_sols.distinct_tree[d] = bucket_for_d)
     push!(bucket_for_d, cert)
+    push!(distinct_sols.stored, cert)
     return (true, cert)
 end
 
