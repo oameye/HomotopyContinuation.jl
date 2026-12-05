@@ -42,7 +42,7 @@ function generation_stop(
     opts.trace_test && trace_conclusive(MS) &&
         trace_colinearity(MS) < opts.trace_test_tol && return MonodromyCode.SUCCESS
     n >= opts.target_solutions_count && return MonodromyCode.SUCCESS
-    opts.target_solutions_count == typemax(Int) && n >= opts.min_solutions &&
+    n >= opts.min_solutions &&
         loops_no_change(MS.statistics, n) >= opts.max_loops_no_progress &&
         return MonodromyCode.HEURISTIC_STOP
     nloops(MS) > 0 && opts.single_loop_per_start_solution && return MonodromyCode.SUCCESS

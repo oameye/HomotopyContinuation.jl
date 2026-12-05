@@ -232,4 +232,31 @@ include("../helpers/solution_sets.jl")
         @test isempty(free_pair.p)
         @test maximum(abs.(evaluate(parameter_free, free_pair.x))) < 1.0e-9
     end
+
+    @testset "monodromy short of an unreachable target stops by max_loops_no_progress" begin
+        rng = MersenneTwister(0x5cc3)
+        @var x y q1 q2
+        family = System(
+            [x^2 + y^2 - q1, x + y - q2];
+            variables = [x, y], parameters = [q1, q2],
+        )
+        A = randn(rng, ComplexF64, 2, 2)
+        c = randn(rng, ComplexF64, 2)
+        C = family ∘ System(A * [x, y] + c; variables = [x, y])
+        p0 = ComplexF64[3, 1]
+        reference = System([x^2 + y^2 - 3, x + y - 1]; variables = [x, y])
+        truth = solutions(solve(reference, TotalDegree(; show_progress = false), Serial()))
+        starts = [A \ (s - c) for s in truth]
+        # Both solutions start the run, so a target of three is never reached and
+        # no loop finds progress.
+        alg = Monodromy(;
+            target_solutions_count = 3, max_loops_no_progress = 3,
+            show_progress = false, seed = UInt32(0x5cc3),
+        )
+        for F in (C, System(C))
+            result = solve(F, starts, p0, alg, Serial())
+            @test nsolutions(result) == 2
+            @test return_code(result) == MonodromyCode.HEURISTIC_STOP
+        end
+    end
 end
