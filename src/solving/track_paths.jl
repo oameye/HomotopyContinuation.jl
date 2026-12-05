@@ -89,10 +89,7 @@ function track_paths(
         if !stopped[]
             pr = work(ws, i)
             results[i] = pr
-            if !(progress isa NoProgress)
-                k = Threads.atomic_add!(counter, 1) + 1
-                @lock plock update_progress!(progress, k, stats, pr)
-            end
+            update_progress!(progress, counter, plock, stats, pr)
             is_success(pr) && stop(pr) && (stopped[] = true)
         end
     end

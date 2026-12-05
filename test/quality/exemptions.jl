@@ -39,7 +39,6 @@ const EXEMPTIONS = Dict(
     (:update_progress!, "src/solving/progress.jl") => PROGRESS,
     (:update_many_progress!, "src/solving/progress.jl") => PROGRESS,
     (:update_progress!, "src/solving/monodromy/solve.jl") => PROGRESS,
-    (:solve, "src/solving/regeneration.jl") => PROGRESS,
     (:threaded_intersection!, "src/solving/regeneration.jl") => TASKS,
     (:support_mixed_volume, "src/solving/polyhedral.jl") => "MixedSubdivisions reports progress through ProgressMeter",
     (:compile_exec_instruction, "src/model_kit/interpreter.jl") => MESSAGE,

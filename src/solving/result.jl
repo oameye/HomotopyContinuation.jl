@@ -226,7 +226,7 @@ function Result(path_results::Vector{PathResult}, tracked_paths::Int, seed::UInt
 end
 
 """
-    recluster(r::Result; group_action, group_actions,
+    recluster(r::Result; group_action = (), group_actions = group_action,
               atol = DEFAULT_CLUSTER_ATOL, rtol = DEFAULT_CLUSTER_RTOL)
 
 Redo the solution clustering of `r` and return the reclustered [`Result`](@ref).

@@ -8,19 +8,24 @@ using HomotopyContinuation: HomotopyContinuation
 const HCN = HomotopyContinuation
 const MP = MultivariatePolynomials
 
-function HCN.System(
-        V::SemialgebraicSets.AbstractAlgebraicSet;
-        variables = nothing,
-        variable_groups::AbstractVector = [],
-        compile::HCN.CompileMode.T = HCN.CompileMode.INTERPRETED,
-    )::HCN.System
+function set_equalities(V::SemialgebraicSets.AbstractAlgebraicSet)
     eqs = SemialgebraicSets.equalities(V)
     isempty(eqs) && throw(
         ArgumentError("the set has no equalities, so there is no system to build"),
     )
+    return eqs
+end
+
+# The variables default to every variable of the equalities, in their order.
+function HCN.System(
+        V::SemialgebraicSets.AbstractAlgebraicSet;
+        variables::AbstractVector = MP.variables(set_equalities(V)),
+        variable_groups::AbstractVector = Vector{HCN.Expression}[],
+        compile::HCN.CompileMode.T = HCN.CompileMode.INTERPRETED,
+    )::HCN.System
     return HCN.System(
-        eqs;
-        variables = variables === nothing ? MP.variables(eqs) : variables,
+        set_equalities(V);
+        variables = variables,
         variable_groups = variable_groups,
         compile = compile,
     )

@@ -118,24 +118,24 @@ function HomotopyContinuation.monodromy_certify_candidate(
     return MonodromyCandidate(status, representative, cert, cache)
 end
 
-# The endpoint core's hook returns with a verdict other than `CERTIFIED_DISTINCT`,
-# which core never reads.
-uncertified_endpoint()::CertifiedEndpoint =
-    (solution = ComplexF64[], accuracy = NaN, residual = NaN, condition = NaN)
-
-# The diagnostics are measured here rather than when the candidate was certified:
-# only a candidate that files as distinct is ever reported, and the others outnumber
-# it once the run saturates.
 function HomotopyContinuation.monodromy_file_certified!(
         d::MonodromyCertifiedSolutions{D}, candidate::MonodromyCandidate{C},
         index::Int,
     ) where {C, D <: DistinctCertifiedSolutions{<:System, C}}
     candidate.status == AddSolutionCode.CERTIFIED_DISTINCT ||
-        return (candidate.status, candidate.representative, uncertified_endpoint())
-    status, representative, stored =
+        return (candidate.status, candidate.representative)
+    status, representative, _ =
         file_certificate!(d.distinct, candidate.certificate, index)
-    status == AddSolutionCode.CERTIFIED_DISTINCT ||
-        return (status, representative, uncertified_endpoint())
-    midpoint = solution_approximation(stored)::Vector{ComplexF64}
-    return (status, representative, certified_diagnostics(d, midpoint, candidate.cache))
+    return (status, representative)
+end
+
+# The diagnostics are measured here rather than when the candidate was certified:
+# only a candidate that files as distinct is ever reported, and the others outnumber
+# it once the run saturates. Filing changes only the index of the certificate, so
+# the candidate's own certificate carries the stored midpoint.
+function HomotopyContinuation.monodromy_certified_endpoint(
+        d::MonodromyCertifiedSolutions{D}, candidate::MonodromyCandidate{C},
+    ) where {C, D <: DistinctCertifiedSolutions{<:System, C}}
+    midpoint = solution_approximation(candidate.certificate)::Vector{ComplexF64}
+    return certified_diagnostics(d, midpoint, candidate.cache)
 end

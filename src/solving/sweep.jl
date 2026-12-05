@@ -73,6 +73,28 @@ end
 #
 # `qs` is built outside the tasks, so a user closure stays single-threaded and a
 # randomized one consumes the RNG in target order.
+# A target's paths can straddle a chunk boundary, so no single task is guaranteed
+# to close it; the paths still to finish are counted down per target, and the
+# target is reported solved by whichever task takes its last path.
+mutable struct SweepCounts
+    remaining::Vector{Int}
+    solved::Int
+    tracked::Int
+end
+
+count_target_path!(::NoProgress, ::SweepCounts, ::ReentrantLock, ::Int)::Nothing = nothing
+function count_target_path!(
+        progress::ProgressBar, counts::SweepCounts, plock::ReentrantLock, k::Int,
+    )::Nothing
+    @lock plock begin
+        counts.tracked += 1
+        counts.remaining[k] -= 1
+        iszero(counts.remaining[k]) && (counts.solved += 1)
+        update_many_progress!(progress, counts.solved, counts.tracked)
+    end
+    return nothing
+end
+
 function sweep_results_threaded(
         cache::WorkerSolveCache{Threaded}, qs::AbstractVector, progress,
     )::Vector{Result}
@@ -83,13 +105,7 @@ function sweep_results_threaded(
     n_targets = length(qs)
 
     prs = [Vector{PathResult}(undef, np) for _ in 1:n_targets]
-    # A target's paths can straddle a chunk boundary, so no single task is
-    # guaranteed to close it; count down per target and report the target as
-    # solved by whichever task takes the last path.
-    remaining = progress isa NoProgress ? Threads.Atomic{Int}[] :
-        [Threads.Atomic{Int}(np) for _ in 1:n_targets]
-    solved = Threads.Atomic{Int}(0)
-    tracked = Threads.Atomic{Int}(0)
+    counts = SweepCounts(fill(np, n_targets), 0, 0)
     plock = ReentrantLock()
 
     @tasks for f in 1:(n_targets * np)
@@ -105,13 +121,7 @@ function sweep_results_threaded(
             targeted[] = k
         end
         prs[k][i] = track_path!(ws, starts[i], i)
-        if !(progress isa NoProgress)
-            n_done = Threads.atomic_add!(tracked, 1) + 1
-            if Threads.atomic_sub!(remaining[k], 1) == 1
-                Threads.atomic_add!(solved, 1)
-            end
-            @lock plock update_many_progress!(progress, solved[], n_done)
-        end
+        count_target_path!(progress, counts, plock, k)
     end
 
     return [finalize_result(prs[k], np, seed, ExcessCheckers()) for k in 1:n_targets]

@@ -70,7 +70,7 @@ function add!(
     # count was already met when it finished.
     candidate isa NoCandidate && return (0, false, res)
     stats = MS.statistics
-    status, representative, certified = monodromy_file_certified!(
+    status, representative = monodromy_file_certified!(
         MS.certified_solutions, candidate, id,
     )
     if status == AddSolutionCode.DUPLICATE
@@ -80,7 +80,9 @@ function add!(
         Threads.atomic_add!(stats.uncertified_discards, 1)
         return (0, false, res)
     end
-    accepted = certified_endpoint(res, certified)
+    accepted = certified_endpoint(
+        res, monodromy_certified_endpoint(MS.certified_solutions, candidate),
+    )
     atol, rtol = dedup_tolerances(MS.options, res)
     add!(MS.unique_points, solution(accepted), id; atol = atol, rtol = rtol)
     return (id, true, accepted)

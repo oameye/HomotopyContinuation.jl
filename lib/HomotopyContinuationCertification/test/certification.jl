@@ -7,7 +7,8 @@ using HomotopyContinuationCertification:
     Certification, certify, certificates, is_certified, is_complex, is_positive, ncertified,
     nreal_certified, ncomplex_certified, ndistinct_certified,
     ndistinct_real_certified, ndistinct_complex_certified,
-    certified_solution_interval, solution_candidate, solution_approximation,
+    certified_solution_interval, certified_solution_interval_after_krawczyk,
+    solution_candidate, solution_approximation,
     certificate_index, distinct_certificates, distinct_solutions,
     ExtendedSolutionCertificate, SolutionCertificate, CertificationResult,
     save, DistinctCertifiedSolutions, add_solution!, AddSolutionCode,
@@ -124,8 +125,7 @@ end
             @test is_certified(c)
             @test is_real(c)
             @test !is_complex(c)
-            I = certified_solution_interval(c)
-            @test I !== nothing
+            @test size(certified_solution_interval(c)) == (2, 1)
             v = solution_approximation(c)      # midpoint of the enclosure
             # the enclosed point satisfies the system to high accuracy
             @test abs(v[1]^2 + v[2]^2 - 1) < 1.0e-12
@@ -257,17 +257,16 @@ end
         sols = solutions(solve(F, TotalDegree(; show_progress = false)))
 
         dcs = DistinctCertifiedSolutions(F)
-        added, status, representative, sol = add_solution!(dcs, sols[1], 1)
+        added, status, representative = add_solution!(dcs, sols[1], 1)
         @test added
         @test status == AddSolutionCode.CERTIFIED_DISTINCT
         @test representative == 1
-        @test sol isa Vector{ComplexF64}
+        @test only(solutions(dcs)) ≈ sols[1]
 
-        added, status, representative, sol = add_solution!(dcs, sols[1], 2)
+        added, status, representative = add_solution!(dcs, sols[1], 2)
         @test !added
         @test status == AddSolutionCode.DUPLICATE
         @test representative == 1
-        @test isnothing(sol)
 
         @test certification_stats(dcs) ==
             (processed = 2, certified_distinct = 1, duplicates = 1, not_certified = 0)
@@ -276,13 +275,12 @@ end
         @var xe ye
         C = System([xe^2 + ye^2 - 1, xe - ye]; variables = [xe, ye])
         not_certified = DistinctCertifiedSolutions(C)
-        added, status, representative, sol = add_solution!(
+        added, status, representative = add_solution!(
             not_certified, ComplexF64[100.0, -70.0], 3; max_precision = 64,
         )
         @test !added
         @test status == AddSolutionCode.NOT_CERTIFIED
         @test representative == 0
-        @test isnothing(sol)
         @test certification_stats(not_certified) ==
             (processed = 1, certified_distinct = 0, duplicates = 0, not_certified = 1)
 
@@ -293,9 +291,9 @@ end
             System([z^2 - 1]; variables = [z]);
             reference_point = ComplexF64[0.0],
         )
-        added, status, representative, _ = add_solution!(collision, ComplexF64[1.0], 1)
+        added, status, representative = add_solution!(collision, ComplexF64[1.0], 1)
         @test added && status == AddSolutionCode.CERTIFIED_DISTINCT && representative == 1
-        added, status, representative, _ = add_solution!(collision, ComplexF64[-1.0], 2)
+        added, status, representative = add_solution!(collision, ComplexF64[-1.0], 2)
         @test added && status == AddSolutionCode.CERTIFIED_DISTINCT && representative == 2
         @test length(collision) == 2
         @test sort(map(s -> real(s[1]), solutions(collision))) == [-1.0, 1.0]
@@ -356,8 +354,8 @@ end
         @test ncertified(cert) == 2
         for c in certificates(cert)
             @test c isa ExtendedSolutionCertificate
-            @test certified_solution_interval(c) !== nothing
-            @test c.I′ !== nothing
+            @test size(certified_solution_interval(c)) == (2, 1)
+            @test size(certified_solution_interval_after_krawczyk(c)) == (2, 1)
         end
     end
 
@@ -420,7 +418,7 @@ end
         @test is_real(c)
         @test !is_complex(c)
         @test precision(c) == 128
-        @test certified_solution_interval(c) !== nothing
+        @test size(certified_solution_interval(c)) == (2, 1)
         v = solution_approximation(c)
         @test abs(v[1]^2 + v[2]^2 - 1) < 1.0e-14
         @test abs(v[1] - v[2]) < 1.0e-14
@@ -447,8 +445,8 @@ end
         ce = run_arb(F, ComplexF64[sqrt(0.5), sqrt(0.5)], ComplexF64[]; extended = true)
         @test ce isa ExtendedSolutionCertificate
         @test is_certified(ce)
-        @test certified_solution_interval(ce) !== nothing
-        @test ce.I′ !== nothing
+        @test size(certified_solution_interval(ce)) == (2, 1)
+        @test size(certified_solution_interval_after_krawczyk(ce)) == (2, 1)
         @test size(ce.Y) == (2, 2)
     end
 
@@ -656,5 +654,9 @@ end
     @test ncertified(r) == 0
     cert = only(certificates(r))
     @test !is_certified(cert)
-    @test isnothing(certified_solution_interval(cert))
+    @test_throws ArgumentError certified_solution_interval(cert)
+    @test_throws ArgumentError solution_approximation(cert)
+    @test occursin("is_certified = false", sprint(show, cert))
+    @test isempty(distinct_solutions(r))
+    @test_throws ArgumentError certify(F, 1.0, Certification(; show_progress = false))
 end

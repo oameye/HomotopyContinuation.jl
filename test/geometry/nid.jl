@@ -110,6 +110,9 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
         @test n_components(N3) == 11
         @test n_components(N3; dims = [1, 2]) == 3
         @test n_components(N3, 1) == 2
+        @test ncomponents(N3; dims = Int[]) == 0
+        @test isempty(witness_sets(N3; dims = Int[]))
+        @test_throws TypeError witness_sets(N3; irreducibility = Irreducibility.IRREDUCIBLE)
 
         # max_codim = 1
         N4 = solve(

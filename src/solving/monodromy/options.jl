@@ -37,6 +37,12 @@ end
     ),
 )
 
+# What a duplicate check files monodromy endpoints into: `NoCertifiedSolutions`
+# under `DuplicateCheck.HEURISTIC`, an `AbstractCertifiedSolutions` under
+# `DuplicateCheck.CERTIFIED`. The two subtypes are disjoint, so the certification
+# hooks below have no method for the heuristic check.
+abstract type DuplicateCheckStore end
+
 """
     AbstractCertifiedSolutions
 
@@ -44,7 +50,7 @@ Supertype of the accumulator of certified-distinct solutions that
 `duplicate_check = DuplicateCheck.CERTIFIED` files monodromy endpoints into.
 `HomotopyContinuationCertification` provides the implementation.
 """
-abstract type AbstractCertifiedSolutions end
+abstract type AbstractCertifiedSolutions <: DuplicateCheckStore end
 
 """
     AbstractCertifiedCandidate
@@ -56,8 +62,8 @@ abstract type AbstractCertifiedCandidate end
 
 struct NoCandidate <: AbstractCertifiedCandidate end
 
-# The accumulator of a run under `DuplicateCheck.HEURISTIC`, which files nothing.
-struct NoCertifiedSolutions <: AbstractCertifiedSolutions end
+# The store of a run under `DuplicateCheck.HEURISTIC`, which files nothing.
+struct NoCertifiedSolutions <: DuplicateCheckStore end
 
 # A parameter-free system is certified at the empty parameter vector.
 function monodromy_certified_solutions(
@@ -72,10 +78,18 @@ function monodromy_certify_candidate(
     return certification_required()
 end
 
-# The endpoint is read only under `AddSolutionCode.CERTIFIED_DISTINCT`.
+# File a certified candidate under `index`: the verdict, and the index of the
+# stored solution the candidate represents.
 function monodromy_file_certified!(
         ::AbstractCertifiedSolutions, ::AbstractCertifiedCandidate, ::Int,
-    )::Tuple{AddSolutionCode.T, Int, CertifiedEndpoint}
+    )::Tuple{AddSolutionCode.T, Int}
+    return certification_required()
+end
+
+# The endpoint stored for a candidate that filed as `CERTIFIED_DISTINCT`.
+function monodromy_certified_endpoint(
+        ::AbstractCertifiedSolutions, ::AbstractCertifiedCandidate,
+    )::CertifiedEndpoint
     return certification_required()
 end
 
@@ -193,7 +207,7 @@ function MonodromyOptions(;
         group_actions = group_action,
         loop_finished_callback = always_false,
         parameter_sampler = independent_normal,
-        equivalence_classes::Bool = !isempty(GroupActions(group_actions).actions),
+        equivalence_classes::Bool = true,
         trace_test::Bool = true,
         trace_test_tol::Float64 = 1.0e-6,
         target_solutions_count::Int = typemax(Int),
@@ -213,7 +227,7 @@ function MonodromyOptions(;
     )
     actions = GroupActions(group_actions)
     # Equivalence classes only make sense with group actions.
-    isempty(actions.actions) && (equivalence_classes = false)
+    equivalence_classes &= has_actions(actions)
     return MonodromyOptions(
         check_startsolutions,
         actions,
@@ -308,7 +322,7 @@ function monodromy_algorithm(
         group_actions = group_action,
         loop_finished_callback = always_false,
         parameter_sampler = independent_normal,
-        equivalence_classes::Bool = !isempty(GroupActions(group_actions).actions),
+        equivalence_classes::Bool = true,
         trace_test::Bool = true,
         trace_test_tol::Float64 = 1.0e-6,
         target_solutions_count::Int = typemax(Int),
@@ -370,6 +384,9 @@ function monodromy_algorithm(
         seed::UInt32 = rand(Random.RandomDevice(), UInt32),
         show_progress::Bool = true,
     ) where {S, MO <: MonodromyOptions}
+    S && dim < 0 && codim < 0 && throw(
+        ArgumentError("`Monodromy` needs a non-negative `dim` or `codim`, got dim = $dim and codim = $codim"),
+    )
     return Monodromy{MO, typeof(variables), typeof(parameters), S}(
         CommonOptions(tracker_options, MONODROMY_ENDGAME, seed, show_progress),
         options, variables, parameters, dim, codim, coords, catch_interrupt, warning,
@@ -381,10 +398,6 @@ end
 # UnionAll and lose the concrete `System` parameters.
 monodromy_system(F::SystemLike, ::Monodromy) = F
 monodromy_system(F::AbstractVector{<:MP.AbstractPolynomialLike}, alg::Monodromy) =
-    System(
-    F;
-    variables = isempty(alg.variables) ? nothing : alg.variables,
-    parameters = isempty(alg.parameters) ? nothing : alg.parameters,
-)
+    System(F; variables = alg.variables, parameters = alg.parameters)
 monodromy_system(f::MP.AbstractPolynomialLike, alg::Monodromy) =
     monodromy_system([f], alg)

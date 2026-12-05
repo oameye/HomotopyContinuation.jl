@@ -184,7 +184,7 @@ trace matrix for the trace test.
 """
 mutable struct MonodromySolver{
         P, B, UP <: UniquePoints, MO <: MonodromyOptions,
-        CS <: AbstractCertifiedSolutions,
+        CS <: DuplicateCheckStore,
     }
     # Mutable: `loops`, `statistics` and the two trace counters are reset
     # between solves; all other fields are const.
@@ -212,9 +212,9 @@ mutable struct MonodromySolver{
 end
 
 # The two duplicate-check policies as solver types: `HeuristicMonodromySolver`
-# carries no accumulator, so its certified branch is statically dead. Together they
-# cover the `CS` bound, which is what keeps the dedup path free of a half that has
-# no method; the heuristic methods are the more specific ones.
+# carries no accumulator, so its certified branch is statically dead. They
+# partition the `CS` bound, which is what keeps the dedup path free of a half that
+# has no method.
 const HeuristicMonodromySolver = MonodromySolver{
     P, B, UP, MO, NoCertifiedSolutions,
 } where {P, B, UP <: UniquePoints, MO <: MonodromyOptions}
@@ -227,17 +227,13 @@ const CertifiedMonodromySolver = MonodromySolver{
 
 # Run `f` on the group actions the deduplication compares orbits with: none when
 # the options ask for none or switch them off, and a chart-normalizing wrapper
-# when the solutions are projective.
-with_chart_actions(
-    f::Fn, ::MonodromyOptions{<:Any, GroupActions{Tuple{}}}, ::Vector{ComplexF64},
-    ::Bool,
-) where {Fn} = f(GroupActions())
-
+# when the solutions are projective. `has_actions` is a constant of the options
+# type, so without actions only `f(GroupActions())` is compiled.
 function with_chart_actions(
         f::Fn, options::MonodromyOptions, chart::Vector{ComplexF64}, use_chart::Bool,
     ) where {Fn}
-    options.equivalence_classes || return f(GroupActions())
     actions = options.group_actions
+    (has_actions(actions) && options.equivalence_classes) || return f(GroupActions())
     return use_chart ? f(ChartActions(chart, actions)) : f(actions)
 end
 
@@ -247,7 +243,7 @@ function with_monodromy_solver_from_builder(
         # Required, so a new route cannot silently downgrade to the heuristic check.
         certified_solutions::CS,
     ) where {
-        Fn, P, B, MO <: MonodromyOptions, CS <: AbstractCertifiedSolutions,
+        Fn, P, B, MO <: MonodromyOptions, CS <: DuplicateCheckStore,
     }
     return with_chart_actions(options, chart, use_chart) do group_actions
         f(
@@ -262,7 +258,7 @@ function monodromy_solver_from_builder(
         worker::MonodromyWorkerState{P}, builder::B, n::Int, options::MO,
         group_actions::GA, certified_solutions::CS,
     ) where {
-        P, B, GA, MO <: MonodromyOptions, CS <: AbstractCertifiedSolutions,
+        P, B, GA, MO <: MonodromyOptions, CS <: DuplicateCheckStore,
     }
     unique_points = UniquePoints(
         n;
@@ -590,9 +586,8 @@ contracts to the same solution.
 uniqueness_rtol(res::PathResult)::Float64 =
     clamp(0.25 * inv(res.ω)^2, 1.0e-14, max(1.0e-14, sqrt(res.accuracy)))
 
-# Trace-test columns of one loop, for a consumer with no solver at hand.
-# `nothing` unless the loop reached its halfway subspace.
-# An empty matrix is the no-trace sentinel: a collected trace always has the
+# Trace-test columns of one loop, for a consumer with no solver at hand: empty
+# unless the loop reached its halfway subspace. A collected trace always has the
 # three columns the test sums over, so `isempty` is unambiguous.
 mutable struct TraceColumns
     columns::Matrix{ComplexF64}
@@ -652,7 +647,8 @@ Track the solution of `res` (or the point `x` with certificates `ω`, `μ`,
 `extended_precision`) around the monodromy loop `loop`. Middle segments run the
 raw inner tracker warm-started with those certificates; the final segment back
 to the base parameters runs the full endgame tracker and produces the returned
-[`PathResult`](@ref). Returns `nothing` if any segment fails. When
+[`PathResult`](@ref). If a segment fails, the returned `PathResult` is the
+tracker's at the failure and carries its failing code. When
 `collect_trace` (subspace loops only), the segment chain goes through the
 halfway subspace `p₀₁` and the column sums go to `trace_sink`, either a
 [`MonodromySolver`](@ref) or a [`TraceColumns`](@ref).
