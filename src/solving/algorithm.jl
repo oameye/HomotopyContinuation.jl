@@ -40,16 +40,17 @@ struct CommonOptions
 end
 
 """
-    PolynomialInput
+    EquationInput
 
-Polynomial input a route accepts in place of a [`System`](@ref): a vector of
-polynomials, or a single polynomial.
+Equations a route accepts in place of a [`System`](@ref): a vector of
+polynomials or of [`Expression`](@ref)s, or a single one.
 """
-const PolynomialInput = Union{
+const EquationInput = Union{
     AbstractVector{<:MP.AbstractPolynomialLike}, MP.AbstractPolynomialLike,
+    AbstractVector{Expression}, Expression,
 }
 
-# The one normalizer of system input. Polynomial input reaches every route
+# The one normalizer of system input. Equation input reaches every route
 # through it, by the generic methods in `solve.jl`; a route that needs a `System`
 # calls it on a composition or a fixed-parameter system. The identity method is
 # unannotated on purpose: `::System` would assert the UnionAll and lose the
@@ -57,6 +58,8 @@ const PolynomialInput = Union{
 as_system(F::System) = F
 as_system(F::AbstractVector{<:MP.AbstractPolynomialLike}) = System(collect(F))
 as_system(f::MP.AbstractPolynomialLike) = System([f])
+as_system(F::AbstractVector{Expression})::System = System(collect(Expression, F))
+as_system(f::Expression)::System = System([f])
 as_system(C::CompositionSystem)::System = System(C)
 as_system(F::FixedParameterSystem)::System =
     fix_parameters(as_system(F.system), F.parameters)

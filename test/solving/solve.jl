@@ -593,4 +593,29 @@ include("../helpers/solution_sets.jl")
             Continuation(; show_progress = false), Serial(),
         )
     end
+
+    @testset "every route takes a vector of expressions" begin
+        @var x y
+        seed = UInt32(3)
+        square = [x^2 + y^2 - 5, x * y - 2]
+        @test nsolutions(solve(square, TotalDegree(; seed, show_progress = false), Serial())) == 4
+        @test nsolutions(solve(square, Polyhedral(; seed, show_progress = false), Serial())) == 4
+        @test npaths(square, TotalDegree()) == 4
+        @test nsolutions(solve(x^2 - 2, TotalDegree(; seed, show_progress = false), Serial())) == 2
+
+        L = LinearSubspace(ComplexF64[1 -1], ComplexF64[0])
+        circle = [x^2 + y^2 - 5]
+        @test nsolutions(solve(circle, L, TotalDegree(; seed, show_progress = false), Serial())) == 2
+        @test length(result_iterator(circle, L, TotalDegree(; seed, show_progress = false))) == 2
+
+        line = [x + y - 3]
+        @test degree(solve(line, Witness(; seed, show_progress = false), Serial())) == 1
+        by_monodromy = Witness(Monodromy(; show_progress = false); dim = 1, seed, show_progress = false)
+        @test degree(solve(line, by_monodromy, Serial())) == 1
+        @test sum(degree, solve([x * y - 1], Regeneration(; seed, show_progress = false), Serial())) == 2
+        decomposition = Decomposition(Regeneration(; show_progress = false); seed)
+        @test ncomponents(solve([x * (y - 1)], decomposition, Serial())) == 2
+        # Expressions declare no parameters, so a parameter route has nothing to move.
+        @test_throws ArgumentError solve(square, Monodromy(; seed, show_progress = false), Serial())
+    end
 end

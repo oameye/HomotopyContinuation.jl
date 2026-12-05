@@ -151,12 +151,12 @@ function check_polynomial(C::CompositionSystem, route::String)::Nothing
     )
 end
 
-# ── Polynomial input: one boundary for every route ─────────────────────────
+# ── Equation input: one boundary for every route ───────────────────────────
 
-# A vector of polynomials, or a single one, stands for the `System` it spells on
-# every route, so no route declares a method of its own for it.
-solve(F::PolynomialInput, args...) = solve(as_system(F), args...)
-CommonSolve.init(F::PolynomialInput, args...) = CommonSolve.init(as_system(F), args...)
+# A vector of polynomials or expressions, or a single one, stands for the `System`
+# it spells on every route, so no route declares a method of its own for it.
+solve(F::EquationInput, args...) = solve(as_system(F), args...)
+CommonSolve.init(F::EquationInput, args...) = CommonSolve.init(as_system(F), args...)
 
 # ── CommonSolve.init: System + TotalDegree ────────────────────────────────
 
@@ -241,8 +241,8 @@ path-tracking route return a [`Result`](@ref), `solve(F, Witness())` and
 [`MonodromyResult`](@ref), and a [`Sweep`](@ref) one entry per target.
 
 Every route takes a [`System`](@ref), a [`CompositionSystem`](@ref), a
-[`FixedParameterSystem`](@ref), a vector of polynomials or a single polynomial
-for `F`. A route that cannot use one of them throws an `ArgumentError` for it.
+[`FixedParameterSystem`](@ref), a vector of polynomials or of
+[`Expression`](@ref)s, or a single one, for `F`. A route that cannot use one of them throws an `ArgumentError` for it.
 
 `F` must be parameter-free; for a parametric system fix the values first with
 [`fix_parameters`](@ref).
@@ -295,7 +295,7 @@ npaths(F::CloneableSystem, alg::Polyhedral)::Int =
     support_mixed_volume(polyhedral_support(G, alg))
 end
 
-npaths(F::PolynomialInput, args...)::Int = npaths(as_system(F), args...)
+npaths(F::EquationInput, args...)::Int = npaths(as_system(F), args...)
 
 """
     mixed_volume(F::System) -> Int
