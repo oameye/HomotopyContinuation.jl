@@ -116,30 +116,10 @@ acb_op_call(op::OpType.T)::Symbol = Symbol(:acb_, op_call(op), :!)
 # Generated in-place execution loop
 # ─────────────────────────────────────────────────────────────────────────────
 
-function build_acb_execute_call(op::OpType.T, fn_name::Symbol)
-    args = Any[:(tape[output])]
-    for k in 1:arity(op)
-        field = Symbol(:arg_, k)
-        push!(args, should_use_index_not_reference(op, k) ? field : :(tape[$field]))
-    end
-    push!(args, :m)
-    return Expr(:call, fn_name, args...)
-end
+acb_arm(op::OpType.T, operands::Vector{Any})::Expr =
+    :(@inbounds $(Expr(:call, acb_op_call(op), :(tape[output]), operands..., :m)))
 
-function generate_acb_execute_arms()
-    arms = Expr[]
-    for (variant, op) in EXEC_INSTRUCTION_SPECS
-        binds = op == OpType.OP_STOP ? Any[] : Any[Symbol(:arg_, k) for k in 1:arity(op)]
-        push!(binds, :output)
-        pattern = Expr(:call, Expr(:., :ExecInstruction, QuoteNode(variant)), binds...)
-        body = op == OpType.OP_STOP ? :(return nothing) :
-            :(@inbounds $(build_acb_execute_call(op, acb_op_call(op))))
-        push!(arms, Expr(:call, :(=>), pattern, body))
-    end
-    return arms
-end
-
-let arms = generate_acb_execute_arms()
+let arms = generate_execute_arms(acb_arm)
     @eval Base.@propagate_inbounds function execute_acb_instructions!(
             tape::AcbRefVector,
             instructions::Vector{ExecInstructionT},
