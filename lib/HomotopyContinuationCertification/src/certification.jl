@@ -931,8 +931,8 @@ function certify_solution(
     # certification tasks never share tape state.
     if refine_solution
         res = newton(
-            cert_cache.system, candidate;
-            p = params_c64, atol = 0.0, rtol = 8 * eps(), max_iters = 8,
+            cert_cache.system, candidate, params_c64;
+            atol = 0.0, rtol = 8 * eps(), max_iters = 8,
             extended_precision = true, cache = cert_cache.newton_cache,
         )
         x̃₀ = solution(res)
