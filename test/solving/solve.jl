@@ -515,4 +515,48 @@ include("../helpers/solution_sets.jl")
             @test_throws BoundsError cluster_of(stopped, 10)
         end
     end
+
+    @testset "early stop returns the same prefix on every executor" begin
+        @polyvar x y
+        F = System([x^3 + y^2 - 3, x * y^2 - 2])
+
+        for stop in (_ -> true, pr -> real(solution(pr)[1]) < 0)
+            alg = TotalDegree(;
+                seed = UInt32(5), show_progress = false, early_stop_callback = stop,
+            )
+            serial = path_results(solve(F, alg, Serial()))
+            @test path_number.(serial) == 1:length(serial)
+            @test is_success(last(serial)) && stop(last(serial))
+            @test count(pr -> is_success(pr) && stop(pr), serial) == 1
+
+            for exec in (Threaded(1), Threaded())
+                prs = path_results(solve(F, alg, exec))
+                @test path_number.(prs) == path_number.(serial)
+                @test isequal(solution.(prs), solution.(serial))
+            end
+        end
+
+        # A callback that throws on a path above the stop position is never
+        # reached by the inline loop, so no executor may surface it.
+        first_stop = Ref(0)
+        for pr in path_results(solve(F, TotalDegree(; seed = UInt32(5), show_progress = false), Serial()))
+            is_success(pr) && first_stop[] == 0 && (first_stop[] = path_number(pr))
+        end
+        throwing = pr -> path_number(pr) == first_stop[] ||
+            (path_number(pr) > first_stop[] && error("called above the stop"))
+        alg = TotalDegree(;
+            seed = UInt32(5), show_progress = false, early_stop_callback = throwing,
+        )
+        for exec in (Serial(), Threaded(1), Threaded()), _ in 1:20
+            @test length(path_results(solve(F, alg, exec))) == first_stop[]
+        end
+        # One below the stop position is surfaced by all of them.
+        failing = pr -> error("called at $(path_number(pr))")
+        alg = TotalDegree(;
+            seed = UInt32(5), show_progress = false, early_stop_callback = failing,
+        )
+        for exec in (Serial(), Threaded(1), Threaded())
+            @test_throws Exception solve(F, alg, exec)
+        end
+    end
 end

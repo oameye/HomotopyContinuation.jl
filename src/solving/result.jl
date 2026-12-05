@@ -464,8 +464,8 @@ function nresults(
     return n
 end
 
-# An early stop leaves the tracked paths a subsequence of `1:n`, so a path number
-# is no longer its position. Contiguous numbering hits the first branch; results
+# A result over a selection of a `ResultIterator` holds a subsequence of `1:n`, so
+# a path number is not always its position. Contiguous numbering hits the first branch; results
 # whose paths carry no number (0) can only be addressed positionally.
 function path_position(r::Result, i::Int)::Int
     prs = r.path_results
@@ -613,11 +613,3 @@ start_points(
 )::Vector{Vector{ComplexF64}} = [Vector{ComplexF64}(ComplexF64.(s)) for s in starts]
 start_points(r::Result)::Vector{Vector{ComplexF64}} = [copy(s) for s in solutions(r)]
 start_points(x) = bad_starts(x)
-
-# A solve stopped early leaves holes: `@tasks` cannot break, so its iterations skip
-# instead and those slots stay undefined. Dropping them keeps the path numbers
-# ascending but no longer equal to the position, which `path_position` resolves.
-function assigned_results(results::Vector{PathResult})::Vector{PathResult}
-    all(i -> isassigned(results, i), eachindex(results)) && return results
-    return PathResult[results[i] for i in eachindex(results) if isassigned(results, i)]
-end

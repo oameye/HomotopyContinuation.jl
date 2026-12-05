@@ -1,9 +1,9 @@
-## The sweep work unit, progress reporters, and distributed path tracking.
+## The distributed sweep: its work unit, progress reporter and driver.
 
 # ── Sweep work unit ─────────────────────────────────────────────────────────
 #
-# The solve routes use the work units in `track_paths.jl`; a sweep adds the
-# target to the path index.
+# The solve routes use the work units in `track_paths.jl` through the core
+# `map_paths`; a sweep adds the target to the path index.
 
 # A sweep walks the (target, path) product in target-major order, so a task
 # retargets only when it crosses a target boundary. The state has to remember
@@ -18,6 +18,9 @@ struct SweepBuilder{B}
 end
 
 (b::SweepBuilder)() = SweepState(b.builder(), 0)
+
+HCN.builds_independent_workers(b::SweepBuilder)::Bool =
+    HCN.builds_independent_workers(b.builder)
 
 struct SweepWork{B, Q}
     builder::SweepBuilder{B}
@@ -35,34 +38,14 @@ function (w::SweepWork)(state::SweepState, f::Int)::HCN.PathResult
     return HCN.track_path!(state.worker, w.starts[i], i)
 end
 
-# ── Progress reporters ──────────────────────────────────────────────────────
+HCN.result_type(::SweepWork) = HCN.PathResult
+
+# ── Progress reporter ───────────────────────────────────────────────────────
 #
-# Called once per received batch, only from the driver's collector loop, so the
-# counters need no locking.
-
-struct NoReport end
-
-(::NoReport)(::UnitRange{Int}, ::Vector{HCN.PathResult})::Nothing = nothing
-
-mutable struct PathReport{P}
-    const progress::P
-    const stats::HCN.ProgressStats
-    tracked::Int
-end
-
-PathReport(progress::P) where {P} = PathReport{P}(progress, HCN.ProgressStats(), 0)
-
-function (r::PathReport)(::UnitRange{Int}, prs::Vector{HCN.PathResult})::Nothing
-    for pr in prs
-        r.tracked += 1
-        HCN.update_progress!(r.progress, r.tracked, r.stats, pr)
-    end
-    return nothing
-end
-
-# A target's paths can straddle a batch boundary, so no single batch is
-# guaranteed to close it; count down per target and report a target as solved by
-# whichever batch takes its last path.
+# Called once per admitted path, only from the driver's collector loop, so the
+# counters need no locking. A target's paths can straddle a batch boundary, so
+# no single batch is guaranteed to close it; count down per target and report a
+# target as solved by whichever path is its last.
 mutable struct SweepReport{P}
     const progress::P
     const remaining::Vector{Int}
@@ -74,33 +57,18 @@ end
 SweepReport(progress::P, n_targets::Int, npaths::Int) where {P} =
     SweepReport{P}(progress, fill(npaths, n_targets), npaths, 0, 0)
 
-function (r::SweepReport)(batch::UnitRange{Int}, ::Vector{HCN.PathResult})::Nothing
-    for f in batch
-        k = fld1(f, r.npaths)
-        r.tracked += 1
-        r.remaining[k] -= 1
-        iszero(r.remaining[k]) && (r.solved += 1)
-    end
+function (r::SweepReport)(f::Int, ::HCN.PathResult)::Nothing
+    k = fld1(f, r.npaths)
+    r.tracked += 1
+    r.remaining[k] -= 1
+    iszero(r.remaining[k]) && (r.solved += 1)
     HCN.update_many_progress!(r.progress, r.solved, r.tracked)
     return nothing
 end
 
-# The report a quiet run passes is `NoReport()`.
-path_report(::HCN.NoProgress) = NoReport()
-path_report(progress) = PathReport(progress)
-sweep_report(::HCN.NoProgress, ::Int, ::Int) = NoReport()
+sweep_report(::HCN.NoProgress, ::Int, ::Int) = HCN.NoReport()
 sweep_report(progress, n_targets::Int, npaths::Int) =
     SweepReport(progress, n_targets, npaths)
-
-# ── Every path of a solve cache ─────────────────────────────────────────────
-
-function HCN.track_paths(
-        exec::HCN.DistributedExecutor, _, work::Union{HCN.TrackWork, HCN.PolyhedralWork},
-        n::Int, progress::P, stop::HCN.EarlyStop,
-    )::Vector{HCN.PathResult} where {P}
-    report = path_report(progress)
-    return HCN.assigned_results(distributed_map(exec, work, n, report, stop))
-end
 
 # ── Many-target sweeps ──────────────────────────────────────────────────────
 
@@ -134,9 +102,12 @@ function sweep_results_distributed(
     np = length(starts)
     n_targets = length(qs)
 
-    work = SweepWork(SweepBuilder(cache.builder), starts, qs, np)
+    work = SweepWork(SweepBuilder(cache.pool.builder), starts, qs, np)
     report = sweep_report(progress, n_targets, np)
-    flat = distributed_map(cache.executor, work, n_targets * np, report)
+    pool = HCN.WorkerPool{SweepState{HCN.PathWorker}}(work.builder)
+    flat = HCN.map_paths(
+        cache.executor, pool, work, 1:(n_targets * np), report, HCN.NoStop(),
+    )
 
     prs = [Vector{HCN.PathResult}(undef, np) for _ in 1:n_targets]
     for f in eachindex(flat)

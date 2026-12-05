@@ -4,8 +4,7 @@
 
 struct SolveCache{E <: AbstractExecutor}
     executor::E
-    builder::TrackingBuilder
-    worker::TrackingWorkerState
+    pool::WorkerPool{TrackingWorkerState, TrackingBuilder}
     start_solutions::Vector{Vector{ComplexF64}}
     seed::UInt32
     # One checker when the system was squared up, none when it was already square.
@@ -178,10 +177,9 @@ function solve_cache(
         show_progress::Bool,
         early_stop::EarlyStop = NEVER_STOP,
     )::SolveCache{E} where {E <: AbstractExecutor}
-    erased = TrackingBuilder(builder)
+    pool = WorkerPool{TrackingWorkerState}(TrackingBuilder(builder), builder())
     return SolveCache(
-        exec, erased, builder(), starts, seed, excess_checkers, show_progress,
-        early_stop,
+        exec, pool, starts, seed, excess_checkers, show_progress, early_stop,
     )
 end
 

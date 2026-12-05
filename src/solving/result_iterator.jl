@@ -11,7 +11,7 @@
 # ── One path per cache kind ────────────────────────────────────────────────
 
 path_result_at(cache::PathSolveCache, i::Int)::PathResult =
-    path_work(cache)(cache.worker, i)
+    path_work(cache)(cache.pool.states[1], i)
 
 # ── Iteration ──────────────────────────────────────────────────────────────
 
@@ -62,7 +62,7 @@ alternative is tracking it on several tasks at once. A caller sizing its own
 per-task resources reads it from here rather than from `exec`.
 """
 replay_ntasks(ri::ResultIterator, exec::AbstractExecutor)::Int =
-    builds_independent_workers(ri.cache.builder) ? local_ntasks(exec) : 1
+    builds_independent_workers(ri.cache.pool.builder) ? local_ntasks(exec) : 1
 
 """
     path_workers(ri::ResultIterator, ntasks::Int)
@@ -130,7 +130,7 @@ function foreach_path(
     return nothing
 end
 
-path_worker(cache::PathSolveCache) = cache.builder()
+path_worker(cache::PathSolveCache) = cache.pool.builder()
 
 function Base.show(io::IO, ri::ResultIterator)
     print(
