@@ -1,6 +1,6 @@
 using Test
 using HomotopyContinuation: @polyvar, @var, System, Expression
-using HomotopyContinuationCertification: AcbInterpreter, acb_execute!, setprecision!,
+using HomotopyContinuationCertification: AcbInterpreter, acb_execute!, acb_execute_jacobian!, setprecision!,
     acb_op_exp!, acb_op_sinh!, acb_op_cosh!, acb_op_tan!, acb_op_tanh!, acb_op_asin!,
     acb_op_acos!, acb_op_pow!, acb_op_sqrt!
 import DynamicPolynomials as DP
@@ -99,15 +99,14 @@ end
 
         xv = ComplexF64[0.3 + 0.2im, -1.1 + 0.4im, 0.7 - 0.9im][1:n]
         pv = ComplexF64[1.7 - 0.5im, -0.6 + 1.3im][1:r]
-        acb_p = r == 0 ? nothing : pv
 
         u = Arblib.AcbRefMatrix(m, 1; prec = prec)
-        acb_execute!(u, eval_interp, xv, acb_p)
+        acb_execute!(u, eval_interp, xv, pv)
         truth = ComplexF64[mp_at(f, vars, xv, params, pv) for f in polys]
         @test ComplexF64.(u) ≈ reshape(truth, m, 1) rtol = 1.0e-12
 
         U = Arblib.AcbRefMatrix(m, n; prec = prec)
-        acb_execute!(nothing, U, jac_interp, xv, acb_p)
+        acb_execute_jacobian!(U, jac_interp, xv, pv)
         truth_J = ComplexF64[
             mp_at(DP.differentiate(polys[i], vars[j]), vars, xv, params, pv)
                 for i in 1:m, j in 1:n
@@ -117,14 +116,14 @@ end
         # The Jacobian can also be requested together with the value.
         u2 = Arblib.AcbRefMatrix(m, 1; prec = prec)
         U2 = Arblib.AcbRefMatrix(m, n; prec = prec)
-        acb_execute!(u2, U2, jac_interp, xv, acb_p)
+        acb_execute!(u2, U2, jac_interp, xv, pv)
         @test ComplexF64.(U2) ≈ truth_J rtol = 1.0e-12
         @test ComplexF64.(u2) ≈ reshape(truth, m, 1) rtol = 1.0e-12
 
         @testset "low precision brackets high precision" begin
             low = AcbInterpreter(F._interp_f64.sequence; prec = 32)
             u_low = Arblib.AcbRefMatrix(m, 1; prec = 32)
-            acb_execute!(u_low, low, xv, acb_p)
+            acb_execute!(u_low, low, xv, pv)
             for i in 1:m
                 @test Arblib.contains(u_low[i], u[i])
             end
@@ -133,7 +132,7 @@ end
             # Re-viewing the same tape at higher precision tightens the balls.
             setprecision!(low, prec)
             u_high = Arblib.AcbRefMatrix(m, 1; prec = prec)
-            acb_execute!(u_high, low, xv, acb_p)
+            acb_execute!(u_high, low, xv, pv)
             for i in 1:m
                 @test radius(u_high, i) <= radius(u_low, i)
                 @test Arblib.contains(u_low[i], u_high[i])
@@ -160,7 +159,7 @@ end
         @test ComplexF64.(u) ≈ reshape(ref(xv, pv), m, 1) rtol = 1.0e-12
 
         U = Arblib.AcbRefMatrix(m, n; prec = prec)
-        acb_execute!(nothing, U, jac_interp, xv, pv)
+        acb_execute_jacobian!(U, jac_interp, xv, pv)
         @test ComplexF64.(U) ≈ jac_ref(xv, pv) rtol = 1.0e-12
 
         # The ball at 32 bits must still contain the 256-bit value.

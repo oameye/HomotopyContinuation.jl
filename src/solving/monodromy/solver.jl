@@ -184,7 +184,7 @@ trace matrix for the trace test.
 """
 mutable struct MonodromySolver{
         P, B, UP <: UniquePoints, MO <: MonodromyOptions,
-        CS <: Union{Nothing, AbstractCertifiedSolutions},
+        CS <: AbstractCertifiedSolutions,
     }
     # Mutable: `loops`, `statistics` and the two trace counters are reset
     # between solves; all other fields are const.
@@ -193,8 +193,8 @@ mutable struct MonodromySolver{
     loops::Vector{MonodromyLoop{P}}
     const unique_points::UP
     const unique_points_lock::ReentrantLock
-    # `nothing` under `DuplicateCheck.HEURISTIC`, else the certification
-    # package's accumulator of certified-distinct solutions.
+    # `NoCertifiedSolutions` under `DuplicateCheck.HEURISTIC`, else the
+    # certification package's accumulator of certified-distinct solutions.
     const certified_solutions::CS
     const options::MO
     statistics::MonodromyStatistics
@@ -214,9 +214,9 @@ end
 # The two duplicate-check policies as solver types: `HeuristicMonodromySolver`
 # carries no accumulator, so its certified branch is statically dead. Together they
 # cover the `CS` bound, which is what keeps the dedup path free of a half that has
-# no method.
+# no method; the heuristic methods are the more specific ones.
 const HeuristicMonodromySolver = MonodromySolver{
-    P, B, UP, MO, Nothing,
+    P, B, UP, MO, NoCertifiedSolutions,
 } where {P, B, UP <: UniquePoints, MO <: MonodromyOptions}
 const CertifiedMonodromySolver = MonodromySolver{
     P, B, UP, MO, CS,
@@ -229,17 +229,15 @@ const CertifiedMonodromySolver = MonodromySolver{
 # the options ask for none or switch them off, and a chart-normalizing wrapper
 # when the solutions are projective.
 with_chart_actions(
-    f::Fn, ::MonodromyOptions{<:Any, Nothing}, ::Vector{ComplexF64}, ::Bool,
-) where {Fn} = f(nothing)
+    f::Fn, ::MonodromyOptions{<:Any, GroupActions{Tuple{}}}, ::Vector{ComplexF64},
+    ::Bool,
+) where {Fn} = f(GroupActions())
 
 function with_chart_actions(
         f::Fn, options::MonodromyOptions, chart::Vector{ComplexF64}, use_chart::Bool,
     ) where {Fn}
-    options.equivalence_classes || return f(nothing)
+    options.equivalence_classes || return f(GroupActions())
     actions = options.group_actions
-    # The constructor clears `equivalence_classes` when there is no group action,
-    # so this branch is unreachable; it is what tells inference so.
-    actions === nothing && return f(nothing)
     return use_chart ? f(ChartActions(chart, actions)) : f(actions)
 end
 
@@ -249,8 +247,7 @@ function with_monodromy_solver_from_builder(
         # Required, so a new route cannot silently downgrade to the heuristic check.
         certified_solutions::CS,
     ) where {
-        Fn, P, B, MO <: MonodromyOptions,
-        CS <: Union{Nothing, AbstractCertifiedSolutions},
+        Fn, P, B, MO <: MonodromyOptions, CS <: AbstractCertifiedSolutions,
     }
     return with_chart_actions(options, chart, use_chart) do group_actions
         f(
@@ -265,8 +262,7 @@ function monodromy_solver_from_builder(
         worker::MonodromyWorkerState{P}, builder::B, n::Int, options::MO,
         group_actions::GA, certified_solutions::CS,
     ) where {
-        P, B, GA, MO <: MonodromyOptions,
-        CS <: Union{Nothing, AbstractCertifiedSolutions},
+        P, B, GA, MO <: MonodromyOptions, CS <: AbstractCertifiedSolutions,
     }
     unique_points = UniquePoints(
         n;
@@ -427,14 +423,15 @@ with_certified_system(
 ) where {F} = certification_needs_equations(G)
 
 # Run `f` on the accumulator the certified duplicate check files into, or on
-# `nothing` under `DuplicateCheck.HEURISTIC`. A parameter run passes the
+# `NoCertifiedSolutions()` under `DuplicateCheck.HEURISTIC`. A parameter run passes the
 # parameters it certifies at, a witness-set run the subspace it intersects with;
 # `chart` is empty unless the solutions are projective.
 function with_certified_accumulator(
         f::Fn, F::SystemLike, options::MonodromyOptions, p::Vector{ComplexF64},
         chart::Vector{ComplexF64},
     ) where {Fn}
-    options.duplicate_check == DuplicateCheck.CERTIFIED || return f(nothing)
+    options.duplicate_check == DuplicateCheck.CERTIFIED ||
+        return f(NoCertifiedSolutions())
     return with_certified_system(F, chart) do G
         f(
             monodromy_certified_solutions(
@@ -449,13 +446,13 @@ function with_certified_accumulator(
         f::Fn, F::SystemLike, options::MonodromyOptions,
         L::LinearSubspace{ComplexF64}, chart::Vector{ComplexF64},
     ) where {Fn}
-    options.duplicate_check == DuplicateCheck.CERTIFIED || return f(nothing)
-    # `monodromy_certified_solutions` is the certification package's entry point
-    # and takes `nothing` for a parameter-free system.
+    options.duplicate_check == DuplicateCheck.CERTIFIED ||
+        return f(NoCertifiedSolutions())
+    # The sliced system is parameter-free.
     return with_certified_system(F, L, chart) do G
         f(
             monodromy_certified_solutions(
-                G, nothing,
+                G, ComplexF64[],
                 options.certification_max_precision,
                 options.certification_refine_solution,
             ),

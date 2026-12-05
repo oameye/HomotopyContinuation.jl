@@ -5,7 +5,7 @@
 # tolerances differ by at most sqrt(2n).
 
 """
-    UniquePoints(d::Int; distance = InfNorm(), group_actions = nothing,
+    UniquePoints(d::Int; distance = InfNorm(), group_actions = GroupActions(),
                  triangle_inequality)
 
 A data structure to quickly check whether a point of dimension `d` is close to
@@ -13,7 +13,7 @@ an already indexed point, up to the given `distance` function and modulo the
 given group actions. Points are stored by their `Int` identifiers.
 """
 struct UniquePoints{T, M, GA}
-    # GA is either Nothing, a GroupActions, or a callable implementing the
+    # GA is a GroupActions, empty when there are none, or a callable implementing the
     # 2-arg protocol `actions(cb, s)` (e.g. the chart-normalizing wrapper used
     # by the monodromy solver); apply_actions dispatches on it.
     tree::VoronoiTree{T, M}
@@ -24,8 +24,8 @@ end
 function UniquePoints(
         d::Int;
         distance = InfNorm(),
-        group_action = nothing,
-        group_actions = group_action === nothing ? nothing : GroupActions(group_action),
+        group_action = (),
+        group_actions = group_action,
         triangle_inequality::Bool = satisfies_triangle_inequality(distance),
     )
     group_actions = as_group_actions(group_actions)
@@ -58,7 +58,7 @@ function search_in_radius(
         UP::UniquePoints{T, M, GA}, v::AbstractVector, tol::Real,
     )::Int where {T, M, GA}
     id = search_in_radius(UP.tree, v, tol)
-    if iszero(id) && UP.group_actions !== nothing
+    if iszero(id) && has_actions(UP.group_actions)
         # Ref against closure boxing (id would be reassigned inside the closure).
         id_ref = Ref(0)
         let actions = UP.group_actions
@@ -127,8 +127,8 @@ function multiplicities(
         distance = InfNorm(),
         atol::Float64 = 1.0e-14,
         rtol::Float64 = 1.0e-8,
-        group_action = nothing,
-        group_actions = group_action === nothing ? nothing : GroupActions(group_action),
+        group_action = (),
+        group_actions = group_action,
         triangle_inequality::Bool = satisfies_triangle_inequality(distance),
     )
     return multiplicities(
@@ -143,8 +143,8 @@ function multiplicities(
         distance = InfNorm(),
         atol::Float64 = 1.0e-14,
         rtol::Float64 = 1.0e-8,
-        group_action = nothing,
-        group_actions = group_action === nothing ? nothing : GroupActions(group_action),
+        group_action = (),
+        group_actions = group_action,
         triangle_inequality::Bool = satisfies_triangle_inequality(distance),
     ) where {F <: Function}
     isempty(v) && return Vector{Vector{Int}}()
@@ -183,8 +183,8 @@ function unique_points(
         distance = InfNorm(),
         atol::Float64 = 1.0e-14,
         rtol::Float64 = 1.0e-8,
-        group_action = nothing,
-        group_actions = group_action === nothing ? nothing : GroupActions(group_action),
+        group_action = (),
+        group_actions = group_action,
         triangle_inequality::Bool = satisfies_triangle_inequality(distance),
     )
     UP = UniquePoints(

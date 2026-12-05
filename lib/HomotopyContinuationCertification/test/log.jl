@@ -1,7 +1,7 @@
 using Test
 using HomotopyContinuation: @var, System
 using HomotopyContinuationCertification:
-    AcbInterpreter, acb_execute!, acb_op_log!,
+    AcbInterpreter, acb_execute!, acb_execute_jacobian!, acb_op_log!,
     Certification, certify, ncertified, is_certified, certificates
 import Arblib
 
@@ -17,11 +17,11 @@ import Arblib
         jac_interp = AcbInterpreter(F._interp_jac.sequence; prec = prec)
 
         u = Arblib.AcbRefMatrix(1, 1; prec = prec)
-        acb_execute!(u, eval_interp, xv, nothing)
+        acb_execute!(u, eval_interp, xv, ComplexF64[])
         @test ComplexF64(u[1]) ≈ log(xv[1] + 2) rtol = 1.0e-12
 
         U = Arblib.AcbRefMatrix(1, 1; prec = prec)
-        acb_execute!(nothing, U, jac_interp, xv, nothing)
+        acb_execute_jacobian!(U, jac_interp, xv, ComplexF64[])
         @test ComplexF64(U[1, 1]) ≈ inv(xv[1] + 2) rtol = 1.0e-12
     end
 

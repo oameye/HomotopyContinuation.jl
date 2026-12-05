@@ -412,7 +412,7 @@ function solve(
     progress = show_progress ?
         ProgressMeter.Progress(
             c; desc = "Regenerating witness sets: ", enabled = true,
-        ) : nothing
+        ) : NoProgress()
     for i in 1:c
         if i == 1
             for p in solutions(H[1])
@@ -435,7 +435,7 @@ function solve(
                 show_monodromy_progress, exec, atol, rtol,
             )
         end
-        progress !== nothing && ProgressMeter.next!(progress)
+        progress isa NoProgress || ProgressMeter.next!(progress)
     end
     pop!(vars)
 

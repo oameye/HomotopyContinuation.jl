@@ -57,7 +57,7 @@ function sweep_one!(cache::WorkerSolveCache{Serial}, q)::Result
     retarget!(cache.worker, q)
     prs = track_paths(
         cache.executor, cache.worker, path_work(cache),
-        length(cache.start_solutions), nothing, NEVER_STOP,
+        length(cache.start_solutions), NoProgress(), NEVER_STOP,
     )
     return finalize_result(prs, length(prs), cache.seed, ExcessCheckers())
 end
@@ -86,7 +86,7 @@ function sweep_results_threaded(
     # A target's paths can straddle a chunk boundary, so no single task is
     # guaranteed to close it; count down per target and report the target as
     # solved by whichever task takes the last path.
-    remaining = progress === nothing ? Threads.Atomic{Int}[] :
+    remaining = progress isa NoProgress ? Threads.Atomic{Int}[] :
         [Threads.Atomic{Int}(np) for _ in 1:n_targets]
     solved = Threads.Atomic{Int}(0)
     tracked = Threads.Atomic{Int}(0)
@@ -105,7 +105,7 @@ function sweep_results_threaded(
             targeted[] = k
         end
         prs[k][i] = track_path!(ws, starts[i], i)
-        if progress !== nothing
+        if !(progress isa NoProgress)
             n_done = Threads.atomic_add!(tracked, 1) + 1
             if Threads.atomic_sub!(remaining[k], 1) == 1
                 Threads.atomic_add!(solved, 1)
@@ -223,7 +223,7 @@ function run_sweep(
     else
         sweep_entries(
             cache, targets, idx, first_q, transform_result, transform_parameters,
-            nothing,
+            NoProgress(),
         )
     end
     return entries

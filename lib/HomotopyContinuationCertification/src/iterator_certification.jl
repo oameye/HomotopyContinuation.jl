@@ -259,8 +259,11 @@ const PROGRESS_DT = 0.2
 
 # How many passes the refinement needs is not known in advance, so the meter counts
 # paths tracked rather than a fraction of a known total.
-iterator_progress()::ProgressSpinner =
-    make_progress_spinner("Certifying iterator... ", PROGRESS_DT, true)
+function iterator_progress(enabled::Bool)::ProgressSpinner
+    meter = make_progress_spinner("Certifying iterator... ", PROGRESS_DT, true)
+    meter.enabled = enabled
+    return meter
+end
 
 phase_name(phase::IteratorCertificationPhase.T)::String =
     phase === IteratorCertificationPhase.assignment ? "assignment" :
@@ -403,13 +406,12 @@ payload_index(cert::AbstractSolutionCertificate)::Int = certificate_index(cert)
 
 struct IteratorCertificationContext{
         S <: System,
-        P <: Union{Nothing, CertificationParameters},
         Pred,
         CertT <: AbstractSolutionCertificate,
         W,
     }
     system::S
-    cert_params::P
+    cert_params::CertificationParameters
     is_real_system::Bool
     # Applied to every path result; a lazily filtered iterator is certified by
     # carrying its predicate here rather than by materializing the filter.
@@ -429,7 +431,7 @@ struct IteratorCertificationContext{
     # write per entry rather than a walk over every start solution.
     selected::Vector{Int}
     stats::IteratorCertificationStats
-    meter::Union{Nothing, ProgressSpinner}
+    meter::ProgressSpinner
 end
 
 # Track every path the iterator selects, certify the successful endpoints, and
@@ -440,9 +442,9 @@ function certified_pass(
         keep::K,
         ::Type{Payload},
         ri::ResultIterator,
-        ctx::IteratorCertificationContext{S, P, Pred, CertT},
+        ctx::IteratorCertificationContext{S, Pred, CertT},
         exec::Union{Serial, Threaded},
-    ) where {K, Payload, S, P, Pred, CertT}
+    ) where {K, Payload, S, Pred, CertT}
     payloads = Payload[]
     lk = ReentrantLock()
     caches = cache_pool(ctx.caches)
@@ -498,7 +500,7 @@ function draw_progress!(
         ctx::IteratorCertificationContext, throttled::Bool = false,
     )::Nothing
     meter = ctx.meter
-    meter === nothing && return nothing
+    meter.enabled || return nothing
     throttled && time() < meter.tlast + PROGRESS_DT && return nothing
     ProgressMeter.update!(meter; showvalues = iterator_showvalues(ctx.stats))
     return nothing
@@ -507,7 +509,7 @@ end
 function finish_progress!(ctx::IteratorCertificationContext)::Nothing
     ctx.stats.phase = IteratorCertificationPhase.finished
     meter = ctx.meter
-    meter === nothing && return nothing
+    meter.enabled || return nothing
     ProgressMeter.finish!(meter; showvalues = iterator_showvalues(ctx.stats))
     return nothing
 end
@@ -532,9 +534,9 @@ end
 
 certificate_pass(
     ri::ResultIterator,
-    ctx::IteratorCertificationContext{S, P, Pred, CertT},
+    ctx::IteratorCertificationContext{S, Pred, CertT},
     exec::Union{Serial, Threaded},
-) where {S, P, Pred, CertT} =
+) where {S, Pred, CertT} =
     certified_pass((_, cert) -> cert, CertT, ri, ctx, exec)
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -689,9 +691,9 @@ end
 # Only this leaf's certificates are held, and they are released when it returns.
 function certify_leaf!(
         leaf_iter::ResultIterator, lo::Float64, hi::Float64, expected::Int,
-        ctx::IteratorCertificationContext{S, P, Pred, CertT},
+        ctx::IteratorCertificationContext{S, Pred, CertT},
         exec::Union{Serial, Threaded},
-    )::Nothing where {S, P, Pred, CertT}
+    )::Nothing where {S, Pred, CertT}
     certs = certificate_pass(leaf_iter, ctx, exec)
     # The partition rests on the enclosures being reproducible: they were computed
     # once to place the solutions and are recomputed here to compare them. Both
@@ -748,7 +750,7 @@ function certify_iterator(
         ri::ResultIterator,
         F::System,
         predicate::Pred,
-        cert_params::Union{Nothing, CertificationParameters},
+        cert_params::CertificationParameters,
         cache::CertificationCache,
         ::Type{CertT},
         alg::IteratorCertification,
@@ -756,9 +758,6 @@ function certify_iterator(
     )::IteratorCertificationResult where {Pred, CertT <: AbstractSolutionCertificate}
     m, n = size(F)
     m == n || throw(ArgumentError("We can only certify solutions to square systems."))
-    if isnothing(cert_params) && nparameters(F) > 0
-        throw(ArgumentError("The given system expects parameters but none are given."))
-    end
     alg.coordinate <= n || throw(
         ArgumentError(
             "`coordinate` must be at most the number of variables ($n), got " *
@@ -776,7 +775,7 @@ function certify_iterator(
         F, cert_params, is_real(F), predicate, CertT, alg, randn(ComplexF64, n),
         cache_set(F, cache, ntasks), path_workers(ri, ntasks), selected,
         IteratorCertificationStats(),
-        alg.certification.show_progress ? iterator_progress() : nothing,
+        iterator_progress(alg.certification.show_progress),
     )
     stats = ctx.stats
 
@@ -867,13 +866,13 @@ methods.
 function certify(
         F::System,
         it::IteratorLike,
-        p::Union{Nothing, AbstractArray} = nothing,
+        p::AbstractVector,
         alg::IteratorCertification = IteratorCertification(),
         exec::Union{Serial, Threaded} = Threaded();
         cache::CertificationCache = CertificationCache(F),
     )::IteratorCertificationResult
     ri, predicate = iterator_and_predicate(it)
-    cert_params = certification_parameters(p; prec = alg.certification.max_precision)
+    cert_params = certification_parameters(F, p; prec = alg.certification.max_precision)
     CertT = alg.certification.extended_certificate ? ExtendedSolutionCertificate :
         SolutionCertificate
     return certify_iterator(
@@ -882,10 +881,10 @@ function certify(
 end
 
 certify(
-    F::System, it::IteratorLike, alg::IteratorCertification,
+    F::System, it::IteratorLike, alg::IteratorCertification = IteratorCertification(),
     exec::Union{Serial, Threaded} = Threaded();
     cache::CertificationCache = CertificationCache(F),
-) = certify(F, it, nothing, alg, exec; cache = cache)
+) = certify(F, it, ComplexF64[], alg, exec; cache = cache)
 
 # `Certification` is the eager algorithm, which would have to hold every
 # certificate at once. Saying so beats a `MethodError` on the most natural wrong
@@ -899,16 +898,14 @@ eager_alg_error() = throw(
     ),
 )
 
-# `cache` is accepted so that supplying it reaches the message rather than a
-# `MethodError`, and defaulted to `nothing` so nothing is built to be thrown away.
+# The keywords are accepted so that supplying `cache` reaches the message rather
+# than a `MethodError`.
 certify(
-    ::System, ::IteratorLike, ::Union{Nothing, AbstractArray}, ::Certification,
-    ::Union{Serial, Threaded} = Threaded();
-    cache::Union{Nothing, CertificationCache} = nothing,
+    ::System, ::IteratorLike, ::AbstractVector, ::Certification,
+    ::Union{Serial, Threaded} = Threaded(); kwargs...,
 ) = eager_alg_error()
 
 certify(
     ::System, ::IteratorLike, ::Certification,
-    ::Union{Serial, Threaded} = Threaded();
-    cache::Union{Nothing, CertificationCache} = nothing,
+    ::Union{Serial, Threaded} = Threaded(); kwargs...,
 ) = eager_alg_error()

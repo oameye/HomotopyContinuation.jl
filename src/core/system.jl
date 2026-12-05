@@ -71,7 +71,7 @@ function System(
 end
 
 """
-    System(polys; parameters=[], variables=..., variable_groups=nothing,
+    System(polys; parameters=[], variables=..., variable_groups=[],
            compile=CompileMode.INTERPRETED) -> System
 
 Build a `System` from a vector of MultivariatePolynomials polynomials.
@@ -92,6 +92,7 @@ instead of one total degree. [`solve`](@ref) with [`TotalDegree`](@ref) then
 tracks the multi-homogeneous Bezout number of paths, which is at most the total
 Bezout number and usually far below it. The groups must cover every variable
 exactly once, and when `variables` is omitted they also fix the variable order.
+Empty `variable_groups` means one group of all variables.
 
 ```julia
 @polyvar x y v w
@@ -102,12 +103,12 @@ function System(
         polys::AbstractVector{<:MP.AbstractPolynomialLike};
         parameters = nothing,
         variables = nothing,
-        variable_groups = nothing,
+        variable_groups::AbstractVector = [],
         compile::CompileMode.T = CompileMode.INTERPRETED,
     )::System
     parameters === nothing && (parameters = empty_vars(polys))
     if variables === nothing
-        variables = variable_groups === nothing ?
+        variables = isempty(variable_groups) ?
             effective_variables_excluding(polys, parameters) : reduce(vcat, variable_groups)
     end
     return System(
@@ -132,13 +133,13 @@ function System(
         exprs::AbstractVector{Expression};
         parameters = nothing,
         variables = nothing,
-        variable_groups = nothing,
+        variable_groups::AbstractVector = [],
         compile::CompileMode.T = CompileMode.INTERPRETED,
     )::System
     params = parameters === nothing ? Expression[] : as_variables(parameters)
     vars = if variables !== nothing
         as_variables(variables)
-    elseif variable_groups !== nothing
+    elseif !isempty(variable_groups)
         as_variables(reduce(vcat, variable_groups))
     else
         default_variables(exprs, params)
@@ -155,13 +156,13 @@ function System(
         polys::AbstractVector{<:MP.RationalPoly};
         parameters = nothing,
         variables = nothing,
-        variable_groups = nothing,
+        variable_groups::AbstractVector = [],
         compile::CompileMode.T = CompileMode.INTERPRETED,
     )::System
     params = parameters === nothing ? Expression[] : as_variables(parameters)
     vars = if variables !== nothing
         as_variables(variables)
-    elseif variable_groups !== nothing
+    elseif !isempty(variable_groups)
         as_variables(reduce(vcat, variable_groups))
     else
         as_variables(
@@ -257,13 +258,13 @@ end
 
 ## ── Variable groups ─────────────────────────────────────────────────────────
 
-variable_group_indices(::Nothing, ::AbstractVector)::Vector{Vector{Int}} = Vector{Int}[]
-
-# Matched by name, so either front-end's variable type is accepted.
+# Matched by name, so either front-end's variable type is accepted. No groups is
+# one group of all variables, which the field stores as empty.
 @noinline function variable_group_indices(
-        groups, variables::AbstractVector,
+        groups::AbstractVector, variables::AbstractVector,
     )::Vector{Vector{Int}}
     Base.@nospecialize groups variables
+    isempty(groups) && return Vector{Int}[]
     index = Dict{Symbol, Int}(Symbol(v) => i for (i, v) in enumerate(variables))
     assigned = fill(0, length(variables))
     out = Vector{Vector{Int}}(undef, length(groups))

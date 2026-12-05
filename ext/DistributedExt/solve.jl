@@ -91,7 +91,7 @@ function HCN.track_paths(
         exec::HCN.DistributedExecutor, _, work::Union{HCN.TrackWork, HCN.PolyhedralWork},
         n::Int, progress::P, stop::HCN.EarlyStop,
     )::Vector{HCN.PathResult} where {P}
-    report = progress === nothing ? NoReport() : PathReport(progress)
+    report = progress isa HCN.NoProgress ? NoReport() : PathReport(progress)
     return HCN.assigned_results(distributed_map(exec, work, n, report, stop))
 end
 
@@ -128,7 +128,7 @@ function sweep_results_distributed(
     n_targets = length(qs)
 
     work = SweepWork(SweepBuilder(cache.builder), starts, qs, np)
-    report = progress === nothing ? NoReport() :
+    report = progress isa HCN.NoProgress ? NoReport() :
         SweepReport(progress, n_targets, np)
     flat = distributed_map(cache.executor, work, n_targets * np, report)
 

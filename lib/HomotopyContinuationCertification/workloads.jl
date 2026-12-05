@@ -37,7 +37,7 @@ end
 function run(::Val{:certify_extended_threaded})
     F, result = circle_and_line()
     alg = Certification(; extended_certificate = true, show_progress = false)
-    return certify(F, solutions(result), nothing, alg, Threaded(1))
+    return certify(F, solutions(result), alg, Threaded(1))
 end
 
 function run(::Val{:certify_parameters})
@@ -49,7 +49,7 @@ end
 function run(::Val{:distinct_certified})
     F, result = circle_and_line()
     S = solutions(result)
-    return distinct_certified_solutions(F, [S; S], nothing, quiet())
+    return distinct_certified_solutions(F, [S; S], quiet())
 end
 
 function run(::Val{:certificate_queries})
@@ -69,7 +69,7 @@ function run(::Val{:iterator_certification})
     @var x y
     F = System([x^2 - 1, y - 1]; variables = [x, y])
     alg = IteratorCertification(; show_progress = false, boundaries = -3:3)
-    return certify(F, result_iterator(F), nothing, alg)
+    return certify(F, result_iterator(F), alg)
 end
 
 function run(::Val{:monodromy_certified_duplicates})

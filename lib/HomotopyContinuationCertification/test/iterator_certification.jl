@@ -35,7 +35,7 @@ quiet(;
     F = System([x^2 - 1, y - 1]; variables = [x, y])
     ri = result_iterator(F)
 
-    res = certify(F, ri, nothing, quiet(; leaf_size_bound = 2, boundaries = -3:3))
+    res = certify(F, ri, quiet(; leaf_size_bound = 2, boundaries = -3:3))
 
     @test res isa IteratorCertificationResult
     @test bsp(res) isa BSPPartition
@@ -146,7 +146,7 @@ end
     L₁ = rand_subspace(2; codim = 1)
     ri = result_iterator(F, solutions(solve(F, L₀)), L₀, L₁)
 
-    res = certify(slice(F, L₁), ri, nothing, quiet())
+    res = certify(slice(F, L₁), ri, quiet())
 
     @test ncertified(res) == 2
     @test ndistinct_certified(res) == 2
@@ -159,7 +159,7 @@ end
     F = System([x^2 + y^2 - 4, x * y - 1]; variables = [x, y])
     ri = result_iterator(F)
     res = certify(
-        F, ri, nothing,
+        F, ri,
         quiet(; leaf_size_bound = 1, boundaries = Float64[]),
     )
 
@@ -186,7 +186,7 @@ end
     )
     ri = result_iterator(F)
     res = certify(
-        F, ri, nothing, quiet(; leaf_size_bound = 3, boundaries = Float64[]),
+        F, ri, quiet(; leaf_size_bound = 3, boundaries = Float64[]),
     )
 
     @test ncertified(res) == 25
@@ -207,7 +207,7 @@ end
     @var x y
     F = System([x^3 - x, y - 1]; variables = [x, y])
     res = certify(
-        F, result_iterator(F), nothing,
+        F, result_iterator(F),
         quiet(; leaf_size_bound = 1, boundaries = -1:1),
     )
 
@@ -242,8 +242,8 @@ end
     # which solution the iterator yields first is what picks the split points.
     ri = result_iterator(F)
 
-    serial = certify(F, ri, nothing, alg, Serial())
-    threaded = certify(F, ri, nothing, alg, Threaded(min(4, Threads.nthreads())))
+    serial = certify(F, ri, alg, Serial())
+    threaded = certify(F, ri, alg, Threaded(min(4, Threads.nthreads())))
 
     for f in (
             ncertified, nreal_certified, ncomplex_certified, nnotcertified,
@@ -268,8 +268,8 @@ end
     alg = quiet(; leaf_size_bound = 1, boundaries = Float64[])
     ri = result_iterator(H, [[1.0, 0.0], [-1.0, 0.0]])
 
-    serial = certify(G, ri, nothing, alg, Serial())
-    threaded = certify(G, ri, nothing, alg, Threaded(4))
+    serial = certify(G, ri, alg, Serial())
+    threaded = certify(G, ri, alg, Threaded(4))
 
     @test ncertified(serial) == 2
     for f in (ncertified, ndistinct_certified, ntracked, nleaves, max_leaf_size)
@@ -285,7 +285,7 @@ end
     # either way, and only certified when asked for. Leaving it out of the distinct
     # counts is warned about: the count is otherwise a silent undercount.
     skipped = @test_logs (:warn,) match_mode = :any certify(
-        F, ri, nothing,
+        F, ri,
         quiet(; leaf_size_bound = 1, boundaries = Float64[], max_depth = 0),
     )
     @test oversized_leaves(skipped) == 1
@@ -294,7 +294,7 @@ end
     @test ndistinct_certified(skipped) == 0
 
     certified = certify(
-        F, ri, nothing,
+        F, ri,
         quiet(;
             leaf_size_bound = 1, boundaries = Float64[], max_depth = 0,
             certify_oversized_leaves = true,
@@ -316,22 +316,22 @@ end
     @test_throws ArgumentError IteratorCertification(; max_depth = -1)
     @test_throws ArgumentError IteratorCertification(; boundaries = [0.0, Inf])
     # A coordinate the system does not have is only knowable here.
-    @test_throws ArgumentError certify(F, ri, nothing, quiet(; coordinate = 3))
+    @test_throws ArgumentError certify(F, ri, quiet(; coordinate = 3))
     # An overdetermined system cannot be certified.
     G = System([x^2 - 1, y - 1, x + y - 2]; variables = [x, y])
-    @test_throws ArgumentError certify(G, ri, nothing, quiet())
+    @test_throws ArgumentError certify(G, ri, quiet())
     # A filter nest has to bottom out at a `ResultIterator`, at any depth.
     @test_throws ArgumentError certify(
-        F, Iterators.filter(is_success, [1, 2]), nothing, quiet(),
+        F, Iterators.filter(is_success, [1, 2]), quiet(),
     )
     @test_throws ArgumentError certify(
         F, Iterators.filter(is_success, Iterators.filter(is_success, [1, 2])),
-        nothing, quiet(),
+        quiet(),
     )
     # The eager algorithm would hold every certificate at once, which is the one
     # thing this route exists to avoid.
+    @test_throws ArgumentError certify(F, ri, ComplexF64[], Certification())
     @test_throws ArgumentError certify(F, ri, Certification())
-    @test_throws ArgumentError certify(F, ri, nothing, Certification())
     @test_throws ArgumentError certify(F, Iterators.filter(is_success, ri), Certification())
 end
 
@@ -340,7 +340,7 @@ end
     F = System([x^2 - 1, y - 1]; variables = [x, y])
     res = redirect_stdout(devnull) do
         certify(
-            F, result_iterator(F), nothing,
+            F, result_iterator(F),
             IteratorCertification(; boundaries = -3:3),
         )
     end
@@ -350,7 +350,7 @@ end
 @testset "iterator certification: show" begin
     @var x y
     F = System([x^2 - 1, y - 1]; variables = [x, y])
-    res = certify(F, result_iterator(F), nothing, quiet(; boundaries = -3:3))
+    res = certify(F, result_iterator(F), quiet(; boundaries = -3:3))
 
     @test occursin("2 distinct certified", sprint(show, res))
     plain = sprint((io, r) -> show(io, MIME("text/plain"), r), res)
@@ -365,7 +365,7 @@ end
 @testset "iterator certification: partition accessors" begin
     @var x y
     F = System([x^2 - 1, y - 1]; variables = [x, y])
-    res = certify(F, result_iterator(F), nothing, quiet(; boundaries = -3:3))
+    res = certify(F, result_iterator(F), quiet(; boundaries = -3:3))
     partition = bsp(res)
 
     @test length(partition) == nleaves(res)

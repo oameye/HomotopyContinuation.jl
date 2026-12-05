@@ -459,52 +459,52 @@ function NumericalIrreducibleDecomposition(
 end
 
 """
-    witness_sets(N::NumericalIrreducibleDecomposition; dims = nothing, irreducibility = nothing)
+    witness_sets(N::NumericalIrreducibleDecomposition; dims = Int[], irreducibility = instances(Irreducibility.T))
 
-Return the witness sets stored in `N` as a `Dict` keyed by dimension. By default
-this includes unresolved witness sets: incomplete numerical work is never hidden.
-Set `irreducibility` to an [`Irreducibility`](@ref) value to filter by status.
+Return the witness sets stored in `N` as a `Dict` keyed by dimension, restricted
+to the dimensions in `dims` (all of them when empty). `irreducibility` is the
+collection of accepted [`Irreducibility`](@ref) states; the default accepts every
+state, so unresolved witness sets are included: incomplete numerical work is never
+hidden.
 """
 function witness_sets(
         N::NumericalIrreducibleDecomposition;
-        dims::Union{Vector{Int}, Nothing} = nothing,
-        irreducibility::Union{Irreducibility.T, Nothing} = nothing,
+        dims::Vector{Int} = Int[],
+        irreducibility = instances(Irreducibility.T),
     )
     D = N.Witness_Sets
-    selected_dims = dims === nothing ? keys(D) : dims
+    selected_dims = isempty(dims) ? collect(keys(D)) : dims
     out = empty(D)
     for k in selected_dims
         haskey(D, k) || continue
-        Ws = irreducibility === nothing ? D[k] :
-            filter(W -> is_irreducible(W) == irreducibility, D[k])
+        Ws = filter(W -> is_irreducible(W) in irreducibility, D[k])
         isempty(Ws) || (out[k] = Ws)
     end
     return out
 end
 witness_sets(
     N::NumericalIrreducibleDecomposition, dim::Int;
-    irreducibility::Union{Irreducibility.T, Nothing} = nothing,
+    irreducibility = instances(Irreducibility.T),
 ) = witness_sets(N; dims = [dim], irreducibility = irreducibility)
 seed(N::NumericalIrreducibleDecomposition) = N.seed
 
 """Return only witness sets proven irreducible by the decomposition trace tests."""
 irreducible_components(
-    N::NumericalIrreducibleDecomposition; dims::Union{Vector{Int}, Nothing} = nothing,
-) = witness_sets(N; dims = dims, irreducibility = Irreducibility.IRREDUCIBLE)
+    N::NumericalIrreducibleDecomposition; dims::Vector{Int} = Int[],
+) = witness_sets(N; dims = dims, irreducibility = (Irreducibility.IRREDUCIBLE,))
 irreducible_components(N::NumericalIrreducibleDecomposition, dim::Int) =
     irreducible_components(N; dims = [dim])
 
 """Return witness sets whose irreducibility has not yet been decided."""
 unresolved_witness_sets(
-    N::NumericalIrreducibleDecomposition; dims::Union{Vector{Int}, Nothing} = nothing,
-) = witness_sets(N; dims = dims, irreducibility = Irreducibility.UNKNOWN)
+    N::NumericalIrreducibleDecomposition; dims::Vector{Int} = Int[],
+) = witness_sets(N; dims = dims, irreducibility = (Irreducibility.UNKNOWN,))
 unresolved_witness_sets(N::NumericalIrreducibleDecomposition, dim::Int) =
     unresolved_witness_sets(N; dims = [dim])
 
 """Return the total witness degree whose irreducibility is still unresolved."""
 function unresolved_degree(
-        N::NumericalIrreducibleDecomposition;
-        dims::Union{Vector{Int}, Nothing} = nothing,
+        N::NumericalIrreducibleDecomposition; dims::Vector{Int} = Int[],
     )::Int
     D = unresolved_witness_sets(N; dims = dims)
     return sum((degree(W) for Ws in values(D) for W in Ws); init = 0)
@@ -513,33 +513,33 @@ unresolved_degree(N::NumericalIrreducibleDecomposition, dim::Int)::Int =
     unresolved_degree(N; dims = [dim])
 
 """
-    ncomponents(N::NumericalIrreducibleDecomposition; dims = nothing)
+    ncomponents(N::NumericalIrreducibleDecomposition; dims = Int[])
 
-Return the number of *proven irreducible* components. Unresolved witness sets are
-available through [`unresolved_witness_sets`](@ref) and are not counted as
-components until the trace test proves irreducibility.
+Return the number of *proven irreducible* components in the dimensions `dims`
+(all of them when empty). Unresolved witness sets are available through
+[`unresolved_witness_sets`](@ref) and are not counted as components until the
+trace test proves irreducibility.
 """
 function ncomponents(
-        N::NumericalIrreducibleDecomposition;
-        dims::Union{Vector{Int}, Nothing} = nothing,
+        N::NumericalIrreducibleDecomposition; dims::Vector{Int} = Int[],
     )::Int
     D = irreducible_components(N; dims = dims)
     return sum(length, values(D); init = 0)
 end
 ncomponents(N::NumericalIrreducibleDecomposition, dim::Int) = ncomponents(N; dims = [dim])
-n_components(N::NumericalIrreducibleDecomposition; dims = nothing) = ncomponents(N; dims = dims)
+n_components(N::NumericalIrreducibleDecomposition; dims::Vector{Int} = Int[]) =
+    ncomponents(N; dims = dims)
 n_components(N::NumericalIrreducibleDecomposition, dim::Int) = ncomponents(N; dims = [dim])
 
 """
-    degrees(N::NumericalIrreducibleDecomposition; dims = nothing)
+    degrees(N::NumericalIrreducibleDecomposition; dims = Int[])
 
-Return a `Dict` mapping each dimension to the degrees of its proven irreducible
-components. Unresolved witness degree is reported separately by
-[`unresolved_degree`](@ref).
+Return a `Dict` mapping each dimension in `dims` (all of them when empty) to the
+degrees of its proven irreducible components. Unresolved witness degree is
+reported separately by [`unresolved_degree`](@ref).
 """
 function degrees(
-        N::NumericalIrreducibleDecomposition;
-        dims::Union{Vector{Int}, Nothing} = nothing,
+        N::NumericalIrreducibleDecomposition; dims::Vector{Int} = Int[],
     )
     D = irreducible_components(N; dims = dims)
     return Dict(k => [degree(W) for W in Ws] for (k, Ws) in D)

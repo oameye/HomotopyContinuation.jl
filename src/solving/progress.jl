@@ -55,7 +55,10 @@ make_many_progress(n::Int)::ProgressBar =
 make_progress_spinner(desc::String, dt::Float64, spinner::Bool)::ProgressSpinner =
     ProgressMeter.ProgressUnknown(spinner, stdout_progress_core(desc, dt))
 
-@inline update_many_progress!(::Nothing, ::Int, ::Int)::Nothing = nothing
+# The meter of a quiet run: every update is a no-op.
+struct NoProgress end
+
+@inline update_many_progress!(::NoProgress, ::Int, ::Int)::Nothing = nothing
 function update_many_progress!(
         progress::ProgressBar, nsolved::Int, ntracked::Int,
     )::Nothing
@@ -66,7 +69,7 @@ function update_many_progress!(
     return nothing
 end
 
-@inline update_progress!(::Nothing, ntracked::Int, ::ProgressStats, ::PathResult)::Nothing = nothing
+@inline update_progress!(::NoProgress, ntracked::Int, ::ProgressStats, ::PathResult)::Nothing = nothing
 function update_progress!(
         progress::ProgressBar, ntracked::Int, stats::ProgressStats, r::PathResult,
     )::Nothing
@@ -75,7 +78,7 @@ function update_progress!(
     return nothing
 end
 
-@inline next_progress!(::Nothing)::Nothing = nothing
+@inline next_progress!(::NoProgress)::Nothing = nothing
 function next_progress!(progress::ProgressBar)::Nothing
     ProgressMeter.next!(progress)
     return nothing

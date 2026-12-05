@@ -94,14 +94,14 @@ end
 
         # serial path
         cert_nothread = certify(
-            F, result, nothing, Certification(; show_progress = false), Serial(),
+            F, result, Certification(; show_progress = false), Serial(),
         )
         @test ncertified(cert_nothread) == 18
 
         # Double solutions: each true solution appears twice, grouped as duplicates
         S = solutions(result)
         cert2 = certify(
-            F, [S; S], nothing,
+            F, [S; S],
             Certification(; extended_certificate = true, show_progress = false),
         )
         @test ncertified(cert2) == 36
@@ -233,7 +233,7 @@ end
 
         # certifying a parametric system without parameters is an error
         @test_throws ArgumentError certify(
-            F, real_sols, nothing, Certification(; show_progress = false),
+            F, real_sols, Certification(; show_progress = false),
         )
 
         # streaming accumulator: add solutions one by one, keep only distinct
@@ -256,7 +256,7 @@ end
         F = System([x^2 + y^2 - 1, x - y])
         sols = solutions(solve(F, TotalDegree(; show_progress = false)))
 
-        dcs = DistinctCertifiedSolutions(F, nothing)
+        dcs = DistinctCertifiedSolutions(F)
         added, status, representative, sol = add_solution!(dcs, sols[1], 1)
         @test added
         @test status == AddSolutionCode.CERTIFIED_DISTINCT
@@ -275,7 +275,7 @@ end
         # A point far from any solution cannot be certified.
         @var xe ye
         C = System([xe^2 + ye^2 - 1, xe - ye]; variables = [xe, ye])
-        not_certified = DistinctCertifiedSolutions(C, nothing)
+        not_certified = DistinctCertifiedSolutions(C)
         added, status, representative, sol = add_solution!(
             not_certified, ComplexF64[100.0, -70.0], 3; max_precision = 64,
         )
@@ -290,7 +290,7 @@ end
         # interval-tree key, so the tree must separate them by their intervals.
         @polyvar z
         collision = DistinctCertifiedSolutions(
-            System([z^2 - 1]; variables = [z]), nothing;
+            System([z^2 - 1]; variables = [z]);
             reference_point = ComplexF64[0.0],
         )
         added, status, representative, _ = add_solution!(collision, ComplexF64[1.0], 1)
@@ -301,7 +301,7 @@ end
         @test sort(map(s -> real(s[1]), solutions(collision))) == [-1.0, 1.0]
 
         # Two batches into one accumulator: the repeated solution is a duplicate.
-        batches = DistinctCertifiedSolutions(F, nothing)
+        batches = DistinctCertifiedSolutions(F)
         alg = Certification(; show_progress = false)
         distinct_certified_solutions!(batches, sols[1:1], alg, Serial())
         distinct_certified_solutions!(batches, [sols[2], sols[1]], alg, Serial())
@@ -311,8 +311,8 @@ end
         @test nprocessed(batches) == 3
         @test nnotcertified(batches) == 0
 
-        left = distinct_certified_solutions(F, sols[1:1], nothing, alg, Serial())
-        right = distinct_certified_solutions(F, [sols[2], sols[1]], nothing, alg, Serial())
+        left = distinct_certified_solutions(F, sols[1:1], alg, Serial())
+        right = distinct_certified_solutions(F, [sols[2], sols[1]], alg, Serial())
         merge!(left, right)
         @test length(solutions(left)) == 2
         @test nduplicates(left) == 1
@@ -350,7 +350,7 @@ end
         F = System([x^2 + y^2 - 1, x - y])
         res = solve(F, TotalDegree(; show_progress = false))
         cert = certify(
-            F, res, nothing,
+            F, res,
             Certification(; extended_certificate = true, show_progress = false),
         )
         @test ncertified(cert) == 2
@@ -405,7 +405,7 @@ end
                 HCN.execute!(cache.u_C64, cache.J_C64, cache.jac_interpreter_C64, x̃, params)
             end
             C = inv(cache.J_C64)
-            cert_params = HCNC.certification_parameters(isempty(params) ? nothing : params)
+            cert_params = HCNC.certification_parameters(F, params)
             is_real_system = HCN.is_real(F)
             CertT = extended ? HCNC.ExtendedSolutionCertificate : HCNC.SolutionCertificate
             return HCNC.extended_prec_certify_solution(
@@ -458,7 +458,7 @@ end
 
         Fr = System([x / y - 2, x^2 + y^2 - 5])
         cr = certify(
-            Fr, [ComplexF64[2, 1], ComplexF64[-2, -1]], nothing,
+            Fr, [ComplexF64[2, 1], ComplexF64[-2, -1]],
             Certification(; show_progress = false),
         )
         @test ncertified(cr) == 2
@@ -478,7 +478,7 @@ end
 
         Ft = System([sin(x) + y, cos(x) - y - 1]; variables = [x, y])
         ct = certify(
-            Ft, [ComplexF64[0, 0]], nothing, Certification(; show_progress = false),
+            Ft, [ComplexF64[0, 0]], Certification(; show_progress = false),
         )
         @test ncertified(ct) == 1
         @test precision(only(certificates(ct))) == 53
@@ -486,21 +486,21 @@ end
         # A certificate at 53 bits means the interval path carried it, not Arb.
         Fe = System([exp(x) + tan(y) - (exp(0.4) + tan(0.3)), sinh(x) - sinh(0.4)])
         ce = certify(
-            Fe, [ComplexF64[0.4, 0.3]], nothing, Certification(; show_progress = false),
+            Fe, [ComplexF64[0.4, 0.3]], Certification(; show_progress = false),
         )
         @test ncertified(ce) == 1
         @test precision(only(certificates(ce))) == 53
 
         Fi = System([asin(x / 4) - asin(0.1), acos(y / 4) - acos(0.05)])
         ci = certify(
-            Fi, [ComplexF64[0.4, 0.2]], nothing, Certification(; show_progress = false),
+            Fi, [ComplexF64[0.4, 0.2]], Certification(; show_progress = false),
         )
         @test ncertified(ci) == 1
         @test precision(only(certificates(ci))) == 53
 
         Fp = System([(x + 1)^(3 // 2) - 2, y^2 - 4])
         cp = certify(
-            Fp, [ComplexF64[2^(2 / 3) - 1, 2.0], ComplexF64[2^(2 / 3) - 1, -2.0]], nothing,
+            Fp, [ComplexF64[2^(2 / 3) - 1, 2.0], ComplexF64[2^(2 / 3) - 1, -2.0]],
             Certification(; show_progress = false),
         )
         @test ncertified(cp) == 2

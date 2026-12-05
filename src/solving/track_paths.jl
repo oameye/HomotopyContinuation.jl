@@ -51,8 +51,8 @@ cache_excess_checkers(::WorkerSolveCache)::ExcessCheckers = ExcessCheckers()
 # ── Loops ───────────────────────────────────────────────────────────────────
 #
 # `track_paths(exec, worker, work, n, progress, stop)` tracks paths `1:n` and
-# returns the results of the paths it ran, in path order. `progress` is `nothing`
-# or a progress meter; `stop` ends the run after the first successful path it
+# returns the results of the paths it ran, in path order. `progress` is
+# `NoProgress()` or a progress meter; `stop` ends the run after the first successful path it
 # accepts.
 
 function track_paths(
@@ -89,7 +89,7 @@ function track_paths(
         if !stopped[]
             pr = work(ws, i)
             results[i] = pr
-            if progress !== nothing
+            if !(progress isa NoProgress)
                 k = Threads.atomic_add!(counter, 1) + 1
                 @lock plock update_progress!(progress, k, stats, pr)
             end
@@ -126,6 +126,6 @@ function CommonSolve.solve!(cache::PathSolveCache)::Result
     return track_all_paths(cache)
 end
 
-@noinline track_all_paths(cache::PathSolveCache)::Result = track_all_paths(cache, nothing)
+@noinline track_all_paths(cache::PathSolveCache)::Result = track_all_paths(cache, NoProgress())
 @noinline track_all_paths_with_progress(cache::PathSolveCache)::Result =
     track_all_paths(cache, make_progress(length(cache.start_solutions)))
