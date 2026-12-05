@@ -312,45 +312,13 @@ init_witness_slice(
     solver::Polyhedral, exec::AbstractExecutor,
 ) = CommonSolve.init(F, L, solver, exec)
 
-# A witness move: `ExtrinsicSubspaceHomotopy` from `L_start` to `L_target`, on the
-# affine chart `c·x = 1` in the projective setting, where the ambient system is
-# positive-dimensional. The `HomotopyEvaluator` type firewall erases the homotopy
-# type, so both branches build the same concrete `EndgameTracker`. Projective
-# start points are representatives, rescaled onto the chart before tracking.
-struct MoveWork{A, B} <: PathWork{PathResult}
-    F::System
-    L_start::LinearSubspace{A}
-    L_target::LinearSubspace{B}
-    gamma::ComplexF64
-    chart::Vector{ComplexF64}
-    geometry::Geometry.T
-    tracker_options::TrackerOptions
-    endgame_options::EndgameOptions
-    starts::Vector{Vector{ComplexF64}}
-end
-
-function path_worker(w::MoveWork)::EndgameTracker
-    base = ExtrinsicSubspaceHomotopy(w.F, w.L_start, w.L_target; gamma = w.gamma)
-    w.geometry == Geometry.PROJECTIVE || return endgame_tracker(
-        base, w.tracker_options, w.endgame_options,
-    )
-    return endgame_tracker(
-        AffineChartHomotopy(base, w.chart), w.tracker_options, w.endgame_options,
-    )
-end
-
-function (w::MoveWork)(eg::EndgameTracker, i::Int)::PathResult
-    x₀ = FSVec{ComplexF64}(w.starts[i])
-    w.geometry == Geometry.PROJECTIVE && on_chart!(x₀, w.chart)
-    track!(eg, x₀)
-    return PathResult(eg; path_number = 0, start_solution = Vector{ComplexF64}(x₀))
-end
-
-
-# Move a set of witness points from the subspace `L_start` to `L_target`, in
-# ambient coordinates. Returns the nonsingular endpoints in start order. The gamma
-# perturbation only rescales the linear equations by a unit complex, which
-# preserves the start solution set (the start points stay exact).
+# Move a set of witness points from the subspace `L_start` to `L_target` on the
+# subspace route, in ambient coordinates (`[F; A(t) x − a(t)]`), on the affine
+# chart `c·x = 1` in the projective setting, where the ambient system is
+# positive-dimensional. Projective start points are representatives, rescaled
+# onto the chart before tracking. Returns the nonsingular endpoints in start
+# order. The gamma perturbation only rescales the linear equations by a unit
+# complex, which preserves the start solution set (the start points stay exact).
 function move_witness_points(
         F::System,
         starts::AbstractVector{<:AbstractVector},
@@ -359,20 +327,27 @@ function move_witness_points(
         rng::Random.MersenneTwister,
         geometry::Geometry.T,
         chart::Vector{ComplexF64},
-        tracker_options::TrackerOptions,
-        endgame_options::EndgameOptions,
+        alg::Witness,
         exec::AbstractExecutor,
     )::Vector{Vector{ComplexF64}}
     gamma = random_gamma(rng)
     c = geometry == Geometry.PROJECTIVE ?
         (isempty(chart) ? randn(rng, ComplexF64, nvariables(F)) : chart) :
         ComplexF64[]
-    work = MoveWork(
-        F, L_start, L_target, gamma, c, geometry, tracker_options, endgame_options,
-        [ComplexF64.(s) for s in starts],
+    points = Vector{ComplexF64}[ComplexF64.(s) for s in starts]
+    if geometry == Geometry.PROJECTIVE
+        for x in points
+            on_chart!(x, c)
+        end
+    end
+    route = SubspaceRoute(
+        F, convert(LinearSubspace{ComplexF64}, L_start),
+        convert(LinearSubspace{ComplexF64}, L_target), c, gamma, SubspaceCoords.EXTRINSIC,
     )
+    plan = TrackingPlan(route, points, alg)
     prs = map_paths(
-        exec, WorkerPool{EndgameTracker}(), work, 1:length(starts), NoReport(), NoStop(),
+        exec, WorkerPool{SubspaceWorkerState}(), plan, 1:length(points), NoReport(),
+        NoStop(),
     )
     return [solution(pr) for pr in prs if is_success(pr) && is_nonsingular(pr)]
 end
@@ -517,8 +492,7 @@ function solve(
     end
     R = move_witness_points(
         W.F, W.R, W.L, L, Random.MersenneTwister(algorithm_seed(alg)), W.geometry,
-        ComplexF64[], algorithm_tracker_options(alg), algorithm_endgame_options(alg),
-        exec,
+        ComplexF64[], alg, exec,
     )
     return WitnessSet(
         W.F, convert(LinearSubspace{ComplexF64}, L), R;
@@ -553,8 +527,6 @@ function trace_test(
     F = W.F
     S₀ = W.R
     isempty(S₀) && throw(ArgumentError("the trace test needs a witness set with points."))
-    tracker_options = algorithm_tracker_options(alg)
-    endgame_options = algorithm_endgame_options(alg)
     rng = Random.MersenneTwister(algorithm_seed(alg))
 
     # In the projective setting we fix a single affine chart `c` and place all
@@ -578,14 +550,9 @@ function trace_test(
     L₁ = translate(L₀, v)
     L₋₁ = translate(L₀, -v)
 
-    R₁ = move_witness_points(
-        F, S₀, L₀, L₁, rng, W.geometry, chart, tracker_options, endgame_options, exec,
-    )
+    R₁ = move_witness_points(F, S₀, L₀, L₁, rng, W.geometry, chart, alg, exec)
     length(R₁) == degree(W) || return Inf
-    R₋₁ = move_witness_points(
-        F, S₀, L₀, L₋₁, rng, W.geometry, chart, tracker_options, endgame_options,
-        exec,
-    )
+    R₋₁ = move_witness_points(F, S₀, L₀, L₋₁, rng, W.geometry, chart, alg, exec)
     length(R₋₁) == degree(W) || return Inf
 
     s₁ = sum(R₁)
