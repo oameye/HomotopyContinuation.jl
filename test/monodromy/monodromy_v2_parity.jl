@@ -392,58 +392,38 @@ end
     @polyvar x[1:4]
     f1 = rand_poly(x, 6)
     F = System([f1]; variables = x)
-    res = solve(
-        F,
-        Monodromy(; dim = 3, seed = UInt32(0x00011e02), show_progress = false),
-        Serial(),
+    by_monodromy(seed; dim = -1, codim = -1, kwargs...) = Witness(;
+        dim, codim, seed = UInt32(seed), show_progress = false,
+        solver = Monodromy(; show_progress = false, kwargs...),
     )
-    @test nsolutions(res) == 6
-    @test trace(res) < 1.0e-6
-    @test is_success(res)
+    W = solve(F, by_monodromy(0x00011e02; dim = 3), Serial())
+    @test degree(W) == 6
+    @test trace_test(W) < 1.0e-6
 
-    res = solve(
-        F,
-        Monodromy(;
-            dim = 3, trace_test = false, seed = UInt32(0x00011e03), show_progress = false,
-        ),
-        Serial(),
+    # Without a passing trace test the loops stop on the heuristic, which warns.
+    quiet = (; warning = false)
+    W = solve(F, by_monodromy(0x00011e03; dim = 3, trace_test = false, quiet...), Serial())
+    @test degree(W) == 6
+    W = solve(
+        F, by_monodromy(0x00011e04; dim = 3, trace_test_tol = 1.0e-50, quiet...), Serial(),
     )
-    @test nsolutions(res) == 6
-    @test is_heuristic_stop(res)
-
-    res = solve(
-        F,
-        Monodromy(;
-            dim = 3, trace_test = true, trace_test_tol = 1.0e-50, seed = UInt32(0x00011e04),
-            show_progress = false,
-        ),
-        Serial(),
+    @test degree(W) == 6
+    @test_logs (:warn, r"may be incomplete") solve(
+        F, by_monodromy(0x00011e03; dim = 3, trace_test = false), Serial(),
     )
-    @test nsolutions(res) == 6
-    @test is_heuristic_stop(res)
 
     # homogeneous hypersurface in P^3
     f1h = rand_poly(x, 6; homogeneous = true)
     Fh = System([f1h]; variables = x)
-    res = solve(
-        Fh,
-        Monodromy(; dim = 2, seed = UInt32(0x00011e05), show_progress = false),
-        Serial(),
-    )
-    @test nsolutions(res) == 6
-    @test trace(res) < 1.0e-6
-    @test is_success(res)
+    W = solve(Fh, by_monodromy(0x00011e05; dim = 2), Serial())
+    @test degree(W) == 6
+    @test trace_test(W) < 1.0e-6
 
     # curve of degree 6*3*4 = 72 in C^4
     Fc = System([f1, rand_poly(x, 3), rand_poly(x, 4)]; variables = x)
-    res = solve(
-        Fc,
-        Monodromy(; codim = 3, seed = UInt32(0x00011e06), show_progress = false),
-        Serial(),
-    )
-    @test nsolutions(res) == 72
-    @test trace(res) < 1.0e-6
-    @test is_success(res)
+    W = solve(Fc, by_monodromy(0x00011e06; codim = 3), Serial())
+    @test degree(W) == 72
+    @test trace_test(W) < 1.0e-6
 end
 
 @testset "parameter homotopy from a monodromy result" begin

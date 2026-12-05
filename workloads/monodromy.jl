@@ -38,7 +38,14 @@ end
 function run(::Val{:monodromy_subspace_trace})
     @polyvar z[1:3]
     F = System([z[1]^2 + 2z[2]^2 + 3z[3]^2 + z[1] * z[2] - 1]; variables = z)
-    return solve(F, Monodromy(; dim = 2, seed = UInt32(99), show_progress = false), Serial())
+    return solve(
+        F,
+        Witness(;
+            dim = 2, seed = UInt32(99), show_progress = false,
+            solver = Monodromy(; show_progress = false),
+        ),
+        Serial(),
+    )
 end
 
 function run(::Val{:monodromy_continuation})

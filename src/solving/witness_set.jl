@@ -164,10 +164,16 @@ new subspace.
 the dimension is estimated from the rank of the system. `solver` is the algorithm
 used for the underlying intersection, [`TotalDegree`](@ref) by default; the
 remaining options configure it, and a `solver` given explicitly carries its own.
+
+With `solver = Monodromy()` the witness points are found by tracking loops of
+subspaces from one point of the component, which avoids the paths of a full solve.
+This needs `dim` or `codim`, since the rank only bounds the dimension. The loops
+stop on a trace test, and a run that ends without passing it warns that the
+witness set may be incomplete; [`trace_test`](@ref) checks a witness set afterwards.
 """
 # `-1` marks an unset dimension: both unset means the dimension is estimated from
 # the rank of the system.
-struct Witness{S <: Union{TotalDegree, Polyhedral}} <: AbstractAlgorithm
+struct Witness{S <: Union{TotalDegree, Polyhedral, Monodromy}} <: AbstractAlgorithm
     common::CommonOptions
     dim::Int
     codim::Int
@@ -181,9 +187,15 @@ function Witness(;
         endgame_options::EndgameOptions = EndgameOptions(),
         seed::UInt32 = rand(Random.RandomDevice(), UInt32),
         show_progress::Bool = true,
-        solver::Union{TotalDegree, Polyhedral} = TotalDegree(;
+        solver::Union{TotalDegree, Polyhedral, Monodromy} = TotalDegree(;
             tracker_options = tracker_options, endgame_options = endgame_options,
             seed = seed, show_progress = show_progress,
+        ),
+    )
+    solver isa Monodromy && dim < 0 && codim < 0 && throw(
+        ArgumentError(
+            "`Witness` with a `Monodromy` solver needs the `dim` or `codim` of " *
+                "the component of interest.",
         ),
     )
     return Witness(
@@ -366,6 +378,31 @@ function solve(
     # `rng` and not a fresh one from `seed`: the chart drawn downstream must be
     # independent of the `L` just drawn from the same stream.
     return witness_set(F, L, rng, alg, exec)
+end
+
+# One point of the component, a random subspace of complementary dimension
+# through it, and loops of subspaces from there.
+function solve(
+        F::Union{System, PolynomialInput},
+        alg::Witness{<:Monodromy},
+        exec::AbstractExecutor = Threaded(),
+    )::WitnessSet
+    rng = Random.MersenneTwister(algorithm_seed(alg))
+    reseeded = reseed(alg.solver, rand(rng, UInt32))
+    solver = algorithm_show_progress(alg) ? reseeded : without_progress(reseeded)
+    G = monodromy_system(F, solver)
+    check_parameter_free(G, "`Witness`")
+    x = monodromy_start_pair(G, rng).x
+    projective = is_homogeneous(G)
+    # The subspace takes the dimensions complementary to the component's.
+    subspace_dim = alg.codim < 0 ? -1 : alg.codim + Int(projective)
+    L = rand_subspace(rng, x; dim = subspace_dim, codim = alg.dim, affine = !projective)
+    result = monodromy_subspace(G, [x], L, solver, exec, rng)
+    solver.warning && !is_success(result) && @warn(
+        "Monodromy stopped with $(return_code(result)) before the trace test " *
+            "passed: the witness set may be incomplete."
+    )
+    return WitnessSet(G, L, solutions(result))
 end
 
 function solve(

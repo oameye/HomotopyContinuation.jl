@@ -531,9 +531,6 @@ function monodromy_solve_body!(
     )
 end
 
-# The three start-data shapes, by dispatch. A parameter-free system is intersected
-# with a subspace, a parameterized one is tracked in parameter space, and `alg`'s
-# `SUBSPACE` parameter says which.
 @noinline function monodromy_start_pair(G, rng::Random.AbstractRNG)
     start_pair = find_start_pair(G; rng = rng)
     start_pair.found || error(
@@ -556,9 +553,8 @@ and `p` can be omitted and the generated parameters can be obtained with
 [`parameters`](@ref) from the [`MonodromyResult`](@ref).
 
 With a [`LinearSubspace`](@ref) in place of `p` the system `[F(x); L(x)] = 0` is
-solved instead. If `sols` and `L` are not provided it is necessary to give
-`Monodromy`'s `dim` or `codim`, the expected (co)dimension of a component of
-`V(F)`. See also [`with_linear_subspace_homotopy`](@ref) for the `intrinsic` option.
+solved instead. To start from neither `sols` nor `L`, compute a witness set with
+`Witness(; dim, solver = Monodromy())`. See also [`with_linear_subspace_homotopy`](@ref) for the `intrinsic` option.
 
 `exec` is [`Serial`](@ref), [`Threaded`](@ref) or [`DistributedExecutor`](@ref).
 Only the loop tracking is handed out; loop generation, deduplication and the
@@ -621,45 +617,22 @@ hand to another process as to track.
 """
 function solve(
         F::Union{SystemLike, PolynomialInput},
-        alg::Monodromy{MO, V, P, false},
+        alg::Monodromy,
         exec::E = Threaded(),
-    )::ParameterMonodromyResult where {MO, V, P, E <: AbstractExecutor}
+    )::ParameterMonodromyResult where {E <: AbstractExecutor}
     G = monodromy_system(F, alg)
     # A tagged stream: `monodromy_solve!` seeds loop generation from `seed`
     # directly, so the setup draws here must stay uncorrelated with it.
     rng = tagged_rng(algorithm_seed(alg), 0x0000_0001)
     start_pair = monodromy_start_pair(G, rng)
-    # The intended (co)dimension is required rather than guessed, so a forgotten
-    # parameter argument is caught instead of silently reinterpreted.
-    is_parameterized(start_pair) || error(
-        "Given system doesn't have any parameters. If you intended to intersect " *
-            "with a linear subspace it is necessary to provide a " *
-            "dimension (`dim`) or codimension (`codim`) of the component of interest.",
+    is_parameterized(start_pair) || throw(
+        ArgumentError(
+            "The system has no parameters, so there is no parameter space to " *
+                "track loops in. To compute a witness set of a component by " *
+                "monodromy, use `Witness(; dim, solver = Monodromy())`.",
+        ),
     )
     return monodromy_parameters(G, [start_pair.x], start_pair.p, alg, exec, rng)
-end
-
-function solve(
-        F::Union{SystemLike, PolynomialInput},
-        alg::Monodromy{MO, V, P, true},
-        exec::E = Threaded(),
-    )::SubspaceMonodromyResult where {MO, V, P, E <: AbstractExecutor}
-    G = monodromy_system(F, alg)
-    rng = tagged_rng(algorithm_seed(alg), 0x0000_0001)
-    start_pair = monodromy_start_pair(G, rng)
-    is_parameterized(start_pair) && error(
-        "`dim` and `codim` are the expected (co)dimension of a component of a " *
-            "parameter-free system, which this system is not: it has " *
-            "$(nparameters(G)) parameter(s). Drop them to track loops in " *
-            "parameter space, or fix the parameters first with `fix_parameters`.",
-    )
-    x = start_pair.x
-    projective = is_homogeneous(G)
-    codim_c = alg.codim < 0 ? -1 : alg.codim + Int(projective)
-    # NOTE the swap: `dim`/`codim` are COMPONENT dimensions, so the subspace
-    # takes the complementary ones.
-    L = rand_subspace(rng, x; dim = codim_c, codim = alg.dim, affine = !projective)
-    return monodromy_subspace(G, [x], L, alg, exec, rng)
 end
 
 function solve(
@@ -751,8 +724,8 @@ function monodromy_subspace(
         mH < nH && throw(
             ArgumentError(
                 "The homotopy for the subspace intersection is underdetermined " *
-                    "($mH equations for $nH unknowns). The provided component " *
-                    "dimension (dim = $(alg.dim), codim = $(alg.codim)) is likely " *
+                    "($mH equations for $nH unknowns). The subspace has dimension " *
+                    "$(dim(cp)), so the component dimension it implies is likely " *
                     "overstated for this system.",
             ),
         )
