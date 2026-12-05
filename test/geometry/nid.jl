@@ -101,7 +101,11 @@ decomposition_regeneration(; options...) = Regeneration(;
                 decomposition_regeneration(;
                     tracker_options = TrackerOptions(; extended_precision = false),
                 );
-                tracker_options = TrackerOptions(; extended_precision = false),
+                monodromy = Monodromy(;
+                    trace_test_tol = 1.0e-10, parameter_sampler = weighted_normal,
+                    tracker_options = TrackerOptions(; extended_precision = false),
+                    show_progress = false, warning = false,
+                ),
             ),
         )
         @test isa(N2, NumericalIrreducibleDecomposition)
@@ -112,7 +116,9 @@ decomposition_regeneration(; options...) = Regeneration(;
             F,
             Decomposition(
                 decomposition_regeneration();
-                monodromy = Monodromy(; trace_test_tol = 1.0e-5),
+                monodromy = Monodromy(;
+                    trace_test_tol = 1.0e-5, show_progress = false, warning = false,
+                ),
                 seed = UInt32(0x1234),
             ),
         )

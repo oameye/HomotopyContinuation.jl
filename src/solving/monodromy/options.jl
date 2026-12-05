@@ -255,9 +255,6 @@ set of one of its components by monodromy, pass this algorithm to
 ## Options
 
 Input:
-* `variables = Expression[]`, `parameters = Expression[]`: split the symbols of a
-  polynomial `F`, exactly as they do in [`System`](@ref); ignored when `F` is
-  already a `System`.
 * `coords = SubspaceCoords.AUTO`: the [`SubspaceCoords`](@ref) to track loops of
   linear subspaces in; `AUTO` tracks intrinsically when `dim(L) <= codim(L)`.
 * `check_start_solutions = true`: track each given start solution at the base
@@ -330,22 +327,15 @@ Deduplication:
   same. `NaN` derives it from the accuracy of each endpoint. Non-negative or
   `NaN`.
 """
-struct Monodromy{
-        MO <: MonodromyOptions, V <: AbstractVector, P <: AbstractVector,
-    } <: AbstractAlgorithm
+struct Monodromy{MO <: MonodromyOptions} <: AbstractAlgorithm
     common::CommonOptions
     options::MO
-    # Empty means "take them from the system".
-    variables::V
-    parameters::P
     coords::SubspaceCoords.T
     catch_interrupt::Bool
     warning::Bool
 end
 
 function Monodromy(;
-        variables::AbstractVector = Expression[],
-        parameters::AbstractVector = Expression[],
         coords::SubspaceCoords.T = SubspaceCoords.AUTO,
         check_start_solutions::Bool = true,
         tracker_options::TrackerOptions = TrackerOptions(),
@@ -423,23 +413,17 @@ function Monodromy(;
     )
     return Monodromy(
         CommonOptions(tracker_options, MONODROMY_ENDGAME, seed, show_progress),
-        options, variables, parameters, coords, catch_interrupt, warning,
+        options, coords, catch_interrupt, warning,
     )
 end
 
 with_common(alg::Monodromy, common::CommonOptions) = Monodromy(
-    common, alg.options, alg.variables, alg.parameters, alg.coords,
-    alg.catch_interrupt, alg.warning,
+    common, alg.options, alg.coords, alg.catch_interrupt, alg.warning,
 )
 reseed(alg::Monodromy, seed::UInt32) = with_common(alg, with_seed(alg.common, seed))
 without_progress(alg::Monodromy) = with_common(alg, without_progress(alg.common))
 
-# The polynomial input forms need the variable/parameter split, which the shared
-# `as_system` cannot know. Unannotated on purpose: an annotation would assert the
-# UnionAll and lose the concrete `System` parameters.
-monodromy_system(F::SystemLike, ::Monodromy) = F
-monodromy_system(F::FixedParameterSystem, ::Monodromy) = as_system(F)
-monodromy_system(F::AbstractVector{<:MP.AbstractPolynomialLike}, alg::Monodromy) =
-    System(F; variables = alg.variables, parameters = alg.parameters)
-monodromy_system(f::MP.AbstractPolynomialLike, alg::Monodromy) =
-    monodromy_system([f], alg)
+# Unannotated on purpose: an annotation would assert the UnionAll and lose the
+# concrete `System` parameters.
+monodromy_system(F::SystemLike) = F
+monodromy_system(F::FixedParameterSystem) = as_system(F)

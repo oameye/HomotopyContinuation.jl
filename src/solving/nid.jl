@@ -11,14 +11,15 @@ const DECOMPOSITION_ENDGAME = EndgameOptions(;
     max_endgame_steps = 100, max_endgame_extended_steps = 100, singular_accuracy = 1.0e-10,
 )
 
-decompose_stage_monodromy() =
-    Monodromy(; trace_test_tol = 1.0e-10, parameter_sampler = weighted_normal)
+decompose_stage_monodromy() = Monodromy(;
+    trace_test_tol = 1.0e-10, parameter_sampler = weighted_normal,
+    show_progress = false, warning = false,
+)
 
 decomposition_regeneration() = Regeneration(; endgame_options = DECOMPOSITION_ENDGAME)
 
 """
-    Decomposition(regeneration; monodromy, max_iters, warning, atol, rtol,
-                  show_monodromy_progress, tracker_options, seed)
+    Decomposition(regeneration; monodromy, max_iters, warning, atol, rtol, seed)
     Decomposition(; options...)
 
 Compute the numerical irreducible decomposition of a variety: run the
@@ -36,34 +37,29 @@ options; the keywords below configure the splitting stage alone.
 ## Options
 
 * `monodromy = Monodromy(; trace_test_tol = 1e-10, parameter_sampler =
-  weighted_normal)`: the [`Monodromy`](@ref) whose loop, symmetry, stopping and
-  deduplication options run the splitting stage. This algorithm fixes their
+  weighted_normal, show_progress = false, warning = false)`: the
+  [`Monodromy`](@ref) that runs the splitting stage. Its loops track with its
+  `tracker_options` in its `coords`, and its `show_progress`, `catch_interrupt`
+  and `warning` apply to every monodromy run. This algorithm fixes its
   `permutations`, `trace_test`, `single_loop_per_start_solution`,
   `equivalence_classes`, `unique_points_atol` and `unique_points_rtol`: the
   splitting runs trace-tested single loops that record permutations and identifies
-  points by `atol` and `rtol`. The splitting tracks with this algorithm's
-  `tracker_options`, draws its seeds from this algorithm's `seed`, shows progress
-  by `show_monodromy_progress` and picks its coordinates itself, so the
-  `tracker_options`, `seed`, `show_progress`, `coords`, `catch_interrupt`,
-  `warning`, `variables` and `parameters` of `monodromy` are not read. The two
-  stages use different trace-test tolerances, hence the separate `monodromy`.
+  points by `atol` and `rtol`. As for every nested algorithm, its `seed` is
+  replaced by seeds drawn from this algorithm's `seed`. The two stages use
+  different trace-test tolerances, hence the separate `monodromy`.
 * `max_iters = 50`: iterations of the splitting stage per witness superset.
   Non-negative.
 * `warning = true`: warn when a trace test fails or does not run, and when the
   splitting stops at `max_iters` with witness points unresolved.
 * `atol = 1e-14`, `rtol = sqrt(eps())`: two points closer than
   `max(atol, rtol * ‖x‖∞)` in the infinity norm are the same point. Non-negative.
-* `show_monodromy_progress = false`: draw the bar of every monodromy run.
-* `tracker_options = TrackerOptions()`: the [`TrackerOptions`](@ref) of the
-  splitting loops, which run no endgame.
-* `seed`: the `UInt32` both stages descend from; the `seed` of `regeneration` is
-  replaced by one drawn from it. Random by default.
+* `seed`: the `UInt32` both stages descend from; the `seed` of `regeneration` and
+  of `monodromy` is replaced by one drawn from it. Random by default.
 """
-struct Decomposition{R <: Regeneration, MO <: MonodromyOptions} <: AbstractAlgorithm
-    common::CommonOptions
+struct Decomposition{R <: Regeneration, M <: Monodromy} <: AbstractAlgorithm
+    seed::UInt32
     regeneration::R
-    monodromy::MO
-    show_monodromy_progress::Bool
+    monodromy::M
     max_iters::Int
     warning::Bool
     atol::Float64
@@ -77,22 +73,21 @@ function Decomposition(
         warning::Bool = true,
         atol::Real = 1.0e-14,
         rtol::Real = sqrt(eps()),
-        show_monodromy_progress::Bool = false,
-        tracker_options::TrackerOptions = TrackerOptions(),
         seed::UInt32 = rand(Random.RandomDevice(), UInt32),
     )
     check_option(max_iters >= 0, :max_iters, max_iters, "non-negative")
     check_point_tolerances(atol, rtol)
     return Decomposition(
-        CommonOptions(tracker_options, MONODROMY_ENDGAME, seed, show_monodromy_progress),
-        regeneration, monodromy.options, show_monodromy_progress, max_iters, warning,
-        atol, rtol,
+        seed, regeneration, monodromy, max_iters, warning, atol, rtol,
     )
 end
 
+algorithm_seed(alg::Decomposition)::UInt32 = alg.seed
+seed(alg::Decomposition)::UInt32 = alg.seed
+
 reseed(alg::Decomposition, seed::UInt32) = Decomposition(
-    with_seed(alg.common, seed), alg.regeneration, alg.monodromy,
-    alg.show_monodromy_progress, alg.max_iters, alg.warning, alg.atol, alg.rtol,
+    seed, alg.regeneration, alg.monodromy, alg.max_iters, alg.warning, alg.atol,
+    alg.rtol,
 )
 
 # ── decompose ────────────────────────────────────────────────────────────────
@@ -104,25 +99,23 @@ function decompose(
         alg::Decomposition,
         exec::AbstractExecutor,
     )::Vector{WT} where {WT <: WitnessSet}
-    monodromy_options = alg.monodromy
+    monodromy = alg.monodromy
     max_iters = alg.max_iters
     warning = alg.warning
-    show_monodromy_progress = alg.show_monodromy_progress
-    tracker_options = algorithm_tracker_options(alg)
     atol = alg.atol
     rtol = alg.rtol
     rng = Random.MersenneTwister(algorithm_seed(alg))
 
     Ws = stable_sort!(copy(Ws), dim_greater)
-    options = decompose_monodromy_options(monodromy_options, atol, rtol)
+    options = decompose_monodromy_options(monodromy.options, atol, rtol)
     out = WT[]
     isempty(Ws) && return out
 
     for witness in Ws
         if degree(witness) > 0
             dec = decompose_with_monodromy(
-                witness, options, max_iters, warning, rng, exec,
-                show_monodromy_progress, tracker_options, atol, rtol,
+                witness, monodromy, options, max_iters, warning, rng, exec,
+                atol, rtol,
             )
             append!(out, dec)
         end
@@ -235,9 +228,8 @@ function trace_gate(MS::MonodromySolver, res::MonodromyResult)::Float64
 end
 
 function decompose_with_monodromy(
-        W::WT, options::MonodromyOptions, max_iters::Int,
+        W::WT, monodromy::Monodromy, options::MonodromyOptions, max_iters::Int,
         warning::Bool, rng::Random.MersenneTwister, exec::AbstractExecutor,
-        show_monodromy_progress::Bool, tracker_options::TrackerOptions,
         atol::Float64, rtol::Float64,
     )::Vector{WT} where {WT <: WitnessSet}
     P = solutions(W)
@@ -256,24 +248,22 @@ function decompose_with_monodromy(
 
     cp = convert(LinearSubspace{ComplexF64}, L)
     return with_monodromy_solver(
-        G, cp, options, tracker_options, SubspaceCoords.AUTO, rng, P,
+        G, cp, options, algorithm_tracker_options(monodromy), monodromy.coords, rng, P,
     ) do MS
         decompose_with_solver(
-            MS, decomposition, G, L, cp, P, n, options, max_iters, warning, rng,
-            exec, show_monodromy_progress, atol, rtol,
+            MS, decomposition, G, L, cp, P, n, monodromy, options, max_iters, warning,
+            rng, exec, atol, rtol,
         )
     end
 end
 
 function decompose_with_solver(
         MS::MonodromySolver, decomposition::Vector{WT}, G, L, cp, P, n::Int,
-        options::MonodromyOptions, max_iters::Int, warning::Bool,
-        rng::Random.MersenneTwister, exec::AbstractExecutor,
-        show_monodromy_progress::Bool, atol::Float64, rtol::Float64,
+        monodromy::Monodromy, options::MonodromyOptions, max_iters::Int,
+        warning::Bool, rng::Random.MersenneTwister, exec::AbstractExecutor,
+        atol::Float64, rtol::Float64,
     )::Vector{WT} where {WT <: WitnessSet}
-    res = monodromy_solve!(
-        MS, P, cp, rand(rng, UInt32), show_monodromy_progress, exec,
-    )
+    res = monodromy_solve!(MS, P, cp, monodromy, rand(rng, UInt32), exec)
 
     if warning && trace_gate(MS, res) > options.trace_test_tol
         if trace_conclusive(MS)
@@ -317,7 +307,7 @@ function decompose_with_solver(
             active = [master[k] for k in eachindex(master) if !done[k]]
             n_before = length(master)
             res = monodromy_solve!(
-                MS, active, cp, rand(rng, UInt32), show_monodromy_progress, exec,
+                MS, active, cp, monodromy, rand(rng, UInt32), exec,
             )
             absorb_monodromy_result!(identity, res, atol, rtol)
             d += length(master) - n_before      # new points grow the total degree
@@ -339,7 +329,7 @@ function decompose_with_solver(
             P_orbit = master[live_orbit]
             n_before = length(master)
             res_orbit = monodromy_solve!(
-                MS, P_orbit, cp, rand(rng, UInt32), show_monodromy_progress, exec,
+                MS, P_orbit, cp, monodromy, rand(rng, UInt32), exec,
             )
 
             # Trace-test monodromy is itself allowed to discover points and orbit

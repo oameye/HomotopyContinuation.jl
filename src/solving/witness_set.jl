@@ -461,7 +461,7 @@ function solve(
     rng = Random.MersenneTwister(algorithm_seed(alg))
     reseeded = reseed(alg.solver, rand(rng, UInt32))
     solver = algorithm_show_progress(alg) ? reseeded : without_progress(reseeded)
-    G = monodromy_system(F, solver)
+    G = monodromy_system(F)
     check_parameter_free(G, "`Witness`")
     x = monodromy_start_pair(G, rng).x
     projective = is_homogeneous(G)

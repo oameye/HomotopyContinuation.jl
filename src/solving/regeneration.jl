@@ -174,20 +174,19 @@ end
 end
 
 @noinline function fill_regeneration_phase!(
-        out::Vector{WitnessPoints}, monodromy_options::MonodromyOptions,
+        out::Vector{WitnessPoints}, monodromy::Monodromy,
         eqs::Vector{P}, vars::Vector{V}, u::V,
         i::Int, codim::Int, Fᵢ::S,
         geometry::Geometry.T, ℓ::P, ℓ_coeffs::Vector{Float64},
         tracker_options::TrackerOptions, endgame_options::EndgameOptions,
-        rng::Random.MersenneTwister,
-        show_monodromy_progress::Bool, exec::AbstractExecutor,
+        rng::Random.MersenneTwister, exec::AbstractExecutor,
         atol::Float64, rtol::Float64,
     )::Nothing where {P, V, S <: System}
     state = RegenerationState(
         eqs, vars, u, i, codim, Fᵢ, geometry, ℓ, ℓ_coeffs,
         tracker_options, endgame_options, rng,
     )
-    fill_up!(out, monodromy_options, state, show_monodromy_progress, exec, atol, rtol)
+    fill_up!(out, monodromy, state, exec, atol, rtol)
     return nothing
 end
 
@@ -198,8 +197,10 @@ const REGENERATION_ENDGAME = EndgameOptions(;
     max_endgame_steps = 100, max_endgame_extended_steps = 100, singular_cond = 1.0e12,
 )
 
-equation_by_equation_monodromy() =
-    Monodromy(; trace_test = true, parameter_sampler = weighted_normal)
+equation_by_equation_monodromy(tracker_options::TrackerOptions) = Monodromy(;
+    trace_test = true, parameter_sampler = weighted_normal, tracker_options,
+    show_progress = false, warning = false,
+)
 
 """
     EquationSorting
@@ -242,29 +243,26 @@ the equation are dropped.
   homogeneous input.
 * `max_codim = -1`: the largest codimension computed; `-1` means no bound. At
   least `-1`.
-* `monodromy = Monodromy(; trace_test = true, parameter_sampler =
-  weighted_normal)`: the [`Monodromy`](@ref) whose loop, symmetry, stopping and
-  deduplication options run the fill-up of every witness superset. This algorithm
-  fixes their `permutations`, `trace_test`, `target_solutions_count`,
+* `monodromy`: the [`Monodromy`](@ref) that fills up every witness superset. Its
+  loops track with its `tracker_options` in its `coords`, and its
+  `show_progress`, `catch_interrupt` and `warning` apply to every fill-up. This
+  algorithm fixes its `permutations`, `trace_test`, `target_solutions_count`,
   `equivalence_classes`, `unique_points_atol` and `unique_points_rtol`: the
-  fill-up runs trace-tested loops and identifies points by `atol` and `rtol`. The
-  fill-up tracks with this algorithm's `tracker_options`, draws its seed from this
-  algorithm's `seed`, shows progress by `show_monodromy_progress` and picks its
-  coordinates itself, so the `tracker_options`, `seed`, `show_progress`, `coords`,
-  `catch_interrupt`, `warning`, `variables` and `parameters` of `monodromy` are not
-  read.
+  fill-up runs trace-tested loops and identifies points by `atol` and `rtol`. As
+  for every nested algorithm, its `seed` is replaced by seeds drawn from this
+  algorithm's `seed`. The default is `Monodromy(; trace_test = true,
+  parameter_sampler = weighted_normal, tracker_options, show_progress = false,
+  warning = false)` with this algorithm's `tracker_options`.
 * `atol = 1e-14`, `rtol = sqrt(eps())`: two points closer than
   `max(atol, rtol * ‖x‖∞)` in the infinity norm are the same point. Non-negative.
-* `show_monodromy_progress = false`: draw the bar of every monodromy fill-up.
-* `options...`: the [`CommonOptions`](@ref) keywords; `show_progress` draws the
-  codimension bar. The default `endgame_options` are `EndgameOptions(;
+* `options...`: the [`CommonOptions`](@ref) keywords of the regeneration
+  homotopies; `show_progress` draws the codimension bar. The default `endgame_options` are `EndgameOptions(;
   max_endgame_steps = 100, max_endgame_extended_steps = 100, singular_cond =
   1e12)`, which reject points on a higher-dimensional component as singular.
 """
-struct Regeneration{MO <: MonodromyOptions} <: AbstractAlgorithm
+struct Regeneration{M <: Monodromy} <: AbstractAlgorithm
     common::CommonOptions
-    monodromy::MO
-    show_monodromy_progress::Bool
+    monodromy::M
     sorted::EquationSorting.T
     # `-1` means no bound.
     max_codim::Int
@@ -275,11 +273,10 @@ end
 function Regeneration(;
         sorted::EquationSorting.T = EquationSorting.BY_DEGREE,
         max_codim::Int = -1,
-        monodromy::Monodromy = equation_by_equation_monodromy(),
         atol::Real = 1.0e-14,
         rtol::Real = sqrt(eps()),
-        show_monodromy_progress::Bool = false,
         tracker_options::TrackerOptions = TrackerOptions(),
+        monodromy::Monodromy = equation_by_equation_monodromy(tracker_options),
         endgame_options::EndgameOptions = REGENERATION_ENDGAME,
         seed::UInt32 = rand(Random.RandomDevice(), UInt32),
         show_progress::Bool = true,
@@ -288,7 +285,7 @@ function Regeneration(;
     check_point_tolerances(atol, rtol)
     return Regeneration(
         CommonOptions(tracker_options, endgame_options, seed, show_progress),
-        monodromy.options, show_monodromy_progress, sorted, max_codim, atol, rtol,
+        monodromy, sorted, max_codim, atol, rtol,
     )
 end
 
@@ -306,28 +303,26 @@ by one regeneration step followed by a monodromy fill-up.
 
 ## Options
 
-* `monodromy`, `atol`, `rtol`, `show_monodromy_progress`: as for
-  [`Regeneration`](@ref), with the same defaults; `show_monodromy_progress`
-  draws the bar of the fill-up.
-* `options...`: the [`CommonOptions`](@ref) keywords, with the default
+* `monodromy`, `atol`, `rtol`: as for [`Regeneration`](@ref), with the same
+  defaults; the `Monodromy` runs the fill-up.
+* `options...`: the [`CommonOptions`](@ref) keywords of the regeneration step,
+  with the default
   `endgame_options` of [`Regeneration`](@ref) and `show_progress = false`. One
   regeneration step renders no bar of its own: `show_progress` applies to the
   witness set computed for a hypersurface argument.
 """
-struct Intersection{MO <: MonodromyOptions} <: AbstractAlgorithm
+struct Intersection{M <: Monodromy} <: AbstractAlgorithm
     common::CommonOptions
-    monodromy::MO
-    show_monodromy_progress::Bool
+    monodromy::M
     atol::Float64
     rtol::Float64
 end
 
 function Intersection(;
-        monodromy::Monodromy = equation_by_equation_monodromy(),
         atol::Real = 1.0e-14,
         rtol::Real = sqrt(eps()),
-        show_monodromy_progress::Bool = false,
         tracker_options::TrackerOptions = TrackerOptions(),
+        monodromy::Monodromy = equation_by_equation_monodromy(tracker_options),
         endgame_options::EndgameOptions = REGENERATION_ENDGAME,
         seed::UInt32 = rand(Random.RandomDevice(), UInt32),
         show_progress::Bool = false,
@@ -335,18 +330,17 @@ function Intersection(;
     check_point_tolerances(atol, rtol)
     return Intersection(
         CommonOptions(tracker_options, endgame_options, seed, show_progress),
-        monodromy.options, show_monodromy_progress, atol, rtol,
+        monodromy, atol, rtol,
     )
 end
 
 reseed(alg::Regeneration, seed::UInt32) = Regeneration(
-    with_seed(alg.common, seed), alg.monodromy, alg.show_monodromy_progress,
-    alg.sorted, alg.max_codim, alg.atol, alg.rtol,
+    with_seed(alg.common, seed), alg.monodromy, alg.sorted, alg.max_codim, alg.atol,
+    alg.rtol,
 )
 
 reseed(alg::Intersection, seed::UInt32) = Intersection(
-    with_seed(alg.common, seed), alg.monodromy, alg.show_monodromy_progress,
-    alg.atol, alg.rtol,
+    with_seed(alg.common, seed), alg.monodromy, alg.atol, alg.rtol,
 )
 
 # ── regeneration ─────────────────────────────────────────────────────────────
@@ -378,9 +372,8 @@ function solve(
     max_codim = alg.max_codim
     tracker_options = algorithm_tracker_options(alg)
     endgame_options = algorithm_endgame_options(alg)
-    monodromy_options = alg.monodromy
+    monodromy = alg.monodromy
     show_progress = algorithm_show_progress(alg)
-    show_monodromy_progress = alg.show_monodromy_progress
     seed = algorithm_seed(alg)
     atol = alg.atol
     rtol = alg.rtol
@@ -465,10 +458,9 @@ function solve(
             )
             Fᵢ = System(eqs[1:i]; parameters = empty(vars), variables = vars)
             fill_regeneration_phase!(
-                out, monodromy_options, eqs, vars, u, i, codim, Fᵢ,
+                out, monodromy, eqs, vars, u, i, codim, Fᵢ,
                 geometry, ℓ, ℓ_coeffs,
-                tracker_options, endgame_options, rng,
-                show_monodromy_progress, exec, atol, rtol,
+                tracker_options, endgame_options, rng, exec, atol, rtol,
             )
         end
         next_progress!(progress)
@@ -1004,36 +996,35 @@ end
 
 # ── Fill up witness supersets via monodromy ──────────────────────────────────
 
-# Run monodromy with the overridden options of a `Monodromy`, through
-# MonodromySolver + monodromy_solve!.
+# Run a stage's `Monodromy` with the loop options `opts` the stage overrides and
+# a seed the stage draws, through MonodromySolver + monodromy_solve!.
 function monodromy_with_options(
         F::System, X::AbstractVector{<:AbstractVector}, L::LinearSubspace,
-        opts::MonodromyOptions, exec::AbstractExecutor, tracker_options::TrackerOptions,
-        show_progress::Bool, seed::UInt32,
+        monodromy::Monodromy, opts::MonodromyOptions, exec::AbstractExecutor,
+        seed::UInt32,
     )::MonodromyResult
     cp = convert(LinearSubspace{ComplexF64}, L)
     # `monodromy_solve!` seeds its loops from `seed`; the solver's chart takes a
     # tagged stream off the same seed so the two do not share draws.
     return with_monodromy_solver(
-        F, cp, opts, tracker_options, SubspaceCoords.AUTO,
+        F, cp, opts, algorithm_tracker_options(monodromy), monodromy.coords,
         tagged_rng(seed, 0x0000_0001), X,
     ) do MS
-        monodromy_solve!(MS, X, cp, seed, show_progress, exec)
+        monodromy_solve!(MS, X, cp, monodromy, seed, exec)
     end
 end
 
 function fill_up!(
-        out, monodromy_options::MonodromyOptions, state::RegenerationState,
-        show_monodromy_progress::Bool, exec::AbstractExecutor,
+        out, monodromy::Monodromy, state::RegenerationState, exec::AbstractExecutor,
         atol::Float64, rtol::Float64,
     )
     Fᵢ = state.Fᵢ
     for W in out
         if dim(W) > 0 && degree(W) > 0
-            opts = regeneration_monodromy_options(monodromy_options, W, atol, rtol)
+            opts = regeneration_monodromy_options(monodromy.options, W, atol, rtol)
             res = monodromy_with_options(
-                Fᵢ, W.R, linear_subspace(W), opts, exec, state.tracker_options,
-                show_monodromy_progress, rand(state.rng, UInt32),
+                Fᵢ, W.R, linear_subspace(W), monodromy, opts, exec,
+                rand(state.rng, UInt32),
             )
             W.R = nsolutions(res) == 0 ? Vector{Vector{ComplexF64}}() :
                 unique_points(
@@ -1074,10 +1065,9 @@ function Base.intersect(
         alg::Intersection = Intersection(),
         exec::AbstractExecutor = Threaded(),
     )
-    show_monodromy_progress = alg.show_monodromy_progress
     tracker_options = algorithm_tracker_options(alg)
     endgame_options = algorithm_endgame_options(alg)
-    monodromy_options = alg.monodromy
+    monodromy = alg.monodromy
     atol = alg.atol
     rtol = alg.rtol
     rng = Random.MersenneTwister(algorithm_seed(alg))
@@ -1150,9 +1140,7 @@ function Base.intersect(
     for Wi in Ws
         isempty(Wi.R) || (Wi.R = unique_points(Wi.R; atol = atol, rtol = rtol))
     end
-    fill_up!(
-        Ws, monodromy_options, fill_state, show_monodromy_progress, exec, atol, rtol,
-    )
+    fill_up!(Ws, monodromy, fill_state, exec, atol, rtol)
 
     G = System([eqs; h]; parameters = empty(vars), variables = vars)
     out = WitnessSet{typeof(G)}[]
