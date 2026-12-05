@@ -11,91 +11,45 @@
 # points.
 
 """
-    ExtrinsicSubspaceRoute
+    SubspaceRoute
 
-Moving ambient points from one linear subspace to another via
-`ExtrinsicSubspaceHomotopy`. `gamma` is shared across workers so every path
-traces the same perturbed homotopy. The worker keeps the homotopy beside the
-tracker, so a sweep can retarget it.
+Moving points from the linear subspace `start` to `target` in the coordinates
+`coords` (`INTRINSIC` or `EXTRINSIC`): `F(A(t)v + a(t))` inside the subspace,
+or `[F(x); A(t)x - a(t)]` in ambient space. For a projective problem `chart` is
+nonempty: an intrinsic route appends the chart row to the system, an extrinsic
+one tracks on `AffineChartHomotopy`. `gamma` is shared across workers so every
+path traces the same perturbed homotopy.
 """
-struct ExtrinsicSubspaceRoute <: PathRoute
-    system::System
-    start::LinearSubspace{ComplexF64}
-    target::LinearSubspace{ComplexF64}
-    gamma::ComplexF64
-end
-
-worker_type(::Type{ExtrinsicSubspaceRoute}) = AmbientWorkerState{ExtrinsicSubspaceHomotopy}
-
-function path_worker(
-        plan::TrackingPlan{ExtrinsicSubspaceRoute},
-    )::AmbientWorkerState{ExtrinsicSubspaceHomotopy}
-    r = plan.route
-    H = ExtrinsicSubspaceHomotopy(
-        clone_system_evaluator(r.system), r.start, r.target; gamma = r.gamma,
-    )
-    return AmbientWorkerState(
-        H, endgame_tracker(H, plan.tracker_options, plan.endgame_options),
-    )
-end
-
-"""
-    ChartExtrinsicSubspaceRoute
-
-[`ExtrinsicSubspaceRoute`](@ref) for a projective problem: the ambient system is
-positive-dimensional, so the homotopy is wrapped in an `AffineChartHomotopy`. A
-separate type keeps the worker-state type concrete.
-"""
-struct ChartExtrinsicSubspaceRoute <: PathRoute
+struct SubspaceRoute <: PathRoute
     system::System
     start::LinearSubspace{ComplexF64}
     target::LinearSubspace{ComplexF64}
     chart::Vector{ComplexF64}
     gamma::ComplexF64
+    coords::SubspaceCoords.T
 end
 
-worker_type(::Type{ChartExtrinsicSubspaceRoute}) =
-    AmbientWorkerState{AffineChartHomotopy{ExtrinsicSubspaceHomotopy}}
+worker_type(::Type{SubspaceRoute}) = SubspaceWorkerState
 
-function path_worker(
-        plan::TrackingPlan{ChartExtrinsicSubspaceRoute},
-    )::AmbientWorkerState{AffineChartHomotopy{ExtrinsicSubspaceHomotopy}}
-    r = plan.route
-    H = AffineChartHomotopy(
-        ExtrinsicSubspaceHomotopy(
-            clone_system_evaluator(r.system), r.start, r.target; gamma = r.gamma,
-        ),
-        r.chart,
-    )
-    return AmbientWorkerState(
-        H, endgame_tracker(H, plan.tracker_options, plan.endgame_options),
-    )
-end
-
-"""
-    IntrinsicSubspaceRoute
-
-Tracking inside a linear subspace via `IntrinsicSubspaceHomotopy`. For a
-projective problem `chart` is nonempty and the chart row is appended to the
-*system*, which leaves the homotopy type unchanged.
-"""
-struct IntrinsicSubspaceRoute <: PathRoute
-    system::System
-    start::LinearSubspace{ComplexF64}
-    target::LinearSubspace{ComplexF64}
-    chart::Vector{ComplexF64}
-    gamma::ComplexF64
-end
-
-worker_type(::Type{IntrinsicSubspaceRoute}) = IntrinsicWorkerState
-
-function path_worker(plan::TrackingPlan{IntrinsicSubspaceRoute})::IntrinsicWorkerState
+function path_worker(plan::TrackingPlan{SubspaceRoute})::SubspaceWorkerState
     r = plan.route
     ev = clone_system_evaluator(r.system)
-    inner = isempty(r.chart) ? ev : SystemEvaluator(AffineChartSystem(ev, r.chart))
-    H = IntrinsicSubspaceHomotopy(inner, r.start, r.target; gamma = r.gamma)
-    eg = endgame_tracker(H, plan.tracker_options, plan.endgame_options)
-    return IntrinsicWorkerState(H, eg, FSVec{ComplexF64}(zeros(ComplexF64, size(H)[2])))
+    charted = isempty(r.chart) ? ev : SystemEvaluator(AffineChartSystem(ev, r.chart))
+    intrinsic_ev = r.coords == SubspaceCoords.INTRINSIC ? charted : ev
+    intrinsic = IntrinsicSubspaceHomotopy(intrinsic_ev, r.start, r.target; gamma = r.gamma)
+    extrinsic = ExtrinsicSubspaceHomotopy(ev, r.start, r.target; gamma = r.gamma)
+    eg = if r.coords == SubspaceCoords.INTRINSIC
+        endgame_tracker(intrinsic, plan.tracker_options, plan.endgame_options)
+    elseif isempty(r.chart)
+        endgame_tracker(extrinsic, plan.tracker_options, plan.endgame_options)
+    else
+        endgame_tracker(
+            AffineChartHomotopy(extrinsic, r.chart), plan.tracker_options,
+            plan.endgame_options,
+        )
+    end
+    u = FSVec{ComplexF64}(zeros(ComplexF64, size(intrinsic)[2]))
+    return SubspaceWorkerState(r.coords, intrinsic, extrinsic, eg, u)
 end
 
 # ── One path ───────────────────────────────────────────────────────────────
@@ -110,12 +64,16 @@ function track_path!(
 end
 
 function track_path!(
-        ws::IntrinsicWorkerState, x₀::Vector{ComplexF64}, k::Int,
+        ws::SubspaceWorkerState, x₀::Vector{ComplexF64}, k::Int,
     )::PathResult
-    intrinsic_coordinates!(ws.u, ws.homotopy, x₀, complex(1.0))
+    if ws.coords == SubspaceCoords.EXTRINSIC
+        track!(ws.tracker, x₀)
+        return PathResult(ws.tracker; path_number = k, start_solution = copy(x₀))
+    end
+    intrinsic_coordinates!(ws.u, ws.intrinsic, x₀, complex(1.0))
     track!(ws.tracker, ws.u)
     pr = PathResult(ws.tracker; path_number = k, start_solution = copy(x₀))
-    return to_ambient(pr, ws.homotopy)
+    return to_ambient(pr, ws.intrinsic)
 end
 
 # ── init: subspace to subspace ─────────────────────────────────────────────
@@ -143,8 +101,9 @@ function check_subspace_pair(
     return nothing
 end
 
-function check_subspace_square(H::AbstractHomotopy, regime::String)::Nothing
-    m, n = size(H)
+function check_subspace_square(ws::SubspaceWorkerState)::Nothing
+    m, n = size(ws.tracker.tracker.homotopy)
+    regime = ws.coords == SubspaceCoords.INTRINSIC ? "intrinsic" : "extrinsic"
     m == n || throw(
         ArgumentError(
             "The $regime subspace homotopy has $m equation(s) in $n unknown(s). " *
@@ -155,45 +114,25 @@ function check_subspace_square(H::AbstractHomotopy, regime::String)::Nothing
     return nothing
 end
 
-# The first worker is built here: the homotopy it holds is what the square check
-# reads, and it serves the first task of the first run.
-function subspace_cache(
-        exec::E, plan::TrackingPlan, alg::AbstractAlgorithm, regime::String,
-    )::SolveCache{E} where {E <: AbstractExecutor}
-    worker = path_worker(plan)
-    check_subspace_square(worker.homotopy, regime)
-    return SolveCache(exec, plan, alg, WorkerPool([worker]))
-end
-
-function init_intrinsic_subspace(
+# The first worker is built here: the homotopy it tracks is what the square check
+# reads, and it serves the first task of the first run. `coords` is resolved
+# from `AUTO` before it reaches the route.
+function init_subspace(
         G::System, starts::Vector{Vector{ComplexF64}},
         L_start::LinearSubspace, L_target::LinearSubspace,
         chart::Vector{ComplexF64}, gamma::ComplexF64,
         exec::E, alg::AbstractAlgorithm,
     )::SolveCache{E} where {E <: AbstractExecutor}
-    route = IntrinsicSubspaceRoute(
+    coords = use_intrinsic(alg.coords, L_start) ? SubspaceCoords.INTRINSIC :
+        SubspaceCoords.EXTRINSIC
+    route = SubspaceRoute(
         G, convert(LinearSubspace{ComplexF64}, L_start),
-        convert(LinearSubspace{ComplexF64}, L_target), chart, gamma,
+        convert(LinearSubspace{ComplexF64}, L_target), chart, gamma, coords,
     )
-    return subspace_cache(exec, TrackingPlan(route, starts, alg), alg, "intrinsic")
-end
-
-# An empty chart means the affine route; a chart wraps the homotopy. The two
-# routes are different concrete types.
-function init_extrinsic_subspace(
-        G::System, starts::Vector{Vector{ComplexF64}},
-        L_start::LinearSubspace, L_target::LinearSubspace,
-        chart::Vector{ComplexF64}, gamma::ComplexF64,
-        exec::E, alg::AbstractAlgorithm,
-    )::SolveCache{E} where {E <: AbstractExecutor}
-    V = convert(LinearSubspace{ComplexF64}, L_start)
-    W = convert(LinearSubspace{ComplexF64}, L_target)
-    isempty(chart) && return subspace_cache(
-        exec, TrackingPlan(ExtrinsicSubspaceRoute(G, V, W, gamma), starts, alg), alg,
-        "extrinsic",
-    )
-    route = ChartExtrinsicSubspaceRoute(G, V, W, chart, gamma)
-    return subspace_cache(exec, TrackingPlan(route, starts, alg), alg, "extrinsic")
+    plan = TrackingPlan(route, starts, alg)
+    worker = path_worker(plan)
+    check_subspace_square(worker)
+    return SolveCache(exec, plan, alg, WorkerPool([worker]))
 end
 
 # Fix parameters, materialize the start points, and place them on `chart` when
@@ -219,23 +158,16 @@ function subspace_solve_setup(
     return G, points, chart, gamma
 end
 
-# Three routes, chosen from the coordinates and whether the problem is projective:
-# intrinsic, extrinsic, extrinsic on an affine chart.
+# One route; the coordinates and the chart are its data.
 function CommonSolve.init(
         F::CloneableSystem, starts::StartsLike, L_start::LinearSubspace,
         L_target::LinearSubspace, alg::Continuation = Continuation(),
         exec::E = Threaded(),
     )::SolveCache{E} where {E <: AbstractExecutor}
-    seed = algorithm_seed(alg)
-    intrinsic = use_intrinsic(alg.coords, L_start)
     G, points, chart, gamma = subspace_solve_setup(
-        as_system(F), starts, L_start, L_target, seed,
+        as_system(F), starts, L_start, L_target, algorithm_seed(alg),
     )
-    return if intrinsic
-        init_intrinsic_subspace(G, points, L_start, L_target, chart, gamma, exec, alg)
-    else
-        init_extrinsic_subspace(G, points, L_start, L_target, chart, gamma, exec, alg)
-    end
+    return init_subspace(G, points, L_start, L_target, chart, gamma, exec, alg)
 end
 
 """

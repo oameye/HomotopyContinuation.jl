@@ -15,14 +15,19 @@ struct AmbientWorkerState{H}
 end
 
 """
-    IntrinsicWorkerState
+    SubspaceWorkerState
 
-Worker-local state for tracking inside a linear subspace. Paths run in intrinsic
-coordinates; `u` holds the converted start point, and endpoints are converted
-back to ambient coordinates through `homotopy`.
+Worker-local state for tracking from one linear subspace to another. `coords`
+is `INTRINSIC` or `EXTRINSIC` and says which homotopy the tracker follows; the
+other one is built around the same evaluator and is never evaluated or
+retargeted. Intrinsic paths start from `u`, the start point converted into the
+subspace, and their endpoints are converted back through `intrinsic`. An
+extrinsic tracker on an affine chart follows `AffineChartHomotopy(extrinsic)`.
 """
-struct IntrinsicWorkerState
-    homotopy::IntrinsicSubspaceHomotopy
+struct SubspaceWorkerState
+    coords::SubspaceCoords.T
+    intrinsic::IntrinsicSubspaceHomotopy
+    extrinsic::ExtrinsicSubspaceHomotopy
     tracker::EndgameTracker
     u::FSVec{ComplexF64}
 end

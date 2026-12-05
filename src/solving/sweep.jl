@@ -26,17 +26,11 @@ function retarget!(
     target_parameters!(ws.homotopy, q)
     return nothing
 end
-# The start subspace of the homotopy being retargeted; for a projective extrinsic
-# problem the subspaces live one wrapper deeper.
-subspace_start(H::SubspaceHomotopy)::LinearSubspace{ComplexF64} = H.start
-subspace_start(H::AffineChartHomotopy{<:SubspaceHomotopy})::LinearSubspace{ComplexF64} =
-    H.homotopy.start
-
 # Every target is retargeted into the same homotopy, so each one must sit in the
 # same Grassmannian as the start subspace. A mismatch would otherwise surface as a
 # `BoundsError` inside the geodesic, or as a silently different problem.
-function retarget_subspace!(H::AbstractHomotopy, q::LinearSubspace)::Nothing
-    V = subspace_start(H)
+function retarget_subspace!(H::SubspaceHomotopy, q::LinearSubspace)::Nothing
+    V = H.start
     dim(V) == dim(q) && ambient_dim(V) == ambient_dim(q) || throw(
         ArgumentError(
             "The target subspace has dimension $(dim(q)) in ambient dimension " *
@@ -47,8 +41,9 @@ function retarget_subspace!(H::AbstractHomotopy, q::LinearSubspace)::Nothing
     return nothing
 end
 
-retarget!(ws::Union{AmbientWorkerState, IntrinsicWorkerState}, q::LinearSubspace)::Nothing =
-    retarget_subspace!(ws.homotopy, q)
+retarget!(ws::SubspaceWorkerState, q::LinearSubspace)::Nothing =
+    ws.coords == SubspaceCoords.INTRINSIC ? retarget_subspace!(ws.intrinsic, q) :
+    retarget_subspace!(ws.extrinsic, q)
 
 # ── The (target, path) product ─────────────────────────────────────────────
 
@@ -320,7 +315,6 @@ function solve(
         alg::Sweep,
         exec::AbstractExecutor = Threaded(),
     )
-    intrinsic = use_intrinsic(alg.coords, L_start)
     transform_result = alg.transform_result
     transform_parameters = alg.transform_parameters
     show_progress = algorithm_show_progress(alg)
@@ -329,11 +323,7 @@ function solve(
     G, points, chart, gamma = subspace_solve_setup(
         as_system(F), starts, L_start, L_first, algorithm_seed(alg),
     )
-    cache = if intrinsic
-        init_intrinsic_subspace(G, points, L_start, L_first, chart, gamma, exec, alg)
-    else
-        init_extrinsic_subspace(G, points, L_start, L_first, chart, gamma, exec, alg)
-    end
+    cache = init_subspace(G, points, L_start, L_first, chart, gamma, exec, alg)
     return run_sweep(
         cache, targets, L_first, transform_result, transform_parameters,
         show_progress,
