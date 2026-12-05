@@ -99,7 +99,7 @@ export write_solutions, read_solutions, write_parameters, read_parameters
 @public WeightedNorm, weighted_norm, weighted_distance
 @public NoProgress, next_progress!, make_progress, make_progress_spinner
 @public InstructionSequence, Interpreter, execute!, instruction_sequences
-@public foreach_path, replay_ntasks, path_workers
+@public foreach_path, replay_ntasks
 @public AbstractCertifiedSolutions, AbstractCertifiedCandidate, AddSolutionCode
 @public monodromy_certified_solutions, monodromy_certify_candidate
 @public monodromy_file_certified!, monodromy_certified_endpoint, monodromy_size_caches!

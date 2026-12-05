@@ -22,7 +22,6 @@ const CERTIFICATION_EXEMPTIONS = Dict(
     (:add_certificate!, "lib/HomotopyContinuationCertification/src/certification.jl") => INTERVAL_TREES,
     (:guaranteed_duplicate_certificate, "lib/HomotopyContinuationCertification/src/certification.jl") => INTERVAL_TREES,
     (:show, "lib/HomotopyContinuationCertification/src/certification.jl") => "Arblib formats a ball through a keyword `string`",
-    (:foreach_path, "src/solving/result_iterator.jl") => TASKS,
 )
 
 foreach(name -> CertificationWorkloads.run(Val(name)), CertificationWorkloads.workloads())

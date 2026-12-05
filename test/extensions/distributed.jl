@@ -255,6 +255,24 @@ include("../helpers/solution_sets.jl")
             end
         end
 
+        @testset "membership and witness moves" begin
+            wseed = UInt32(0x5eed)
+            W = solve(F_curve, Witness(; seed = wseed, show_progress = false), Serial())
+            P = [solutions(W); [randn(3) for _ in 1:3]]
+            alg = Membership(; seed = wseed, show_progress = false)
+            expected = membership(P, W, alg, Serial())
+            L = rand_subspace(3; codim = 1)
+            moved = solutions(solve(W, L, Witness(; seed = wseed, show_progress = false), Serial()))
+            trace = trace_test(W, Serial(); seed = wseed)
+            for exec in (DistributedExecutor(), DistributedExecutor(; batch_size = 1), lockstep)
+                @test membership(P, W, alg, exec) == expected
+                @test solutions(
+                    solve(W, L, Witness(; seed = wseed, show_progress = false), exec),
+                ) == moved
+                @test isequal(trace_test(W, exec; seed = wseed), trace)
+            end
+        end
+
         @testset "monodromy" begin
             G = System(
                 [x^2 + y^2 - a^2, x * y - b^3];

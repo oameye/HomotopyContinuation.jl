@@ -95,6 +95,17 @@ function (r::PathReport)(::Int, pr::PathResult)::Nothing
     return nothing
 end
 
+"""
+    StepReport(progress)
+
+Advances `progress` by one item per reported result.
+"""
+struct StepReport{P}
+    progress::P
+end
+
+(r::StepReport)(::Int, _)::Nothing = next_progress!(r.progress)
+
 path_report(::NoProgress)::NoReport = NoReport()
 path_report(progress::ProgressBar)::PathReport{ProgressBar} = PathReport(progress)
 
@@ -150,6 +161,7 @@ struct NoStop end
 
 (::NoStop)(_)::Bool = false
 
+stops_after(::NoStop, _)::Bool = false
 stops_after(::NoStop, ::PathResult)::Bool = false
 stops_after(stop::S, r::PathResult) where {S} = is_success(r) && stop(r)::Bool
 
@@ -168,7 +180,7 @@ A run stops early at the smallest position `k` whose result `r` satisfies
 them is computed. Indices are claimed in increasing order, so this prefix is the
 same for every executor and task count.
 
-`Serial()` and `Threaded(1)` run the loop inline. Otherwise the task count is
+`Serial()` and `Threaded(; ntasks = 1)` run the loop inline. Otherwise the task count is
 `min(ntasks, length(idxs))`, and one when the pool's builder cannot hand out
 independent states.
 """

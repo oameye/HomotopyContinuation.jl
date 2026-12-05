@@ -52,82 +52,83 @@ retarget!(ws::Union{AmbientWorkerState, IntrinsicWorkerState}, q::LinearSubspace
 
 retarget!(ws::PathWorker, q)::Nothing = retarget!(ws._inner[], q)::Nothing
 
-# Retarget and track every start solution once.
-function sweep_one!(cache::WorkerSolveCache{Serial}, q)::Result
-    retarget!(cache.pool.states[1], q)
-    prs = map_paths(
-        cache.executor, cache.pool, path_work(cache), 1:length(cache.start_solutions),
-        NoReport(), NoStop(),
-    )
-    return finalize_result(prs, length(prs), cache.seed, ExcessCheckers())
+# ── The (target, path) product ─────────────────────────────────────────────
+
+# A sweep maps over the (target, path) product in target-major order, so a sweep
+# with fewer targets than tasks still fills them. A state remembers the target it
+# holds and retargets only when a claimed index crosses to another one.
+mutable struct SweepState{W}
+    const worker::W
+    targeted::Int
 end
 
-# ── Per-target Results ─────────────────────────────────────────────────────
-
-# Threading runs over the (target, path) product, not over targets alone: with
-# fewer targets than tasks, per-target threading would strand every path of a
-# target on a single task and a one-target sweep would get no parallelism at all.
-# Chunks are contiguous in target-major order, so a task retargets only when it
-# crosses a target boundary: `n_targets + ntasks` retargets in total rather than
-# one per (task, target) pair.
-#
-# `qs` is built outside the tasks, so a user closure stays single-threaded and a
-# randomized one consumes the RNG in target order.
-# A target's paths can straddle a chunk boundary, so no single task is guaranteed
-# to close it; the paths still to finish are counted down per target, and the
-# target is reported solved by whichever task takes its last path.
-mutable struct SweepCounts
-    remaining::Vector{Int}
-    solved::Int
-    tracked::Int
+struct SweepBuilder{B}
+    builder::B
 end
 
-count_target_path!(::NoProgress, ::SweepCounts, ::ReentrantLock, ::Int)::Nothing = nothing
-function count_target_path!(
-        progress::ProgressBar, counts::SweepCounts, plock::ReentrantLock, k::Int,
-    )::Nothing
-    @lock plock begin
-        counts.tracked += 1
-        counts.remaining[k] -= 1
-        iszero(counts.remaining[k]) && (counts.solved += 1)
-        update_many_progress!(progress, counts.solved, counts.tracked)
+(b::SweepBuilder)() = SweepState(b.builder(), 0)
+
+builds_independent_workers(b::SweepBuilder)::Bool = builds_independent_workers(b.builder)
+
+"""
+    SweepWork{B, Q}
+
+The work unit of a [`Sweep`](@ref) block: index `f` of the (target, path) product
+tracks start solution `i` towards target `k`, where `(k, i) = fldmod1(f, npaths)`.
+`qs` holds the transformed targets `first_target`, `first_target + 1`, ...
+"""
+struct SweepWork{B, Q}
+    builder::SweepBuilder{B}
+    starts::Vector{Vector{ComplexF64}}
+    qs::Vector{Q}
+    npaths::Int
+    first_target::Int
+end
+
+function (w::SweepWork)(state::SweepState, f::Int)::PathResult
+    k, i = fldmod1(f, w.npaths)
+    if state.targeted != k
+        retarget!(state.worker, w.qs[k - w.first_target + 1])
+        state.targeted = k
     end
+    return track_path!(state.worker, w.starts[i], i)
+end
+
+result_type(::SweepWork) = PathResult
+
+"""
+    SweepReport(progress, n_targets, npaths)
+
+Advances `progress` by one solved target once every path of that target has been
+reported, and shows the running target and path counts.
+"""
+mutable struct SweepReport{P}
+    const progress::P
+    const remaining::Vector{Int}
+    const npaths::Int
+    tracked::Int
+    solved::Int
+end
+
+SweepReport(progress::P, n_targets::Int, npaths::Int) where {P} =
+    SweepReport{P}(progress, fill(npaths, n_targets), npaths, 0, 0)
+
+function (r::SweepReport)(f::Int, ::PathResult)::Nothing
+    k = fld1(f, r.npaths)
+    r.tracked += 1
+    r.remaining[k] -= 1
+    iszero(r.remaining[k]) && (r.solved += 1)
+    update_many_progress!(r.progress, r.solved, r.tracked)
     return nothing
 end
 
-function sweep_results_threaded(
-        cache::WorkerSolveCache{Threaded}, qs::AbstractVector, progress,
-    )::Vector{Result}
-    nt = cache.executor.ntasks
-    starts = cache.start_solutions
-    seed = cache.seed
-    np = length(starts)
-    n_targets = length(qs)
-
-    prs = [Vector{PathResult}(undef, np) for _ in 1:n_targets]
-    counts = SweepCounts(fill(np, n_targets), 0, 0)
-    plock = ReentrantLock()
-
-    @tasks for f in 1:(n_targets * np)
-        @set ntasks = nt
-        @local begin
-            ws = cache.pool.builder()
-            targeted = Ref(0)
-        end
-        # Target-major: `f` walks all paths of target 1, then of target 2, ...
-        k, i = fldmod1(f, np)
-        if targeted[] != k
-            retarget!(ws, qs[k])
-            targeted[] = k
-        end
-        prs[k][i] = track_path!(ws, starts[i], i)
-        count_target_path!(progress, counts, plock, k)
-    end
-
-    return [finalize_result(prs[k], np, seed, ExcessCheckers()) for k in 1:n_targets]
-end
-
 # ── Transformed entries: one per target ────────────────────────────────────
+
+# `Serial` transforms each target before it retargets to the next, so only the
+# transformed entries are held. Every other executor tracks the whole product in
+# one call.
+sweep_block(::Serial, ::Int)::Int = 1
+sweep_block(::AbstractExecutor, n_targets::Int)::Int = n_targets
 
 # The element type comes from the first entry, so `transform_result` may return
 # anything.
@@ -137,53 +138,61 @@ function entry_vector(first_entry::T, n::Int)::Vector{T} where {T}
     return out
 end
 
-# Serial: each target is transformed before the next one is retargeted, so only
-# the transformed entries are ever held.
-function sweep_entries(
-        cache::WorkerSolveCache{Serial}, targets::AbstractVector, idxs::Vector,
-        first_q, transform_result::TR, transform_parameters::TP, progress,
-    ) where {TR, TP}
+# The transformed targets of a block are built before any of its paths runs, so a
+# user closure stays on this task and a randomized one draws in target order.
+function track_targets(
+        cache::WorkerSolveCache, pool::WorkerPool{SweepState{PathWorker}},
+        targets::AbstractVector, idxs::Vector, ks::UnitRange{Int}, first_q,
+        transform_parameters::TP, report::P,
+    )::Vector{Result} where {TP, P}
+    qs = [k == 1 ? first_q : transform_parameters(targets[idxs[k]]) for k in ks]
     np = length(cache.start_solutions)
-    out = entry_vector(
-        transform_result(sweep_one!(cache, first_q), targets[idxs[1]]), length(idxs),
+    work = SweepWork(pool.builder, cache.start_solutions, qs, np, first(ks))
+    prs = map_paths(
+        cache.executor, pool, work, ((first(ks) - 1) * np + 1):(last(ks) * np),
+        report, NoStop(),
     )
-    update_many_progress!(progress, 1, np)
-    for k in 2:length(idxs)
-        q = targets[idxs[k]]
-        out[k] = transform_result(sweep_one!(cache, transform_parameters(q)), q)
-        update_many_progress!(progress, k, k * np)
-    end
-    return out
-end
-
-# Threaded: every target is tracked before any is transformed, since it is the
-# (target, path) product that gets chunked.
-function sweep_entries(
-        cache::WorkerSolveCache{Threaded}, targets::AbstractVector, idxs::Vector,
-        first_q, transform_result::TR, transform_parameters::TP, progress,
-    ) where {TR, TP}
-    qs = [
-        k == 1 ? first_q : transform_parameters(targets[idxs[k]])
-            for k in eachindex(idxs)
+    return [
+        finalize_result(prs[((j - 1) * np + 1):(j * np)], np, cache.seed, ExcessCheckers())
+            for j in eachindex(ks)
     ]
-    results = sweep_results_threaded(cache, qs, progress)
-    out = entry_vector(
-        transform_result(results[1], targets[idxs[1]]), length(results),
+end
+
+# `results` are those of the block `ks`; the entries from `from` on are written.
+function transform_entries!(
+        out::Vector, results::Vector{Result}, ks::UnitRange{Int}, from::Int,
+        targets::AbstractVector, idxs::Vector, transform_result::TR,
+    )::Nothing where {TR}
+    for k in from:last(ks)
+        out[k] = transform_result(results[k - first(ks) + 1], targets[idxs[k]])
+    end
+    return nothing
+end
+
+function sweep_entries(
+        cache::WorkerSolveCache, targets::AbstractVector, idxs::Vector, first_q,
+        transform_result::TR, transform_parameters::TP, report::P,
+    ) where {TR, TP, P}
+    n = length(idxs)
+    pool = WorkerPool{SweepState{PathWorker}}(
+        SweepBuilder(cache.pool.builder), SweepState(cache.pool.states[1], 0),
     )
-    for k in 2:length(results)
-        out[k] = transform_result(results[k], targets[idxs[k]])
+    block = sweep_block(cache.executor, n)
+    ks = 1:min(block, n)
+    results = track_targets(
+        cache, pool, targets, idxs, ks, first_q, transform_parameters, report,
+    )
+    out = entry_vector(transform_result(results[1], targets[idxs[1]]), n)
+    transform_entries!(out, results, ks, 2, targets, idxs, transform_result)
+    for lo in (last(ks) + 1):block:n
+        ks = lo:min(lo + block - 1, n)
+        results = track_targets(
+            cache, pool, targets, idxs, ks, first_q, transform_parameters, report,
+        )
+        transform_entries!(out, results, ks, first(ks), targets, idxs, transform_result)
     end
     return out
 end
-
-sweep_entries(
-    cache::WorkerSolveCache{DistributedExecutor}, targets::AbstractVector,
-    idxs::Vector, first_q, transform_result::TR, transform_parameters::TP,
-    progress,
-) where {TR, TP} = distributed_sweep_entries(
-    cache, targets, idxs, first_q, transform_result, transform_parameters,
-    progress,
-)
 
 # ── Flattened output: the per-target arrays concatenated ────────────────────
 
@@ -228,12 +237,15 @@ function run_sweep(
     entries = if show_progress
         sweep_entries(
             cache, targets, idx, first_q, transform_result, transform_parameters,
-            make_many_progress(length(targets)),
+            SweepReport(
+                make_many_progress(length(targets)), length(targets),
+                length(cache.start_solutions),
+            ),
         )
     else
         sweep_entries(
             cache, targets, idx, first_q, transform_result, transform_parameters,
-            NoProgress(),
+            NoReport(),
         )
     end
     return entries
