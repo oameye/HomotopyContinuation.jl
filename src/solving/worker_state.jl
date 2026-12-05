@@ -3,15 +3,6 @@
 # ── Worker state bundles ─────────────────────────────────────────────────────
 
 """
-    TrackingWorkerState
-
-Worker-local state for single-phase homotopy tracking (TotalDegree, parameter homotopy).
-"""
-struct TrackingWorkerState
-    tracker::EndgameTracker
-end
-
-"""
     AmbientWorkerState{H}
 
 Worker-local state for routes that track in ambient coordinates and keep the

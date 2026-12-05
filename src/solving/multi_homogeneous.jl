@@ -201,7 +201,6 @@ end
 function init_multi_homogeneous(
         F::System, alg::TotalDegree, exec::E,
     )::SolveCache{E} where {E <: AbstractExecutor}
-    show_progress = algorithm_show_progress(alg)
     groups = variable_groups(F)
     homogeneous = is_homogeneous(F)
     k = group_dims(groups, homogeneous)
@@ -240,11 +239,6 @@ function init_multi_homogeneous(
     starts = multi_start_solutions(
         D, k, groups, C, homogeneous, n, bezout_assignments(D, k),
     )
-    builder = MultiHomogeneousBuilder(
-        start, F, A, perm, L, γ, algorithm_tracker_options(alg), algorithm_endgame_options(alg),
-    )
-    return solve_cache(
-        exec, builder, starts, algorithm_seed(alg), checkers, show_progress,
-        early_stop_callback(alg),
-    )
+    route = MultiHomogeneousRoute(start, F, A, perm, L, γ)
+    return SolveCache(exec, TrackingPlan(route, starts, alg, checkers), alg)
 end

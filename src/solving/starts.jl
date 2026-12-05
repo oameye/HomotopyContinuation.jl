@@ -20,7 +20,7 @@ struct ResultIterator{C}
     # `length(ri)` counts the mask, so a mask of the wrong length would make the
     # advertised length disagree with what iteration yields.
     function ResultIterator{C}(cache::C, mask::BitVector) where {C}
-        n = length(cache.start_solutions)
+        n = length(cache.plan.starts)
         length(mask) == n || throw(
             ArgumentError("The mask has length $(length(mask)), expected $n."),
         )
@@ -30,7 +30,7 @@ end
 
 ResultIterator(cache::C, mask::BitVector) where {C} = ResultIterator{C}(cache, mask)
 ResultIterator(cache::C) where {C} =
-    ResultIterator{C}(cache, trues(length(cache.start_solutions)))
+    ResultIterator{C}(cache, trues(length(cache.plan.starts)))
 
 """
     StartsLike

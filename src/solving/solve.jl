@@ -2,17 +2,6 @@
 #
 # Pattern: solve(F, alg, exec) = solve!(init(F, alg, exec))
 
-struct SolveCache{E <: AbstractExecutor}
-    executor::E
-    pool::WorkerPool{TrackingWorkerState, TrackingBuilder}
-    start_solutions::Vector{Vector{ComplexF64}}
-    seed::UInt32
-    # One checker when the system was squared up, none when it was already square.
-    excess_checkers::ExcessCheckers
-    show_progress::Bool
-    early_stop::EarlyStop
-end
-
 """
     check_square_or_overdetermined(F)
 
@@ -171,21 +160,6 @@ CommonSolve.init(F::PolynomialInput, args...) = CommonSolve.init(as_system(F), a
 
 # ── CommonSolve.init: System + TotalDegree ────────────────────────────────
 
-function solve_cache(
-        exec::E,
-        builder::AbstractPathBuilder,
-        starts::Vector{Vector{ComplexF64}},
-        seed::UInt32,
-        excess_checkers::ExcessCheckers,
-        show_progress::Bool,
-        early_stop::EarlyStop = NEVER_STOP,
-    )::SolveCache{E} where {E <: AbstractExecutor}
-    pool = WorkerPool{TrackingWorkerState}(TrackingBuilder(builder))
-    return SolveCache(
-        exec, pool, starts, seed, excess_checkers, show_progress, early_stop,
-    )
-end
-
 function CommonSolve.init(
         F::CloneableSystem, alg::TotalDegree,
         exec::E = Threaded(),
@@ -223,13 +197,9 @@ function init_total_degree(
         ::Random.MersenneTwister, γ::ComplexF64,
     )::SolveCache{E} where {E <: AbstractExecutor}
     degs = degrees(F)
-    builder = StraightLineBuilder(
-        degs, F, γ, algorithm_tracker_options(alg), algorithm_endgame_options(alg),
-    )
-    return solve_cache(
-        exec, builder, total_degree_start_solutions(degs), algorithm_seed(alg),
-        ExcessCheckers(), algorithm_show_progress(alg), early_stop_callback(alg),
-    )
+    route = TotalDegreeRoute(degs, F, γ)
+    plan = TrackingPlan(route, total_degree_start_solutions(degs), alg)
+    return SolveCache(exec, plan, alg)
 end
 
 function init_total_degree(
@@ -240,13 +210,11 @@ function init_total_degree(
     A, perm, excess_checker =
         square_up(rng, clone_system_evaluator(F), degrees(F), alg.excess_residual_tol)
     degs = degrees(F)[perm[1:n]]
-    builder = RandomizedStraightLineBuilder(
-        degs, F, A, perm, γ, algorithm_tracker_options(alg), algorithm_endgame_options(alg),
+    route = TotalDegreeRoute(degs, F, γ; A, perm)
+    plan = TrackingPlan(
+        route, total_degree_start_solutions(degs), alg, ExcessCheckers([excess_checker]),
     )
-    return solve_cache(
-        exec, builder, total_degree_start_solutions(degs), algorithm_seed(alg),
-        ExcessCheckers([excess_checker]), algorithm_show_progress(alg), early_stop_callback(alg),
-    )
+    return SolveCache(exec, plan, alg)
 end
 
 # `start_solution` is copied: the caller's `starts` vector outlives the result.
@@ -256,9 +224,6 @@ function track_path!(
     track!(eg, x₀)
     return PathResult(eg; path_number = k, start_solution = copy(x₀))
 end
-
-track_path!(ws::TrackingWorkerState, x₀::Vector{ComplexF64}, k::Int)::PathResult =
-    track_path!(ws.tracker, x₀, k)
 
 # ── Convenience: solve(F, alg, exec) ─────────────────────────────────────
 
@@ -321,7 +286,7 @@ npaths(System([x * y - 2, x^2 - 4]; variable_groups = [[x], [y]]))  # 2
 ```
 """
 npaths(F::CloneableSystem, alg::TotalDegree = TotalDegree())::Int =
-    length(CommonSolve.init(F, without_progress(alg), Serial()).start_solutions)
+    length(CommonSolve.init(F, without_progress(alg), Serial()).plan.starts)
 
 # The BKK bound of the prepared support, not a solve: building the start solutions
 # means a binomial solve per mixed cell and both trackers, all of it discarded.
@@ -461,16 +426,8 @@ function CommonSolve.init(
         ),
     )
 
-    sp = ComplexF64.(p_start)
-    tp = ComplexF64.(p_target)
-    builder = ParameterBuilder(
-        F, sp, tp, algorithm_tracker_options(alg), algorithm_endgame_options(alg),
-    )
-
-    return solve_cache(
-        exec, builder, start_points(starts), algorithm_seed(alg), ExcessCheckers(),
-        algorithm_show_progress(alg), early_stop_callback(alg),
-    )
+    route = ParameterRoute(F, ComplexF64.(p_start), ComplexF64.(p_target))
+    return SolveCache(exec, TrackingPlan(route, start_points(starts), alg), alg)
 end
 
 for f in (:(solve), :(CommonSolve.init))

@@ -130,13 +130,8 @@ function init_sliced_total_degree(
     degs = [G.degrees; ones(Int, nrows - m)]
     subspace = convert(LinearSubspace{ComplexF64}, L)
     γ = random_gamma(algorithm_seed(alg))
-    builder = SlicedStraightLineBuilder(
-        degs, G, subspace, chart, γ, algorithm_tracker_options(alg), algorithm_endgame_options(alg),
-    )
-    return solve_cache(
-        exec, builder, total_degree_start_solutions(degs), algorithm_seed(alg),
-        ExcessCheckers(), algorithm_show_progress(alg), early_stop_callback(alg),
-    )
+    route = TotalDegreeRoute(degs, G, γ; subspace, chart)
+    return SolveCache(exec, TrackingPlan(route, total_degree_start_solutions(degs), alg), alg)
 end
 
 function CommonSolve.init(

@@ -7,229 +7,15 @@ Supertype of the callable builders a solve cache holds. Calling one returns a
 worker state for one task, built from immutable data the builder stores.
 
 Every subtype must return worker states sharing nothing mutable, so that any number
-of them can track concurrently. A subtype that cannot must say so by defining
-`builds_independent_workers`; `SharedHomotopyBuilder` is the only one that does.
+of them can track concurrently.
 """
 abstract type AbstractPathBuilder end
-
-# Whether repeated calls hand out worker states sharing nothing mutable, which is
-# what lets the same paths be tracked on several tasks at once.
-builds_independent_workers(::AbstractPathBuilder)::Bool = true
-
-"""
-    StraightLineBuilder
-
-Builder for TotalDegree homotopy. Stores immutable reconstruction data; each call
-produces a fresh `TrackingWorkerState` with independent mutable state.
-"""
-struct StraightLineBuilder{S <: CloneableSystem} <: AbstractPathBuilder
-    degrees::Vector{Int}
-    target_system::S
-    γ::ComplexF64
-    tracker_options::TrackerOptions
-    endgame_options::EndgameOptions
-end
-
-function (b::StraightLineBuilder)()::TrackingWorkerState
-    start_eval = total_degree_startevaluator(b.degrees)
-    target_eval = clone_system_evaluator(b.target_system)
-    H = StraightLineHomotopy(start_eval, target_eval; γ = b.γ)
-    eg = endgame_tracker(H, b.tracker_options, b.endgame_options)
-    return TrackingWorkerState(eg)
-end
-
-"""
-    RandomizedStraightLineBuilder
-
-Builder for TotalDegree homotopy against a squared-up overdetermined target.
-The randomization block `A` and permutation are shared read-only across workers;
-each worker gets a fresh `RandomizedSystem` (independent scratch buffers) around
-a fresh clone of the target evaluator.
-"""
-struct RandomizedStraightLineBuilder{S <: CloneableSystem} <: AbstractPathBuilder
-    degrees::Vector{Int}          # squared-up degrees (length n)
-    target_system::S
-    A::FSMat{ComplexF64}
-    perm::Vector{Int}
-    γ::ComplexF64
-    tracker_options::TrackerOptions
-    endgame_options::EndgameOptions
-end
-
-function (b::RandomizedStraightLineBuilder)()::TrackingWorkerState
-    start_eval = total_degree_startevaluator(b.degrees)
-    inner_eval = clone_system_evaluator(b.target_system)
-    target_eval = randomized_evaluator(inner_eval, b.A, b.perm)
-    H = StraightLineHomotopy(start_eval, target_eval; γ = b.γ)
-    eg = endgame_tracker(H, b.tracker_options, b.endgame_options)
-    return TrackingWorkerState(eg)
-end
-
-"""
-    MultiHomogeneousBuilder
-
-Builder for the multi-homogeneous total-degree homotopy. The start system is a
-`System` like the target, so both are cloned per worker. `subspace` holds the
-chart rows, one per variable group, and is codimension zero when the system is
-not homogeneous; `perm` is empty unless the charted target is squared up.
-"""
-struct MultiHomogeneousBuilder <: AbstractPathBuilder
-    start_system::System
-    target_system::System
-    A::FSMat{ComplexF64}
-    perm::Vector{Int}
-    subspace::LinearSubspace{ComplexF64}
-    γ::ComplexF64
-    tracker_options::TrackerOptions
-    endgame_options::EndgameOptions
-end
-
-function (b::MultiHomogeneousBuilder)()::TrackingWorkerState
-    start_eval = clone_system_evaluator(b.start_system)
-    target_eval = clone_system_evaluator(b.target_system)
-    codim(b.subspace) == 0 ||
-        (target_eval = sliced_evaluator(target_eval, b.subspace, ComplexF64[]))
-    isempty(b.perm) ||
-        (target_eval = randomized_evaluator(target_eval, b.A, b.perm))
-    H = StraightLineHomotopy(start_eval, target_eval; γ = b.γ)
-    eg = endgame_tracker(H, b.tracker_options, b.endgame_options)
-    return TrackingWorkerState(eg)
-end
-
-"""
-    StartTargetBuilder
-
-Builder for the straight-line homotopy between two parameter-free systems.
-`chart` is empty unless they are homogeneous, and goes on the homotopy.
-"""
-struct StartTargetBuilder{G <: CloneableSystem, S <: CloneableSystem} <: AbstractPathBuilder
-    start_system::G
-    target_system::S
-    chart::Vector{ComplexF64}
-    γ::ComplexF64
-    tracker_options::TrackerOptions
-    endgame_options::EndgameOptions
-end
-
-function (b::StartTargetBuilder)()::TrackingWorkerState
-    H = StraightLineHomotopy(
-        clone_system_evaluator(b.start_system),
-        clone_system_evaluator(b.target_system);
-        γ = b.γ,
-    )
-    eg = isempty(b.chart) ?
-        endgame_tracker(H, b.tracker_options, b.endgame_options) :
-        endgame_tracker(
-            AffineChartHomotopy(H, b.chart), b.tracker_options, b.endgame_options,
-        )
-    return TrackingWorkerState(eg)
-end
-
-"""
-    SharedHomotopyBuilder
-
-Builder wrapping a caller's homotopy as it stands, so a cache holding one runs
-on one task. [`ClonedHomotopyBuilder`](@ref) is what the other executors get.
-"""
-struct SharedHomotopyBuilder{H <: AbstractHomotopy} <: AbstractPathBuilder
-    homotopy::H
-    tracker_options::TrackerOptions
-    endgame_options::EndgameOptions
-end
-
-(b::SharedHomotopyBuilder)()::TrackingWorkerState =
-    TrackingWorkerState(endgame_tracker(b.homotopy, b.tracker_options, b.endgame_options))
-
-# The one exception to the `AbstractPathBuilder` contract: this builder wraps the
-# caller's homotopy as it stands, so two of its workers hold one evaluator's tapes.
-builds_independent_workers(::SharedHomotopyBuilder)::Bool = false
-
-"""
-    ClonedHomotopyBuilder
-
-Builder rebuilding a caller's homotopy per task, so the caller's own is never
-tracked.
-"""
-struct ClonedHomotopyBuilder{H <: AbstractHomotopy} <: AbstractPathBuilder
-    homotopy::H
-    tracker_options::TrackerOptions
-    endgame_options::EndgameOptions
-end
-
-(b::ClonedHomotopyBuilder)()::TrackingWorkerState = TrackingWorkerState(
-    endgame_tracker(
-        clone_homotopy(b.homotopy), b.tracker_options, b.endgame_options,
-    ),
-)
-
-"""
-    HomotopyBuilder
-
-Builder calling `build()` per task, which must return a fresh homotopy.
-"""
-struct HomotopyBuilder{F <: Function} <: AbstractPathBuilder
-    build::F
-    tracker_options::TrackerOptions
-    endgame_options::EndgameOptions
-end
-
-(b::HomotopyBuilder)()::TrackingWorkerState =
-    TrackingWorkerState(endgame_tracker(b.build(), b.tracker_options, b.endgame_options))
-
-"""
-    ParameterBuilder
-
-Builder for parameter homotopy via ParameterHomotopy (general parameter
-dependence; CoefficientHomotopy's tangent shortcut is only valid for systems
-linear and homogeneous in the parameters).
-"""
-struct ParameterBuilder{S <: SystemLike} <: AbstractPathBuilder
-    param_system::S
-    start_parameters::Vector{ComplexF64}
-    target_parameters::Vector{ComplexF64}
-    tracker_options::TrackerOptions
-    endgame_options::EndgameOptions
-end
-
-function (b::ParameterBuilder)()::TrackingWorkerState
-    sys_eval = clone_system_evaluator(b.param_system)
-    H = ParameterHomotopy(sys_eval, b.start_parameters, b.target_parameters)
-    eg = endgame_tracker(H, b.tracker_options, b.endgame_options)
-    return TrackingWorkerState(eg)
-end
-
-"""
-    SlicedStraightLineBuilder
-
-Builder for the total-degree homotopy against `[F; A x − b]`, where the sliced
-target is a [`SlicedSystem`](@ref) wrapping a fresh clone of `F`'s evaluator.
-Each worker gets independent interpreter tapes and its own copy of the linear
-block; the polynomials are never rebuilt.
-"""
-struct SlicedStraightLineBuilder <: AbstractPathBuilder
-    degrees::Vector{Int}
-    target_system::System
-    subspace::LinearSubspace{ComplexF64}
-    chart::Vector{ComplexF64}
-    γ::ComplexF64
-    tracker_options::TrackerOptions
-    endgame_options::EndgameOptions
-end
-
-function (b::SlicedStraightLineBuilder)()::TrackingWorkerState
-    start_eval = total_degree_startevaluator(b.degrees)
-    inner_eval = clone_system_evaluator(b.target_system)
-    target_eval = sliced_evaluator(inner_eval, b.subspace, b.chart)
-    H = StraightLineHomotopy(start_eval, target_eval; γ = b.γ)
-    eg = endgame_tracker(H, b.tracker_options, b.endgame_options)
-    return TrackingWorkerState(eg)
-end
 
 """
     ParameterRetargetBuilder
 
 Builder for a parameter homotopy whose target is retargeted between solves.
-Unlike [`ParameterBuilder`](@ref) it returns an [`AmbientWorkerState`](@ref), so
+Unlike a [`ParameterRoute`](@ref) it returns an [`AmbientWorkerState`](@ref), so
 the caller keeps the concrete `ParameterHomotopy` handle.
 """
 struct ParameterRetargetBuilder <: AbstractPathBuilder
@@ -361,34 +147,6 @@ function (b::PolyhedralBuilder)()::PolyhedralWorkerState
     )
 end
 
-## ── Type-erased builder ──────────────────────────────────────────────────────
-
-const BuilderBox = Base.RefValue{Any}
-
-"""
-    PathBuilder{W}
-
-Concrete, monomorphic wrapper around any `AbstractPathBuilder` whose workers are
-`W`, so that a cache can hold a builder without naming which one. Calling it
-costs one dynamic call per worker, which is once per task.
-"""
-struct PathBuilder{W} <: AbstractPathBuilder
-    _inner::BuilderBox
-    _independent::Bool
-end
-
-PathBuilder{W}(b::AbstractPathBuilder) where {W} =
-    PathBuilder{W}(BuilderBox(b), builds_independent_workers(b))
-
-PathBuilder{W}(b::PathBuilder{W}) where {W} = b
-
-(b::PathBuilder{W})() where {W} = (b._inner[])()::W
-
-builds_independent_workers(b::PathBuilder)::Bool = b._independent
-
-const TrackingBuilder = PathBuilder{TrackingWorkerState}
-const PolyhedralPathBuilder = PathBuilder{PolyhedralWorkerState}
-
 ## ── Type-erased worker ───────────────────────────────────────────────────────
 
 const WorkerTrackFW = FunctionWrapper{PathResult, Tuple{Vector{ComplexF64}, Int}}
@@ -427,21 +185,20 @@ Base.deepcopy_internal(ws::PathWorker, stackdict::IdDict)::PathWorker = get!(
     stackdict, ws,
 )
 
+const BuilderBox = Base.RefValue{Any}
+
 """
     WorkerPathBuilder
 
-A [`PathBuilder`](@ref) whose workers are [`PathWorker`](@ref)s. Separate from
-`PathBuilder{PathWorker}` because it wraps what the inner builder returns rather
-than asserting it: the inner builders return their own concrete worker states.
+Concrete, monomorphic wrapper around a subspace builder whose workers are
+wrapped in [`PathWorker`](@ref)s, so that a cache can hold a builder without
+naming which one. Calling it costs one dynamic call per worker.
 """
 struct WorkerPathBuilder <: AbstractPathBuilder
     _inner::BuilderBox
-    _independent::Bool
 end
 
 WorkerPathBuilder(b::AbstractPathBuilder)::WorkerPathBuilder =
-    WorkerPathBuilder(BuilderBox(b), builds_independent_workers(b))
+    WorkerPathBuilder(BuilderBox(b))
 
 (b::WorkerPathBuilder)()::PathWorker = PathWorker((b._inner[])())
-
-builds_independent_workers(b::WorkerPathBuilder)::Bool = b._independent

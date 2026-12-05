@@ -10,19 +10,28 @@
 # Both regimes report ambient solutions, so `Result` clustering compares ambient
 # points.
 
+struct TrackWork{B} <: PathWork{PathResult}
+    builder::B
+    starts::Vector{Vector{ComplexF64}}
+    seed::UInt32
+end
+
+path_worker(w::TrackWork) = w.builder()
+
+(w::TrackWork)(state, i::Int)::PathResult = track_path!(state, w.starts[i], i)
+
 """
-    WorkerSolveCache{E, W, B}
+    WorkerSolveCache{E}
 
 Solve cache for the routes that keep a concrete homotopy handle beside the
-tracker: `pool` holds one independent worker state per task, and the homotopy
+tracker: `workers` holds one independent worker state per task, and the homotopy
 inside its first state, which a serial run tracks with, can be retargeted
 (`target_parameters!`) between solves.
 """
 struct WorkerSolveCache{E <: AbstractExecutor}
     executor::E
-    pool::WorkerPool{PathWorker, WorkerPathBuilder}
-    start_solutions::Vector{Vector{ComplexF64}}
-    seed::UInt32
+    plan::TrackWork{WorkerPathBuilder}
+    workers::WorkerPool{PathWorker}
     show_progress::Bool
     early_stop::EarlyStop
 end
@@ -32,8 +41,9 @@ function WorkerSolveCache(
         starts::Vector{Vector{ComplexF64}}, seed::UInt32, show_progress::Bool,
         early_stop::EarlyStop = NEVER_STOP,
     )::WorkerSolveCache{E} where {E <: AbstractExecutor}
-    pool = WorkerPool{PathWorker}(WorkerPathBuilder(builder), PathWorker(worker))
-    return WorkerSolveCache{E}(exec, pool, starts, seed, show_progress, early_stop)
+    plan = TrackWork(WorkerPathBuilder(builder), starts, seed)
+    pool = WorkerPool([PathWorker(worker)])
+    return WorkerSolveCache{E}(exec, plan, pool, show_progress, early_stop)
 end
 
 # ── One path ───────────────────────────────────────────────────────────────

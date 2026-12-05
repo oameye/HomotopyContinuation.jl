@@ -2,42 +2,58 @@
 ## Distributed extension ships index batches to that loop on other processes.
 
 """
-    WorkerPool{S, B}
+    PathWork{R}
 
-The worker states of one process. `builder()` makes one state of type `S`, and
-task `t` of a [`map_paths`](@ref) call borrows `states[t]` for that call. States
-are built when a call first needs that many tasks and kept for later calls.
+A work unit of [`map_paths`](@ref): `path_worker(work)` makes the worker state one
+task runs on, and `work(state, i)` returns an `R` for index `i`. A unit whose
+workers share mutable data says so by returning `false` from
+`builds_independent_workers(work)`, and is run on one task.
+"""
+abstract type PathWork{R} end
+
+"""
+    path_worker(work::PathWork)
+
+A fresh worker state for `work`, sharing nothing mutable with any other worker
+unless `builds_independent_workers(work)` is `false`.
+"""
+function path_worker end
+
+builds_independent_workers(::PathWork)::Bool = true
+
+"""
+    WorkerPool{S}
+
+The worker states of one process. Task `t` of a [`map_paths`](@ref) call borrows
+`states[t]` for that call. States are built from the work unit when a call first
+needs that many tasks and kept for later calls.
 
 A state is a set of tracking buffers with one user at a time: every use of
 `states` holds `lock`, so concurrent calls on one pool run one after the other.
 """
-struct WorkerPool{S, B}
-    builder::B
+struct WorkerPool{S}
     states::Vector{S}
     lock::ReentrantLock
 end
 
-WorkerPool(builder::B, states::Vector{S}) where {S, B} =
-    WorkerPool{S, B}(builder, states, ReentrantLock())
-WorkerPool{S}(builder::B) where {S, B} = WorkerPool(builder, S[])
-WorkerPool{S}(builder::B, state) where {S, B} = WorkerPool(builder, S[state])
+WorkerPool(states::Vector{S}) where {S} = WorkerPool{S}(states, ReentrantLock())
+WorkerPool{S}() where {S} = WorkerPool(S[])
 
-# A pool whose builder hands out states sharing mutable data runs one task.
-function pool_ntasks(ntasks::Int, pool::WorkerPool, n::Int)::Int
-    builds_independent_workers(pool.builder) || return 1
+function pool_ntasks(ntasks::Int, work::PathWork, n::Int)::Int
+    builds_independent_workers(work) || return 1
     return max(min(ntasks, n), 1)
 end
 
 # A failed build leaves no undefined slot behind.
-function grow!(pool::WorkerPool, want::Int)::Nothing
+function grow!(pool::WorkerPool, work::PathWork, want::Int)::Nothing
     have = length(pool.states)
     have >= want && return nothing
     resize!(pool.states, want)
     try
         if want == have + 1
-            pool.states[want] = pool.builder()
+            pool.states[want] = path_worker(work)
         else
-            tasks = Task[Threads.@spawn(build_state!(pool, t)) for t in (have + 1):want]
+            tasks = Task[Threads.@spawn(build_state!(pool, work, t)) for t in (have + 1):want]
             wait_tasks(tasks)
         end
     catch
@@ -47,8 +63,8 @@ function grow!(pool::WorkerPool, want::Int)::Nothing
     return nothing
 end
 
-function build_state!(pool::WorkerPool, t::Int)::Nothing
-    pool.states[t] = pool.builder()
+function build_state!(pool::WorkerPool, work::PathWork, t::Int)::Nothing
+    pool.states[t] = path_worker(work)
     return nothing
 end
 
@@ -79,14 +95,6 @@ function wait_tasks(tasks::Vector{Task})::Nothing
     end
     return nothing
 end
-
-"""
-    PathWork{R}
-
-A work unit of [`map_paths`](@ref): `work(state, i)` returns an `R` for index `i`,
-and `work.builder()` makes the worker state it runs on.
-"""
-abstract type PathWork{R} end
 
 # ── Reports and stops ───────────────────────────────────────────────────────
 #
@@ -216,8 +224,8 @@ them is computed. Indices are claimed in increasing order, so this prefix is the
 same for every executor and task count.
 
 `Serial()` and `Threaded(1)` run the loop inline. Otherwise the task count is
-`min(ntasks, length(idxs))`, and one when the pool's builder cannot hand out
-independent states.
+`min(ntasks, length(idxs))`, and one when `work` cannot hand out independent
+states.
 """
 map_paths(::Serial, pool::WorkerPool, work::W, idxs::UnitRange{Int}, report::P, stop::S) where {W, P, S} =
     map_paths(1, pool, work, idxs, report, stop)
@@ -244,8 +252,8 @@ function map_locked!(
         report::P, stop::S,
     )::Vector{R} where {R, W, P, S}
     n = length(idxs)
-    nt = pool_ntasks(ntasks, pool, n)
-    grow!(pool, nt)
+    nt = pool_ntasks(ntasks, work, n)
+    grow!(pool, work, nt)
     nt == 1 && return map_inline!(results, pool.states[1], work, idxs, report, stop)
 
     counter = Threads.Atomic{Int}(0)

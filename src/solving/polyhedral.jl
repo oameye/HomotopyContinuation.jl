@@ -85,23 +85,34 @@ end
 SupportSystem(spec::SystemSpec)::SupportSystem =
     SupportSystem(lower(spec, CompileMode.INTERPRETED))
 
+# The work unit of a polyhedral solve: every start point with the mixed cell it
+# belongs to, and the support and lifting the toric phase reweights by.
+struct PolyhedralWork{B} <: PathWork{PathResult}
+    builder::B
+    starts::Vector{Tuple{MixedSubdivisions.MixedCell, Vector{ComplexF64}}}
+    support::Vector{Matrix{Int32}}
+    lifting::Vector{Vector{Int32}}
+    excess_checkers::ExcessCheckers
+    seed::UInt32
+end
+
+path_worker(w::PolyhedralWork)::PolyhedralWorkerState = w.builder()
+
+function (w::PolyhedralWork)(state, i::Int)::PathResult
+    cell, x₀ = w.starts[i]
+    return track_polyhedral_path!(state, w.support, w.lifting, cell, x₀, i)
+end
+
 """
     PolyhedralSolveCache
 
-Holds pre-built trackers and start solutions for the two-phase polyhedral homotopy.
+Holds the work unit and the worker states of the two-phase polyhedral homotopy.
 Created by `CommonSolve.init`.
 """
 struct PolyhedralSolveCache{E <: AbstractExecutor}
     executor::E
-    pool::WorkerPool{PolyhedralWorkerState, PolyhedralPathBuilder}
-    support::Vector{Matrix{Int32}}
-    lifting::Vector{Vector{Int32}}
-    start_solutions::Vector{Tuple{MixedSubdivisions.MixedCell, Vector{ComplexF64}}}
-    seed::UInt32
-    # GC roots for interpreters — must be kept alive for FunctionWrapper closures
-    build_support_system::SupportSystem
-    # One checker when the system was squared up, none when it was already square.
-    excess_checkers::ExcessCheckers
+    plan::PolyhedralWork{PolyhedralBuilder{SupportSystem}}
+    workers::WorkerPool{PolyhedralWorkerState}
     show_progress::Bool
     early_stop::EarlyStop
 end
@@ -575,15 +586,9 @@ function init_polyhedral(
         support_system, start_coeffs, flat_start, flat_target,
         toric_opts, algorithm_tracker_options(alg), algorithm_endgame_options(alg),
     )
-    pool = WorkerPool{PolyhedralWorkerState}(PolyhedralPathBuilder(builder))
-
+    plan = PolyhedralWork(builder, all_starts, support, lifting, excess_checkers, seed)
     return PolyhedralSolveCache(
-        exec, pool,
-        support, lifting,
-        all_starts, seed,
-        support_system,
-        excess_checkers,
-        show_progress,
+        exec, plan, WorkerPool{PolyhedralWorkerState}(), show_progress,
         early_stop_callback(alg),
     )
 end
