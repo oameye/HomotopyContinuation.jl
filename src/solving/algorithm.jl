@@ -8,7 +8,8 @@
 """
     AbstractAlgorithm
 
-Supertype of the algorithms [`solve`](@ref) dispatches on. Every subtype accepts
+Supertype of the algorithms [`solve`](@ref) dispatches on, and of
+[`TraceTest`](@ref), which [`verify_solution_completeness`](@ref) runs. Every subtype accepts
 the keywords `tracker_options`, `seed` and `show_progress` alongside its own, and
 every subtype except [`Monodromy`](@ref), which fixes its endgame, accepts
 `endgame_options`. They are stored as its [`CommonOptions`](@ref).

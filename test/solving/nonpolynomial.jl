@@ -117,7 +117,7 @@ decomposition_regeneration(; options...) = Regeneration(;
             ComplexF64[-0.6 - 0.8im, -1.2 + 0.4im],
             ComplexF64[-0.6 + 0.8im, -1.2 - 0.4im],
         ]
-        algorithm = Monodromy(; trace_test_tol = 1.0e-14, show_progress = false)
+        algorithm = TraceTest(; show_progress = false)
         @test verify_solution_completeness(F, roots, p, algorithm) == Completeness.COMPLETE
         @test verify_solution_completeness(F, roots[1:1], p, algorithm) != Completeness.COMPLETE
     end

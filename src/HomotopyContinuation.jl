@@ -85,7 +85,7 @@ export rand_subspace, rand_subspace!, translate, geodesic, geodesic_distance, co
 export IntrinsicSubspaceHomotopy, ExtrinsicSubspaceHomotopy, set_subspaces!, set_parameters!
 export AffineChartHomotopy, on_affine_chart, with_linear_subspace_homotopy
 export find_start_pair, StartPair, is_parameterized
-export verify_solution_completeness, Completeness
+export verify_solution_completeness, Completeness, TraceTest
 export MonodromyResult, MonodromyCode, is_heuristic_stop, permutations, trace
 export trace_residual, has_trace_test, base_point
 export ReuseLoops, DuplicateCheck, ncertified, ndiscarded_uncertified

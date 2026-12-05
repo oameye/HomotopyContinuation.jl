@@ -125,7 +125,7 @@ end
     @test nsolutions(result) == 2
     @test return_code(result) == MonodromyCode.SUCCESS
     @test verify_solution_completeness(
-        F, result, Monodromy(; trace_test_tol = 1.0e-14, show_progress = false),
+        F, result, TraceTest(; show_progress = false),
     ) == Completeness.COMPLETE
 end
 

@@ -37,11 +37,54 @@ function zero_first_parameter_sampler(::Random.AbstractRNG, ::LinearSubspace)
     throw(ArgumentError("the completeness verification sampler only supports vector parameters"))
 end
 
-completeness_monodromy() = Monodromy(; trace_test_tol = 1.0e-14)
+"""
+    TraceTest(; trace_test_tol = 1e-14, max_loops_no_progress = 5, options...)
+
+The trace test [`verify_solution_completeness`](@ref) runs to decide whether a set
+of solutions is the whole fiber.
+
+## Options
+
+* `trace_test_tol = 1e-14`: the solutions are complete when the relative third
+  singular value of the trace matrix is below this tolerance. Positive. It is far
+  tighter than the `trace_test_tol` that stops a [`Monodromy`](@ref) run, since a
+  set short of one solution can leave a trace residual of order `1e-10`.
+* `max_loops_no_progress = 5`: the auxiliary monodromy run that computes witnesses
+  on the second component stops after this many loop generations in a row found
+  no new witness. Non-negative.
+* `options...`: the [`CommonOptions`](@ref) keywords. `tracker_options` apply to
+  every path, `endgame_options` to the two trace parameter homotopies (the
+  auxiliary monodromy run uses the endgame of [`Monodromy`](@ref)), and `seed`
+  and `show_progress` to the whole verification.
+"""
+struct TraceTest <: AbstractAlgorithm
+    common::CommonOptions
+    trace_test_tol::Float64
+    max_loops_no_progress::Int
+end
+
+function TraceTest(;
+        trace_test_tol::Real = 1.0e-14,
+        max_loops_no_progress::Int = 5,
+        tracker_options::TrackerOptions = TrackerOptions(),
+        endgame_options::EndgameOptions = EndgameOptions(),
+        seed::UInt32 = rand(Random.RandomDevice(), UInt32),
+        show_progress::Bool = true,
+    )
+    check_option(trace_test_tol > 0, :trace_test_tol, trace_test_tol, "positive")
+    check_option(
+        max_loops_no_progress >= 0, :max_loops_no_progress, max_loops_no_progress,
+        "non-negative",
+    )
+    return TraceTest(
+        CommonOptions(tracker_options, endgame_options, seed, show_progress),
+        Float64(trace_test_tol), max_loops_no_progress,
+    )
+end
 
 """
-    verify_solution_completeness(F::System, R::MonodromyResult, alg = Monodromy(; trace_test_tol = 1e-14), exec = Threaded())
-    verify_solution_completeness(F::System, sols, p, alg = Monodromy(; trace_test_tol = 1e-14), exec = Threaded())
+    verify_solution_completeness(F::System, R::MonodromyResult, alg = TraceTest(), exec = Threaded())
+    verify_solution_completeness(F::System, sols, p, alg = TraceTest(), exec = Threaded())
 
 Verify that a monodromy computation found all solutions of the polynomial
 system `F(x; p) = 0` on the fiber over the parameters `p` using the trace
@@ -56,23 +99,16 @@ then performs two parameter homotopies moving `t` along a random complex
 direction. The combined witness set is complete if and only if the traces of
 the three witness sets are colinear; the deviation from colinearity is
 measured by the relative third singular value of the trace matrix and
-compared against the `trace_test_tol` of `alg`.
+compared against the `trace_test_tol` of the [`TraceTest`](@ref) `alg`, which
+supplies every other setting as well.
 
 Returns a [`Completeness`](@ref) verdict: `COMPLETE`, `INCOMPLETE`, or
 `INCONCLUSIVE` when a parameter homotopy lost solutions so no verdict is possible.
-
-`alg` supplies every setting: its `trace_test_tol` decides the verdict, and its
-seed, tracker options, progress setting and `max_loops_no_progress` run the
-auxiliary monodromy computation. The two trace parameter homotopies track with
-its tracker options and the default [`EndgameOptions`](@ref). The default `alg` is
-`Monodromy(; trace_test_tol = 1e-14)`: the verdict needs a far tighter tolerance
-than the trace test that stops a monodromy run, so pass one explicitly with an
-`alg` of your own.
 """
 function verify_solution_completeness(
         F::System,
         mres::MonodromyResult,
-        alg::Monodromy = completeness_monodromy(),
+        alg::TraceTest = TraceTest(),
         exec::E = Threaded(),
     )::Completeness.T where {E <: AbstractExecutor}
     return verify_solution_completeness(
@@ -100,10 +136,10 @@ function verify_solution_completeness(
         F::System,
         sols::AbstractVector{<:AbstractVector},
         q::AbstractVector,
-        alg::Monodromy = completeness_monodromy(),
+        alg::TraceTest = TraceTest(),
         exec::E = Threaded(),
     )::Completeness.T where {E <: AbstractExecutor}
-    endgame_options = EndgameOptions()
+    endgame_options = algorithm_endgame_options(alg)
     show_progress = algorithm_show_progress(alg)
     seed = algorithm_seed(alg)
     tracker_options = algorithm_tracker_options(alg)
@@ -147,7 +183,7 @@ function verify_solution_completeness(
             parameter_sampler = zero_first_parameter_sampler,
             seed = rand(rng, UInt32), show_progress = show_progress,
             tracker_options = tracker_options,
-            max_loops_no_progress = alg.options.max_loops_no_progress,
+            max_loops_no_progress = alg.max_loops_no_progress,
         ),
         exec,
     )
@@ -205,5 +241,5 @@ function verify_solution_completeness(
         @info "Norm of trace: $trace_norm"
     end
 
-    return trace_norm < alg.options.trace_test_tol ? Completeness.COMPLETE : Completeness.INCOMPLETE
+    return trace_norm < alg.trace_test_tol ? Completeness.COMPLETE : Completeness.INCOMPLETE
 end
