@@ -36,7 +36,17 @@ function serve_loop_rounds(
     pool = HCN.WorkerPool([HCN.path_worker(work)])
     while !isempty(batch)
         tracked = Vector{HCN.MonodromyJobResult}(undef, length(batch))
-        HCN.map_queue!(ntasks, pool, work, batch, (_, k, r) -> (tracked[k] = r; false))
+        below = Ref(0)
+        try
+            HCN.map_queue!(
+                ntasks, pool, work, batch, (_, k, r) -> (tracked[k] = r; below[] = k; false),
+            )
+        catch
+            # The queue admits every position below a failure, and a stop among
+            # them makes the failure one the inline loop never reaches.
+            below[] > 0 && put!(out, (offset, tracked[1:below[]]))
+            rethrow()
+        end
         put!(out, (offset, tracked))
         offset, batch = take!(jobs)
     end
@@ -45,23 +55,35 @@ end
 
 # ── Driver ──────────────────────────────────────────────────────────────────
 
+# Returns how many leading jobs were tracked. A failed process closes the
+# channels, and the results it sent below its failure are still drained.
 function track_round!(
         tracked::Vector{HCN.MonodromyJobResult}, rounds::LoopRounds{P},
         jobs::Vector{HCN.MonodromyJob{P}},
-    )::Nothing where {P}
+    )::Int where {P}
     n = length(jobs)
     resize!(tracked, n)
+    received = falses(n)
     bs = batch_size(rounds.exec, n, rounds.ntasks)
-    nbatches = 0
-    for lo in 1:bs:n
-        put!(rounds.jobs, (lo - 1, jobs[lo:min(lo + bs - 1, n)]))
-        nbatches += 1
+    try
+        nbatches = 0
+        for lo in 1:bs:n
+            put!(rounds.jobs, (lo - 1, jobs[lo:min(lo + bs - 1, n)]))
+            nbatches += 1
+        end
+        for _ in 1:nbatches
+            offset, rs = take!(rounds.out)
+            copyto!(tracked, offset + 1, rs, 1, length(rs))
+            received[(offset + 1):(offset + length(rs))] .= true
+        end
+    catch e
+        e isa InvalidStateException || rethrow()
     end
-    for _ in 1:nbatches
-        offset, rs = take!(rounds.out)
-        copyto!(tracked, offset + 1, rs, 1, length(rs))
+    prefix = 0
+    while prefix < n && received[prefix + 1]
+        prefix += 1
     end
-    return nothing
+    return prefix
 end
 
 # The rounds admit with the driver's own worker state, which tracks nothing else.
@@ -75,11 +97,13 @@ function HCN.map_queue!(
         state = pool.states[1]
         k = 0
         while k < length(jobs)
-            track_round!(tracked, rounds, jobs[(k + 1):min(k + round, length(jobs))])
-            for r in tracked
+            m = min(round, length(jobs) - k)
+            prefix = track_round!(tracked, rounds, jobs[(k + 1):(k + m)])
+            for i in 1:prefix
                 k += 1
-                admit(state, k, r)::Bool && return nothing
+                admit(state, k, tracked[i])::Bool && return nothing
             end
+            prefix < m && throw(InvalidStateException("a loop-tracking process failed", :closed))
         end
     end
     return nothing
