@@ -31,7 +31,6 @@ const EXEMPTIONS = Dict(
     (:stops_after, "src/solving/map_paths.jl") => FUNCTION_WRAPPER,
     (:compiled_evaluation_kernels, "src/model_kit/codegen.jl") => CODEGEN,
     (:compiled_taylor_kernels, "src/model_kit/codegen.jl") => CODEGEN,
-    (:clone_system_evaluator, "src/core/system_evaluator.jl") => BOX,
     (:PathBuilder, "src/solving/builder.jl") => BOX,
     (:WorkerPathBuilder, "src/solving/builder.jl") => BOX,
     (:retarget!, "src/solving/sweep.jl") => BOX,
