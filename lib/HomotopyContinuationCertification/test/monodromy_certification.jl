@@ -7,7 +7,7 @@ using HomotopyContinuation:
     accuracy, residual, condition_jacobian, path_results, TrackerOptions
 using Random: Random
 using HomotopyContinuationCertification:
-    Certification, certify, ndistinct_certified
+    Certification, certify
 using DynamicPolynomials: differentiate
 
 # The toric ED fixture and its group action are shared with the core suite.
@@ -44,7 +44,7 @@ certified(; kwargs...) = Monodromy(;
         @test nresults(r) == length(results(r))
         @test ncertified_distinct(r) == 2
         @test ndiscarded_uncertified(r) == 0
-        @test ndistinct_certified(cert) == ncertified_distinct(r)
+        @test nsolutions(cert) == ncertified_distinct(r)
         # Every stored endpoint is the midpoint of a certified interval, and its
         # diagnostics were measured there.
         @test all(s -> abs(s[1]^2 - 1) < 1.0e-12, solutions(r))
@@ -157,7 +157,7 @@ certified(; kwargs...) = Monodromy(;
         @test is_success(r)
         @test nsolutions(r) == 2
         @test ncertified_distinct(r) == 2
-        @test ndistinct_certified(sliced) == 2
+        @test nsolutions(sliced) == 2
     end
 
 end

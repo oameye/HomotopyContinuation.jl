@@ -6,10 +6,9 @@ using HomotopyContinuation:
 using HomotopyContinuationCertification:
     IteratorCertification, IteratorCertificationResult, BSPPartition,
     Certification, certify, bsp, ntracked, nstart_solutions,
-    ncandidates, ncertified,
-    nreal_certified, ncomplex_certified, nnotcertified, ndistinct_certified,
-    ndistinct_real_certified, ndistinct_complex_certified, nleaves, max_leaf_size,
-    oversized_leaves, unsplittable_leaves, nleaf_splits,
+    ncandidates, ncertified, nuncertified, nduplicates, nsolutions, nreal,
+    real_solutions, statistics, CertificationStatistics,
+    nleaves, max_leaf_size, oversized_leaves, unsplittable_leaves, nleaf_splits,
     BSPLeafEntry, build_partition, ensure_leaf!, inside
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -40,11 +39,14 @@ quiet(;
     @test res isa IteratorCertificationResult
     @test bsp(res) isa BSPPartition
     @test ncertified(res) == 2
-    @test ndistinct_certified(res) == 2
-    @test nnotcertified(res) == 0
-    @test nreal_certified(res) == 2
-    @test ndistinct_real_certified(res) == 2
-    @test ndistinct_complex_certified(res) == 0
+    @test nsolutions(res) == 2
+    @test nuncertified(res) == 0
+    @test nduplicates(res) == 0
+    @test nreal(res) == 2
+    @test statistics(res) == CertificationStatistics(2, 2, 0, 0, 2, 2)
+    @test sort(real_solutions(res)) ≈ [[-1.0, 1.0], [1.0, 1.0]]
+    @test sort(map(s -> real.(s), solutions(res; only_real = true))) ≈
+        [[-1.0, 1.0], [1.0, 1.0]]
     @test nstart_solutions(res) == 2
     @test ncandidates(res) == 2
     @test ntracked(res) >= length(ri)
@@ -79,7 +81,7 @@ PARAMS = [0.257, -0.139, -1.73, -0.199, 1.79, -1.32]
     @test ntracked(res) >= length(ri)
     @test ncandidates(res) == 3
     @test ncertified(res) == 3
-    @test ndistinct_certified(res) == 3
+    @test nsolutions(res) == 3
 end
 
 @testset "iterator certification: restricted iterator" begin
@@ -94,7 +96,7 @@ end
     @test ntracked(res) >= length(finite)
     @test ncandidates(res) == 3
     @test ncertified(res) == 3
-    @test ndistinct_certified(res) == 3
+    @test nsolutions(res) == 3
 end
 
 @testset "iterator certification: lazily filtered iterator" begin
@@ -104,12 +106,12 @@ end
     )
 
     @test ncandidates(res) == 3
-    @test ndistinct_certified(res) == 3
+    @test nsolutions(res) == 3
     # A predicate no path passes leaves nothing to certify.
     none = certify(PARAMETRIC, Iterators.filter(Returns(false), ri), PARAMS, quiet())
     @test ncandidates(none) == 0
     @test ncertified(none) == 0
-    @test ndistinct_certified(none) == 0
+    @test nsolutions(none) == 0
     @test ntracked(none) == 7
 end
 
@@ -130,7 +132,7 @@ end
     @test nstart_solutions(res) == count(is_success, first_iter)
     @test ntracked(res) >= length(results)
     @test ncandidates(res) == nsuccess
-    @test ndistinct_certified(res) == ncertified(res)
+    @test nsolutions(res) == ncertified(res)
     @test ncertified(res) <= nsuccess
     # `max_depth = 0` forbids every split.
     @test nleaf_splits(res) == 0
@@ -149,7 +151,7 @@ end
     res = certify(slice(F, L₁), ri, quiet())
 
     @test ncertified(res) == 2
-    @test ndistinct_certified(res) == 2
+    @test nsolutions(res) == 2
 end
 
 @testset "iterator certification: leaf splitting" begin
@@ -164,7 +166,7 @@ end
     )
 
     @test ncertified(res) == 4
-    @test ndistinct_certified(res) == 4
+    @test nsolutions(res) == 4
     @test nleaf_splits(res) == 3
     @test max_leaf_size(res) == 1
     @test oversized_leaves(res) == 0
@@ -190,7 +192,7 @@ end
     )
 
     @test ncertified(res) == 25
-    @test ndistinct_certified(res) == 25
+    @test nsolutions(res) == 25
     @test max_leaf_size(res) <= 3
     @test oversized_leaves(res) == 0
     # One pass places all 25, then each terminal leaf is tracked once more.
@@ -212,7 +214,7 @@ end
     )
 
     @test ncertified(res) == 3
-    @test ndistinct_certified(res) == 3
+    @test nsolutions(res) == 3
     @test nleaves(res) == 3
     @test nleaf_splits(res) == 2
     @test max_leaf_size(res) == 1
@@ -246,9 +248,7 @@ end
     threaded = certify(F, ri, alg, Threaded(min(4, Threads.nthreads())))
 
     for f in (
-            ncertified, nreal_certified, ncomplex_certified, nnotcertified,
-            ndistinct_certified, ndistinct_real_certified, ndistinct_complex_certified,
-            ncandidates, ntracked, nleaves, max_leaf_size, nleaf_splits,
+            statistics, solutions, ntracked, nleaves, max_leaf_size, nleaf_splits,
             oversized_leaves, unsplittable_leaves,
         )
         @test f(serial) == f(threaded)
@@ -272,7 +272,7 @@ end
     threaded = certify(G, ri, alg, Threaded(4))
 
     @test ncertified(serial) == 2
-    for f in (ncertified, ndistinct_certified, ntracked, nleaves, max_leaf_size)
+    for f in (ncertified, nsolutions, ntracked, nleaves, max_leaf_size)
         @test f(serial) == f(threaded)
     end
 end
@@ -291,7 +291,7 @@ end
     @test oversized_leaves(skipped) == 1
     @test max_leaf_size(skipped) == 4
     @test ncertified(skipped) == 4
-    @test ndistinct_certified(skipped) == 0
+    @test nsolutions(skipped) == 0
 
     certified = certify(
         F, ri,
@@ -301,7 +301,7 @@ end
         ),
     )
     @test oversized_leaves(certified) == 1
-    @test ndistinct_certified(certified) == 4
+    @test nsolutions(certified) == 4
 end
 
 @testset "iterator certification: option and input errors" begin
@@ -344,7 +344,7 @@ end
             IteratorCertification(; boundaries = -3:3),
         )
     end
-    @test ndistinct_certified(res) == 2
+    @test nsolutions(res) == 2
 end
 
 @testset "iterator certification: show" begin
@@ -355,7 +355,7 @@ end
     @test occursin("2 distinct certified", sprint(show, res))
     plain = sprint((io, r) -> show(io, MIME("text/plain"), r), res)
     @test occursin("IteratorCertificationResult", plain)
-    @test occursin("2 distinct certified enclosures", plain)
+    @test occursin("2 distinct certified solutions (2 real)", plain)
     @test occursin("BSPPartition", sprint(show, bsp(res)))
     plain_bsp = sprint((io, b) -> show(io, MIME("text/plain"), b), bsp(res))
     @test occursin("BSPPartition", plain_bsp)

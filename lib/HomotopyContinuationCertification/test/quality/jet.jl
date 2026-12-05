@@ -16,7 +16,7 @@ const INTERVAL_TREES = "IntervalTrees' B-tree nodes hold abstractly typed fields
 
 const CERTIFICATION_EXEMPTIONS = Dict(
     (:certify_all!, "lib/HomotopyContinuationCertification/src/certification.jl") => TASKS,
-    (:add_solutions!, "lib/HomotopyContinuationCertification/src/certification.jl") => TASKS,
+    (:add_all!, "lib/HomotopyContinuationCertification/src/certification.jl") => TASKS,
     (:draw_progress!, "lib/HomotopyContinuationCertification/src/iterator_certification.jl") => PROGRESS,
     (:finish_progress!, "lib/HomotopyContinuationCertification/src/iterator_certification.jl") => PROGRESS,
     (:add_certificate!, "lib/HomotopyContinuationCertification/src/certification.jl") => INTERVAL_TREES,

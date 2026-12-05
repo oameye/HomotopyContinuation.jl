@@ -329,19 +329,19 @@ chart first, as [`Polyhedral`](@ref) does.
 mixed_volume(F::System)::Int = paths_to_track(F, Polyhedral(; only_torus = true))
 
 """
-    SemialgebraicSetsHCSolver(; algorithm, executor, real_tol, compile)
+    SemialgebraicSetsHCSolver(alg = TotalDegree(), exec = Threaded(); real_tol, compile)
 
 A `SemialgebraicSets.AbstractAlgebraicSolver` backed by homotopy continuation,
 for use with `SemialgebraicSets.@set` and `algebraicset`. Load SemialgebraicSets
 to make it available.
 
-`algorithm` (a [`TotalDegree`](@ref) or [`Polyhedral`](@ref)) and `executor` are
-forwarded to [`solve`](@ref), `compile` to [`System`](@ref), and `real_tol` to
-[`real_solutions`](@ref), which is what selects the returned points.
+`alg` (a [`TotalDegree`](@ref) or [`Polyhedral`](@ref)) and `exec` are
+forwarded to [`solve`](@ref), with the same defaults, `compile` to
+[`System`](@ref), and `real_tol` to [`real_solutions`](@ref), which is what
+selects the returned points.
 
 With SemialgebraicSets loaded, [`solve`](@ref) also takes an algebraic set
-directly and returns the full [`Result`](@ref), and
-[`real_solutions`](@ref) takes a set and a solver.
+directly and returns the full [`Result`](@ref).
 
 ```julia
 using HomotopyContinuation, SemialgebraicSets

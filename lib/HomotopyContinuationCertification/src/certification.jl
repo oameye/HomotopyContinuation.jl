@@ -151,35 +151,36 @@ function is_positive(C::AbstractSolutionCertificate, i::Integer)::Bool
 end
 
 """
-    certified_solution_interval(certificate::AbstractSolutionCertificate)
+    interval(certificate::AbstractSolutionCertificate)
 
 Return the `Arblib.AcbMatrix` of complex intervals containing a unique zero.
 Throws an `ArgumentError` if the certificate is not certified; check
 [`is_certified`](@ref) first.
 """
-function certified_solution_interval(C::AbstractSolutionCertificate)::AcbMatrix
-    require_certified(C, "certified_solution_interval")
+function interval(C::AbstractSolutionCertificate)::AcbMatrix
+    require_certified(C, "interval")
     return C.I
 end
 
 """
-    certified_solution_interval_after_krawczyk(certificate::ExtendedSolutionCertificate)
+    krawczyk_interval(certificate::ExtendedSolutionCertificate)
 
 Return the enclosure `I′` obtained by applying the Krawczyk operator to the
 certified interval. Throws an `ArgumentError` if the certificate is not
 certified; check [`is_certified`](@ref) first.
 """
-function certified_solution_interval_after_krawczyk(C::ExtendedSolutionCertificate)::AcbMatrix
-    require_certified(C, "certified_solution_interval_after_krawczyk")
+function krawczyk_interval(C::ExtendedSolutionCertificate)::AcbMatrix
+    require_certified(C, "krawczyk_interval")
     return C.I′
 end
 
 """
-    certificate_index(certificate::AbstractSolutionCertificate)
+    index(certificate::AbstractSolutionCertificate)
 
-Return the index of the solution candidate this certificate was produced from.
+Return the position of the solution candidate this certificate was produced
+from among the candidates given, or `0` when none was given.
 """
-certificate_index(C::AbstractSolutionCertificate)::Int = C.index
+index(C::AbstractSolutionCertificate)::Int = C.index
 
 function require_certified(C::AbstractSolutionCertificate, accessor::String)::Nothing
     is_certified(C) || throw(
@@ -207,14 +208,14 @@ Return the maximal bit precision used to produce this certificate.
 Base.precision(C::AbstractSolutionCertificate)::Int = C.prec
 
 """
-    solution_approximation(certificate::AbstractSolutionCertificate)
+    solution(certificate::AbstractSolutionCertificate)
 
 Return the midpoint of the certified interval as a `Vector{ComplexF64}`. Throws
 an `ArgumentError` if the certificate is not certified; check
 [`is_certified`](@ref) first.
 """
-function solution_approximation(C::AbstractSolutionCertificate)::Vector{ComplexF64}
-    require_certified(C, "solution_approximation")
+function solution(C::AbstractSolutionCertificate)::Vector{ComplexF64}
+    require_certified(C, "solution")
     return C.solution
 end
 
@@ -233,8 +234,8 @@ function Base.show(
     print(io, "is_certified = ", is_certified(cert))
     if is_certified(cert)
         println(io)
-        println(io, "certified_solution_interval = [")
-        for z in certified_solution_interval(cert)
+        println(io, "interval = [")
+        for z in interval(cert)
             println(io, "  ", string(z; digits = digits, more = more), ",")
         end
         println(io, "]")
@@ -267,101 +268,87 @@ struct CertificationResult{C <: AbstractSolutionCertificate}
 end
 
 """
-    certificates(R::CertificationResult)
+    certificates(R::CertificationResult; multiple_results = false, only_real = false)
 
-Return the stored [`SolutionCertificate`](@ref)s.
+Return one certified [`SolutionCertificate`](@ref) per distinct certified
+solution, the one of the lowest-numbered candidate. `only_real` keeps the
+certificates of real solutions. With `multiple_results = true` every certificate
+is returned instead, one per candidate in the order given, including the
+uncertified ones and the duplicates.
 """
-certificates(R::CertificationResult) = R.certificates
-
-"""
-    distinct_certificates(R::CertificationResult)
-
-Return one certificate per distinct certified solution interval.
-"""
-function distinct_certificates(R::CertificationResult)
-    cs = certificates(R)
-    isempty(R.duplicates) && return cs
-    keep = trues(length(cs))
-    for d in R.duplicates, k in 2:length(d)
-        keep[d[k]] = false
+function certificates(
+        R::CertificationResult{C};
+        multiple_results::Bool = false,
+        only_real::Bool = false,
+    )::Vector{C} where {C}
+    keep = multiple_results ? trues(length(R.certificates)) : distinct_mask(R)
+    out = C[]
+    for (c, k) in zip(R.certificates, keep)
+        k && (!only_real || is_real(c)) && push!(out, c)
     end
-    return cs[keep]
+    return out
+end
+
+# Marks the certificate of the first candidate of each distinct certified solution.
+function distinct_mask(R::CertificationResult)::BitVector
+    keep = BitVector(map(is_certified, R.certificates))
+    for group in R.duplicates, k in 2:length(group)
+        keep[group[k]] = false
+    end
+    return keep
 end
 
 """
-    distinct_solutions(R::CertificationResult)
+    ncandidates(R)
 
-Return the midpoint approximations of the distinct certified solution intervals.
-"""
-distinct_solutions(R::CertificationResult) =
-    map(solution_approximation, filter(is_certified, distinct_certificates(R)))
-
-"""
-    ncandidates(R::CertificationResult)
-
-Return the number of solution candidates that were given to [`certify`](@ref).
+Return the number of solution candidates offered to `R`, a
+[`CertificationResult`](@ref), an [`IteratorCertificationResult`](@ref) or a
+[`DistinctCertifiedSolutions`](@ref). Every candidate is counted once as
+certified or uncertified, and a certified one once more as a distinct solution
+or a duplicate: `ncandidates(R) == ncertified(R) + nuncertified(R)` and
+`ncertified(R) == nsolutions(R) + nduplicates(R)`.
 """
 ncandidates(R::CertificationResult)::Int = length(R.certificates)
 
 """
-    ncertified(R::CertificationResult)
+    ncertified(R)
 
-Return the number of certified solutions.
+Return the number of candidates that certified, duplicates included. See
+[`ncandidates`](@ref).
 """
 ncertified(R::CertificationResult)::Int = count(is_certified, R.certificates)
 
 """
-    nreal_certified(R::CertificationResult)
+    nuncertified(R)
 
-Return the number of certified real solutions.
+Return the number of candidates that could not be certified. See
+[`ncandidates`](@ref).
 """
-nreal_certified(R::CertificationResult)::Int =
-    count(r -> is_certified(r) && is_real(r), R.certificates)
-
-"""
-    ncomplex_certified(R::CertificationResult)
-
-Return the number of certified non-real complex solutions.
-"""
-ncomplex_certified(R::CertificationResult)::Int =
-    count(r -> is_certified(r) && is_complex(r), R.certificates)
+nuncertified(R::CertificationResult)::Int = ncandidates(R) - ncertified(R)
 
 """
-    ndistinct_certified(R::CertificationResult)
+    nduplicates(R)
 
-Return the number of distinct certified solutions.
+Return the number of certified candidates whose solution another candidate
+certified first. See [`ncandidates`](@ref).
 """
-function ndistinct_certified(R::CertificationResult)::Int
-    ncert = ncertified(R)
-    isempty(R.duplicates) && return ncert
-    return ncert - sum(length, R.duplicates) + length(R.duplicates)
-end
+nduplicates(R::CertificationResult)::Int = sum(group -> length(group) - 1, R.duplicates; init = 0)
 
 """
-    ndistinct_real_certified(R::CertificationResult)
+    nsolutions(R)
 
-Return the number of distinct certified real solutions.
+Return the number of distinct certified solutions of a [`CertificationResult`](@ref),
+an [`IteratorCertificationResult`](@ref) or a [`DistinctCertifiedSolutions`](@ref).
 """
-function ndistinct_real_certified(R::CertificationResult)::Int
-    ncert = nreal_certified(R)
-    isempty(R.duplicates) && return ncert
-    return ncert - sum(R.duplicates) do dup
-        is_real(R.certificates[dup[1]]) ? length(dup) - 1 : 0
-    end
-end
+nsolutions(R::CertificationResult)::Int = ncertified(R) - nduplicates(R)
 
 """
-    ndistinct_complex_certified(R::CertificationResult)
+    nreal(R)
 
-Return the number of distinct certified non-real complex solutions.
+Return the number of distinct certified solutions of `R` certified to be real.
+A solution not counted here may still be real; see [`is_real`](@ref).
 """
-function ndistinct_complex_certified(R::CertificationResult)::Int
-    ncert = ncomplex_certified(R)
-    isempty(R.duplicates) && return ncert
-    return ncert - sum(R.duplicates) do dup
-        is_complex(R.certificates[dup[1]]) ? length(dup) - 1 : 0
-    end
-end
+nreal(R::CertificationResult)::Int = count(is_real, certificates(R))
 
 """
     show_straight_line_program([io::IO], R::CertificationResult)
@@ -377,48 +364,27 @@ function show_straight_line_program(io::IO, R::CertificationResult)
 end
 
 Base.show(io::IO, R::CertificationResult) = print(
-    io, "CertificationResult with ", ndistinct_certified(R),
-    " distinct certified solutions",
+    io, "CertificationResult with ", nsolutions(R), " distinct certified solutions",
 )
 
 function Base.show(io::IO, ::MIME"text/plain", R::CertificationResult)
     println(io, "CertificationResult")
     println(io, "===================")
-    println(io, "• $(ncandidates(R)) solution candidates given")
-    ncert = ncertified(R)
-    print(io, "• $ncert certified solution intervals")
-    nreal = nreal_certified(R)
-    ncomplex = ncomplex_certified(R)
-    print(io, " ($nreal real, $ncomplex complex")
-    if nreal + ncomplex < ncert
-        println(io, ", $(ncert - (nreal + ncomplex)) undecided)")
-    else
-        println(io, ")")
-    end
-    ndist = ndistinct_certified(R)
-    print(io, "• $ndist distinct certified solution intervals")
-    ndist_real = ndistinct_real_certified(R)
-    ndist_complex = ndistinct_complex_certified(R)
-    print(io, " ($ndist_real real, $ndist_complex complex")
-    if ndist_real + ndist_complex < ndist
-        print(io, ", $(ndist - (ndist_real + ndist_complex)) undecided)")
-    else
-        print(io, ")")
-    end
-    return
+    return show_counts(io, R)
 end
 
 """
-    save(filename, R::CertificationResult)
+    write_certificates(filename, R::CertificationResult)
 
-Write a text representation of the certification result to disk.
+Write a text representation of `R` and of every certificate in it to
+`filename`, and return `filename`.
 """
-function save(filename, R::CertificationResult)
+function write_certificates(filename::AbstractString, R::CertificationResult)
     open(filename, "w") do f
         println(f, "## Summary")
-        show(f, R)
+        show(f, MIME"text/plain"(), R)
         println(f, "\n\n## Certificates")
-        for cert in certificates(R)
+        for cert in certificates(R; multiple_results = true)
             show(f, cert)
             println(f)
         end
@@ -1116,29 +1082,37 @@ end
 # ─────────────────────────────────────────────────────────────────────────────
 
 """
-    certify(F, solutions, [p], alg = Certification(), exec = Threaded(); cache)
-    certify(F, result, [p], alg = Certification(), exec = Threaded(); cache)
+    certify(F, X, [p], alg = Certification(), exec = Threaded(); cache)
 
-Attempt to certify that the approximate `solutions` correspond to true solutions
-of the square polynomial system `F(x; p)` using interval arithmetic and the
-Krawczyk method. Returns a [`CertificationResult`](@ref).
+Attempt to certify that the solution candidates `X` correspond to true solutions
+of the square system `F(x; p)` using interval arithmetic and the Krawczyk method.
+Returns a [`CertificationResult`](@ref).
+
+The candidates are
+- every vector of a vector of solution vectors, or a single solution vector;
+- the solution of every given `PathResult`, singular ones included;
+- the nonsingular solutions `solutions(X)` of a `Result` or `MonodromyResult`.
+  Pass `results(X)` instead to certify the singular endpoints too.
+
+A `MonodromyResult` supplies its own parameters, so `p` is omitted for it. When
+those parameters are a `LinearSubspace` `L`, what is certified is the square
+system `slice(F, L)`, and `cache` has to be built for that system.
 
 `p` is enclosed to `max_precision` bits, so what is certified is `F` at an
 enclosure of `p`. This is a stronger statement than
-`certify(fix_parameters(F, p), solutions)`, which certifies the substituted
-system, whose coefficients are already-rounded `ComplexF64` products of `p`.
+`certify(fix_parameters(F, p), X)`, which certifies the substituted system, whose
+coefficients are already-rounded `ComplexF64` products of `p`.
 
 See [`Certification`](@ref) for the options. `exec` is [`Serial`](@ref) or
 [`Threaded`](@ref); certificates hold Arb data, which does not cross processes.
+`cache` is a [`CertificationCache`](@ref) of the certified system, used by the
+first task.
 
 A `ResultIterator` is certified by its own method, which never holds every
 certificate at once; see [`IteratorCertification`](@ref).
 """
 function certify end
 
-# The one method that declares the keywords. Every other input is normalized to a
-# vector of solution vectors by `candidate_solutions`, and the parameter-free
-# forms forward their keywords here.
 function certify(
         F::System,
         X,
@@ -1157,23 +1131,37 @@ end
 # where `p` would.
 certify(
     F::System, X, alg::Certification = Certification(),
-    exec::Union{Serial, Threaded} = Threaded(); kwargs...,
-) = certify(F, X, ComplexF64[], alg, exec; kwargs...)
+    exec::Union{Serial, Threaded} = Threaded();
+    cache::CertificationCache = CertificationCache(F),
+) = certify(F, X, ComplexF64[], alg, exec; cache)
 
 certify(
     F::System, X::MonodromyResult, alg::Certification = Certification(),
-    exec::Union{Serial, Threaded} = Threaded(); kwargs...,
-) = certify(F, solutions(X), parameters(X), alg, exec; kwargs...)
+    exec::Union{Serial, Threaded} = Threaded();
+    cache::CertificationCache = CertificationCache(certified_system(F, parameters(X))),
+) = certify_at(F, solutions(X), parameters(X), alg, exec, cache)
+
+certified_system(F::System, ::AbstractVector) = F
+certified_system(F::System, L::LinearSubspace) = slice(F, L)
+
+certify_at(
+    F::System, S, p::AbstractVector, alg::Certification,
+    exec::Union{Serial, Threaded}, cache::CertificationCache,
+) = certify(F, S, p, alg, exec; cache)
+certify_at(
+    F::System, S, L::LinearSubspace, alg::Certification,
+    exec::Union{Serial, Threaded}, cache::CertificationCache,
+) = certify(slice(F, L), S, alg, exec; cache)
 
 candidate_solutions(X::AbstractVector{<:AbstractVector{<:Number}}) = X
 candidate_solutions(x::AbstractVector{<:Number}) = [convert(Vector{ComplexF64}, x)]
-candidate_solutions(X::Result) = solution.(results(X))
+candidate_solutions(X::AbstractSolutionResult) = solutions(X)
 candidate_solutions(r::PathResult) = [solution(r)]
 candidate_solutions(r::AbstractVector{<:PathResult}) = solution.(r)
 candidate_solutions(X) = throw(
     ArgumentError(
         "`certify` takes solution vectors, a solution vector, a `Result`, a " *
-            "`PathResult` or a vector of them, got $(typeof(X)).",
+            "`MonodromyResult`, a `PathResult` or a vector of them, got $(typeof(X)).",
     ),
 )
 
@@ -1181,51 +1169,48 @@ candidate_solutions(X) = throw(
 # Streaming distinct-certified-solution accumulator
 # ─────────────────────────────────────────────────────────────────────────────
 
-"""
-    DistinctCertifiedSolutions
-
-Accumulate distinct certified solutions of a system on the fly. Unlike
-[`certify`](@ref), which keeps a certificate per input solution, this keeps only
-the distinct certified ones, which is useful when merging several large solution
-sets into a single deduplicated set.
-
-The struct is immutable; the interval tree of distinct certificates mutates in
-place, guarded by `access_lock` so [`add_solution!`](@ref) is thread-safe.
-"""
-struct DistinctCertifiedSolutionStats
-    processed::Threads.Atomic{Int}
+struct DistinctCertifiedSolutionsTally
+    candidates::Threads.Atomic{Int}
     duplicates::Threads.Atomic{Int}
-    not_certified::Threads.Atomic{Int}
+    uncertified::Threads.Atomic{Int}
 end
 
-DistinctCertifiedSolutionStats() = DistinctCertifiedSolutionStats(
+DistinctCertifiedSolutionsTally() = DistinctCertifiedSolutionsTally(
     Threads.Atomic{Int}(0), Threads.Atomic{Int}(0), Threads.Atomic{Int}(0),
 )
 
+"""
+    DistinctCertifiedSolutions(F::System, [p], alg = Certification(); reference_point)
+
+An accumulator of the distinct certified solutions of `F` at parameters `p`,
+which a parameter-free `F` omits. Unlike [`certify`](@ref), which keeps a
+certificate per candidate, this keeps only the distinct certified ones, which is
+useful when merging several large solution sets into a single deduplicated set.
+
+Every option of `alg` applies to every candidate offered through [`add!`](@ref),
+[`add_solutions!`](@ref) and `merge!`. `reference_point`, a random point unless
+given, only decides how the stored certificates are bucketed by distance.
+
+The distinct solutions are read with [`solutions`](@ref), [`real_solutions`](@ref)
+and [`certificates`](@ref), and counted with [`ncandidates`](@ref) and its family.
+Offering candidates is thread-safe.
+"""
 struct DistinctCertifiedSolutions{S <: System, C <: AbstractSolutionCertificate}
     system::S
     parameters::CertificationParameters
+    alg::Certification
     cache::CertificationCache
     is_real_system::Bool
     access_lock::ReentrantLock
-    # The certificate type `C` records whether this is an extended accumulator,
-    # so no separate `extended_certificate` flag is stored.
+    # The certificate type `C` is the one `alg.extended_certificate` selects.
     distinct::DistinctSolutionCertificates{C}
-    stats::DistinctCertifiedSolutionStats
+    tally::DistinctCertifiedSolutionsTally
 end
 
-"""
-    DistinctCertifiedSolutions(F::System, [params]; extended_certificate = false, max_precision = 256, reference_point = randn(ComplexF64, nvariables(F)))
-
-Create an empty accumulator for the system `F` at parameters `params`, which a
-parameter-free `F` omits. Distinctness is decided by distance to
-`reference_point`, random unless given.
-"""
 function DistinctCertifiedSolutions(
         F::System,
-        params::AbstractVector = ComplexF64[];
-        extended_certificate::Bool = false,
-        max_precision::Int = 256,
+        p::AbstractVector = ComplexF64[],
+        alg::Certification = Certification();
         reference_point::AbstractVector{ComplexF64} = randn(ComplexF64, size(F)[2]),
     )
     m, n = size(F)
@@ -1233,174 +1218,147 @@ function DistinctCertifiedSolutions(
     length(reference_point) == n || throw(
         ArgumentError("`reference_point` must have $n entries, got $(length(reference_point))."),
     )
-    cert_params = certification_parameters(F, params; prec = max_precision)
+    cert_params = certification_parameters(F, p; prec = alg.max_precision)
     distinct = DistinctSolutionCertificates(
         convert(Vector{ComplexF64}, reference_point);
-        extended_certificate = extended_certificate,
+        extended_certificate = alg.extended_certificate,
     )
     return DistinctCertifiedSolutions(
         F,
         cert_params,
+        alg,
         CertificationCache(F),
         is_real(F),
         ReentrantLock(),
         distinct,
-        DistinctCertifiedSolutionStats(),
+        DistinctCertifiedSolutionsTally(),
     )
 end
 
+DistinctCertifiedSolutions(
+    F::System, alg::Certification;
+    reference_point::AbstractVector{ComplexF64} = randn(ComplexF64, size(F)[2]),
+) = DistinctCertifiedSolutions(F, ComplexF64[], alg; reference_point)
+
 Base.length(d::DistinctCertifiedSolutions) = length(d.distinct)
 Base.show(io::IO, d::DistinctCertifiedSolutions) =
-    print(io, "DistinctCertifiedSolutions with ", length(d), " distinct solutions")
+    print(io, "DistinctCertifiedSolutions with ", length(d), " distinct certified solutions")
 
-"""
-    ncertified_distinct(d::DistinctCertifiedSolutions)
+function Base.show(io::IO, ::MIME"text/plain", d::DistinctCertifiedSolutions)
+    println(io, "DistinctCertifiedSolutions")
+    println(io, "==========================")
+    return show_counts(io, d)
+end
 
-Return the number of distinct certified solutions stored in `d`.
-"""
-ncertified_distinct(d::DistinctCertifiedSolutions) = length(d)
+ncandidates(d::DistinctCertifiedSolutions)::Int = d.tally.candidates[]
+nuncertified(d::DistinctCertifiedSolutions)::Int = d.tally.uncertified[]
+ncertified(d::DistinctCertifiedSolutions)::Int = ncandidates(d) - nuncertified(d)
+nduplicates(d::DistinctCertifiedSolutions)::Int = d.tally.duplicates[]
+nsolutions(d::DistinctCertifiedSolutions)::Int = length(d)
+nreal(d::DistinctCertifiedSolutions)::Int = count(is_real, certificates(d))
 
-"""
-    nprocessed(d::DistinctCertifiedSolutions)
-
-Return the number of solution candidates `d` has been offered.
-"""
-nprocessed(d::DistinctCertifiedSolutions) = d.stats.processed[]
-
-"""
-    nduplicates(d::DistinctCertifiedSolutions)
-
-Return the number of candidates rejected as duplicates of a stored solution.
-"""
-nduplicates(d::DistinctCertifiedSolutions) = d.stats.duplicates[]
-
-"""
-    nnotcertified(d::DistinctCertifiedSolutions)
-
-Return the number of candidates that could not be certified.
-"""
-nnotcertified(d::DistinctCertifiedSolutions) = d.stats.not_certified[]
-
-"""
-    stats(d::DistinctCertifiedSolutions)
-
-Return a named tuple with the counters for processed candidates,
-certified-distinct solutions, duplicates, and non-certified candidates.
-"""
-stats(d::DistinctCertifiedSolutions) = (
-    processed = nprocessed(d),
-    certified_distinct = ncertified_distinct(d),
-    duplicates = nduplicates(d),
-    not_certified = nnotcertified(d),
-)
-
-function record_add_solution!(
-        d::DistinctCertifiedSolutions, status::AddSolutionCode.T,
-    )
-    Threads.atomic_add!(d.stats.processed, 1)
+function record_add!(d::DistinctCertifiedSolutions, status::AddSolutionCode.T)
+    Threads.atomic_add!(d.tally.candidates, 1)
     if status == AddSolutionCode.DUPLICATE
-        Threads.atomic_add!(d.stats.duplicates, 1)
+        Threads.atomic_add!(d.tally.duplicates, 1)
     elseif status == AddSolutionCode.NOT_CERTIFIED
-        Threads.atomic_add!(d.stats.not_certified, 1)
+        Threads.atomic_add!(d.tally.uncertified, 1)
     end
     return nothing
 end
 
 """
-    add_solution!(d::DistinctCertifiedSolutions, sol, index = 0, cache = d.cache; max_precision = 256, refine_solution = true)
+    add!(d::DistinctCertifiedSolutions, s, k = 0, cache = d.cache)
 
-Certify `sol` and store it if it is a new distinct certified solution. Returns
-`(added, status, representative)`. `status` is an [`AddSolutionCode`](@ref)
-value; `representative` is the index carried by the stored certificate `sol` was
-matched to, or `0` when there is none. Concurrent callers certify outside the
-accumulator's lock, so each passes a `cache` of its own.
+Certify the candidate `s` with the options of `d` and store it under the index
+`k` if it is a new distinct certified solution. Returns `(status,
+representative)`: `status` is an `AddSolutionCode` value, and `representative`
+is the index of the stored solution `s` certified, `k` itself when `s` was
+stored, or `0` when `s` was not certified. Concurrent callers certify outside
+the accumulator's lock, so each passes a [`CertificationCache`](@ref) of its own.
 """
-function add_solution!(
+function add!(
         d::DistinctCertifiedSolutions,
-        sol::AbstractVector{<:Number},
-        index::Integer = 0,
-        cache::CertificationCache = d.cache;
-        max_precision::Int = 256,
-        refine_solution::Bool = true,
-    )
+        s::AbstractVector{<:Number},
+        k::Integer = 0,
+        cache::CertificationCache = d.cache,
+    )::Tuple{AddSolutionCode.T, Int}
     status, representative, cert = certify_candidate!(
-        d, convert(Vector{ComplexF64}, sol), cache, index, max_precision, refine_solution,
+        d, convert(Vector{ComplexF64}, s), cache, k,
     )
-    status == AddSolutionCode.CERTIFIED_DISTINCT || return (false, status, representative)
-    status, representative, _ = file_certificate!(d, cert, index)
-    return (status == AddSolutionCode.CERTIFIED_DISTINCT, status, representative)
+    status == AddSolutionCode.CERTIFIED_DISTINCT || return (status, representative)
+    status, representative, _ = file_certificate!(d, cert, k)
+    return (status, representative)
 end
 
-# The two halves of `add_solution!`, split at the certification so that a caller
-# holding a lock of its own can certify outside it and file the result inside it.
-# Such a caller learns the index only at filing and certifies under `0`; one that
-# knows it up front passes it here and files without a rewrite. The certificate
-# returned is the new one, or for a guaranteed duplicate the stored one it matched;
-# only a `CERTIFIED_DISTINCT` one is filed.
+# The two halves of `add!`, split at the certification so that a caller holding a
+# lock of its own can certify outside it and file the result inside it. Such a
+# caller learns the index only at filing and certifies under `0`; one that knows it
+# up front passes it here and files without a rewrite. The certificate returned is
+# the new one, or for a guaranteed duplicate the stored one it matched; only a
+# `CERTIFIED_DISTINCT` one is filed.
 function certify_candidate!(
         d::DistinctCertifiedSolutions{S, C},
         s::Vector{ComplexF64},
         cache::CertificationCache,
-        index::Integer,
-        max_precision::Int,
-        refine_solution::Bool,
+        k::Integer,
     ) where {S, C}
     Base.@lock d.access_lock begin
         duplicate = guaranteed_duplicate_certificate(d.distinct, s)
         if !isempty(duplicate)
             certᵢ = only(duplicate)
-            record_add_solution!(d, AddSolutionCode.DUPLICATE)
-            return (AddSolutionCode.DUPLICATE, certificate_index(certᵢ), certᵢ)
+            record_add!(d, AddSolutionCode.DUPLICATE)
+            return (AddSolutionCode.DUPLICATE, index(certᵢ), certᵢ)
         end
     end
     # `C` is the concrete certificate type of this accumulator; pass it so
     # `certify_solution` returns a concrete type instead of a `Union`.
     cert = certify_solution(
-        d.system, s, d.parameters, cache, Int(index), d.is_real_system, C,
-        max_precision, refine_solution,
+        d.system, s, d.parameters, cache, Int(k), d.is_real_system, C,
+        d.alg.max_precision, d.alg.refine_solution,
     )
     if !is_certified(cert)
-        record_add_solution!(d, AddSolutionCode.NOT_CERTIFIED)
+        record_add!(d, AddSolutionCode.NOT_CERTIFIED)
         return (AddSolutionCode.NOT_CERTIFIED, 0, cert)
     end
     return (AddSolutionCode.CERTIFIED_DISTINCT, 0, cert)
 end
 
 function file_certificate!(
-        d::DistinctCertifiedSolutions{S, C}, cert::C, index::Integer,
+        d::DistinctCertifiedSolutions{S, C}, cert::C, k::Integer,
     ) where {S, C}
-    stored = certificate_index(cert) == index ? cert : with_index(cert, Int(index))
+    stored = index(cert) == k ? cert : with_index(cert, Int(k))
     Base.@lock d.access_lock begin
         added, certⱼ = add_certificate!(d.distinct, stored)
-        record_add_solution!(
+        record_add!(
             d, added ? AddSolutionCode.CERTIFIED_DISTINCT : AddSolutionCode.DUPLICATE,
         )
         return added ?
-            (AddSolutionCode.CERTIFIED_DISTINCT, Int(index), stored) :
-            (AddSolutionCode.DUPLICATE, certificate_index(certⱼ), certⱼ::C)
+            (AddSolutionCode.CERTIFIED_DISTINCT, Int(k), stored) :
+            (AddSolutionCode.DUPLICATE, index(certⱼ), certⱼ::C)
     end
 end
 
 """
-    certificates(d::DistinctCertifiedSolutions)
+    certificates(d::DistinctCertifiedSolutions; only_real = false)
 
-Return the vector of stored distinct solution certificates.
+Return the certificates of the distinct certified solutions stored in `d`, or of
+the real ones with `only_real`. `d` keeps no duplicate, so there is no
+`multiple_results`.
 """
-certificates(d::DistinctCertifiedSolutions) = all_certificates(d.distinct)
-
-"""
-    solutions(d::DistinctCertifiedSolutions)
-
-Return the midpoint approximations of the stored distinct certified solutions.
-"""
-solutions(d::DistinctCertifiedSolutions) = map(solution_approximation, certificates(d))
+function certificates(
+        d::DistinctCertifiedSolutions{S, C}; only_real::Bool = false,
+    )::Vector{C} where {S, C}
+    cs = all_certificates(d.distinct)
+    return only_real ? filter(is_real, cs) : cs
+end
 
 """
     merge!(dest::DistinctCertifiedSolutions, src::DistinctCertifiedSolutions)
 
 Add every certificate stored in `src` to `dest`, keeping only the ones distinct
-from what `dest` already holds, and return `dest`. Both accumulators must store
-the same certificate type.
+from what `dest` already holds, and return `dest`. Each one counts as a candidate
+of `dest`. Both accumulators must store the same certificate type.
 """
 function Base.merge!(
         dest::DistinctCertifiedSolutions{S₁, C},
@@ -1409,7 +1367,7 @@ function Base.merge!(
     for cert in certificates(src)
         Base.@lock dest.access_lock begin
             added, _ = add_certificate!(dest.distinct, cert)
-            record_add_solution!(
+            record_add!(
                 dest,
                 added ? AddSolutionCode.CERTIFIED_DISTINCT : AddSolutionCode.DUPLICATE,
             )
@@ -1419,74 +1377,40 @@ function Base.merge!(
 end
 
 """
-    distinct_certified_solutions(F, S, [p], alg = Certification(), exec = Threaded())
+    add_solutions!(d::DistinctCertifiedSolutions, S, exec = Threaded())
 
-Certify the solutions `S` of the system `F` at parameters `p`, which a
-parameter-free `F` omits, and return a [`DistinctCertifiedSolutions`](@ref)
-holding only the distinct certified ones.
+Offer every candidate in `S` to `d` through [`add!`](@ref), under its position in
+`S`, and return `d`. Progress is shown when the algorithm of `d` asks for it.
 """
-function distinct_certified_solutions(
-        F::System,
-        S::AbstractVector{<:AbstractVector{<:Number}},
-        p::AbstractVector,
-        alg::Certification = Certification(),
-        exec::Union{Serial, Threaded} = Threaded(),
-    )
-    d = DistinctCertifiedSolutions(
-        F, p;
-        extended_certificate = alg.extended_certificate,
-        max_precision = alg.max_precision,
-    )
-    return distinct_certified_solutions!(d, S, alg, exec)
-end
-
-distinct_certified_solutions(
-    F::System,
-    S::AbstractVector{<:AbstractVector{<:Number}},
-    alg::Certification = Certification(),
-    exec::Union{Serial, Threaded} = Threaded(),
-) = distinct_certified_solutions(F, S, ComplexF64[], alg, exec)
-
-"""
-    distinct_certified_solutions!(d::DistinctCertifiedSolutions, S, alg = Certification(), exec = Threaded())
-
-Add every solution in `S` to `d`, keeping only distinct certified ones.
-"""
-function distinct_certified_solutions!(
+function add_solutions!(
         d::DistinctCertifiedSolutions,
         S::AbstractVector{<:AbstractVector{<:Number}},
-        alg::Certification = Certification(),
         exec::Union{Serial, Threaded} = Threaded(),
     )
-    if alg.show_progress
-        add_solutions!(
-            d, S, alg, exec, make_progress(length(S), "Certifying $(length(S)) solutions... "),
-        )
+    if d.alg.show_progress
+        add_all!(d, S, exec, make_progress(length(S), "Certifying $(length(S)) solutions... "))
     else
-        add_solutions!(d, S, alg, exec, NoProgress())
+        add_all!(d, S, exec, NoProgress())
     end
     return d
 end
 
-function add_solutions!(
+function add_all!(
         d::DistinctCertifiedSolutions,
         S::AbstractVector{<:AbstractVector{<:Number}},
-        alg::Certification,
         exec::Union{Serial, Threaded},
         progress::Progress,
     )::Nothing where {Progress}
-    max_precision = alg.max_precision
-    refine_solution = alg.refine_solution
     if exec isa Threaded && exec.ntasks > 1
         plock = ReentrantLock()
         @tasks for i in eachindex(S)
             @local cache = CertificationCache(d.system)
-            add_solution!(d, S[i], i, cache; max_precision, refine_solution)
+            add!(d, S[i], i, cache)
             next_progress!(progress, plock)
         end
     else
-        for (i, sol) in enumerate(S)
-            add_solution!(d, sol, i; max_precision, refine_solution)
+        for (i, s) in enumerate(S)
+            add!(d, s, i)
             next_progress!(progress)
         end
     end

@@ -1,8 +1,7 @@
 using Test
 using HomotopyContinuation
 using HomotopyContinuationCertification:
-    Certification, IteratorCertification, certify, ncertified, ndistinct_certified,
-    nnotcertified,
+    Certification, IteratorCertification, certify, ncertified, nuncertified,
     ntracked, nleaves, max_leaf_size, oversized_leaves, unsplittable_leaves,
     ncandidates
 using Random: MersenneTwister
@@ -30,11 +29,11 @@ isdefined(@__MODULE__, :steiner_system) || include("../helpers/test_systems.jl")
     )
 
     @test ncertified(res) == 3264
-    @test ndistinct_certified(res) == 3264
+    @test nsolutions(res) == 3264
     # The polyhedral solve also ends on endpoints that are not solutions; they
     # reach the certifier here, where the eagerly collected route never sees them,
     # and each one is reported uncertified rather than certified or thrown on.
-    @test ncandidates(res) == 3264 + nnotcertified(res)
+    @test ncandidates(res) == 3264 + nuncertified(res)
     @test max_leaf_size(res) <= 200
     @test oversized_leaves(res) == 0
     @test unsplittable_leaves(res) == 0

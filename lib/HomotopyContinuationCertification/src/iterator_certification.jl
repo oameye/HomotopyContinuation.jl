@@ -228,24 +228,19 @@ end
 mutable struct IteratorCertificationStats
     phase::IteratorCertificationPhase.T
     # Path trackings over every pass, and the assignment pass's own counts, which
-    # are the ones that mean "every solution once" — later passes recertify inside
-    # one leaf.
+    # are the ones that mean "every solution once": later passes recertify inside
+    # one leaf. Duplicates are found while certifying the leaves.
     ntracked::Int
     ncandidates::Int
     certified::Int
-    certified_real::Int
-    certified_complex::Int
-    not_certified::Int
-    distinct::Int
-    distinct_real::Int
-    distinct_complex::Int
+    duplicates::Int
     splits::Int
     processed_leaves::Int
     leaves::Int
 end
 
 IteratorCertificationStats() = IteratorCertificationStats(
-    IteratorCertificationPhase.assignment, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    IteratorCertificationPhase.assignment, 0, 0, 0, 0, 0, 0, 0,
 )
 
 const PROGRESS_DT = 0.2
@@ -254,11 +249,11 @@ phase_name(phase::IteratorCertificationPhase.T)::String =
     phase === IteratorCertificationPhase.assignment ? "assignment" :
     phase === IteratorCertificationPhase.refinement ? "refinement" : "finished"
 
-iterator_showvalues(s::IteratorCertificationStats) = (
+iterator_showvalues(s::IteratorCertificationStats, nsolutions::Int) = (
     ("phase", phase_name(s.phase)),
     ("# paths tracked", s.ntracked),
-    ("# certified (not certified)", string(s.certified, " (", s.not_certified, ")")),
-    ("# distinct certified", s.distinct),
+    ("# certified (uncertified)", string(s.certified, " (", s.ncandidates - s.certified, ")")),
+    ("# distinct certified", nsolutions),
     ("# leaves (processed)", string(s.leaves, " (", s.processed_leaves, ")")),
     ("# leaf splits", s.splits),
 )
@@ -267,12 +262,21 @@ iterator_showvalues(s::IteratorCertificationStats) = (
 # Result
 # ─────────────────────────────────────────────────────────────────────────────
 
+# A distinct certified solution, kept once its certificate is dropped: the
+# midpoint of the certified interval and whether it was certified real.
+struct CertifiedPoint
+    solution::Vector{ComplexF64}
+    real::Bool
+end
+
 """
     IteratorCertificationResult
 
-The result of [`certify`](@ref) for a `ResultIterator`. It reports counts and the
-[`BSPPartition`](@ref) they were obtained from rather than the certificates: the
-point of this route is that the certificates are never all held at once.
+The result of [`certify`](@ref) for a `ResultIterator`. It holds the distinct
+certified solutions, read with [`solutions`](@ref) and [`real_solutions`](@ref),
+the counts of [`ncandidates`](@ref) and its family, and the partition the
+solutions were filed into, but not their certificates: the point of this route is
+that the certificates are never all held at once.
 """
 struct IteratorCertificationResult
     # The leaf counts are read off `bsp` rather than stored, so they cannot drift
@@ -282,6 +286,8 @@ struct IteratorCertificationResult
     nstart_solutions::Int
     # The run's own tally, taken over when it finishes. Nothing mutates it after.
     stats::IteratorCertificationStats
+    # In the order of the leaves, and within a leaf of the paths.
+    points::Vector{CertifiedPoint}
 end
 
 """
@@ -304,15 +310,19 @@ nstart_solutions(R::IteratorCertificationResult)::Int = R.nstart_solutions
 ntracked(R::IteratorCertificationResult)::Int = R.stats.ntracked
 
 # These count the same things as for a `CertificationResult`, where they are
-# documented; the distinct ones are summed over the leaves.
+# documented. A leaf left oversized and uncertified holds certified candidates
+# that are neither distinct solutions nor duplicates.
 ncandidates(R::IteratorCertificationResult)::Int = R.stats.ncandidates
 ncertified(R::IteratorCertificationResult)::Int = R.stats.certified
-nreal_certified(R::IteratorCertificationResult)::Int = R.stats.certified_real
-ncomplex_certified(R::IteratorCertificationResult)::Int = R.stats.certified_complex
-nnotcertified(R::IteratorCertificationResult)::Int = R.stats.not_certified
-ndistinct_certified(R::IteratorCertificationResult)::Int = R.stats.distinct
-ndistinct_real_certified(R::IteratorCertificationResult)::Int = R.stats.distinct_real
-ndistinct_complex_certified(R::IteratorCertificationResult)::Int = R.stats.distinct_complex
+nuncertified(R::IteratorCertificationResult)::Int = ncandidates(R) - ncertified(R)
+nduplicates(R::IteratorCertificationResult)::Int = R.stats.duplicates
+nsolutions(R::IteratorCertificationResult)::Int = length(R.points)
+nreal(R::IteratorCertificationResult)::Int = count(point -> point.real, R.points)
+
+solutions(
+    R::IteratorCertificationResult; only_real::Bool = false,
+)::Vector{Vector{ComplexF64}} =
+    Vector{ComplexF64}[point.solution for point in R.points if !only_real || point.real]
 
 """
     nleaves(R::IteratorCertificationResult)
@@ -352,24 +362,16 @@ Return the number of leaf splits performed.
 nleaf_splits(R::IteratorCertificationResult)::Int = R.stats.splits
 
 Base.show(io::IO, R::IteratorCertificationResult) = print(
-    io, "IteratorCertificationResult with ", R.stats.distinct,
+    io, "IteratorCertificationResult with ", nsolutions(R),
     " distinct certified solutions",
 )
 
 function Base.show(io::IO, ::MIME"text/plain", R::IteratorCertificationResult)
-    s = R.stats
     println(io, "IteratorCertificationResult")
     println(io, "===========================")
-    println(
-        io, "• ", s.certified, " certified enclosures (", s.certified_real,
-        " real, ", s.certified_complex, " complex)",
-    )
-    println(io, "• ", s.not_certified, " not certified")
-    println(
-        io, "• ", s.distinct, " distinct certified enclosures (",
-        s.distinct_real, " real, ", s.distinct_complex, " complex)",
-    )
-    println(io, "• ", s.ntracked, " paths tracked over all passes")
+    show_counts(io, R)
+    println(io)
+    println(io, "• ", ntracked(R), " paths tracked over all passes")
     println(io, "• max leaf size: ", max_leaf_size(R))
     println(io, "• ", nleaves(R), " leaves")
     oversized = oversized_leaves(R)
@@ -387,7 +389,7 @@ end
 # ─────────────────────────────────────────────────────────────────────────────
 
 payload_index(entry::BSPLeafEntry)::Int = entry.index
-payload_index(cert::AbstractSolutionCertificate)::Int = certificate_index(cert)
+payload_index(cert::AbstractSolutionCertificate)::Int = index(cert)
 
 struct IteratorCertificationContext{
         S <: System,
@@ -415,6 +417,8 @@ struct IteratorCertificationContext{
     # write per entry rather than a walk over every start solution.
     selected::Vector{Int}
     stats::IteratorCertificationStats
+    # The distinct certified solutions found so far, appended leaf by leaf.
+    points::Vector{CertifiedPoint}
     # How many passes the refinement needs is not known in advance, so the meter
     # counts paths tracked rather than a fraction of a known total.
     meter::M
@@ -458,13 +462,7 @@ function certified_pass(
             certified && push!(payloads, keep(k, cert))
             if counting
                 stats.ncandidates += 1
-                if certified
-                    stats.certified += 1
-                    is_real(cert) && (stats.certified_real += 1)
-                    is_complex(cert) && (stats.certified_complex += 1)
-                else
-                    stats.not_certified += 1
-                end
+                certified && (stats.certified += 1)
             end
             draw_progress!(ctx, true)
         end
@@ -483,29 +481,33 @@ end
 # `showvalues` allocates and `update!` redraws at most every `dt`, so the tuple is
 # built only when a redraw is actually due.
 draw_progress!(ctx::IteratorCertificationContext, throttled::Bool = false)::Nothing =
-    draw_progress!(ctx.meter, ctx.stats, throttled)
-draw_progress!(::NoProgress, ::IteratorCertificationStats, ::Bool)::Nothing = nothing
+    draw_progress!(ctx.meter, ctx.stats, length(ctx.points), throttled)
+draw_progress!(::NoProgress, ::IteratorCertificationStats, ::Int, ::Bool)::Nothing = nothing
 function draw_progress!(
-        meter::ProgressMeter.ProgressUnknown, stats::IteratorCertificationStats, throttled::Bool,
+        meter::ProgressMeter.ProgressUnknown, stats::IteratorCertificationStats,
+        nsolutions::Int, throttled::Bool,
     )::Nothing
     throttled && time() < meter.tlast + PROGRESS_DT && return nothing
-    ProgressMeter.update!(meter; showvalues = iterator_showvalues(stats))
+    ProgressMeter.update!(meter; showvalues = iterator_showvalues(stats, nsolutions))
     return nothing
 end
 
 function finish_progress!(ctx::IteratorCertificationContext)::Nothing
     ctx.stats.phase = IteratorCertificationPhase.finished
-    return finish_progress!(ctx.meter, ctx.stats)
+    return finish_progress!(ctx.meter, ctx.stats, length(ctx.points))
 end
-finish_progress!(::NoProgress, ::IteratorCertificationStats)::Nothing = nothing
-function finish_progress!(meter::ProgressMeter.ProgressUnknown, stats::IteratorCertificationStats)::Nothing
-    ProgressMeter.finish!(meter; showvalues = iterator_showvalues(stats))
+finish_progress!(::NoProgress, ::IteratorCertificationStats, ::Int)::Nothing = nothing
+function finish_progress!(
+        meter::ProgressMeter.ProgressUnknown, stats::IteratorCertificationStats,
+        nsolutions::Int,
+    )::Nothing
+    ProgressMeter.finish!(meter; showvalues = iterator_showvalues(stats, nsolutions))
     return nothing
 end
 
 # The enclosure of one coordinate's real part, which is what a leaf holds.
 function project(cert::AbstractSolutionCertificate, coordinate::Int)
-    I = certified_solution_interval(cert)::AcbMatrix
+    I = interval(cert)::AcbMatrix
     re = real(IComplexF64(Arblib.ref(I, coordinate, 1)))
     return re.lo, re.hi
 end
@@ -697,7 +699,6 @@ function certify_leaf!(
         ctx.reference_point;
         extended_certificate = (CertT === ExtendedSolutionCertificate),
     )
-    stats = ctx.stats
     for cert in certs
         entry = BSPLeafEntry(0, project(cert, ctx.options.coordinate)...)
         inside(entry, lo, hi) || error(
@@ -705,10 +706,11 @@ function certify_leaf!(
                 "which reaches outside the leaf ($lo, $hi) it was filed into.",
         )
         added, _ = add_certificate!(distinct, cert)
-        added || continue
-        stats.distinct += 1
-        is_real(cert) && (stats.distinct_real += 1)
-        is_complex(cert) && (stats.distinct_complex += 1)
+        if added
+            push!(ctx.points, CertifiedPoint(solution(cert), is_real(cert)))
+        else
+            ctx.stats.duplicates += 1
+        end
     end
     return nothing
 end
@@ -764,7 +766,7 @@ function certify_iterator(
     ctx = IteratorCertificationContext(
         F, cert_params, is_real(F), predicate, CertT, alg, randn(ComplexF64, n),
         cache_set(F, cache, ntasks), selected,
-        IteratorCertificationStats(), meter,
+        IteratorCertificationStats(), CertifiedPoint[], meter,
     )
     stats = ctx.stats
 
@@ -800,7 +802,7 @@ function certify_iterator(
             "raise max_depth, pick another coordinate, or pass " *
             "certify_oversized_leaves = true."
     end
-    return IteratorCertificationResult(bsp, alg, start_length, stats)
+    return IteratorCertificationResult(bsp, alg, start_length, stats, ctx.points)
 end
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -879,8 +881,9 @@ end
 
 certify(
     F::System, it::IteratorLike, alg::IteratorCertification = IteratorCertification(),
-    exec::Union{Serial, Threaded} = Threaded(); kwargs...,
-) = certify(F, it, ComplexF64[], alg, exec; kwargs...)
+    exec::Union{Serial, Threaded} = Threaded();
+    cache::CertificationCache = CertificationCache(F),
+) = certify(F, it, ComplexF64[], alg, exec; cache)
 
 # `Certification` is the eager algorithm, which would have to hold every
 # certificate at once. Saying so beats a `MethodError` on the most natural wrong
@@ -894,14 +897,16 @@ eager_alg_error() = throw(
     ),
 )
 
-# The keywords are accepted so that supplying `cache` reaches the message rather
-# than a `MethodError`.
+# `cache` is accepted so that supplying it reaches the message rather than a
+# `MethodError`. Its default throws that message too, so no cache is built.
 certify(
     ::System, ::IteratorLike, ::AbstractVector, ::Certification,
-    ::Union{Serial, Threaded} = Threaded(); kwargs...,
+    ::Union{Serial, Threaded} = Threaded();
+    cache::CertificationCache = eager_alg_error(),
 ) = eager_alg_error()
 
 certify(
     ::System, ::IteratorLike, ::Certification,
-    ::Union{Serial, Threaded} = Threaded(); kwargs...,
+    ::Union{Serial, Threaded} = Threaded();
+    cache::CertificationCache = eager_alg_error(),
 ) = eager_alg_error()

@@ -1,8 +1,7 @@
 using Test
 using HomotopyContinuation
 using HomotopyContinuation: CONSERVATIVE_TRACKER_OPTIONS
-using HomotopyContinuationCertification: certify, ncertified, ndistinct_certified,
-    ndistinct_real_certified
+using HomotopyContinuationCertification: certify, ncertified
 using Random: MersenneTwister
 
 isdefined(@__MODULE__, :steiner_system) || include("../helpers/test_systems.jl")
@@ -53,7 +52,7 @@ const REAL_CONICS = [
     )
     @test ntracked(generic) == 27072
     @test nsolutions(generic) == 3264
-    @test ndistinct_certified(certify(F, generic, p)) == 3264
+    @test nsolutions(certify(F, generic, p)) == 3264
 
     # Five of the 3264 conics sit at scaled condition ~1e14, three orders under
     # `singular_cond`; certification confirms all 3264 are regular, distinct and real.
@@ -72,8 +71,8 @@ const REAL_CONICS = [
 
         cert = certify(F, endpoints, REAL_CONICS)
         @test ncertified(cert) == 3264
-        @test ndistinct_certified(cert) == 3264
-        @test ndistinct_real_certified(cert) == 3264
+        @test nsolutions(cert) == 3264
+        @test nreal(cert) == 3264
     end
 
     @testset "solved at the real conics directly" begin
@@ -85,9 +84,9 @@ const REAL_CONICS = [
         # those are the ones reported singular, and certification rejects exactly them.
         endpoints = [solution(r) for r in results(direct)]
         @test length(endpoints) >= 3264
-        @test ndistinct_real_certified(certify(F, endpoints, REAL_CONICS)) == 3264
+        @test nreal(certify(F, endpoints, REAL_CONICS)) == 3264
         @test nresults(direct; singularity = Singularity.NONSINGULAR) == 3264
         nonsingular_sols = [solution(r) for r in results(direct; singularity = Singularity.NONSINGULAR)]
-        @test ndistinct_real_certified(certify(F, nonsingular_sols, REAL_CONICS)) == 3264
+        @test nreal(certify(F, nonsingular_sols, REAL_CONICS)) == 3264
     end
 end
