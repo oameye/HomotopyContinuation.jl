@@ -31,21 +31,27 @@ end
 
 worker_type(::Type{SubspaceRoute}) = SubspaceWorkerState
 
-function path_worker(plan::TrackingPlan{SubspaceRoute})::SubspaceWorkerState
-    r = plan.route
+path_worker(plan::TrackingPlan{SubspaceRoute})::SubspaceWorkerState =
+    subspace_worker(plan.route, plan.tracker_options, plan.endgame_options)
+
+# The one worker that moves points between subspaces: `track_path!` moves an
+# ambient point from `route.start` to `route.target`, and `set_subspaces!` on its
+# homotopy retargets it. Witness moves and membership queries both run on it.
+function subspace_worker(
+        r::SubspaceRoute, tracker_options::TrackerOptions, endgame_options::EndgameOptions,
+    )::SubspaceWorkerState
     ev = clone_system_evaluator(r.system)
     charted = isempty(r.chart) ? ev : SystemEvaluator(AffineChartSystem(ev, r.chart))
     intrinsic_ev = r.coords == SubspaceCoords.INTRINSIC ? charted : ev
     intrinsic = IntrinsicSubspaceHomotopy(intrinsic_ev, r.start, r.target; gamma = r.gamma)
     extrinsic = ExtrinsicSubspaceHomotopy(ev, r.start, r.target; gamma = r.gamma)
     eg = if r.coords == SubspaceCoords.INTRINSIC
-        endgame_tracker(intrinsic, plan.tracker_options, plan.endgame_options)
+        endgame_tracker(intrinsic, tracker_options, endgame_options)
     elseif isempty(r.chart)
-        endgame_tracker(extrinsic, plan.tracker_options, plan.endgame_options)
+        endgame_tracker(extrinsic, tracker_options, endgame_options)
     else
         endgame_tracker(
-            AffineChartHomotopy(extrinsic, r.chart), plan.tracker_options,
-            plan.endgame_options,
+            AffineChartHomotopy(extrinsic, r.chart), tracker_options, endgame_options,
         )
     end
     u = FSVec{ComplexF64}(zeros(ComplexF64, size(intrinsic)[2]))

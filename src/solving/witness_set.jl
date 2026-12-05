@@ -619,22 +619,18 @@ function membership(
 end
 
 # Per-task membership state: a cloned evaluator for the cheap residual reject
-# plus an IntrinsicSubspaceHomotopy/EndgameTracker pair for the witness-point
-# moves. Intrinsic unconditionally (one concrete type, no runtime dispatch):
-# the extrinsic system `[F; A x − b]` is singular at the start points when
-# `dim(W.L) <= codim(W.L)` (the junk-removal regime), so its tracks die at the
-# start and report false negatives. The intrinsic form `x = A(t) v + a(t)` is
-# well conditioned in every dim/codim regime. For a projective witness set the
-# homotopy runs the system on the affine chart `chart` (the sliced projective
-# system is square only on a chart).
+# and the subspace worker that moves the witness points. The worker tracks in
+# intrinsic coordinates unconditionally: the extrinsic system `[F; A x − b]` is
+# singular at the start points when `dim(W.L) <= codim(W.L)` (the junk-removal
+# regime), so its tracks die at the start and report false negatives, while the
+# intrinsic form `x = A(t) v + a(t)` is well conditioned in every regime. For a
+# projective witness set the worker runs the system on the affine chart of the
+# route (the sliced projective system is square only on a chart).
 struct MembershipState
     evaluator::SystemEvaluator
-    homotopy::IntrinsicSubspaceHomotopy
-    tracker::EndgameTracker
+    mover::SubspaceWorkerState
     y0::FSVec{ComplexF64}
     y::FSVec{ComplexF64}
-    u_buf::FSVec{ComplexF64}
-    amb_buf::FSVec{ComplexF64}
     # per-query scratch: the query point, its FSVec view for the evaluator,
     # the scale-gauge point, an empty parameter vector, and (projective only)
     # a witness-point chart-representative buffer
@@ -646,22 +642,15 @@ struct MembershipState
 end
 
 function MembershipState(
-        F::System, L::LinearSubspace{ComplexF64}, geometry::Geometry.T,
-        chart::Vector{ComplexF64}, gamma::ComplexF64,
-        tracker_options::TrackerOptions, endgame_options::EndgameOptions,
-    )
-    m, n = size(F)
-    ev = clone_system_evaluator(F)
-    hom_ev = geometry == Geometry.PROJECTIVE ?
-        SystemEvaluator(AffineChartSystem(ev, chart)) : ev
-    homotopy = IntrinsicSubspaceHomotopy(hom_ev, L, L; gamma = gamma)
-    tracker = endgame_tracker(homotopy, tracker_options, endgame_options)
+        route::SubspaceRoute, tracker_options::TrackerOptions,
+        endgame_options::EndgameOptions,
+    )::MembershipState
+    m, n = size(route.system)
     return MembershipState(
-        ev, homotopy, tracker,
+        clone_system_evaluator(route.system),
+        subspace_worker(route, tracker_options, endgame_options),
         FSVec{ComplexF64}(zeros(ComplexF64, m)),
         FSVec{ComplexF64}(zeros(ComplexF64, m)),
-        FSVec{ComplexF64}(zeros(ComplexF64, size(homotopy)[2])),
-        FSVec{ComplexF64}(zeros(ComplexF64, n)),
         zeros(ComplexF64, n),
         FSVec{ComplexF64}(zeros(ComplexF64, n)),
         FSVec{ComplexF64}(zeros(ComplexF64, n)),
@@ -670,16 +659,18 @@ function MembershipState(
     )
 end
 
-# One membership query: cheap residual reject, then build a generic subspace
-# L_x through x with the same dimension as W.L, move the witness points there,
-# and check whether x is among the endpoints. In the projective case L_x is
-# linear through the ray of x, and all comparisons happen on the chart.
-# `R` carries this query's pre-drawn randomness (drawn in the driver off the
-# seeded rng, so serial and threaded runs are bit-identical); it is consumed
-# (mutated) here. `A`/`b` are allocated fresh per query on purpose:
-# `LinearSubspace` keeps them by reference and the homotopy reads the stored
-# subspace during tracking, so they must not be buffer-reused.
-function membership_query(
+# One membership query: cheap residual reject, then build a subspace L_x through
+# x with the same dimension as W.L, move the witness points there, and check
+# whether x is among the endpoints. In the projective case L_x is linear through
+# the ray of x, and all comparisons happen on the chart.
+# `R` carries this query's pre-drawn rows (drawn in the driver off the seeded
+# rng, so serial and threaded runs are bit-identical). Affinely they are the rows
+# of L_x, used as given: the intrinsic description the move reads is exact for
+# any full-rank rows. Projectively they are projected off x, which mutates `R`.
+# `A`/`b` are allocated fresh per query on purpose: `LinearSubspace` keeps them
+# by reference and the homotopy reads the stored subspace during tracking, so
+# they must not be buffer-reused.
+function membership_query!(
         st::MembershipState, W::WitnessSet, chart::Vector{ComplexF64},
         x0::Vector{ComplexF64}, x::AbstractVector{<:Number},
         R::Matrix{ComplexF64}, atol::Float64, rtol::Float64,
@@ -692,7 +683,6 @@ function membership_query(
     # A projective query is replaced by its chart representative up front, so
     # every rescaling of x runs the same query below up to rounding.
     W.geometry == Geometry.PROJECTIVE && on_chart!(st.xc, chart)
-    k = codim(W.L)
 
     # First check: is x approximately on V(F)? (`x0` gauges the scale of F.)
     scale = LA.norm(st.xc, Inf)
@@ -702,22 +692,16 @@ function membership_query(
     evaluate!(st.y, st.evaluator, st.xc_fs, st.p_empty)
     LA.norm(st.y, Inf) > 1.0e-2 * LA.norm(st.y0, Inf) && return false
 
-    if W.geometry == Geometry.PROJECTIVE
-        A = orthonormal_rows_through!(R, st.xc)
-        b = zeros(ComplexF64, k)
+    L_x = if W.geometry == Geometry.PROJECTIVE
+        LinearSubspace(solution_space(orthonormal_rows_through!(R, st.xc), zeros(ComplexF64, size(R, 1))))
     else
-        A = orthonormal_rows(R)
-        b = A * st.xc
+        LinearSubspace(solution_space(R, R * st.xc))
     end
-    L_x = LinearSubspace(ExtrinsicDescription(A, b; orthonormal = true))
-    set_subspaces!(st.homotopy, W.L, L_x)
+    set_subspaces!(st.mover.intrinsic, W.L, L_x)
 
     rad = max(atol, LA.norm(st.xc, Inf) * rtol)
-    for q0 in W.R
-        # Affine: q0 is used read-only, no copy. Projective: rescale a copy
-        # onto the chart. `q` may alias `st.q_chart`; the PathResult below
-        # only stores it as start_solution and is discarded before the next
-        # iteration mutates the buffer.
+    for (k, q0) in enumerate(W.R)
+        # Projective witness points are rescaled onto the chart first.
         q = if W.geometry == Geometry.PROJECTIVE
             copyto!(st.q_chart, q0)
             on_chart!(st.q_chart, chart)
@@ -725,12 +709,9 @@ function membership_query(
         else
             q0
         end
-        intrinsic_coordinates!(st.u_buf, st.homotopy, q, complex(1.0))
-        track!(st.tracker, st.u_buf)
-        pr = PathResult(st.tracker; path_number = 0, start_solution = q)
+        pr = track_path!(st.mover, q, k)
         is_success(pr) || continue
-        ambient_coordinates!(st.amb_buf, st.homotopy, solution(pr), complex(0.0))
-        vt_distance(InfNorm(), st.amb_buf, st.xc) < rad && return true
+        vt_distance(InfNorm(), solution(pr), st.xc) < rad && return true
     end
     return false
 end
@@ -741,12 +722,8 @@ function membership(
         alg::Membership = Membership(),
         exec::AbstractExecutor = Threaded(),
     )::Vector{Bool} where {S <: System}
-    tracker_options = algorithm_tracker_options(alg)
-    endgame_options = algorithm_endgame_options(alg)
-    show_progress = algorithm_show_progress(alg)
     rng = Random.MersenneTwister(algorithm_seed(alg))
-    F = W.F
-    n = size(F)[2]
+    n = size(W.F)[2]
     # A single chart shared by all queries so the compared representatives are
     # consistent (only used when W is projective).
     chart = W.geometry == Geometry.PROJECTIVE ? randn(rng, ComplexF64, n) : ComplexF64[]
@@ -759,11 +736,43 @@ function membership(
     gamma = random_gamma(rng)
     k = codim(W.L)
     Rs = [randn(rng, ComplexF64, k, n) for _ in eachindex(P)]
-
+    W.geometry == Geometry.PROJECTIVE || map!(orthonormal_rows, Rs, Rs)
     work = MembershipWork(
-        W, collect(P), chart, x0, Rs, gamma, tracker_options, endgame_options, alg.atol,
-        alg.rtol,
+        W, collect(P), chart, x0, Rs, gamma, algorithm_tracker_options(alg),
+        algorithm_endgame_options(alg), alg.atol, alg.rtol,
     )
+    return run_membership(work, exec, algorithm_show_progress(alg))
+end
+
+# Query `i` tests `points[i]` with the pre-drawn matrix `Rs[i]`.
+struct MembershipWork{S <: System, V} <: PathWork{Bool}
+    W::WitnessSet{S}
+    points::Vector{V}
+    route::SubspaceRoute
+    x0::Vector{ComplexF64}
+    Rs::Vector{Matrix{ComplexF64}}
+    tracker_options::TrackerOptions
+    endgame_options::EndgameOptions
+    atol::Float64
+    rtol::Float64
+end
+
+MembershipWork(
+    W::WitnessSet, P::Vector, chart::Vector{ComplexF64}, x0::Vector{ComplexF64},
+    Rs::Vector{Matrix{ComplexF64}}, gamma::ComplexF64,
+    tracker_options::TrackerOptions, endgame_options::EndgameOptions,
+    atol::Float64, rtol::Float64,
+) = MembershipWork(
+    W, P, SubspaceRoute(W.F, W.L, W.L, chart, gamma, SubspaceCoords.INTRINSIC),
+    x0, Rs, tracker_options, endgame_options, atol, rtol,
+)
+
+# Run every query of `work` on `exec`. Each caller draws the randomness of its
+# queries first, in its own order.
+function run_membership(
+        work::MembershipWork, exec::AbstractExecutor, show_progress::Bool,
+    )::Vector{Bool}
+    P = work.points
     pool = WorkerPool{MembershipState}()
     # The progress branch is taken once, so each call compiles against one
     # concrete report type instead of a union.
@@ -775,28 +784,12 @@ function membership(
     end
 end
 
-# Query `i` tests `points[i]` with the pre-drawn matrix `Rs[i]`.
-struct MembershipWork{S <: System, V} <: PathWork{Bool}
-    W::WitnessSet{S}
-    points::Vector{V}
-    chart::Vector{ComplexF64}
-    x0::Vector{ComplexF64}
-    Rs::Vector{Matrix{ComplexF64}}
-    gamma::ComplexF64
-    tracker_options::TrackerOptions
-    endgame_options::EndgameOptions
-    atol::Float64
-    rtol::Float64
-end
+path_worker(w::MembershipWork)::MembershipState =
+    MembershipState(w.route, w.tracker_options, w.endgame_options)
 
-path_worker(w::MembershipWork)::MembershipState = MembershipState(
-    w.W.F, w.W.L, w.W.geometry, w.chart, w.gamma, w.tracker_options, w.endgame_options,
+(w::MembershipWork)(st::MembershipState, i::Int)::Bool = membership_query!(
+    st, w.W, w.route.chart, w.x0, w.points[i], w.Rs[i], w.atol, w.rtol,
 )
-
-(w::MembershipWork)(st::MembershipState, i::Int)::Bool = membership_query(
-    st, w.W, w.chart, w.x0, w.points[i], w.Rs[i], w.atol, w.rtol,
-)
-
 
 # Orthonormalize the rows of `R` in place of a fresh matrix (the rowspace is
 # preserved by the SVD).

@@ -676,7 +676,7 @@ function intersect_all!(
         if k < codim && k < i
             intersect_with_hypersurface!(Wₖ, Hᵢ, out[k + 1], state, exec, atol, rtol)
         elseif k < i
-            intersect_with_hypersurface!(Wₖ, Hᵢ, state, atol, rtol)
+            intersect_with_hypersurface!(Wₖ, Hᵢ, state, exec, atol, rtol)
         end
     end
     return nothing
@@ -690,14 +690,9 @@ end
 # and dropping a whole component.
 function points_off_hypersurface!(
         W::WitnessPoints, H::WitnessSet, state::RegenerationState,
-        atol::Float64, rtol::Float64,
+        exec::AbstractExecutor, atol::Float64, rtol::Float64,
     )
-    m = .!(
-        is_contained(
-            W, H, system(H), state.rng, state.geometry, atol, rtol,
-            state.tracker_options, state.endgame_options,
-        )
-    )
+    m = .!(is_contained(W, H, state, exec, atol, rtol))
     return manage_initial_points!(solutions(W), m)
 end
 
@@ -705,9 +700,9 @@ end
 # dropped.
 function intersect_with_hypersurface!(
         W::WitnessPoints, H::WitnessSet, state::RegenerationState,
-        atol::Float64, rtol::Float64,
+        exec::AbstractExecutor, atol::Float64, rtol::Float64,
     )
-    points_off_hypersurface!(W, H, state, atol, rtol)
+    points_off_hypersurface!(W, H, state, exec, atol, rtol)
     return nothing
 end
 
@@ -719,7 +714,7 @@ function intersect_with_hypersurface!(
     h = state.eqs[state.i]
     u = state.u
     vars = state.vars
-    P_next = points_off_hypersurface!(W, H, state, atol, rtol)
+    P_next = points_off_hypersurface!(W, H, state, exec, atol, rtol)
     isempty(P_next) && return nothing
 
     # Track P_next × (d-th roots of unity) through the u-homotopy.
@@ -886,88 +881,32 @@ u_homotopy(
 
 # ── Membership within regeneration (structured subspace) ─────────────────────
 
-# Whether each point of X lies on Y's variety. Builds a query subspace reusing
-# X's linear equations (plus random rows), passing through each point, then
-# moves Y's witness points there and checks proximity.
+# Whether each point of X lies on Y's variety. The query subspace through each
+# point reuses X's linear equations (plus random rows) affinely; projectively its
+# rows are drawn fresh per point and projected off it.
 function is_contained(
-        X::WitnessPoints, Y::WitnessSet, F::System, rng::Random.MersenneTwister,
-        geometry::Geometry.T, atol::Float64, rtol::Float64,
-        tracker_options::TrackerOptions, endgame_options::EndgameOptions,
-    )::BitVector
-    LX = linear_subspace(X)
-    LY = linear_subspace(Y)
-    (isempty(solutions(Y)) || isempty(solutions(X))) && return falses(length(solutions(X)))
-
-    m, n = size(F)
-    cY = codim(LY)
-    # Affinely the query rows reuse X's, which keeps `L_x` structured and well
-    # conditioned. Projectively they must annihilate `x` instead, so they are
-    # drawn fresh per point and projected off it.
-    A = geometry == Geometry.PROJECTIVE ? zeros(ComplexF64, 0, 0) : membership_matrix(LX, LY, rng)
-    Rs = geometry == Geometry.PROJECTIVE ? [randn(rng, ComplexF64, cY, n) for _ in solutions(X)] :
-        Matrix{ComplexF64}[]
-    chart = geometry == Geometry.PROJECTIVE ? randn(rng, ComplexF64, n) : ComplexF64[]
-    x0 = LA.normalize!(randn(rng, ComplexF64, n))
-    y0 = FSVec{ComplexF64}(zeros(ComplexF64, m))
-    y = FSVec{ComplexF64}(zeros(ComplexF64, m))
-    p_empty = FSVec{ComplexF64}(ComplexF64[])
-
-    # Move Y's witness points with an IntrinsicSubspaceHomotopy, unconditionally
-    # (one concrete type, no runtime dispatch). The extrinsic system `[F; A x − b]`
-    # is singular at the start points whenever `dim(LY) <= codim(LY)`, so tracks
-    # die with PATH_TERMINATED_INVALID_START and a whole component gets dropped.
-    # The intrinsic form `x = A(t) v + a(t)` is well conditioned in every
-    # dim/codim regime and tracks in only `dim(LY) <= n` coordinates. Projectively
-    # the sliced system is square only on a chart, so the chart row joins it.
-    ev = clone_system_evaluator(F)
-    hom_ev = geometry == Geometry.PROJECTIVE ?
-        SystemEvaluator(AffineChartSystem(ev, chart)) : ev
-    Hom = IntrinsicSubspaceHomotopy(hom_ev, LY, LY; gamma = random_gamma(rng))
-    eg = endgame_tracker(Hom, tracker_options, endgame_options)
-    u_buf = FSVec{ComplexF64}(zeros(ComplexF64, size(Hom)[2]))
-    amb_buf = FSVec{ComplexF64}(zeros(ComplexF64, n))
-    q_chart = zeros(ComplexF64, n)
-
-    out = falses(length(solutions(X)))
-    for (idx, x) in enumerate(solutions(X))
-        xc = ComplexF64.(x)
-        evaluate!(y0, ev, FSVec{ComplexF64}(LA.norm(xc, Inf) .* x0), p_empty)
-        evaluate!(y, ev, FSVec{ComplexF64}(xc), p_empty)
-        LA.norm(y, Inf) > 1.0e-2 * LA.norm(y0, Inf) && continue
-
-        if geometry == Geometry.PROJECTIVE
-            on_chart!(xc, chart)      # compare chart representatives
-            Ax = orthonormal_rows_through!(Rs[idx], xc)
-            L_x = LinearSubspace(
-                ExtrinsicDescription(Ax, zeros(ComplexF64, cY); orthonormal = true),
-            )
-        else
-            # The structured rows are not orthonormal; the homotopy reads only
-            # the intrinsic description, which the SVD makes exact for them.
-            L_x = LinearSubspace(solution_space(A, A * xc))
-        end
-        set_subspaces!(Hom, LY, L_x)
-        rad = max(atol, LA.norm(xc, Inf) * rtol)
-        for q0 in solutions(Y)
-            q = if geometry == Geometry.PROJECTIVE
-                copyto!(q_chart, q0)
-                on_chart!(q_chart, chart)
-                q_chart
-            else
-                ComplexF64.(q0)
-            end
-            intrinsic_coordinates!(u_buf, Hom, q, complex(1.0))
-            track!(eg, u_buf)
-            pr = PathResult(eg; path_number = 0, start_solution = copy(q))
-            is_success(pr) || continue
-            ambient_coordinates!(amb_buf, Hom, solution(pr), complex(0.0))
-            if vt_distance(InfNorm(), amb_buf, xc) < rad
-                out[idx] = true
-                break
-            end
-        end
+        X::WitnessPoints, Y::WitnessSet, state::RegenerationState,
+        exec::AbstractExecutor, atol::Float64, rtol::Float64,
+    )::Vector{Bool}
+    rng = state.rng
+    (isempty(solutions(Y)) || isempty(solutions(X))) && return fill(false, degree(X))
+    n = ambient_dim(linear_subspace(Y))
+    cY = codim(linear_subspace(Y))
+    projective = Y.geometry == Geometry.PROJECTIVE
+    Rs = if projective
+        [randn(rng, ComplexF64, cY, n) for _ in solutions(X)]
+    else
+        A = membership_matrix(linear_subspace(X), linear_subspace(Y), rng)
+        fill(A, degree(X))
     end
-    return out
+    chart = projective ? randn(rng, ComplexF64, n) : ComplexF64[]
+    x0 = LA.normalize!(randn(rng, ComplexF64, n))
+    gamma = random_gamma(rng)
+    work = MembershipWork(
+        Y, solutions(X), chart, x0, Rs, gamma, state.tracker_options,
+        state.endgame_options, atol, rtol,
+    )
+    return run_membership(work, exec, false)
 end
 
 # Query-subspace matrix reusing X's rows: row 1 fixes u, the next `k` rows are
@@ -1127,7 +1066,7 @@ function Base.intersect(
     if length(Ws) == 2
         intersect_with_hypersurface!(W₁, Hᵤ, Ws[2], intersect_state, exec, atol, rtol)
     else
-        intersect_with_hypersurface!(W₁, Hᵤ, intersect_state, atol, rtol)
+        intersect_with_hypersurface!(W₁, Hᵤ, intersect_state, exec, atol, rtol)
     end
     fill_state = RegenerationState(
         [eqs; h], vars_u, u, length(eqs) + 1, 2,
@@ -1168,16 +1107,12 @@ function remove_contained_points!(
         keep = trues(length(Wi.R))
         for j in 1:(i - 1)
             dim(out[j]) > dim(Wi) || continue
-            for (idx, p) in enumerate(Wi.R)
-                keep[idx] || continue
-                membership(
-                    p, out[j],
-                    Membership(;
-                        atol, rtol, show_progress = false, seed = rand(rng, UInt32),
-                    ),
-                    exec,
-                ) && (keep[idx] = false)
-            end
+            idx = findall(keep)
+            isempty(idx) && break
+            alg = Membership(;
+                atol, rtol, show_progress = false, seed = rand(rng, UInt32),
+            )
+            keep[idx[membership(Wi.R[idx], out[j], alg, exec)]] .= false
         end
         out[i] = WitnessSet(
             Wi.F, Wi.L, Wi.R[keep]; geometry = Wi.geometry,
