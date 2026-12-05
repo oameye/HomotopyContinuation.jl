@@ -114,10 +114,8 @@ function initialize_hypersurfaces(
         tracker_options::TrackerOptions, endgame_options::EndgameOptions,
     )::Vector{WitnessSet{System}}
     fs = polynomials(F)
-    hyper_alg = Witness(;
-        solver = TotalDegree(;
-            tracker_options = tracker_options, endgame_options = endgame_options,
-        ),
+    hyper_alg = Witness(
+        TotalDegree(; tracker_options = tracker_options, endgame_options = endgame_options);
         show_progress = false,
     )
     out = Vector{WitnessSet{System}}(undef, length(fs))
@@ -201,7 +199,7 @@ const REGENERATION_ENDGAME = EndgameOptions(;
 )
 
 equation_by_equation_monodromy() =
-    MonodromyOptions(; trace_test = true, parameter_sampler = weighted_normal)
+    Monodromy(; trace_test = true, parameter_sampler = weighted_normal)
 
 """
     EquationSorting
@@ -244,12 +242,17 @@ the equation are dropped.
   homogeneous input.
 * `max_codim = -1`: the largest codimension computed; `-1` means no bound. At
   least `-1`.
-* `monodromy = MonodromyOptions(; trace_test = true, parameter_sampler =
-  weighted_normal)`: the [`MonodromyOptions`](@ref) of the fill-up of every witness
-  superset. This algorithm fixes their `permutations`, `trace_test`,
-  `target_solutions_count`, `equivalence_classes`, `unique_points_atol` and
-  `unique_points_rtol`: the fill-up runs trace-tested loops and identifies points
-  by `atol` and `rtol`.
+* `monodromy = Monodromy(; trace_test = true, parameter_sampler =
+  weighted_normal)`: the [`Monodromy`](@ref) whose loop, symmetry, stopping and
+  deduplication options run the fill-up of every witness superset. This algorithm
+  fixes their `permutations`, `trace_test`, `target_solutions_count`,
+  `equivalence_classes`, `unique_points_atol` and `unique_points_rtol`: the
+  fill-up runs trace-tested loops and identifies points by `atol` and `rtol`. The
+  fill-up tracks with this algorithm's `tracker_options`, draws its seed from this
+  algorithm's `seed`, shows progress by `show_monodromy_progress` and picks its
+  coordinates itself, so the `tracker_options`, `seed`, `show_progress`, `coords`,
+  `catch_interrupt`, `warning`, `variables` and `parameters` of `monodromy` are not
+  read.
 * `atol = 1e-14`, `rtol = sqrt(eps())`: two points closer than
   `max(atol, rtol * ‖x‖∞)` in the infinity norm are the same point. Non-negative.
 * `show_monodromy_progress = false`: draw the bar of every monodromy fill-up.
@@ -272,7 +275,7 @@ end
 function Regeneration(;
         sorted::EquationSorting.T = EquationSorting.BY_DEGREE,
         max_codim::Int = -1,
-        monodromy::MonodromyOptions = equation_by_equation_monodromy(),
+        monodromy::Monodromy = equation_by_equation_monodromy(),
         atol::Real = 1.0e-14,
         rtol::Real = sqrt(eps()),
         show_monodromy_progress::Bool = false,
@@ -285,7 +288,7 @@ function Regeneration(;
     check_point_tolerances(atol, rtol)
     return Regeneration(
         CommonOptions(tracker_options, endgame_options, seed, show_progress),
-        monodromy, show_monodromy_progress, sorted, max_codim, atol, rtol,
+        monodromy.options, show_monodromy_progress, sorted, max_codim, atol, rtol,
     )
 end
 
@@ -320,7 +323,7 @@ struct Intersection{MO <: MonodromyOptions} <: AbstractAlgorithm
 end
 
 function Intersection(;
-        monodromy::MonodromyOptions = equation_by_equation_monodromy(),
+        monodromy::Monodromy = equation_by_equation_monodromy(),
         atol::Real = 1.0e-14,
         rtol::Real = sqrt(eps()),
         show_monodromy_progress::Bool = false,
@@ -332,7 +335,7 @@ function Intersection(;
     check_point_tolerances(atol, rtol)
     return Intersection(
         CommonOptions(tracker_options, endgame_options, seed, show_progress),
-        monodromy, show_monodromy_progress, atol, rtol,
+        monodromy.options, show_monodromy_progress, atol, rtol,
     )
 end
 
@@ -1000,8 +1003,8 @@ end
 
 # ── Fill up witness supersets via monodromy ──────────────────────────────────
 
-# Run monodromy with a full MonodromyOptions object (the public entrypoint only
-# accepts explicit kwargs, so go through MonodromySolver + monodromy_solve!).
+# Run monodromy with the overridden options of a `Monodromy`, through
+# MonodromySolver + monodromy_solve!.
 function monodromy_with_options(
         F::System, X::AbstractVector{<:AbstractVector}, L::LinearSubspace,
         opts::MonodromyOptions, exec::AbstractExecutor, tracker_options::TrackerOptions,

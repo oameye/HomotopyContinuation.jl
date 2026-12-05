@@ -6,7 +6,7 @@ using DynamicPolynomials: @polyvar
     @testset "Monodromy" begin
         @inferred Monodromy(; show_progress = false)
         @inferred Monodromy(; max_loops_no_progress = 3, show_progress = false)
-        @inferred Witness(; dim = 1, solver = Monodromy(; show_progress = false))
+        @inferred Witness(Monodromy(; show_progress = false); dim = 1)
     end
 
     @testset "rand_subspace" begin

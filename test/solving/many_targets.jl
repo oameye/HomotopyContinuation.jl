@@ -176,7 +176,7 @@ using Random: seed!
                 coords = coords, seed = UInt32(0x5EED), show_progress = false,
             )
             rs = solve(f, S, L₀, tg, Sweep(; opts...), Serial())
-            rt = solve(f, S, L₀, tg, Sweep(; opts...), Threaded(; ntasks = nt))
+            rt = solve(f, S, L₀, tg, Sweep(; opts...), Threaded(nt))
             @test length(rs) == length(rt) == n
             for k in 1:n
                 @test last(rt[k]) === tg[k]
@@ -280,7 +280,7 @@ using Random: seed!
     # path by path, not only up to the order of the solutions.
     @testset "executors agree path by path" begin
         shown(r::Result) = [sprint(show, MIME("text/plain"), pr) for pr in path_results(r)]
-        execs = (Threaded(), (Threaded(; ntasks = nt) for nt in TASK_COUNTS)...)
+        execs = (Threaded(), (Threaded(nt) for nt in TASK_COUNTS)...)
         opts = (; seed = UInt32(0x5EED), show_progress = false)
         rs = solve(F, S₀, p₀, params, Sweep(; opts...), Serial())
         for exec in execs

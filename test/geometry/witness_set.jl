@@ -223,7 +223,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
         L = rand_subspace(3; codim = 2)
         moved = solutions(solve(W, L, Witness(; seed, show_progress = false), Serial()))
         trace = trace_test(W, Serial(); seed)
-        for exec in (Threaded(), Threaded(; ntasks = min(2, Threads.nthreads())))
+        for exec in (Threaded(), Threaded(min(2, Threads.nthreads())))
             @test membership(P, W, alg, exec) == expected
             @test solutions(solve(W, L, Witness(; seed, show_progress = false), exec)) ==
                 moved

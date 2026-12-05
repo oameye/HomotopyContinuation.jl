@@ -1,6 +1,6 @@
 using Test, Random
 using HomotopyContinuation
-using HomotopyContinuation: TrackerOptions, MonodromyOptions, linear_subspace,
+using HomotopyContinuation: TrackerOptions, linear_subspace,
     is_linear, dim, EquationSorting
 using DynamicPolynomials: @polyvar
 import MultivariatePolynomials as MP
@@ -88,16 +88,13 @@ decomposition_regeneration(; options...) = Regeneration(;
             variables = [z2x, z2y, z2z, z3x, z3y, z3z, z4x, z4y, z4z, z5x, z5y, z5z],
         )
 
-        N_Bricard6R = solve(Bricard6R, Decomposition(; show_progress = false))
+        N_Bricard6R = solve(Bricard6R, Decomposition(decomposition_regeneration()))
         @test degrees(N_Bricard6R) == Dict(1 => [8])
         @test ncomponents(N_Bricard6R) == 1
 
         N_Bricard6R_c4 = solve(
             Bricard6R,
-            Decomposition(;
-                regeneration = decomposition_regeneration(; max_codim = 4),
-                show_progress = false,
-            ),
+            Decomposition(decomposition_regeneration(; max_codim = 4)),
         )
         @test ncomponents(N_Bricard6R_c4) == 0
     end
@@ -135,7 +132,7 @@ decomposition_regeneration(; options...) = Regeneration(;
         # assertion on an unseeded run is flaky. Seed for a deterministic
         # check; reproducibility relies on regeneration/decompose drawing
         # their randomness from the (seeded) global RNG.
-        N_ACR = solve(F_ACR, Decomposition(; seed = UInt32(0x1234), show_progress = false))
+        N_ACR = solve(F_ACR, Decomposition(decomposition_regeneration(); seed = UInt32(0x1234)))
         @test degrees(N_ACR) == Dict(4 => [7])
     end
 
@@ -148,7 +145,7 @@ decomposition_regeneration(; options...) = Regeneration(;
 
         F = System([s * l * p for s in S for l in L for p in P])
 
-        NID = solve(F, Decomposition(; seed = 0x7a4845b9, show_progress = false))
+        NID = solve(F, Decomposition(decomposition_regeneration(); seed = 0x7a4845b9))
 
         @test ncomponents(NID, 0) == 1
         @test degrees(NID)[0] == [1]
@@ -183,7 +180,7 @@ decomposition_regeneration(; options...) = Regeneration(;
         @test degree.(R1) == degree.(R2)
         @test !advances_ambient(reg)
 
-        dec = () -> solve(F, Decomposition(; seed = s, show_progress = false), Serial())
+        dec = () -> solve(F, Decomposition(decomposition_regeneration(); seed = s), Serial())
         N1, N2 = from_two_states(dec)
         @test degrees(N1) == degrees(N2)
         @test !advances_ambient(dec)

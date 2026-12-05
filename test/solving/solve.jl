@@ -363,9 +363,9 @@ include("../helpers/solution_sets.jl")
     end
 
     @testset "executor validation and parity" begin
-        @test_throws ArgumentError Threaded(; ntasks = Threads.nthreads() + 1)
-        @test_throws ArgumentError Threaded(; ntasks = 0)
-        @test_throws ArgumentError Threaded(; ntasks = -1)
+        @test_throws ArgumentError Threaded(Threads.nthreads() + 1)
+        @test_throws ArgumentError Threaded(0)
+        @test_throws ArgumentError Threaded(-1)
 
         @polyvar x y
         F = System([x^2 + y - 1, x * y - 0.5])
@@ -458,7 +458,7 @@ include("../helpers/solution_sets.jl")
         @polyvar x y
         F = System([x^3 + y^2 - 3, x * y^2 - 2])
 
-        for exec in (Serial(), Threaded(; ntasks = 1))
+        for exec in (Serial(), Threaded(1))
             full = solve(F, TotalDegree(; seed = UInt32(5), show_progress = false), exec)
             @test ntracked(full) == 9
 
@@ -501,7 +501,7 @@ include("../helpers/solution_sets.jl")
                     show_progress = false,
                     early_stop_callback = _ -> true,
                 ),
-                Threaded(; ntasks = min(4, Threads.nthreads())),
+                Threaded(min(4, Threads.nthreads())),
             )
             prs = path_results(stopped)
             @test issorted(path_number.(prs))
@@ -529,7 +529,7 @@ include("../helpers/solution_sets.jl")
             @test is_success(last(serial)) && stop(last(serial))
             @test count(pr -> is_success(pr) && stop(pr), serial) == 1
 
-            for exec in (Threaded(; ntasks = 1), Threaded())
+            for exec in (Threaded(1), Threaded())
                 prs = path_results(solve(F, alg, exec))
                 @test path_number.(prs) == path_number.(serial)
                 @test isequal(solution.(prs), solution.(serial))
@@ -547,7 +547,7 @@ include("../helpers/solution_sets.jl")
         alg = TotalDegree(;
             seed = UInt32(5), show_progress = false, early_stop_callback = throwing,
         )
-        for exec in (Serial(), Threaded(; ntasks = 1), Threaded()), _ in 1:20
+        for exec in (Serial(), Threaded(1), Threaded()), _ in 1:20
             @test length(path_results(solve(F, alg, exec))) == first_stop[]
         end
         # One below the stop position is surfaced by all of them.
@@ -555,7 +555,7 @@ include("../helpers/solution_sets.jl")
         alg = TotalDegree(;
             seed = UInt32(5), show_progress = false, early_stop_callback = failing,
         )
-        for exec in (Serial(), Threaded(; ntasks = 1), Threaded())
+        for exec in (Serial(), Threaded(1), Threaded())
             @test_throws Exception solve(F, alg, exec)
         end
     end

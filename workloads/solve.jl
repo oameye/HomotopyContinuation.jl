@@ -30,7 +30,7 @@ run(::Val{:total_degree_compiled_serial}) =
 run(::Val{:total_degree_compiled_all_serial}) =
     solve_total_degree(CompileMode.COMPILED_ALL, Serial())
 run(::Val{:total_degree_interpreted_threaded}) =
-    solve_total_degree(CompileMode.INTERPRETED, Threaded(; ntasks = 1))
+    solve_total_degree(CompileMode.INTERPRETED, Threaded(1))
 
 run(::Val{:polyhedral_interpreted_serial}) =
     solve_polyhedral(CompileMode.INTERPRETED, Serial())
@@ -39,7 +39,7 @@ run(::Val{:polyhedral_compiled_serial}) =
 run(::Val{:polyhedral_compiled_all_serial}) =
     solve_polyhedral(CompileMode.COMPILED_ALL, Serial())
 run(::Val{:polyhedral_interpreted_threaded}) =
-    solve_polyhedral(CompileMode.INTERPRETED, Threaded(; ntasks = 1))
+    solve_polyhedral(CompileMode.INTERPRETED, Threaded(1))
 
 function run(::Val{:expression_frontend})
     @var x y

@@ -155,18 +155,17 @@ end
 # ─────────────────────────────────────────────────────────────────────────────
 
 """
-    IteratorCertification(; certification, leaf_size_bound, coordinate,
-                          boundaries, ε, max_depth, certify_oversized_leaves)
+    IteratorCertification(certification = Certification(); leaf_size_bound,
+                          coordinate, boundaries, ε, max_depth,
+                          certify_oversized_leaves)
 
 Options for [`certify`](@ref) of a `ResultIterator`, which certifies without
-holding every certificate at once.
+holding every certificate at once. `certification` holds the per-solution
+[`Certification`](@ref) options, progress included.
 
 ## Options
 
-- `certification = Certification()`: the per-solution [`Certification`](@ref)
-  options, progress included.
-
-The rest describe the partition of the real line the solutions are filed into.
+The options describe the partition of the real line the solutions are filed into.
 
 - `leaf_size_bound = 50_000`: how many enclosures a leaf may hold before it is
   split. Only a single leaf's certificates are held at once, so this bounds the
@@ -193,8 +192,8 @@ struct IteratorCertification
     certify_oversized_leaves::Bool
 end
 
-function IteratorCertification(;
-        certification::Certification = Certification(),
+function IteratorCertification(
+        certification::Certification = Certification();
         leaf_size_bound::Int = 50_000,
         coordinate::Int = 1,
         boundaries::AbstractVector{<:Real} = -100:0.1:100,
@@ -889,7 +888,7 @@ certify(
 eager_alg_error() = throw(
     ArgumentError(
         "certifying a `ResultIterator` takes an `IteratorCertification`, not a " *
-            "`Certification`. Pass `IteratorCertification(; certification)`, or " *
+            "`Certification`. Pass `IteratorCertification(certification)`, or " *
             "`certify(F, collect(ri), ...)` to certify eagerly and hold every " *
             "certificate.",
     ),

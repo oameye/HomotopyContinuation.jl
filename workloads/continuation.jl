@@ -33,7 +33,7 @@ function run(::Val{:parameter_compiled_all_threaded})
     )
     return solve(
         F, [[1.0 + 0.0im]], [1.0 + 0.0im], [9.0 + 0.0im],
-        Continuation(; seed = UInt32(1), show_progress = false), Threaded(; ntasks = 1),
+        Continuation(; seed = UInt32(1), show_progress = false), Threaded(1),
     )
 end
 

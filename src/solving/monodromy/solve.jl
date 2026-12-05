@@ -554,7 +554,7 @@ and `p` can be omitted and the generated parameters can be obtained with
 
 With a [`LinearSubspace`](@ref) in place of `p` the system `[F(x); L(x)] = 0` is
 solved instead. To start from neither `sols` nor `L`, compute a witness set with
-`Witness(; dim, solver = Monodromy())`.
+`Witness(Monodromy(); dim)`.
 
 `exec` is [`Serial`](@ref), [`Threaded`](@ref) or [`DistributedExecutor`](@ref).
 Only the loop tracking is handed out; loop generation, deduplication and the
@@ -562,7 +562,7 @@ trace test always run in the calling process. [`Threaded`](@ref) is the default
 and the faster of the two on one machine, since a loop costs about as much to
 hand to another process as to track.
 
-See [`Monodromy`](@ref) and [`MonodromyOptions`](@ref) for the options.
+See [`Monodromy`](@ref) for the options.
 """
 function solve(
         F::Union{SystemLike, PolynomialInput},
@@ -578,7 +578,7 @@ function solve(
         ArgumentError(
             "The system has no parameters, so there is no parameter space to " *
                 "track loops in. To compute a witness set of a component by " *
-                "monodromy, use `Witness(; dim, solver = Monodromy())`.",
+                "monodromy, use `Witness(Monodromy(); dim)`.",
         ),
     )
     return monodromy_parameters(G, [start_pair.x], start_pair.p, alg, exec, rng)

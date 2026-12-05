@@ -23,7 +23,7 @@ using Random: MersenneTwister
         F = System(katsura; compile = mode)
         alg = TotalDegree(; seed = UInt32(0x5eed), show_progress = false)
         serial = path_results(solve(F, alg, Serial()))
-        threaded = path_results(solve(F, alg, Threaded(; ntasks = ntasks)))
+        threaded = path_results(solve(F, alg, Threaded(ntasks)))
         @test path_number.(threaded) == path_number.(serial)
         @test isequal(solution.(threaded), solution.(serial))
         @test steps.(threaded) == steps.(serial)
@@ -39,7 +39,7 @@ using Random: MersenneTwister
         alg = Polyhedral(; seed = UInt32(0x5eed), show_progress = false)
         F = System(katsura)
         serial = path_results(solve(F, alg, Serial()))
-        threaded = path_results(solve(F, alg, Threaded(; ntasks = ntasks)))
+        threaded = path_results(solve(F, alg, Threaded(ntasks)))
         @test isequal(solution.(threaded), solution.(serial))
     end
 end

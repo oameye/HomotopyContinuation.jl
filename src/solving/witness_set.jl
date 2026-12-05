@@ -173,24 +173,32 @@ corank(F::System, rng::Random.AbstractRNG = Random.default_rng())::Int =
 const SliceSolver = Union{TotalDegree, Polyhedral}
 
 """
-    Witness(; dim, codim, solver, options...)
+    Witness(solver = TotalDegree(); dim, codim, seed, show_progress, tracker_options,
+            endgame_options)
 
 Compute a [`WitnessSet`](@ref) for a system by intersecting it with a random
 linear subspace of complementary dimension, or move an existing witness set to a
 new subspace.
 
-`dim` (or `codim`) is the dimension of the component of interest; without either,
-the dimension is estimated from the rank of the system. `solver` is the algorithm
-used for the underlying intersection, [`TotalDegree`](@ref) by default. The
-remaining `options...` are the [`CommonOptions`](@ref) keywords: they configure
-the move of an existing witness set and the default `solver`, and a `solver`
-given explicitly carries its own.
+`solver` is the algorithm of the underlying intersection, [`TotalDegree`](@ref)
+or [`Polyhedral`](@ref), and carries the tracker and endgame options of that
+intersection. With a [`Monodromy`](@ref) solver the witness points are found by
+tracking loops of subspaces from one point of the component, which avoids the
+paths of a full solve. This needs `dim` or `codim`, since the rank only bounds the
+dimension. The loops stop on a trace test, and a run that ends without passing it
+warns that the witness set may be incomplete; [`trace_test`](@ref) checks a
+witness set afterwards.
 
-With `solver = Monodromy()` the witness points are found by tracking loops of
-subspaces from one point of the component, which avoids the paths of a full solve.
-This needs `dim` or `codim`, since the rank only bounds the dimension. The loops
-stop on a trace test, and a run that ends without passing it warns that the
-witness set may be incomplete; [`trace_test`](@ref) checks a witness set afterwards.
+## Options
+
+* `dim = -1`, `codim = -1`: the dimension (resp. codimension) of the component of
+  interest; with neither, the dimension is estimated from the rank of the system.
+* `seed`: the `UInt32` every random choice descends from, including the seed of
+  `solver`. Random by default.
+* `show_progress = true`: let `solver` draw its progress bar; `false` silences it.
+* `tracker_options = TrackerOptions()`, `endgame_options = EndgameOptions()`: the
+  options of the move `solve(W, L, alg)` of an existing witness set, the only route
+  that tracks with them; the intersection tracks with those of `solver`.
 """
 # `-1` marks an unset dimension: both unset means the dimension is estimated from
 # the rank of the system.
@@ -201,17 +209,14 @@ struct Witness{S <: Union{SliceSolver, Monodromy}} <: AbstractAlgorithm
     solver::S
 end
 
-function Witness(;
+function Witness(
+        solver::Union{SliceSolver, Monodromy} = TotalDegree();
         dim::Int = -1,
         codim::Int = -1,
-        tracker_options::TrackerOptions = TrackerOptions(),
-        endgame_options::EndgameOptions = EndgameOptions(),
         seed::UInt32 = rand(Random.RandomDevice(), UInt32),
         show_progress::Bool = true,
-        solver::Union{SliceSolver, Monodromy} = TotalDegree(;
-            tracker_options = tracker_options, endgame_options = endgame_options,
-            seed = seed, show_progress = show_progress,
-        ),
+        tracker_options::TrackerOptions = TrackerOptions(),
+        endgame_options::EndgameOptions = EndgameOptions(),
     )
     solver isa Monodromy && dim < 0 && codim < 0 && throw(
         ArgumentError(

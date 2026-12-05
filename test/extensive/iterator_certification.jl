@@ -23,8 +23,8 @@ isdefined(@__MODULE__, :steiner_system) || include("../helpers/test_systems.jl")
     )
     res = certify(
         F, ri, p,
-        IteratorCertification(;
-            certification = Certification(; show_progress = false),
+        IteratorCertification(
+            Certification(; show_progress = false);
             leaf_size_bound = 200, boundaries = -10:0.5:10,
         ),
     )

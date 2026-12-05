@@ -74,7 +74,7 @@ include("../helpers/solution_sets.jl")
     remotecall_eval(Main, pids, :(using HomotopyContinuation))
 
     try
-        lockstep = DistributedExecutor(; pids = [pids[1]], tasks_per_process = 1)
+        lockstep = DistributedExecutor([pids[1]]; tasks_per_process = 1)
 
         @testset "TotalDegree parity" begin
             alg = TotalDegree(; seed = UInt32(99), show_progress = false)
@@ -359,7 +359,7 @@ include("../helpers/solution_sets.jl")
             bare = addprocs(1; exeflags = ["--project=$(Base.active_project())"])
             try
                 err = try
-                    solve(F, alg, DistributedExecutor(; pids = bare))
+                    solve(F, alg, DistributedExecutor(bare))
                     nothing
                 catch e
                     e

@@ -1,6 +1,6 @@
 using Test, Random
 using HomotopyContinuation
-using HomotopyContinuation: TrackerOptions, MonodromyOptions, linear_subspace,
+using HomotopyContinuation: TrackerOptions, linear_subspace,
     is_linear, dim, EquationSorting
 using DynamicPolynomials: @polyvar
 import MultivariatePolynomials as MP
@@ -10,6 +10,15 @@ function rand_poly(T, vars, d; homogeneous = false)
     return sum(randn(T) * m for m in monos)
 end
 rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneous = homogeneous)
+
+# The first stage `Decomposition` builds by default, with `options` added.
+decomposition_regeneration(; options...) = Regeneration(;
+    endgame_options = EndgameOptions(;
+        max_endgame_steps = 100, max_endgame_extended_steps = 100,
+        singular_accuracy = 1.0e-10,
+    ),
+    show_progress = false, options...,
+)
 
 
 @testset "Regeneration preserves witness cardinality under monodromy group actions" begin
@@ -22,8 +31,8 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
         return (seen[]::Vector{ComplexF64},)
     end
 
-    plain = MonodromyOptions(; trace_test = true)
-    symmetric = MonodromyOptions(;
+    plain = Monodromy(; trace_test = true)
+    symmetric = Monodromy(;
         trace_test = true,
         group_actions = collapse_to_first,
         equivalence_classes = true,
@@ -62,10 +71,7 @@ end
 
     dec = solve(
         W,
-        Decomposition(;
-            max_iters = 0, warning = false,
-            seed = UInt32(0x92), show_progress = false,
-        ),
+        Decomposition(; max_iters = 0, warning = false, seed = UInt32(0x92)),
         Serial(),
     )
     @test !isempty(dec)
@@ -93,8 +99,8 @@ end
         return (seen[]::Vector{ComplexF64},)
     end
 
-    plain = MonodromyOptions(; trace_test = true)
-    symmetric = MonodromyOptions(;
+    plain = Monodromy(; trace_test = true)
+    symmetric = Monodromy(;
         trace_test = true,
         group_actions = collapse_to_first,
         equivalence_classes = true,
@@ -104,8 +110,8 @@ end
 
     N_plain = solve(
         F,
-        Decomposition(;
-            monodromy = plain, seed = UInt32(0x1234), show_progress = false,
+        Decomposition(
+            decomposition_regeneration(); monodromy = plain, seed = UInt32(0x1234),
         ),
     )
     @test ncomponents(N_plain) == 2
@@ -114,8 +120,8 @@ end
     seen[] = nothing
     N_symmetric = solve(
         F,
-        Decomposition(;
-            monodromy = symmetric, seed = UInt32(0x1234), show_progress = false,
+        Decomposition(
+            decomposition_regeneration(); monodromy = symmetric, seed = UInt32(0x1234),
         ),
     )
     @test ncomponents(N_symmetric) == ncomponents(N_plain)

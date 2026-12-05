@@ -12,25 +12,41 @@ const DECOMPOSITION_ENDGAME = EndgameOptions(;
 )
 
 decompose_stage_monodromy() =
-    MonodromyOptions(; trace_test_tol = 1.0e-10, parameter_sampler = weighted_normal)
+    Monodromy(; trace_test_tol = 1.0e-10, parameter_sampler = weighted_normal)
+
+decomposition_regeneration() = Regeneration(; endgame_options = DECOMPOSITION_ENDGAME)
 
 """
-    Decomposition(; regeneration, monodromy, max_iters, warning, options...)
+    Decomposition(regeneration; monodromy, max_iters, warning, atol, rtol,
+                  show_monodromy_progress, tracker_options, seed)
+    Decomposition(; options...)
 
 Compute the numerical irreducible decomposition of a variety: run the
-equation-by-equation stage to obtain witness supersets, then split each into
-irreducible components.
+equation-by-equation stage `regeneration` to obtain witness supersets, then split
+each into irreducible components.
 
 Applied to a [`WitnessSet`](@ref) it runs only the splitting stage.
 
+The default `regeneration` is [`Regeneration`](@ref) with its own defaults except
+`endgame_options = EndgameOptions(; max_endgame_steps = 100,
+max_endgame_extended_steps = 100, singular_accuracy = 1e-10)`, which reject points
+on a higher-dimensional component as singular. A `regeneration` carries its own
+options; the keywords below configure the splitting stage alone.
+
 ## Options
 
-* `monodromy = MonodromyOptions(; trace_test_tol = 1e-10, parameter_sampler =
-  weighted_normal)`: the [`MonodromyOptions`](@ref) of the splitting stage. This
-  algorithm fixes their `permutations`, `trace_test`,
-  `single_loop_per_start_solution`, `equivalence_classes`, `unique_points_atol` and
-  `unique_points_rtol`: the splitting runs trace-tested single loops that record
-  permutations and identifies points by `atol` and `rtol`.
+* `monodromy = Monodromy(; trace_test_tol = 1e-10, parameter_sampler =
+  weighted_normal)`: the [`Monodromy`](@ref) whose loop, symmetry, stopping and
+  deduplication options run the splitting stage. This algorithm fixes their
+  `permutations`, `trace_test`, `single_loop_per_start_solution`,
+  `equivalence_classes`, `unique_points_atol` and `unique_points_rtol`: the
+  splitting runs trace-tested single loops that record permutations and identifies
+  points by `atol` and `rtol`. The splitting tracks with this algorithm's
+  `tracker_options`, draws its seeds from this algorithm's `seed`, shows progress
+  by `show_monodromy_progress` and picks its coordinates itself, so the
+  `tracker_options`, `seed`, `show_progress`, `coords`, `catch_interrupt`,
+  `warning`, `variables` and `parameters` of `monodromy` are not read. The two
+  stages use different trace-test tolerances, hence the separate `monodromy`.
 * `max_iters = 50`: iterations of the splitting stage per witness superset.
   Non-negative.
 * `warning = true`: warn when a trace test fails or does not run, and when the
@@ -38,15 +54,10 @@ Applied to a [`WitnessSet`](@ref) it runs only the splitting stage.
 * `atol = 1e-14`, `rtol = sqrt(eps())`: two points closer than
   `max(atol, rtol * ‖x‖∞)` in the infinity norm are the same point. Non-negative.
 * `show_monodromy_progress = false`: draw the bar of every monodromy run.
-* `options...`: the [`CommonOptions`](@ref) keywords. The splitting stage runs no
-  endgame, so `endgame_options` and `show_progress` reach only the default
-  `regeneration`. The default `endgame_options` are `EndgameOptions(;
-  max_endgame_steps = 100, max_endgame_extended_steps = 100, singular_accuracy =
-  1e-10)`, which reject points on a higher-dimensional component as singular.
-* `regeneration`: the [`Regeneration`](@ref) of the first stage. By default it
-  takes `atol`, `rtol`, `show_monodromy_progress` and the `options...` above,
-  with its own defaults otherwise; one given explicitly carries its own. The two
-  stages use different trace-test tolerances, hence the separate `monodromy`.
+* `tracker_options = TrackerOptions()`: the [`TrackerOptions`](@ref) of the
+  splitting loops, which run no endgame.
+* `seed`: the `UInt32` both stages descend from; the `seed` of `regeneration` is
+  replaced by one drawn from it. Random by default.
 """
 struct Decomposition{R <: Regeneration, MO <: MonodromyOptions} <: AbstractAlgorithm
     common::CommonOptions
@@ -59,27 +70,22 @@ struct Decomposition{R <: Regeneration, MO <: MonodromyOptions} <: AbstractAlgor
     rtol::Float64
 end
 
-function Decomposition(;
-        monodromy::MonodromyOptions = decompose_stage_monodromy(),
+function Decomposition(
+        regeneration::Regeneration = decomposition_regeneration();
+        monodromy::Monodromy = decompose_stage_monodromy(),
         max_iters::Int = 50,
         warning::Bool = true,
         atol::Real = 1.0e-14,
         rtol::Real = sqrt(eps()),
         show_monodromy_progress::Bool = false,
         tracker_options::TrackerOptions = TrackerOptions(),
-        endgame_options::EndgameOptions = DECOMPOSITION_ENDGAME,
         seed::UInt32 = rand(Random.RandomDevice(), UInt32),
-        show_progress::Bool = true,
-        regeneration::Regeneration = Regeneration(;
-            atol, rtol, show_monodromy_progress, tracker_options, endgame_options,
-            seed, show_progress,
-        ),
     )
     check_option(max_iters >= 0, :max_iters, max_iters, "non-negative")
     check_point_tolerances(atol, rtol)
     return Decomposition(
-        CommonOptions(tracker_options, endgame_options, seed, show_progress),
-        regeneration, monodromy, show_monodromy_progress, max_iters, warning,
+        CommonOptions(tracker_options, MONODROMY_ENDGAME, seed, show_monodromy_progress),
+        regeneration, monodromy.options, show_monodromy_progress, max_iters, warning,
         atol, rtol,
     )
 end

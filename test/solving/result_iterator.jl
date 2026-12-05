@@ -103,7 +103,7 @@ using LinearAlgebra: norm
         shown(pr) = sprint(show, MIME("text/plain"), pr)
         for it in (ri, restrict(ri, selection(pr -> real(solution(pr)[1]) > 0, ri)))
             expected = [shown(pr) for pr in it]
-            for exec in (Serial(), Threaded(), Threaded(; ntasks = min(2, Threads.nthreads())))
+            for exec in (Serial(), Threaded(), Threaded(min(2, Threads.nthreads())))
                 got = Vector{String}(undef, length(it))
                 nstates = Threads.Atomic{Int}(0)
                 make_state = () -> Threads.atomic_add!(nstates, 1)

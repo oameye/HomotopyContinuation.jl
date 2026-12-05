@@ -392,9 +392,9 @@ end
     @polyvar x[1:4]
     f1 = rand_poly(x, 6)
     F = System([f1]; variables = x)
-    by_monodromy(seed; dim = -1, codim = -1, kwargs...) = Witness(;
+    by_monodromy(seed; dim = -1, codim = -1, kwargs...) = Witness(
+        Monodromy(; show_progress = false, kwargs...);
         dim, codim, seed = UInt32(seed), show_progress = false,
-        solver = Monodromy(; show_progress = false, kwargs...),
     )
     W = solve(F, by_monodromy(0x00011e02; dim = 3), Serial())
     @test degree(W) == 6

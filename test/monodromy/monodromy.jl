@@ -144,9 +144,9 @@ include("../helpers/solution_sets.jl")
             [z[1]^2 + 2z[2]^2 + 3z[3]^2 + z[1] * z[2] - 1];
             variables = z,
         )
-        by_monodromy(; kwargs...) = Witness(;
-            seed = UInt32(99), show_progress = false,
-            solver = Monodromy(; show_progress = false), kwargs...,
+        by_monodromy(; kwargs...) = Witness(
+            Monodromy(; show_progress = false);
+            seed = UInt32(99), show_progress = false, kwargs...,
         )
         W = solve(Q, by_monodromy(; dim = 2), Serial())
         @test W isa WitnessSet
@@ -159,7 +159,7 @@ include("../helpers/solution_sets.jl")
         @test degree(solve(Q, by_monodromy(; codim = 1), Serial())) == 2
 
         @test_throws ArgumentError solve(Q, by_monodromy(; dim = 1), Serial())
-        @test_throws ArgumentError Witness(; solver = Monodromy())
+        @test_throws ArgumentError Witness(Monodromy())
         @test_throws ArgumentError solve(Q, Monodromy(; show_progress = false), Serial())
     end
 
@@ -171,12 +171,12 @@ include("../helpers/solution_sets.jl")
         )
         # Two steps cannot reach the halfway subspace, so every loop fails before
         # it contributes to the trace.
-        algorithm = Witness(;
-            dim = 2, seed = UInt32(99), show_progress = false,
-            solver = Monodromy(;
+        algorithm = Witness(
+            Monodromy(;
                 show_progress = false, max_loops_no_progress = 2,
                 tracker_options = TrackerOptions(; max_steps = 2),
-            ),
+            );
+            dim = 2, seed = UInt32(99), show_progress = false,
         )
         for exec in (Serial(), Threaded())
             W = @test_logs (:warn, r"HEURISTIC_STOP") solve(Q, algorithm, exec)
@@ -312,9 +312,9 @@ include("../helpers/solution_sets.jl")
         )
         W = solve(
             Q,
-            Witness(;
+            Witness(
+                Monodromy(; show_progress = false);
                 dim = 2, seed = UInt32(2), show_progress = false,
-                solver = Monodromy(; show_progress = false),
             ),
             Serial(),
         )
@@ -374,7 +374,7 @@ include("../helpers/solution_sets.jl")
         @test ncertified_distinct(heuristic) == 0
         @test ndiscarded_uncertified(heuristic) == 0
 
-        @test_throws TypeError MonodromyOptions(; duplicate_check = :certified)
+        @test_throws TypeError Monodromy(; duplicate_check = :certified)
         @test_throws ArgumentError solve(
             F,
             Monodromy(;

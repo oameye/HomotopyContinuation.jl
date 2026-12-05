@@ -1,6 +1,6 @@
 using Test
 using HomotopyContinuation:
-    @polyvar, System, Monodromy, MonodromyOptions, with_monodromy_solver, Serial, Threaded,
+    @polyvar, System, Monodromy, with_monodromy_solver, Serial, Threaded,
     solve, solutions, nsolutions, nresults, results, is_success, is_singular,
     winding_number, slice, parameters, LinearSubspace, PathResult, PathResultCode,
     DuplicateCheck, SubspaceCoords, ncertified_distinct, ndiscarded_uncertified, add!,
@@ -74,7 +74,7 @@ certified(; kwargs...) = Monodromy(;
             ComplexF64[1.0], Float64[], 1,
         )
         with_monodromy_solver(
-            F, p, MonodromyOptions(; duplicate_check = DuplicateCheck.CERTIFIED),
+            F, p, Monodromy(; duplicate_check = DuplicateCheck.CERTIFIED).options,
             TrackerOptions(), Random.default_rng(), Vector{ComplexF64}[],
         ) do MS
             id, added, accepted = add!(MS, singular_endpoint, 1)
@@ -103,10 +103,10 @@ certified(; kwargs...) = Monodromy(;
         )
         with_monodromy_solver(
             F, p,
-            MonodromyOptions(;
+            Monodromy(;
                 duplicate_check = DuplicateCheck.CERTIFIED,
                 certification_refine_solution = false,
-            ),
+            ).options,
             TrackerOptions(), Random.default_rng(), Vector{ComplexF64}[],
         ) do MS_raw
             id_far, added_far, _ = add!(MS_raw, far_off, 1)

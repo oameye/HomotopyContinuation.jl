@@ -180,7 +180,7 @@ A run stops early at the smallest position `k` whose result `r` satisfies
 them is computed. Indices are claimed in increasing order, so this prefix is the
 same for every executor and task count.
 
-`Serial()` and `Threaded(; ntasks = 1)` run the loop inline. Otherwise the task count is
+`Serial()` and `Threaded(1)` run the loop inline. Otherwise the task count is
 `min(ntasks, length(idxs))`, and one when the pool's builder cannot hand out
 independent states.
 """
