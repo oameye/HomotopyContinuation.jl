@@ -34,6 +34,7 @@ const EXEMPTIONS = Dict(
     (:clone_system_evaluator, "src/core/system_evaluator.jl") => BOX,
     (:fold_composition, "src/core/composition_system.jl") => BOX,
     (:PathBuilder, "src/solving/builder.jl") => BOX,
+    (:WorkerPathBuilder, "src/solving/builder.jl") => BOX,
     (:retarget!, "src/solving/sweep.jl") => BOX,
     (:next_progress!, "src/solving/progress.jl") => PROGRESS,
     (:update_progress!, "src/solving/progress.jl") => PROGRESS,
