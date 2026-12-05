@@ -22,7 +22,7 @@ end
 HCN.builds_independent_workers(b::SweepBuilder)::Bool =
     HCN.builds_independent_workers(b.builder)
 
-struct SweepWork{B, Q}
+struct SweepWork{B, Q} <: HCN.PathWork{HCN.PathResult}
     builder::SweepBuilder{B}
     starts::Vector{Vector{ComplexF64}}
     qs::Vector{Q}
@@ -37,8 +37,6 @@ function (w::SweepWork)(state::SweepState, f::Int)::HCN.PathResult
     end
     return HCN.track_path!(state.worker, w.starts[i], i)
 end
-
-HCN.result_type(::SweepWork) = HCN.PathResult
 
 # ── Progress reporter ───────────────────────────────────────────────────────
 #

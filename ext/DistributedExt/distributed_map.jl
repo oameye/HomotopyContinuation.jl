@@ -106,9 +106,9 @@ end
 function HCN.map_paths(
         exec::HCN.DistributedExecutor, ::HCN.WorkerPool, work::W, idxs::UnitRange{Int},
         report::P, stop::S,
-    ) where {W, P, S}
+    ) where {R, W <: HCN.PathWork{R}, P, S}
     n = length(idxs)
-    results = Vector{HCN.result_type(work)}(undef, n)
+    results = Vector{R}(undef, n)
     n == 0 && return results
 
     pids = resolve_pids(exec)
@@ -124,7 +124,7 @@ function HCN.map_paths(
     end
 
     jobs = transport_channel(UnitRange{Int}, n_batches + length(pids))
-    out = transport_channel(Tuple{UnitRange{Int}, Vector{HCN.result_type(work)}}, n_batches)
+    out = transport_channel(Tuple{UnitRange{Int}, Vector{R}}, n_batches)
     # One slot for the driver and one per process, so no `put!` can block.
     stopflag = transport_channel(Bool, 1 + length(pids))
     stop_at = n + 1

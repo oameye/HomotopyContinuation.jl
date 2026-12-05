@@ -4,21 +4,19 @@
 # ── Work units ──────────────────────────────────────────────────────────────
 #
 # A work unit is the whole path-tracking problem as plain data: `builder()` makes
-# one worker state per task, `work(state, i)` tracks path `i` with it, and
-# `result_type(work)` names what that returns. Every executor runs the same unit
+# one worker state per task, `work(state, i)` tracks path `i` with it, and the
+# parameter of `PathWork` names what that returns. Every executor runs the same unit
 # through `map_paths`, and the Distributed extension ships it to each worker
 # process once.
 
-struct TrackWork{B}
+struct TrackWork{B} <: PathWork{PathResult}
     builder::B
     starts::Vector{Vector{ComplexF64}}
 end
 
 (w::TrackWork)(state, i::Int)::PathResult = track_path!(state, w.starts[i], i)
 
-result_type(::TrackWork) = PathResult
-
-struct PolyhedralWork{B}
+struct PolyhedralWork{B} <: PathWork{PathResult}
     builder::B
     starts::Vector{Tuple{MixedSubdivisions.MixedCell, Vector{ComplexF64}}}
     support::Vector{Matrix{Int32}}
@@ -29,8 +27,6 @@ function (w::PolyhedralWork)(state, i::Int)::PathResult
     cell, x₀ = w.starts[i]
     return track_polyhedral_path!(state, w.support, w.lifting, cell, x₀, i)
 end
-
-result_type(::PolyhedralWork) = PathResult
 
 """
     PathSolveCache{E}
