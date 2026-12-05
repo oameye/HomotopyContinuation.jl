@@ -10,7 +10,7 @@ TEST_LOG ?= test-run.log
 CERT_LOG ?= test-cert.log
 EXTENSIVE_LOG ?= test-extensive.log
 
-.PHONY: test test-serial test-cert test-extensive jet benchmark ttfx format deps update help
+.PHONY: test test-serial test-cert test-extensive jet benchmark ttfx behavior format deps update help
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-24s\033[0m %s\n", $$1, $$2}'
@@ -40,6 +40,18 @@ benchmark: ## Run runtime benchmarks
 
 ttfx: ## Measure first-call latency per workload in fresh Julia sessions
 	$(JULIA) --project=benchmark benchmark/ttfx/runttfx.jl $(WORKLOADS)
+
+BEHAVIOR_ENV = lib/HomotopyContinuationCertification/test
+BEHAVIOR_OUT ?= behavior
+
+behavior: ## Diff workload results of this tree against BASE, a checkout of the base tree
+	@test -n "$(BASE)" || { echo "usage: make behavior BASE=<base checkout> [BEHAVIOR_ARGS=--steps-rtol=0.05]"; exit 1; }
+	mkdir -p $(BEHAVIOR_OUT)
+	$(JULIA) --project=$(BASE)/$(BEHAVIOR_ENV) -e 'using Pkg; Pkg.instantiate()'
+	$(JULIA) --project=$(BEHAVIOR_ENV) -e 'using Pkg; Pkg.instantiate()'
+	$(JULIA) --threads=2 --project=$(BASE)/$(BEHAVIOR_ENV) benchmark/behavior/summarize.jl $(BASE) $(BEHAVIOR_OUT)/base.toml
+	$(JULIA) --threads=2 --project=$(BEHAVIOR_ENV) benchmark/behavior/summarize.jl . $(BEHAVIOR_OUT)/head.toml
+	$(JULIA) benchmark/behavior/compare.jl $(BEHAVIOR_OUT)/base.toml $(BEHAVIOR_OUT)/head.toml $(BEHAVIOR_ARGS)
 
 format: ## Format Julia sources, tests, benchmarks, and quality scripts with Runic
 	runic --inplace src/ ext/ test/ benchmark/ workloads/ $(CERT)/src/ $(CERT)/test/

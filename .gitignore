@@ -18,6 +18,7 @@ test-run.log
 test-cert.log
 test-extensive.log
 ttfx_benchmark.json
+/behavior/
 coverage/
 coverage-union/
 coverage-artifacts/
