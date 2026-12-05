@@ -432,7 +432,7 @@ end
 
 Run `f` on the system `init_polyhedral` runs on, with every route's preparation
 applied: a homogeneous system is put on an affine chart, a composition is
-substituted out. Reading the support off this is what keeps `paths_to_track` from
+substituted out. Reading the support off this is what keeps `npaths` from
 drifting away from the paths a solve actually tracks.
 
 The system is handed to `f` rather than returned: a chart rewrite replaces the

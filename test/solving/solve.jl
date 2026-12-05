@@ -137,7 +137,7 @@ include("../helpers/solution_sets.jl")
             ],
         )
         @test mixed_volume(dense) == 4
-        @test paths_to_track(dense, TotalDegree()) == 4
+        @test npaths(dense, TotalDegree()) == 4
     end
 
     @testset "Polyhedral: torus support" begin
@@ -153,8 +153,8 @@ include("../helpers/solution_sets.jl")
         torus_alg =
             Polyhedral(; only_torus = true, seed = UInt32(1), show_progress = false)
 
-        @test paths_to_track(F, all_alg) == 92
-        @test paths_to_track(F, torus_alg) == 54
+        @test npaths(F, all_alg) == 92
+        @test npaths(F, torus_alg) == 54
         @test mixed_volume(F) == 54
 
         all_result = solve(F, all_alg, Serial())
@@ -198,7 +198,7 @@ include("../helpers/solution_sets.jl")
 
         reference = run(TotalDegree(; seed = UInt32(0x1234)))
         for result in (reference, run(Polyhedral(; seed = UInt32(0x1234))))
-            @test ntracked(result) == 4
+            @test npaths(result) == 4
             @test count(is_success, path_results(result)) == 4
             @test nsolutions(result) == 4
             for v in projective_normalize(solutions(result))
@@ -241,7 +241,7 @@ include("../helpers/solution_sets.jl")
                 Polyhedral(; seed = UInt32(0x1234), show_progress = false),
             )
             result = solve(F, alg, Serial())
-            @test ntracked(result) == 9
+            @test npaths(result) == 9
             @test count(is_success, path_results(result)) == 2
             @test nsolutions(result) == 2
             @test nexcess_solutions(result) == 3
@@ -259,7 +259,7 @@ include("../helpers/solution_sets.jl")
             TotalDegree(; seed = UInt32(0x1234), show_progress = false),
             Serial(),
         )
-        @test ntracked(result) == 12
+        @test npaths(result) == 12
         @test count(is_success, path_results(result)) == 2
     end
 
@@ -271,7 +271,7 @@ include("../helpers/solution_sets.jl")
         composition =
             System([u * v - w^2, u^2 + v * w]; variables = [u, v, w]) ∘ L
         composition_result = run(composition)
-        @test ntracked(composition_result) == 4
+        @test npaths(composition_result) == 4
         @test nsolutions(composition_result) == 4
         @test same_point_set(
             solutions(composition_result),
@@ -378,12 +378,12 @@ include("../helpers/solution_sets.jl")
 
             @test nsolutions(serial) == nsolutions(threaded) == 3
             @test nreal(serial) == nreal(threaded)
-            @test ntracked(serial) == ntracked(threaded)
+            @test npaths(serial) == npaths(threaded)
             @test nsingular(serial) == nsingular(threaded)
             @test nnonsingular(serial) == nnonsingular(threaded) == 3
             # Three finite roots; every further path (one for TotalDegree,
             # none for Polyhedral) diverges.
-            @test nat_infinity(serial) == nat_infinity(threaded) == ntracked(serial) - 3
+            @test nat_infinity(serial) == nat_infinity(threaded) == npaths(serial) - 3
             @test count(is_success, path_results(serial)) ==
                 count(is_success, path_results(threaded))
             @test same_solution_set(solutions(serial), solutions(threaded); atol = 1.0e-6)
@@ -432,14 +432,14 @@ include("../helpers/solution_sets.jl")
             solve(F, TotalDegree(; seed = UInt32(7), show_progress = false), Threaded())
 
         @test nsolutions(serial) == nsolutions(threaded)
-        @test ntracked(serial) == ntracked(threaded)
+        @test npaths(serial) == npaths(threaded)
         @test sort(length.(clusters(serial))) == sort(length.(clusters(threaded)))
     end
 
-    @testset "paths_to_track agrees with executed path count" begin
+    @testset "npaths agrees with executed path count" begin
         @polyvar x y z
-        @test paths_to_track(System([x^2 + y^2 - 4, x * y - 1])) == 4
-        @test paths_to_track(
+        @test npaths(System([x^2 + y^2 - 4, x * y - 1])) == 4
+        @test npaths(
             System([2y + 3 * y^2 - x * y^3, x + 4 * x^2 - 2 * x^3 * y]),
         ) == 16
 
@@ -450,7 +450,7 @@ include("../helpers/solution_sets.jl")
                 System([x^2 - y, x + y - 1]) ∘ System([x + y, x - y]),
             )
             alg = TotalDegree(; seed = UInt32(11), show_progress = false)
-            @test paths_to_track(F, alg) == ntracked(solve(F, alg, Serial()))
+            @test npaths(F, alg) == npaths(solve(F, alg, Serial()))
         end
     end
 
@@ -460,7 +460,7 @@ include("../helpers/solution_sets.jl")
 
         for exec in (Serial(), Threaded(1))
             full = solve(F, TotalDegree(; seed = UInt32(5), show_progress = false), exec)
-            @test ntracked(full) == 9
+            @test npaths(full) == 9
 
             hits = Threads.Atomic{Int}(0)
             stopped = solve(
@@ -476,9 +476,9 @@ include("../helpers/solution_sets.jl")
                 exec,
             )
             @test hits[] >= 1
-            @test 0 < ntracked(stopped) < 9
+            @test 0 < npaths(stopped) < 9
             @test nfailed(stopped) == 0
-            @test length(path_results(stopped)) == ntracked(stopped)
+            @test length(path_results(stopped)) == npaths(stopped)
 
             never = solve(
                 F,
@@ -489,7 +489,7 @@ include("../helpers/solution_sets.jl")
                 ),
                 exec,
             )
-            @test ntracked(never) == 9
+            @test npaths(never) == 9
             @test nsolutions(never) == nsolutions(full)
         end
 

@@ -14,7 +14,7 @@ include("../helpers/test_systems.jl")
         )
         @test nresults(quadratic) == 1
         @test nsingular(quadratic) == 1
-        @test multiplicity(only(singular(quadratic))) == 2
+        @test multiplicity(only(results(quadratic; singularity = Singularity.SINGULAR))) == 2
         @test any(path -> winding_number(path) == 2, path_results(quadratic))
 
         sextic = solve(
@@ -38,7 +38,7 @@ include("../helpers/test_systems.jl")
         @test length(triple) == 3
         @test length(simple) == 1
         @test all(path -> winding_number(path) == 3, triple)
-        @test multiplicity(only(singular(result))) == 3
+        @test multiplicity(only(results(result; singularity = Singularity.SINGULAR))) == 3
         @test is_nonsingular(only(simple))
     end
 
@@ -199,7 +199,7 @@ include("../helpers/test_systems.jl")
         @test count(path -> winding_number(path) == 3, path_results(result)) == 12
         @test nresults(result) == 2
         @test nsingular(result) == 2
-        @test all(path -> multiplicity(path) == 6, singular(result))
+        @test all(path -> multiplicity(path) == 6, results(result; singularity = Singularity.SINGULAR))
     end
 
     @testset "singular and nonsingular roots are partitioned correctly" begin
@@ -226,12 +226,12 @@ include("../helpers/test_systems.jl")
         F = System(polys; variables = vars)
 
         td = solve(F, TotalDegree(; seed = UInt32(1), show_progress = false))
-        @test ntracked(td) == 5040
+        @test npaths(td) == 5040
         @test nsolutions(td) == 924
 
         @test mixed_volume(F) == 924
         ph = solve(F, Polyhedral(; seed = UInt32(1), show_progress = false))
-        @test ntracked(ph) == 924
+        @test npaths(ph) == 924
         @test nsolutions(ph) == 924
     end
 end

@@ -2,7 +2,7 @@ using Test
 using HomotopyContinuation:
     @var, System, Polyhedral, Serial, Threaded, fix_parameters, result_iterator,
     restrict, selection, is_success, solve, solutions, slice, rand_subspace,
-    ParameterHomotopy
+    ParameterHomotopy, select_paths
 using HomotopyContinuationCertification:
     IteratorCertification, IteratorCertificationResult, BSPPartition,
     Certification, certify, bsp, ntracked, nstart_solutions,
@@ -86,7 +86,7 @@ end
 
 @testset "iterator certification: restricted iterator" begin
     ri = result_iterator(fix_parameters(PARAMETRIC, PARAMS), Polyhedral())
-    finite = restrict(ri, selection(is_success, ri))
+    finite = restrict(ri, select_paths(is_success, ri))
     res = certify(
         PARAMETRIC, finite, PARAMS,
         quiet(; coordinate = 2, certify_oversized_leaves = true),

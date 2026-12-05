@@ -75,6 +75,7 @@ function CommonSolve.init(
         exec::E = Threaded(),
     )::SolveCache{E} where {E <: AbstractExecutor}
     check_start_target(G, F)
+    check_no_subspace_coords(alg.coords, "`solve(G, F, starts)`")
 
     seed = algorithm_seed(alg)
     rng = Random.MersenneTwister(seed)
@@ -116,6 +117,7 @@ function homotopy_cache(
         exec::E, builder::AbstractPathBuilder, H::AbstractHomotopy, starts,
         alg::Continuation,
     )::SolveCache{E} where {E <: AbstractExecutor}
+    check_no_subspace_coords(alg.coords, "`solve(H, starts)`")
     m, n = size(H)
     m >= n || throw(
         ArgumentError(

@@ -193,39 +193,6 @@ function sweep_entries(
     return out
 end
 
-# ── Flattened output: the per-target arrays concatenated ────────────────────
-
-function flatten_first(entry::Any)
-    entry isa AbstractArray || throw(
-        ArgumentError(
-            "`flatten_results` requires each entry to be an array, " *
-                "got $(typeof(entry)).",
-        ),
-    )
-    return collect(entry)
-end
-
-"""
-    flatten_results(entries)
-
-Concatenate the array-valued entries a [`Sweep`](@ref) returned into one vector.
-A sweep returns one entry per target; every entry must be an array, and an
-`ArgumentError` is thrown otherwise.
-
-```julia
-entries = solve(F, S₀, p₀, targets, Sweep(; transform_result = (r, p) -> real_solutions(r)))
-all_solutions = flatten_results(entries)
-```
-"""
-function flatten_results(entries::AbstractVector)
-    isempty(entries) && throw(ArgumentError("No entries to flatten."))
-    out = flatten_first(entries[1])
-    for k in 2:length(entries)
-        append!(out, entries[k])
-    end
-    return out
-end
-
 function run_sweep(
         cache::WorkerSolveCache, targets::AbstractVector, first_q,
         transform_result::TR, transform_parameters::TP,
@@ -258,6 +225,7 @@ function init_parameter_sweep(
         p_start::AbstractVector{<:Number}, alg::Sweep,
     )::WorkerSolveCache{E} where {E <: AbstractExecutor}
     check_square_or_overdetermined(F)
+    check_no_subspace_coords(alg.coords, "A parameter sweep")
     np = nparameters(F)
     np > 0 || throw(
         ArgumentError(

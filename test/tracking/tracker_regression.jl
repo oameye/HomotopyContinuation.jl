@@ -83,7 +83,7 @@ include("../helpers/test_systems.jl")
         Continuation(; show_progress = false),
         Serial(),
     )
-    @test ntracked(result) == 1
+    @test npaths(result) == 1
     @test nfailed(result) == 0
 
     path = only(path_results(result))
@@ -204,7 +204,7 @@ end
         Continuation(; show_progress = false),
         Serial(),
     )
-    @test ntracked(forward) == 1
+    @test npaths(forward) == 1
     @test nfailed(forward) == 0
 
     forward_path = only(path_results(forward))
@@ -221,7 +221,7 @@ end
         Continuation(; show_progress = false),
         Serial(),
     )
-    @test ntracked(reverse) == 1
+    @test npaths(reverse) == 1
     @test nfailed(reverse) == 0
 
     reverse_path = only(path_results(reverse))

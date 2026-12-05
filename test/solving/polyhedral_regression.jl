@@ -45,7 +45,7 @@ max_residual(F, x) = maximum(abs.(evaluate(F, x)))
             ]
         )
         r = solve(F, Polyhedral(; seed = UInt32(42), show_progress = false))
-        @test ntracked(r) == 16
+        @test npaths(r) == 16
         @test count(is_success, path_results(r)) >= 14
         @test nresults(r) > 0
         for p in path_results(r)
@@ -89,9 +89,9 @@ max_residual(F, x) = maximum(abs.(evaluate(F, x)))
         @polyvar z[1:5]
         F = System(cyclic(z))
         @test mixed_volume(F) == 70
-        @test paths_to_track(F, Polyhedral()) == 70
+        @test npaths(F, Polyhedral()) == 70
         r = solve(F, Polyhedral(; seed = UInt32(42), show_progress = false))
-        @test ntracked(r) == 70
+        @test npaths(r) == 70
         @test nsolutions(r) == 70
         @test nnonsingular(r) == 70
         @test nfailed(r) == 0
@@ -117,8 +117,8 @@ max_residual(F, x) = maximum(abs.(evaluate(F, x)))
         bkk = mixed_area(P, Q)
         @test bkk == 11
         @test mixed_volume(F) == bkk
-        @test paths_to_track(F, Polyhedral()) == bkk
-        @test paths_to_track(F, TotalDegree()) == 16
+        @test npaths(F, Polyhedral()) == bkk
+        @test npaths(F, TotalDegree()) == 16
 
         # Generic coefficients attain the BKK bound, and the total-degree solve,
         # which tracks 16 paths through a different start system, finds the same set.
@@ -128,7 +128,7 @@ max_residual(F, x) = maximum(abs.(evaluate(F, x)))
         @test length(reference) == bkk
         for s in UInt32.(1:3)
             r = solve(F, Polyhedral(; seed = s, show_progress = false), Serial())
-            @test ntracked(r) == bkk
+            @test npaths(r) == bkk
             @test nsolutions(r) == bkk
             @test nnonsingular(r) == bkk
             for sol in solutions(r)

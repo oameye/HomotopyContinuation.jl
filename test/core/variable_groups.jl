@@ -98,11 +98,11 @@ end
             variable_groups = [[x], [y]],
         )
 
-        @test paths_to_track(plain) == 4
-        @test paths_to_track(grouped) == 2
+        @test npaths(plain) == 4
+        @test npaths(grouped) == 2
         for F in (plain, grouped, projective, overdetermined)
             alg = TotalDegree(; seed = UInt32(5), show_progress = false)
-            @test paths_to_track(F, alg) == ntracked(solve(F, alg, Serial()))
+            @test npaths(F, alg) == npaths(solve(F, alg, Serial()))
         end
     end
 
@@ -111,8 +111,8 @@ end
         F = System([x * y - 2, x^2 - 4]; variable_groups = [[x], [y]])
         grouped = run_td(F, 5)
         plain = run_td(System([x * y - 2, x^2 - 4]), 5)
-        @test ntracked(grouped) == 2
-        @test ntracked(plain) == 4
+        @test npaths(grouped) == 2
+        @test npaths(plain) == 4
         @test nsolutions(grouped) == nsolutions(plain) == 2
         @test same_points(solutions(grouped), solutions(plain))
 
@@ -120,7 +120,7 @@ end
             [(x^2 - 4) * (x * y - 2), x * y - 2, x^2 - 4]; variable_groups = [[x], [y]],
         )
         result = run_td(overdetermined, 5)
-        @test ntracked(result) == 5
+        @test npaths(result) == 5
         @test nsolutions(result) == 2
         @test nexcess_solutions(result) == 2
         @test same_points(solutions(result), solutions(grouped))
@@ -131,7 +131,7 @@ end
         groups = [[1, 2], [3, 4]]
         F = System([x * y - 2v * w, x^2 - 4 * v^2]; variable_groups = [[x, v], [y, w]])
         reference = run_td(F, 5)
-        @test ntracked(reference) == 2
+        @test npaths(reference) == 2
         @test nsolutions(reference) == 2
         for s in solutions(reference)
             @test abs(s[1] * s[3] - 2s[2] * s[4]) < 1.0e-8
@@ -153,7 +153,7 @@ end
             variable_groups = [[x, v], [y, w]],
         )
         result = run_td(overdetermined, 5)
-        @test ntracked(result) == 5
+        @test npaths(result) == 5
         @test nsolutions(result) == 2
         @test nexcess_solutions(result) == 2
         for s in solutions(result)
@@ -169,7 +169,7 @@ end
         plain = System(polys)
         rg = run_td(grouped, 4)
         rp = run_td(plain, 4)
-        @test ntracked(rg) == ntracked(rp) == 4
+        @test npaths(rg) == npaths(rp) == 4
         @test nsolutions(rg) == nsolutions(rp) == 4
         @test same_group_points(solutions(rg), solutions(rp), [[1, 2, 3]])
     end
@@ -183,7 +183,7 @@ end
         G = fix_parameters(F, [2.0])
         @test variable_groups(G) == [[1, 2], [3, 4]]
         result = run_td(G, 5)
-        @test ntracked(result) == 2
+        @test npaths(result) == 2
         @test nsolutions(result) == 2
     end
 
@@ -241,7 +241,7 @@ end
                 ([x^2 + y^2 - v^2, x * y - v^2], [[x, y, v]]),
             )
             F = System(polys; variable_groups = groups)
-            @test paths_to_track(F) == oracle_count(polys, groups)
+            @test npaths(F) == oracle_count(polys, groups)
         end
     end
 
@@ -262,9 +262,9 @@ end
             @test oracle_count(polys, groups) == expected
             F = System(polys; variable_groups = groups)
             alg = TotalDegree(; seed = UInt32(0x51), show_progress = false)
-            @test paths_to_track(F, alg) == expected
+            @test npaths(F, alg) == expected
             result = solve(F, alg, Serial())
-            @test ntracked(result) == expected
+            @test npaths(result) == expected
             @test nsolutions(result) == expected
             @test nnonsingular(result) == expected
             @test all(s -> maximum(abs, evaluate(F, s)) < 1.0e-8, solutions(result))

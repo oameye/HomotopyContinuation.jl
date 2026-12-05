@@ -42,7 +42,7 @@ end
             Continuation(; show_progress = false),
         )
         @test nsolutions(result) == 1
-        @test ntracked(result) == 1
+        @test npaths(result) == 1
         @test max_distance(solutions(result), [[sqrt(2), -sqrt(2)]]) < 1.0e-8
 
         h = System([x^2 - a, y - b]; variables = [x, y], parameters = [a, b])

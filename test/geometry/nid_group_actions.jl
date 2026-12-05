@@ -76,7 +76,7 @@ end
     )
     @test !isempty(dec)
     @test sum(degree, dec; init = 0) == degree(W)
-    @test all(Wi -> is_irreducible(Wi) == Irreducibility.UNKNOWN, dec)
+    @test all(Wi -> irreducibility(Wi) == Irreducibility.UNKNOWN, dec)
 
     N = NumericalIrreducibleDecomposition(dec, UInt32(0x92))
     all_sets = witness_sets(N)

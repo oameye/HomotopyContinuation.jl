@@ -37,9 +37,11 @@ function zero_first_parameter_sampler(::Random.AbstractRNG, ::LinearSubspace)
     throw(ArgumentError("the completeness verification sampler only supports vector parameters"))
 end
 
+completeness_monodromy() = Monodromy(; trace_test_tol = 1.0e-14)
+
 """
-    verify_solution_completeness(F::System, R::MonodromyResult, alg = Monodromy(), exec = Threaded(); options...)
-    verify_solution_completeness(F::System, sols, p, alg = Monodromy(), exec = Threaded(); options...)
+    verify_solution_completeness(F::System, R::MonodromyResult, alg = Monodromy(; trace_test_tol = 1e-14), exec = Threaded())
+    verify_solution_completeness(F::System, sols, p, alg = Monodromy(; trace_test_tol = 1e-14), exec = Threaded())
 
 Verify that a monodromy computation found all solutions of the polynomial
 system `F(x; p) = 0` on the fiber over the parameters `p` using the trace
@@ -54,30 +56,27 @@ then performs two parameter homotopies moving `t` along a random complex
 direction. The combined witness set is complete if and only if the traces of
 the three witness sets are colinear; the deviation from colinearity is
 measured by the relative third singular value of the trace matrix and
-compared against `trace_tol`.
+compared against the `trace_test_tol` of `alg`.
 
 Returns a [`Completeness`](@ref) verdict: `COMPLETE`, `INCOMPLETE`, or
 `INCONCLUSIVE` when a parameter homotopy lost solutions so no verdict is possible.
 
-`alg` supplies the seed, the tracker options, the progress setting and
-`max_loops_no_progress` for the auxiliary monodromy computation.
-
-## Options
-
-* `trace_tol = 1e-14`: tolerance for the trace colinearity test.
-* `endgame_options`: forwarded to the two trace parameter homotopies.
+`alg` supplies every setting: its `trace_test_tol` decides the verdict, and its
+seed, tracker options, progress setting and `max_loops_no_progress` run the
+auxiliary monodromy computation. The two trace parameter homotopies track with
+its tracker options and the default [`EndgameOptions`](@ref). The default `alg` is
+`Monodromy(; trace_test_tol = 1e-14)`: the verdict needs a far tighter tolerance
+than the trace test that stops a monodromy run, so pass one explicitly with an
+`alg` of your own.
 """
 function verify_solution_completeness(
         F::System,
         mres::MonodromyResult,
-        alg::Monodromy = Monodromy(),
-        exec::E = Threaded();
-        trace_tol::Float64 = 1.0e-14,
-        endgame_options::EndgameOptions = EndgameOptions(),
+        alg::Monodromy = completeness_monodromy(),
+        exec::E = Threaded(),
     )::Completeness.T where {E <: AbstractExecutor}
     return verify_solution_completeness(
-        F, solutions(mres), Vector(parameters(mres)), alg, exec;
-        trace_tol = trace_tol, endgame_options = endgame_options,
+        F, solutions(mres), Vector(base_point(mres)), alg, exec,
     )
 end
 
@@ -101,11 +100,10 @@ function verify_solution_completeness(
         F::System,
         sols::AbstractVector{<:AbstractVector},
         q::AbstractVector,
-        alg::Monodromy = Monodromy(),
-        exec::E = Threaded();
-        trace_tol::Float64 = 1.0e-14,
-        endgame_options::EndgameOptions = EndgameOptions(),
+        alg::Monodromy = completeness_monodromy(),
+        exec::E = Threaded(),
     )::Completeness.T where {E <: AbstractExecutor}
+    endgame_options = EndgameOptions()
     show_progress = algorithm_show_progress(alg)
     seed = algorithm_seed(alg)
     tracker_options = algorithm_tracker_options(alg)
@@ -207,5 +205,5 @@ function verify_solution_completeness(
         @info "Norm of trace: $trace_norm"
     end
 
-    return trace_norm < trace_tol ? Completeness.COMPLETE : Completeness.INCOMPLETE
+    return trace_norm < alg.options.trace_test_tol ? Completeness.COMPLETE : Completeness.INCOMPLETE
 end

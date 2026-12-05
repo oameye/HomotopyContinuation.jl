@@ -8,7 +8,7 @@ using Serialization: serialize, deserialize
 function same_path_semantics(a, b)
     pa, pb = path_results(a), path_results(b)
     length(pa) == length(pb) || return false
-    ntracked(a) == ntracked(b) || return false
+    npaths(a) == npaths(b) || return false
     nsolutions(a) == nsolutions(b) || return false
     nfailed(a) == nfailed(b) || return false
     nat_infinity(a) == nat_infinity(b) || return false
@@ -19,7 +19,7 @@ function same_path_semantics(a, b)
             return false
         path_number(u) == path_number(v) || return false
         is_success(u) == is_success(v) || return false
-        is_finite(u) == is_finite(v) || return false
+        is_success(u) == is_success(v) || return false
         is_at_infinity(u) == is_at_infinity(v) || return false
         is_excess_solution(u) == is_excess_solution(v) || return false
         is_singular(u) == is_singular(v) || return false
@@ -110,7 +110,7 @@ roundtrip(v) = (io = IOBuffer(); serialize(io, v); seekstart(io); deserialize(io
         G = roundtrip(F)
         @test variable_groups(G) == variable_groups(F)
         alg = TotalDegree(; seed = UInt32(0x6a09), show_progress = false)
-        @test paths_to_track(G, alg) == paths_to_track(F, alg)
+        @test npaths(G, alg) == npaths(F, alg)
     end
 
     @testset "CompositionSystem" begin

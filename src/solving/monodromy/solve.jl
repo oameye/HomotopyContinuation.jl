@@ -518,6 +518,7 @@ function monodromy_solve_body!(
         end
     end
 
+    traced = p isa LinearSubspace && trace_conclusive(MS)
     return MonodromyResult(
         retcode,
         results,
@@ -527,7 +528,8 @@ function monodromy_solve_body!(
         MS.options.equivalence_classes,
         MS.options.duplicate_check,
         seed,
-        p isa LinearSubspace && trace_conclusive(MS) ? trace_colinearity(MS) : NaN,
+        traced,
+        traced ? trace_colinearity(MS) : 0.0,
     )
 end
 
@@ -550,7 +552,7 @@ solutions `sols` by monodromy techniques. This makes loops in the parameter
 space of `F` to find new solutions. If the parameters occur only *linearly* in
 `F`, a start pair `(x₀, p₀)` can be computed automatically; in this case `sols`
 and `p` can be omitted and the generated parameters can be obtained with
-[`parameters`](@ref) from the [`MonodromyResult`](@ref).
+[`base_point`](@ref) from the [`MonodromyResult`](@ref).
 
 With a [`LinearSubspace`](@ref) in place of `p` the system `[F(x); L(x)] = 0` is
 solved instead. To start from neither `sols` nor `L`, compute a witness set with
@@ -629,7 +631,7 @@ function solve(
         F::SystemLike, R::MonodromyResult, p_target::AbstractVector{<:Number},
         alg::Continuation = Continuation(), exec::E = Threaded(),
     )::Result where {E <: AbstractExecutor}
-    return solve(F, solutions(R), Vector(parameters(R)), p_target, alg, exec)
+    return solve(F, solutions(R), Vector(base_point(R)), p_target, alg, exec)
 end
 
 function solve(

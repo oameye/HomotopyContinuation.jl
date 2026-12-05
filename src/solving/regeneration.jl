@@ -32,7 +32,7 @@ end
 
 linear_subspace(W::WitnessPoints) = W.L
 linear_subspace_u(W::WitnessPoints) = W.Lᵤ
-points(W::WitnessPoints) = W.R
+solutions(W::WitnessPoints) = W.R
 codim(W::WitnessPoints)::Int = dim(W.L)
 dim(W::WitnessPoints)::Int = codim(W.L)
 degree(W::WitnessPoints)::Int = length(W.R)
@@ -705,7 +705,7 @@ function points_off_hypersurface!(
             state.tracker_options, state.endgame_options,
         )
     )
-    return manage_initial_points!(points(W), m)
+    return manage_initial_points!(solutions(W), m)
 end
 
 # The largest codimension has no next witness set, so its points off `H` are
@@ -790,7 +790,7 @@ function track_u_root(
     )::Vector{ComplexF64}
     track!(eg, FSVec{ComplexF64}(q0))
     pr = PathResult(eg; path_number = 0, start_solution = q0)
-    if is_success(pr) && is_finite(pr) && is_nonsingular(pr)
+    if is_nonsingular(pr)
         q = solution(pr)
         # sanity: q must be trackable slightly back from t = 0
         code = track!(
@@ -903,7 +903,7 @@ function is_contained(
     )::BitVector
     LX = linear_subspace(X)
     LY = linear_subspace(Y)
-    (isempty(points(Y)) || isempty(points(X))) && return falses(length(points(X)))
+    (isempty(solutions(Y)) || isempty(solutions(X))) && return falses(length(solutions(X)))
 
     m, n = size(F)
     cY = codim(LY)
@@ -911,7 +911,7 @@ function is_contained(
     # conditioned. Projectively they must annihilate `x` instead, so they are
     # drawn fresh per point and projected off it.
     A = geometry == Geometry.PROJECTIVE ? zeros(ComplexF64, 0, 0) : membership_matrix(LX, LY, rng)
-    Rs = geometry == Geometry.PROJECTIVE ? [randn(rng, ComplexF64, cY, n) for _ in points(X)] :
+    Rs = geometry == Geometry.PROJECTIVE ? [randn(rng, ComplexF64, cY, n) for _ in solutions(X)] :
         Matrix{ComplexF64}[]
     chart = geometry == Geometry.PROJECTIVE ? randn(rng, ComplexF64, n) : ComplexF64[]
     x0 = LA.normalize!(randn(rng, ComplexF64, n))
@@ -935,8 +935,8 @@ function is_contained(
     amb_buf = FSVec{ComplexF64}(zeros(ComplexF64, n))
     q_chart = zeros(ComplexF64, n)
 
-    out = falses(length(points(X)))
-    for (idx, x) in enumerate(points(X))
+    out = falses(length(solutions(X)))
+    for (idx, x) in enumerate(solutions(X))
         xc = ComplexF64.(x)
         evaluate!(y0, ev, FSVec{ComplexF64}(LA.norm(xc, Inf) .* x0), p_empty)
         evaluate!(y, ev, FSVec{ComplexF64}(xc), p_empty)
@@ -955,7 +955,7 @@ function is_contained(
         end
         set_subspaces!(Hom, LY, L_x)
         rad = max(atol, LA.norm(xc, Inf) * rtol)
-        for q0 in points(Y)
+        for q0 in solutions(Y)
             q = if geometry == Geometry.PROJECTIVE
                 copyto!(q_chart, q0)
                 on_chart!(q_chart, chart)
@@ -1183,8 +1183,10 @@ function remove_contained_points!(
                 keep[idx] || continue
                 membership(
                     p, out[j],
-                    Membership(; show_progress = false, seed = rand(rng, UInt32)),
-                    exec; atol = atol, rtol = rtol,
+                    Membership(;
+                        atol, rtol, show_progress = false, seed = rand(rng, UInt32),
+                    ),
+                    exec,
                 ) && (keep[idx] = false)
             end
         end

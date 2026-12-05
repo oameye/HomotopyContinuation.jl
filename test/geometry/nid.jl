@@ -36,7 +36,7 @@ decomposition_regeneration(; options...) = Regeneration(;
         @test sort(degree.(W); rev = true) == [8, 8, 2]
 
         dec = solve(W, Decomposition(; seed = 0x8a1f2c3d))
-        @test all(W -> is_irreducible(W) == Irreducibility.IRREDUCIBLE, dec)
+        @test all(W -> irreducibility(W) == Irreducibility.IRREDUCIBLE, dec)
 
         # sorting
         W = solve(
@@ -119,13 +119,10 @@ decomposition_regeneration(; options...) = Regeneration(;
         # number of components
         @test ncomponents(N3) == 11
         @test ncomponents(N3; dims = [1, 2]) == 3
-        @test ncomponents(N3, 1) == 2
-        @test n_components(N3) == 11
-        @test n_components(N3; dims = [1, 2]) == 3
-        @test n_components(N3, 1) == 2
+        @test ncomponents(N3; dims = [1]) == 2
         @test ncomponents(N3; dims = Int[]) == 0
         @test isempty(witness_sets(N3; dims = Int[]))
-        @test_throws TypeError witness_sets(N3; irreducibility = Irreducibility.IRREDUCIBLE)
+        @test_throws MethodError witness_sets(N3, 1)
 
         # max_codim = 1
         N4 = solve(

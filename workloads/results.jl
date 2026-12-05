@@ -11,7 +11,7 @@ function run(::Val{:recluster})
     @polyvar x y
     F = System([x^2 - y^2, x * y - 1]; variables = [x, y])
     r = solve(F, TotalDegree(; seed = SEED, show_progress = false), Serial())
-    return recluster(r; group_action = s -> ([-s[1], -s[2]],))
+    return recluster(r; group_actions = s -> ([-s[1], -s[2]],))
 end
 
 function run(::Val{:unique_points_group_action})
@@ -44,8 +44,8 @@ function run(::Val{:result_queries})
     r = solve_total_degree(CompileMode.INTERPRETED, Serial())
     p = first(path_results(r))
     return (
-        statistics(r), nsolutions(r), nreal(r), real_solutions(r), nonsingular(r),
-        singular(r), at_infinity(r), failed(r), ntracked(r), nresults(r),
+        statistics(r), nsolutions(r), nreal(r), real_solutions(r), results(r; singularity = Singularity.NONSINGULAR),
+        results(r; singularity = Singularity.SINGULAR), at_infinity(r), failed(r), npaths(r), nresults(r),
         solution(p), accuracy(p), residual(p), steps(p), winding_number(p),
         condition_jacobian(p), start_solution(p), path_number(p), multiplicity(p),
     )

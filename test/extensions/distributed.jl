@@ -8,7 +8,7 @@ using Serialization: serialize, deserialize
 function same_path_semantics(a, b)
     pa, pb = path_results(a), path_results(b)
     length(pa) == length(pb) || return false
-    ntracked(a) == ntracked(b) || return false
+    npaths(a) == npaths(b) || return false
     nsolutions(a) == nsolutions(b) || return false
     nfailed(a) == nfailed(b) || return false
     nat_infinity(a) == nat_infinity(b) || return false
@@ -19,7 +19,7 @@ function same_path_semantics(a, b)
             return false
         path_number(u) == path_number(v) || return false
         is_success(u) == is_success(v) || return false
-        is_finite(u) == is_finite(v) || return false
+        is_success(u) == is_success(v) || return false
         is_at_infinity(u) == is_at_infinity(v) || return false
         is_excess_solution(u) == is_excess_solution(v) || return false
         is_singular(u) == is_singular(v) || return false
@@ -100,16 +100,16 @@ include("../helpers/solution_sets.jl")
                 ),
                 DistributedExecutor(; batch_size = 1),
             )
-            @test 0 < ntracked(stopped) < ntracked(full)
+            @test 0 < npaths(stopped) < npaths(full)
             @test nfailed(stopped) == 0
-            @test length(path_results(stopped)) == ntracked(stopped)
+            @test length(path_results(stopped)) == npaths(stopped)
 
             for stop in (_ -> true, pr -> real(solution(pr)[1]) < 0)
                 alg = TotalDegree(;
                     seed = UInt32(99), show_progress = false, early_stop_callback = stop,
                 )
                 serial = solve(F, alg, Serial())
-                @test ntracked(serial) < ntracked(full)
+                @test npaths(serial) < npaths(full)
                 for exec in (
                         DistributedExecutor(),
                         DistributedExecutor(; batch_size = 1),
@@ -263,13 +263,13 @@ include("../helpers/solution_sets.jl")
             expected = membership(P, W, alg, Serial())
             L = rand_subspace(3; codim = 1)
             moved = solutions(solve(W, L, Witness(; seed = wseed, show_progress = false), Serial()))
-            trace = trace_test(W, Serial(); seed = wseed)
+            trace = trace_test(W, Witness(; seed = wseed), Serial())
             for exec in (DistributedExecutor(), DistributedExecutor(; batch_size = 1), lockstep)
                 @test membership(P, W, alg, exec) == expected
                 @test solutions(
                     solve(W, L, Witness(; seed = wseed, show_progress = false), exec),
                 ) == moved
-                @test isequal(trace_test(W, exec; seed = wseed), trace)
+                @test isequal(trace_test(W, Witness(; seed = wseed), exec), trace)
             end
         end
 
@@ -288,7 +288,6 @@ include("../helpers/solution_sets.jl")
             for exec in (DistributedExecutor(), DistributedExecutor(; batch_size = 1), lockstep)
                 r = solve(G, Monodromy(; opts...), exec)
                 @test return_code(r) == return_code(serial)
-                @test is_success(r) == is_success(serial)
                 @test is_heuristic_stop(r) == is_heuristic_stop(serial)
                 @test nsolutions(r) == 4
                 @test same_solution_set(solutions(serial), solutions(r))
@@ -312,12 +311,12 @@ include("../helpers/solution_sets.jl")
             Lq = rand_subspace(length(q0); dim = 1, through = q0)
             q_opts = (; seed = UInt32(99), show_progress = false)
             serial_q = solve(Q, [q0], Lq, Monodromy(; q_opts...), Serial())
-            @test nsolutions(serial_q) == 2 && is_success(serial_q)
+            @test nsolutions(serial_q) == 2 && return_code(serial_q) == MonodromyCode.SUCCESS
             for exec in (DistributedExecutor(), lockstep)
                 r = solve(Q, [q0], Lq, Monodromy(; q_opts...), exec)
                 @test nsolutions(r) == 2
-                @test is_success(r)
-                @test !isnan(trace(r)) && trace(r) < 1.0e-10
+                @test return_code(r) == MonodromyCode.SUCCESS
+                @test has_trace_test(r) && trace_residual(r) < 1.0e-10
             end
 
             # Two steps cannot complete a loop, so every loop fails: it maps its
@@ -349,7 +348,7 @@ include("../helpers/solution_sets.jl")
                 ),
                 DistributedExecutor(),
             )
-            @test !is_success(timed)
+            @test return_code(timed) != MonodromyCode.SUCCESS
             @test !is_heuristic_stop(timed)
             @test return_code(timed) == MonodromyCode.TIMEOUT
         end

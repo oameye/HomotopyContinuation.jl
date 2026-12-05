@@ -87,7 +87,7 @@ cluster_indices(r) = sort([sort([path_number(p) for p in g]) for g in clusters(r
         @test sort(length.(clusters(r))) == [1, 1, 1, 1]
 
         swap(v) = ([v[2], v[1]],)
-        rs = recluster(r; group_action = swap)
+        rs = recluster(r; group_actions = swap)
         @test sort(length.(clusters(rs))) == [1, 1, 2]
         @test all(==(1), multiplicity.(path_results(rs)))
 
@@ -105,7 +105,7 @@ cluster_indices(r) = sort([sort([path_number(p) for p in g]) for g in clusters(r
         @test length(cluster_of(rs, k)) == 1
 
         # Reapplying the same public action is idempotent.
-        twice = recluster(rs; group_action = swap)
+        twice = recluster(rs; group_actions = swap)
         @test sort(length.(clusters(twice))) == [1, 1, 2]
         @test all(==(1), multiplicity.(path_results(twice)))
     end
@@ -131,7 +131,7 @@ cluster_indices(r) = sort([sort([path_number(p) for p in g]) for g in clusters(r
                 F, Polyhedral(; seed = UInt32(trial), show_progress = false), Serial(),
             )
             prs = path_results(r)
-            @test ntracked(r) == sum(ms) * sum(ns)
+            @test npaths(r) == sum(ms) * sum(ns)
             @test count(is_success, prs) > 0
             for (atol, rtol) in (
                     (1.0e-14, sqrt(eps())), (1.0e-6, 0.0), (1.0e-10, 1.0e-8),
@@ -175,7 +175,7 @@ cluster_indices(r) = sort([sort([path_number(p) for p in g]) for g in clusters(r
         F = System([(x^4 - 1)^2 * (x - 3)]; variables = [x])
         r = solve(F, TotalDegree(; seed = UInt32(0x0b17), show_progress = false), Serial())
         @test nresults(r) == 5
-        ro = recluster(r; group_action = rot)
+        ro = recluster(r; group_actions = rot)
         @test sort(length.(clusters(ro))) == [1, 8]
         # Grouping an orbit leaves each root's multiplicity untouched.
         @test sort(multiplicity.(path_results(ro))) == [1; fill(2, 8)]
@@ -188,7 +188,7 @@ cluster_indices(r) = sort([sort([path_number(p) for p in g]) for g in clusters(r
         neg(v) = (-v,)
         G = System([(x^2 - 1)^2 * (x - 2), (y^2 - 1)^2 * (y - 2)])
         rg = solve(G, TotalDegree(; seed = UInt32(0x5a), show_progress = false), Serial())
-        @test ntracked(rg) == 25
+        @test npaths(rg) == 25
         @test nresults(rg) == 9
         for actions in ((swap,), (neg,), (swap, neg))
             rr = recluster(rg; group_actions = actions)
@@ -197,7 +197,7 @@ cluster_indices(r) = sort([sort([path_number(p) for p in g]) for g in clusters(r
                 ) == cluster_indices(recluster(rg; group_actions = actions, atol = 1.0e-6, rtol = 0.0))
         end
         # Swap orbits of {±1, 2}²: 3 diagonal points and 3 off-diagonal pairs.
-        @test length(clusters(recluster(rg; group_action = swap))) == 6
+        @test length(clusters(recluster(rg; group_actions = swap))) == 6
     end
 
     @testset "many endpoints, singular and regular" begin
@@ -205,7 +205,7 @@ cluster_indices(r) = sort([sort([path_number(p) for p in g]) for g in clusters(r
         # 4·3·3·3·2 = 216 paths onto 108 roots of multiplicity 2 each.
         F = System([(z[1]^2 - 1)^2, z[2]^3 - 1, z[3]^3 - 1, z[4]^3 - 1, z[5]^2 - 1])
         r = solve(F, TotalDegree(; seed = UInt32(0x99), show_progress = false))
-        @test ntracked(r) == 216
+        @test npaths(r) == 216
         @test all(is_success, path_results(r))
         @test nresults(r) == 108
         @test all(==(2), length.(clusters(r)))
@@ -230,12 +230,12 @@ cluster_indices(r) = sort([sort([path_number(p) for p in g]) for g in clusters(r
         @test sum(length, groups) == count(is_success, path_results(r))
         @test sort(length.(groups)) == [1, 3]
         @test map(first, groups) == results(r)
-        for i in 1:ntracked(r)
+        for i in 1:npaths(r)
             g = cluster_of(r, i)
             @test i in path_number.(g)
             @test all(j -> cluster_of(r, j) == g, path_number.(g))
         end
-        @test_throws BoundsError cluster_of(r, ntracked(r) + 1)
+        @test_throws BoundsError cluster_of(r, npaths(r) + 1)
         @test_throws BoundsError cluster_of(r, 0)
     end
 end

@@ -79,14 +79,16 @@ Naming the driver in `pids` is allowed.
 
 * `tasks_per_process = 0`: tasks each process runs. `0` means that process's
   `Threads.nthreads()`, which the driver cannot know in advance. Non-negative.
-* `batch_size = 0`: paths per batch. `0` picks a size from the path count, the
-  process count and the task count. Non-negative.
+* `batch_size = 0`: work items per message to a process, on every route: paths
+  for a solve, queries for [`membership`](@ref), loops for [`Monodromy`](@ref).
+  `0` picks a size from the item count, the process count and the task count;
+  monodromy generates its loops as solutions are found, so there the count is
+  unknown and `0` means 8. Non-negative.
 
-[`Monodromy`](@ref) is scheduled differently, since its work is generated as
-solutions are found: the calling process keeps the job queue, the deduplication
-and the trace test, and hands out loops. There `batch_size` is loops per message
-(`0` means 8) and two batches per task are in flight, which also bounds how many
-loops still run after a stopping criterion is met.
+[`Monodromy`](@ref) is scheduled differently: the calling process keeps the job
+queue, the deduplication and the trace test, and keeps two batches per task in
+flight, which also bounds how many loops still run after a stopping criterion is
+met.
 """
 struct DistributedExecutor <: AbstractExecutor
     pids::Vector{Int}

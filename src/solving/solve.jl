@@ -290,7 +290,7 @@ function solve(F::CloneableSystem, exec::E)::Result where {E <: AbstractExecutor
 end
 
 """
-    paths_to_track(F::System, alg = TotalDegree()) -> Int
+    npaths(F::System, alg = TotalDegree()) -> Int
 
 Number of paths [`solve`](@ref) would track for `F` under `alg`, without tracking
 any of them. Throws whatever `solve` would throw for input it cannot handle.
@@ -301,16 +301,16 @@ number, which is at most the total Bezout number and usually far below it.
 # Example
 ```julia
 @polyvar x y
-paths_to_track(System([x * y - 2, x^2 - 4]))                                # 4
-paths_to_track(System([x * y - 2, x^2 - 4]; variable_groups = [[x], [y]]))  # 2
+npaths(System([x * y - 2, x^2 - 4]))                                # 4
+npaths(System([x * y - 2, x^2 - 4]; variable_groups = [[x], [y]]))  # 2
 ```
 """
-paths_to_track(F::CloneableSystem, alg::TotalDegree = TotalDegree())::Int =
+npaths(F::CloneableSystem, alg::TotalDegree = TotalDegree())::Int =
     length(CommonSolve.init(F, without_progress(alg), Serial()).start_solutions)
 
 # The BKK bound of the prepared support, not a solve: building the start solutions
 # means a binomial solve per mixed cell and both trackers, all of it discarded.
-paths_to_track(F::Union{System, CompositionSystem}, alg::Polyhedral)::Int =
+npaths(F::Union{System, CompositionSystem}, alg::Polyhedral)::Int =
     with_polyhedral_system(F, alg) do G
     support_mixed_volume(polyhedral_support(G, alg))
 end
@@ -326,7 +326,7 @@ with `F`'s support. This is the number of paths
 An overdetermined `F` is squared up and a homogeneous one is put on an affine
 chart first, as [`Polyhedral`](@ref) does.
 """
-mixed_volume(F::System)::Int = paths_to_track(F, Polyhedral(; only_torus = true))
+mixed_volume(F::System)::Int = npaths(F, Polyhedral(; only_torus = true))
 
 """
     SemialgebraicSetsHCSolver(alg = TotalDegree(), exec = Threaded(); real_tol, compile)
@@ -418,6 +418,7 @@ function CommonSolve.init(
         exec::E = Threaded(),
     )::SolveCache{E} where {E <: AbstractExecutor}
     check_square_or_overdetermined(F)
+    check_no_subspace_coords(alg.coords, "A parameter homotopy")
     np = nparameters(F)
     np > 0 || throw(
         ArgumentError(
