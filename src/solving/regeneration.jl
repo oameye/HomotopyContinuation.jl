@@ -725,45 +725,38 @@ function intersect_with_hypersurface!(
     # representatives are comparable. Empty means the route is affine.
     chart = state.geometry == Geometry.PROJECTIVE ?
         randn(state.rng, ComplexF64, size(F₀)[2]) : ComplexF64[]
-    ntasks = wants_tasks(exec) && length(P_next) * d > 1 ? local_ntasks(exec) : 0
-    if state.geometry == Geometry.PROJECTIVE
-        run_intersection!(
-            X, P_next, roots, F₀, G₀, γ, chart, state.ℓ_coeffs, Val(Geometry.PROJECTIVE),
-            state.tracker_options, state.endgame_options, ntasks,
-        )
-    else
-        run_intersection!(
-            X, P_next, roots, F₀, G₀, γ, chart, state.ℓ_coeffs, Val(Geometry.AFFINE),
-            state.tracker_options, state.endgame_options, ntasks,
-        )
+    starts = Vector{ComplexF64}[
+        u_start_point(p, ζ, chart, state.ℓ_coeffs) for p in P_next for ζ in roots
+    ]
+    work = UWork(
+        StartTargetRoute(F₀, G₀, chart, γ), starts, state.tracker_options,
+        state.endgame_options,
+    )
+    endpoints = map_paths(
+        exec, WorkerPool{EndgameTracker}(), work, 1:length(starts), NoReport(), NoStop(),
+    )
+    for q in endpoints
+        isempty(q) || push!(X, q)
     end
     return nothing
 end
 
-# `ntasks == 0` runs serially. Both branches are concretely typed in the homotopy.
-function run_intersection!(
-        X::WitnessPoints, P::Vector{Vector{ComplexF64}}, roots::Vector{ComplexF64},
-        F₀::S1, G₀::S2, γ::ComplexF64, chart::Vector{ComplexF64},
-        ℓ_coeffs::Vector{Float64}, geometry::Val,
-        tracker_options::TrackerOptions, endgame_options::EndgameOptions,
-        ntasks::Int,
-    )::Nothing where {S1 <: System, S2 <: System}
-    if ntasks > 0
-        threaded_intersection!(
-            X, P, roots, F₀, G₀, γ, chart, ℓ_coeffs, geometry,
-            tracker_options, endgame_options, ntasks,
-        )
-    else
-        eg = endgame_tracker(
-            u_homotopy(
-                clone_system_evaluator(F₀), clone_system_evaluator(G₀), γ, chart, geometry,
-            ),
-            tracker_options, endgame_options,
-        )
-        serial_intersection!(X, P, roots, eg, chart, ℓ_coeffs)
-    end
-    return nothing
+# The u-homotopy: the straight line between the two sliced endpoint systems, on
+# the chart when the route is projective (both systems are homogeneous and one
+# row short of square there). Start `i` is one (point, root-of-unity) pair, and
+# every worker tracks the same homotopy with the same γ.
+struct UWork{R <: StartTargetRoute} <: PathWork{Vector{ComplexF64}}
+    route::R
+    starts::Vector{Vector{ComplexF64}}
+    tracker_options::TrackerOptions
+    endgame_options::EndgameOptions
 end
+
+path_worker(w::UWork)::EndgameTracker =
+    endgame_tracker(route_homotopy(w.route), w.tracker_options, w.endgame_options)
+
+(w::UWork)(eg::EndgameTracker, i::Int)::Vector{ComplexF64} =
+    track_u_root(eg, w.starts[i])
 
 function manage_initial_points!(P, m)
     P_next = P[m]
@@ -802,53 +795,6 @@ function u_start_point(
     return q0
 end
 
-function serial_intersection!(
-        X::WitnessPoints, P, roots, eg::EndgameTracker,
-        chart::Vector{ComplexF64}, ℓ_coeffs::Vector{Float64},
-    )
-    for p in P
-        for ζ in roots
-            q = track_u_root(eg, u_start_point(p, ζ, chart, ℓ_coeffs))
-            isempty(q) || push!(X, q)
-        end
-    end
-    return nothing
-end
-
-# Threaded variant: one task per (point, root) pair, each with its own
-# u-homotopy built from cloned evaluators (interpreter tapes are mutable, so
-# tasks must not share them). All tasks use the same γ, since they track paths
-# of the SAME homotopy. Endpoints are collected per job index and pushed in the
-# serial order.
-function threaded_intersection!(
-        X::WitnessPoints, P::Vector{Vector{ComplexF64}}, roots::Vector{ComplexF64},
-        F₀::S1, G₀::S2, γ::ComplexF64, chart::Vector{ComplexF64},
-        ℓ_coeffs::Vector{Float64}, geometry::Val,
-        tracker_options::TrackerOptions, endgame_options::EndgameOptions,
-        nt::Int,
-    )::Nothing where {S1 <: System, S2 <: System}
-    nroots = length(roots)
-    njobs = length(P) * nroots
-    results = [ComplexF64[] for _ in 1:njobs]
-    @tasks for k in 1:njobs
-        @set ntasks = nt
-        @local eg = endgame_tracker(
-            u_homotopy(
-                clone_system_evaluator(F₀), clone_system_evaluator(G₀),
-                γ, chart, geometry,
-            ),
-            tracker_options, endgame_options,
-        )
-        i, j = fldmod1(k, nroots)
-        q = track_u_root(eg, u_start_point(P[i], roots[j], chart, ℓ_coeffs))
-        isempty(q) || (results[k] = q)
-    end
-    for r in results
-        isempty(r) || push!(X, r)
-    end
-    return nothing
-end
-
 # Deform the start equation into `h`, moving from W's type-1 subspace to X's
 # type-2. Returns the two sliced ambient endpoint systems and the degree `d`.
 function u_homotopy_systems(
@@ -865,19 +811,6 @@ function u_homotopy_systems(
     G₀ = sliced_system([eqs; h], collect(vars), K, ComplexF64[], empty(vars), CompileMode.INTERPRETED)
     return F₀, G₀, d
 end
-
-# The u-homotopy. Projectively, both sliced endpoint systems are homogeneous and
-# one row short of square, and the chart row completes them. The `Val` keeps each
-# branch's homotopy type concrete instead of returning a union.
-u_homotopy(
-    F₀::SystemEvaluator, G₀::SystemEvaluator, γ::ComplexF64,
-    ::Vector{ComplexF64}, ::Val{Geometry.AFFINE},
-) = StraightLineHomotopy(F₀, G₀; γ = γ)
-
-u_homotopy(
-    F₀::SystemEvaluator, G₀::SystemEvaluator, γ::ComplexF64,
-    chart::Vector{ComplexF64}, ::Val{Geometry.PROJECTIVE},
-) = on_affine_chart(StraightLineHomotopy(F₀, G₀; γ = γ), copy(chart))
 
 # ── Membership within regeneration (structured subspace) ─────────────────────
 
