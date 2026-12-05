@@ -187,6 +187,103 @@ include("../helpers/solution_sets.jl")
         end
     end
 
+    @testset "a passing trace outranks the heuristic stop" begin
+        @polyvar z[1:3]
+        Q = System(
+            [z[1]^2 + 2z[2]^2 + 3z[3]^2 + z[1] * z[2] - 1];
+            variables = z,
+        )
+        W = solve(
+            Q,
+            Witness(
+                Monodromy(; show_progress = false);
+                dim = 2, seed = UInt32(99), show_progress = false,
+            ),
+            Serial(),
+        )
+        # The start set is complete, so the first generation finds nothing new and
+        # passes the trace; the heuristic fires at the same check.
+        algorithm = Monodromy(;
+            seed = UInt32(5), show_progress = false, max_loops_no_progress = 1,
+        )
+        for exec in (Serial(), Threaded())
+            r = solve(Q, solutions(W), linear_subspace(W), algorithm, exec)
+            @test return_code(r) == MonodromyCode.SUCCESS
+            @test nsolutions(r) == 2
+        end
+    end
+
+    @testset "a seeded run is the same on Serial and Threaded" begin
+        @polyvar x[1:3] a[1:3, 1:3] b[1:3]
+        q = [
+            x[1]^2 + 2x[2] * x[3] - 3x[3]^2 + x[1] * x[2],
+            2x[2]^2 - x[1] * x[3] + x[3]^2 + 3x[1]^2,
+            x[3]^2 + x[1] * x[2] - 2x[2]^2 + x[1]^2 * x[3],
+        ]
+        F = System(
+            [q[i] + sum(a[i, j] * x[j] for j in 1:3) + b[i] for i in 1:3];
+            variables = x, parameters = [vec(a); b],
+        )
+        algorithm = Monodromy(;
+            seed = UInt32(4242), show_progress = false, permutations = true,
+        )
+        serial = solve(F, algorithm, Serial())
+        @test nsolutions(serial) > 2
+        for exec in (Threaded(), Threaded(1))
+            r = solve(F, algorithm, exec)
+            @test return_code(r) == return_code(serial)
+            @test solutions(r) == solutions(serial)
+            @test permutations(r) == permutations(serial)
+        end
+
+        @polyvar z[1:3]
+        Q = System([z[1]^3 + 2z[2]^2 * z[3] + 3z[3]^3 + z[1] * z[2] - 1]; variables = z)
+        W = solve(
+            Q,
+            Witness(
+                Monodromy(; show_progress = false);
+                dim = 2, seed = UInt32(99), show_progress = false,
+            ),
+            Serial(),
+        )
+        L = linear_subspace(W)
+        start = solutions(W)[1:1]
+        sub = Monodromy(; seed = UInt32(8), show_progress = false)
+        serial_sub = solve(Q, start, L, sub, Serial())
+        threaded_sub = solve(Q, start, L, sub, Threaded())
+        @test return_code(threaded_sub) == return_code(serial_sub)
+        @test solutions(threaded_sub) == solutions(serial_sub)
+        @test trace_residual(threaded_sub) === trace_residual(serial_sub)
+    end
+
+    # An interrupt reaches a run only where it waits for its tasks, which a run on
+    # one thread never does.
+    Threads.nthreads() > 1 && @testset "an interrupt stops a threaded run promptly" begin
+        @var u[1:3]
+        parts = [dense_poly(u, 3; coeff_name = Symbol(:k, i)) for i in 1:3]
+        F = System(
+            [first(part) for part in parts];
+            variables = u, parameters = reduce(vcat, [last(part) for part in parts]),
+        )
+        solve(
+            F, Monodromy(; seed = UInt32(3), target_solutions_count = 4, show_progress = false),
+            Threaded(),
+        )
+        # Without the interrupt this runs until the timeout.
+        endless = Monodromy(;
+            seed = UInt32(3), show_progress = false, max_loops_no_progress = 10^6,
+            timeout = 60.0,
+        )
+        t₀ = time()
+        task = @async solve(F, endless, Threaded())
+        sleep(1.0)
+        @test !istaskdone(task)
+        istaskdone(task) || schedule(task, InterruptException(); error = true)
+        r = fetch(task)
+        @test return_code(r) == MonodromyCode.INTERRUPTED
+        @test time() - t₀ < 20
+    end
+
     @testset "Serial and Threaded recover the same four-sheeted fiber" begin
         @polyvar y[1:2] q[1:2]
         F = System(

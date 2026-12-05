@@ -2,7 +2,6 @@ module DistributedExt
 
 import Distributed
 import Serialization
-using Random: Random
 
 using HomotopyContinuation: HomotopyContinuation
 const HCN = HomotopyContinuation

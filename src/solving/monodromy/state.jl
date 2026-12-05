@@ -2,12 +2,6 @@
 # Loop data structure #
 #######################
 
-# A single unit of work: track the solution with index `id` around loop `loop_id`.
-struct LoopTrackingJob
-    id::Int
-    loop_id::Int
-end
-
 struct MonodromyLoop{P <: Union{LinearSubspace{ComplexF64}, Vector{ComplexF64}}}
     # p -> p₁ -> p₂ -> p (vector case, 3 segments)
     # p -> p₀₁ -> p₁ -> p₂ -> p (subspace case, 4 segments)
@@ -68,8 +62,9 @@ function trace_step(L::LinearSubspace, results::Vector{PathResult})::Float64
     return isodd(n) ? norms[(n + 1) ÷ 2] : 0.5 * (norms[n ÷ 2] + norms[n ÷ 2 + 1])
 end
 
-# A `LoopTrackingJob` made self-contained: everything a consumer needs beyond its
-# own `MonodromyWorkerState`. `id` and `loop_id` are echoed back in the result.
+# One unit of work, self-contained: track solution `id` around loop `loop_id`.
+# Everything a consumer needs beyond its own `MonodromyWorkerState`; `id` and
+# `loop_id` are echoed back in the result.
 struct MonodromyJob{P}
     id::Int
     loop_id::Int
@@ -82,11 +77,11 @@ struct MonodromyJob{P}
 end
 
 function MonodromyJob(
-        job::LoopTrackingJob, loop::MonodromyLoop{P}, res::PathResult,
+        id::Int, loop_id::Int, loop::MonodromyLoop{P}, res::PathResult,
         collect_trace::Bool,
     ) where {P}
     return MonodromyJob{P}(
-        job.id, job.loop_id, loop, solution(res), res.ω, res.μ,
+        id, loop_id, loop, solution(res), res.ω, res.μ,
         res.extended_precision_used, collect_trace,
     )
 end

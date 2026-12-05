@@ -2,9 +2,8 @@
 #
 # `duplicate_check = DuplicateCheck.CERTIFIED` accepts a monodromy endpoint only if it
 # certifies as a solution distinct from every one found so far. The accumulator
-# below is what core's `monodromy_certified_solutions` hands back, and it holds
-# one certification cache per task index, since every task certifies its own
-# candidates.
+# below is what core's `monodromy_certified_solutions` hands back. Core certifies
+# one candidate at a time, so it holds one certification cache.
 
 mutable struct MonodromyCertifiedSolutions{D <: DistinctCertifiedSolutions} <:
     AbstractCertifiedSolutions
@@ -13,12 +12,8 @@ mutable struct MonodromyCertifiedSolutions{D <: DistinctCertifiedSolutions} <:
     # on `distinct`; the parameters are empty for a parameter-free system.
     const parameters::Vector{ComplexF64}
     distinct::D
-    # One cache per task index, unassigned until that task certifies its first
-    # candidate. Sized to the task count before a threaded solve hands them out, so a
-    # task only ever reads and writes its own slot and needs no lock for it;
-    # `caches_lock` covers the sizing itself.
-    const caches::Vector{CertificationCache}
-    const caches_lock::ReentrantLock
+    # Scratch for the fixed system, so it survives `empty!`.
+    const cache::CertificationCache
 end
 
 function HomotopyContinuation.monodromy_certified_solutions(
@@ -26,13 +21,7 @@ function HomotopyContinuation.monodromy_certified_solutions(
     )
     alg = Certification(; max_precision, refine_solution, show_progress = false)
     distinct = DistinctCertifiedSolutions(F, p, alg)
-    return MonodromyCertifiedSolutions(
-        p, distinct,
-        # The accumulator's own cache serves the first task, so a serial run
-        # allocates none of its own. A cache is scratch for a fixed system, so
-        # the caches survive `empty!`.
-        initial_caches(distinct.cache), ReentrantLock(),
-    )
+    return MonodromyCertifiedSolutions(p, distinct, distinct.cache)
 end
 
 function Base.empty!(d::MonodromyCertifiedSolutions)
@@ -43,30 +32,6 @@ end
 Base.show(io::IO, d::MonodromyCertifiedSolutions) = print(
     io, "MonodromyCertifiedSolutions with ", length(d.distinct), " distinct solutions",
 )
-
-function initial_caches(first::CertificationCache)
-    caches = Vector{CertificationCache}(undef, Threads.nthreads())
-    caches[1] = first
-    return caches
-end
-
-function HomotopyContinuation.monodromy_size_caches!(
-        d::MonodromyCertifiedSolutions, ntasks::Int,
-    )
-    Base.@lock d.caches_lock begin
-        length(d.caches) < ntasks && resize!(d.caches, ntasks)
-    end
-    return nothing
-end
-
-function thread_cache(d::MonodromyCertifiedSolutions, tid::Int)::CertificationCache
-    tid <= length(d.caches) ||
-        HomotopyContinuation.monodromy_size_caches!(d, tid)
-    isassigned(d.caches, tid) && return d.caches[tid]
-    fresh = CertificationCache(d.distinct.system)
-    d.caches[tid] = fresh
-    return fresh
-end
 
 # The diagnostics of the certified midpoint, measured at that point rather than
 # carried over from the tracked endpoint they replace: one Newton update supplies
@@ -102,9 +67,9 @@ struct MonodromyCandidate{C <: AbstractSolutionCertificate} <: AbstractCertified
 end
 
 function HomotopyContinuation.monodromy_certify_candidate(
-        d::MonodromyCertifiedSolutions{D}, sol::Vector{ComplexF64}, tid::Int,
+        d::MonodromyCertifiedSolutions{D}, sol::Vector{ComplexF64},
     ) where {C, D <: DistinctCertifiedSolutions{<:System, C}}
-    cache = thread_cache(d, tid)
+    cache = d.cache
     status, representative, cert = certify_candidate!(d.distinct, sol, cache, 0)
     return MonodromyCandidate(status, representative, cert, cache)
 end

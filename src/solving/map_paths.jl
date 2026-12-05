@@ -1,11 +1,13 @@
-## One fan-out over path indices. Every executor runs the same claim loop, and the
-## Distributed extension ships index batches to that loop on other processes.
+## One fan-out over path indices, and one over a job queue that grows while it
+## runs. Every executor runs the same claim loops, and the Distributed extension
+## ships batches to them on other processes.
 
 """
     PathWork{R}
 
-A work unit of [`map_paths`](@ref): `path_worker(work)` makes the worker state one
-task runs on, and `work(state, i)` returns an `R` for index `i`. A unit whose
+A work unit of [`map_paths`](@ref) and [`map_queue!`](@ref): `path_worker(work)`
+makes the worker state one task runs on, and `work(state, i)` returns an `R` for
+index `i` of `map_paths`, or `work(state, job)` for a job of `map_queue!`. A unit whose
 workers share mutable data says so by returning `false` from
 `builds_independent_workers(work)`, and is run on one task.
 """
@@ -305,6 +307,173 @@ function claim_paths!(
         record_failure!(ledger, k)
         Threads.atomic_min!(stop_at, k)
         rethrow()
+    end
+    return nothing
+end
+
+# ── The growing queue ───────────────────────────────────────────────────────
+
+"""
+    map_queue!(exec, pool::WorkerPool, work, jobs::Vector, admit)
+    map_queue!(ntasks::Int, pool::WorkerPool, work, jobs::Vector, admit)
+
+Run `work(state, jobs[k])` for `k = 1, 2, …` while `jobs` grows. `admit(state, k, r)`
+sees the result `r` of position `k` once every position below it is admitted,
+never concurrently, with `state` the worker state of the task delivering it. It
+may `push!` new jobs onto `jobs`, and returning `true` stops the run at `k`.
+
+Positions are claimed in increasing order, and a task waits rather than stop
+while an admission below the end of `jobs` may still append to it. So the job
+sequence, every admission and the stop position are the same for every executor
+and task count; a result above the stop is computed at most and never admitted.
+
+`Serial()` and `Threaded(1)` run the loop inline, as does a `work` that cannot hand
+out independent states.
+"""
+map_queue!(::Serial, pool::WorkerPool, work::W, jobs::Vector{J}, admit::A) where {W, J, A} =
+    map_queue!(1, pool, work, jobs, admit)
+map_queue!(exec::Threaded, pool::WorkerPool, work::W, jobs::Vector{J}, admit::A) where {W, J, A} =
+    map_queue!(exec.ntasks, pool, work, jobs, admit)
+
+# The shared bookkeeping of a threaded queue, all of it guarded by `cond`.
+# `claimed` and `admitted` are positions, `stop_at` the smallest stop or failure
+# known, and `failed_at` the smallest position whose work or admission threw.
+mutable struct QueueLedger{R}
+    const cond::Threads.Condition
+    const results::Vector{R}
+    const done::Vector{Bool}
+    claimed::Int
+    admitted::Int
+    stop_at::Int
+    failed_at::Int
+    const failed::Vector{Task}
+end
+
+QueueLedger{R}() where {R} = QueueLedger{R}(
+    Threads.Condition(), R[], Bool[], 0, 0, typemax(Int), typemax(Int), Task[],
+)
+
+function map_queue!(
+        ntasks::Int, pool::WorkerPool, work::W, jobs::Vector{J}, admit::A,
+    )::Nothing where {R, W <: PathWork{R}, J, A}
+    return @lock pool.lock queue_locked!(ntasks, pool, work, jobs, admit)
+end
+
+function queue_locked!(
+        ntasks::Int, pool::WorkerPool, work::W, jobs::Vector{J}, admit::A,
+    )::Nothing where {R, W <: PathWork{R}, J, A}
+    nt = pool_ntasks(ntasks, work, ntasks)
+    grow!(pool, work, nt)
+    nt == 1 && return queue_inline!(pool.states[1], work, jobs, admit)
+
+    ledger = QueueLedger{R}()
+    tasks = Task[
+        Threads.@spawn(claim_jobs!(ledger, pool.states[t], work, jobs, admit))
+            for t in 1:nt
+    ]
+    wait_all(() -> stop_queue!(ledger, 0), tasks)
+    # A failure above the stop position is one the inline loop never reaches.
+    !isempty(ledger.failed) && ledger.failed_at <= ledger.stop_at &&
+        throw(TaskFailedException(only(ledger.failed)))
+    return nothing
+end
+
+function queue_inline!(
+        state::T, work::W, jobs::Vector{J}, admit::A,
+    )::Nothing where {T, W, J, A}
+    k = 0
+    while k < length(jobs)
+        k += 1
+        admit(state, k, work(state, jobs[k]))::Bool && break
+    end
+    return nothing
+end
+
+function stop_queue!(ledger::QueueLedger, k::Int)::Nothing
+    @lock ledger.cond begin
+        ledger.stop_at = min(ledger.stop_at, k)
+        notify(ledger.cond)
+    end
+    return nothing
+end
+
+# Called with `ledger.cond` held.
+function fail_queue!(ledger::QueueLedger, k::Int)::Nothing
+    if k < ledger.failed_at
+        ledger.failed_at = k
+        empty!(ledger.failed)
+        push!(ledger.failed, current_task())
+    end
+    ledger.stop_at = min(ledger.stop_at, k)
+    notify(ledger.cond)
+    return nothing
+end
+
+# A task waits while the end of `jobs` is claimed but an admission that may
+# append to it is outstanding. It ends once its next position lies at or above
+# the stop, or past the end of a fully admitted queue.
+function claim_jobs!(
+        ledger::QueueLedger{R}, state::T, work::W, jobs::Vector{J}, admit::A,
+    )::Nothing where {R, T, W, J, A}
+    k = 0
+    try
+        while true
+            lock(ledger.cond)
+            try
+                while ledger.claimed < ledger.stop_at - 1 &&
+                        ledger.claimed == length(jobs) && ledger.admitted < length(jobs)
+                    wait(ledger.cond)
+                end
+                (ledger.claimed >= ledger.stop_at - 1 || ledger.claimed == length(jobs)) &&
+                    return nothing
+                ledger.claimed += 1
+                k = ledger.claimed
+            finally
+                unlock(ledger.cond)
+            end
+            r = work(state, @lock(ledger.cond, jobs[k]))
+            @lock ledger.cond deliver!(ledger, state, jobs, admit, k, r)
+        end
+    catch
+        @lock ledger.cond fail_queue!(ledger, k)
+        rethrow()
+    end
+    return nothing
+end
+
+# Store result `k` and admit every position that is now next in order. Called with
+# `ledger.cond` held; an admission that throws fails the queue at its position.
+function deliver!(
+        ledger::QueueLedger{R}, state::T, jobs::Vector{J}, admit::A, k::Int, r::R,
+    )::Nothing where {R, T, J, A}
+    while length(ledger.done) < length(jobs)
+        push!(ledger.done, false)
+    end
+    length(ledger.results) < length(jobs) && resize!(ledger.results, length(jobs))
+    ledger.results[k] = r
+    ledger.done[k] = true
+    queued = length(jobs)
+    # An admission may append to `jobs`; positions past `done` are not done yet.
+    while ledger.admitted < min(ledger.stop_at, length(ledger.done)) &&
+            ledger.done[ledger.admitted + 1]
+        a = ledger.admitted + 1
+        ledger.admitted = a
+        stop = try
+            admit(state, a, ledger.results[a])::Bool
+        catch
+            fail_queue!(ledger, a)
+            rethrow()
+        end
+        stop && (ledger.stop_at = min(ledger.stop_at, a))
+    end
+    # A waiting task needs a new job, the end of the queue or a stop. This task
+    # claims again itself, so one new job wakes one waiter at most.
+    if ledger.admitted >= min(ledger.stop_at, length(jobs))
+        notify(ledger.cond)
+    elseif length(jobs) == queued + 1
+        notify(ledger.cond; all = false)
+    elseif length(jobs) > queued
+        notify(ledger.cond)
     end
     return nothing
 end

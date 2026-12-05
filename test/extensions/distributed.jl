@@ -290,7 +290,8 @@ include("../helpers/solution_sets.jl")
                 @test return_code(r) == return_code(serial)
                 @test is_heuristic_stop(r) == is_heuristic_stop(serial)
                 @test nsolutions(r) == 4
-                @test same_solution_set(solutions(serial), solutions(r))
+                # Rounds are admitted in job order, so the run is the serial one.
+                @test solutions(r) == solutions(serial)
             end
 
             rperm = solve(
@@ -299,6 +300,9 @@ include("../helpers/solution_sets.jl")
                 DistributedExecutor(),
             )
             perm = permutations(rperm)
+            @test perm == permutations(
+                solve(G, Monodromy(; permutations = true, opts...), Serial()),
+            )
             @test size(perm, 1) == 4
             for k in axes(perm, 2)
                 @test sort(perm[:, k]) == [1, 2, 3, 4]
@@ -317,6 +321,8 @@ include("../helpers/solution_sets.jl")
                 @test nsolutions(r) == 2
                 @test return_code(r) == MonodromyCode.SUCCESS
                 @test has_trace_test(r) && trace_residual(r) < 1.0e-10
+                @test solutions(r) == solutions(serial_q)
+                @test trace_residual(r) === trace_residual(serial_q)
             end
 
             # Two steps cannot complete a loop, so every loop fails: it maps its
@@ -440,6 +446,34 @@ include("../helpers/solution_sets.jl")
             end
             @test err isa ArgumentError
             @test occursin("length", err.msg)
+        end
+
+        @testset "a lost process ends a monodromy run with an error" begin
+            lost = addprocs(2; exeflags = ["--project=$(Base.active_project())"])
+            try
+                remotecall_eval(Main, lost, :(using HomotopyContinuation))
+                @var u[1:3]
+                parts = [dense_poly(u, 3; coeff_name = Symbol(:k, i)) for i in 1:3]
+                G = System(
+                    [first(part) for part in parts];
+                    variables = u,
+                    parameters = reduce(vcat, [last(part) for part in parts]),
+                )
+                # Without the lost process this runs until the timeout.
+                endless = Monodromy(;
+                    seed = UInt32(3), show_progress = false,
+                    max_loops_no_progress = 10^6, timeout = 120.0,
+                )
+                task = @async solve(G, endless, DistributedExecutor(lost))
+                sleep(10.0)
+                @test !istaskdone(task)
+                Distributed.remotecall(exit, last(lost))
+                @test timedwait(() -> istaskdone(task), 60.0) == :ok
+                @test istaskfailed(task)
+                @test task.exception isa Distributed.ProcessExitedException
+            finally
+                rmprocs(filter(in(workers()), lost))
+            end
         end
     finally
         rmprocs(pids)

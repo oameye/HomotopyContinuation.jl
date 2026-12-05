@@ -175,12 +175,24 @@ function track_start!(
 end
 
 """
+    LoopWork{B}
+
+The [`PathWork`](@ref) of monodromy: a job tracks its solution around its loop
+and returns a [`MonodromyJobResult`](@ref) whose trace columns are left for the
+admitting task to fold in. `builder()` makes a worker.
+"""
+struct LoopWork{B} <: PathWork{MonodromyJobResult}
+    builder::B
+end
+
+"""
     MonodromySolver
 
-Shared state of a monodromy computation: the worker states (index 1 is the
-serial worker; threaded runs grow the vector lazily via `builder`), the loop
-list, the deduplication structure with its lock, options, statistics and the
-trace matrix for the trace test.
+Shared state of a monodromy computation: the work that builds and runs loop
+trackers, the worker pool they are tracked on (its first state also validates new
+endpoints), the loop list, the
+deduplication structure, options, statistics and the trace matrix for the trace
+test. Only the admitting task writes it.
 """
 mutable struct MonodromySolver{
         P, B, UP <: UniquePoints, MO <: MonodromyOptions,
@@ -188,11 +200,10 @@ mutable struct MonodromySolver{
     }
     # Mutable: `loops`, `statistics` and the two trace counters are reset
     # between solves; all other fields are const.
-    const workers::Vector{MonodromyWorkerState{P}}
-    const builder::B                                  # callable () -> MonodromyWorkerState{P}
+    const work::LoopWork{B}
+    const pool::WorkerPool{MonodromyWorkerState{P}}
     loops::Vector{MonodromyLoop{P}}
     const unique_points::UP
-    const unique_points_lock::ReentrantLock
     # `NoCertifiedSolutions` under `DuplicateCheck.HEURISTIC`, else the
     # certification package's accumulator of certified-distinct solutions.
     const certified_solutions::CS
@@ -203,12 +214,10 @@ mutable struct MonodromySolver{
     # make this work for the one/two variable cases: an (n + 1) × 3 matrix.
     const trace::Matrix{ComplexF64}
     # Paths that reached the halfway subspace and summed into `trace`, and paths
-    # that were asked to but lost a segment on the way. Both are written under
-    # `trace_lock`. A nonzero `trace_dropped` makes the trace a statement about
+    # that were asked to but lost a segment on the way. A nonzero `trace_dropped` makes the trace a statement about
     # the tracking rather than about the witness set.
     trace_paths::Int
     trace_dropped::Int
-    const trace_lock::ReentrantLock
 end
 
 # The two duplicate-check policies as solver types: `HeuristicMonodromySolver`
@@ -268,18 +277,16 @@ function monodromy_solver_from_builder(
     )
     trace = zeros(ComplexF64, n + 1, 3)
     return MonodromySolver(
-        [worker],
-        builder,
+        LoopWork(builder),
+        WorkerPool([worker]),
         MonodromyLoop{P}[],
         unique_points,
-        ReentrantLock(),
         certified_solutions,
         options,
         MonodromyStatistics(),
         trace,
         0,
         0,
-        ReentrantLock(),
     )
 end
 
@@ -520,7 +527,7 @@ function add_loop!(
         MS::MonodromySolver, rng::Random.AbstractRNG,
         results::Vector{PathResult},
     )
-    base = MS.workers[1].base
+    base = MS.pool.states[1].base
     push!(
         MS.loops,
         MonodromyLoop(
@@ -539,10 +546,6 @@ nloops(MS::MonodromySolver)::Int = length(MS.loops)
 reset_certified!(::HeuristicMonodromySolver) = nothing
 reset_certified!(MS::CertifiedMonodromySolver) =
     (empty!(MS.certified_solutions); nothing)
-
-size_certified_caches!(::HeuristicMonodromySolver, ::Int) = nothing
-size_certified_caches!(MS::CertifiedMonodromySolver, ntasks::Int) =
-    monodromy_size_caches!(MS.certified_solutions, ntasks)
 
 function reset_loops!(MS::MonodromySolver)
     empty!(MS.loops)
@@ -591,39 +594,14 @@ contracts to the same solution.
 uniqueness_rtol(res::PathResult)::Float64 =
     clamp(0.25 * inv(res.ω)^2, 1.0e-14, max(1.0e-14, sqrt(res.accuracy)))
 
-# Trace-test columns of one loop, for a consumer with no solver at hand: empty
-# unless the loop reached its halfway subspace. A collected trace always has the
+# Trace-test columns of one tracked loop, which the admitting task folds into the
+# solver in job order: empty unless the loop reached its halfway subspace. A collected trace always has the
 # three columns the test sums over, so `isempty` is unambiguous.
 mutable struct TraceColumns
     columns::Matrix{ComplexF64}
 end
 
 TraceColumns() = TraceColumns(Matrix{ComplexF64}(undef, 0, 0))
-
-function accumulate_trace!(
-        MS::MonodromySolver, x₀::Vector{ComplexF64}, x₀₁::Vector{ComplexF64},
-        x₁::Vector{ComplexF64},
-    )::Nothing
-    Base.@lock MS.trace_lock begin
-        for i in eachindex(x₀)
-            MS.trace[i, 1] += x₀[i]
-            MS.trace[i, 2] += x₀₁[i]
-            MS.trace[i, 3] += x₁[i]
-        end
-        MS.trace_paths += 1
-    end
-    return nothing
-end
-
-# A path asked for trace columns that never reached the halfway subspace.
-function count_trace_dropped!(MS::MonodromySolver)::Nothing
-    Base.@lock MS.trace_lock (MS.trace_dropped += 1)
-    return nothing
-end
-
-# The driver counts for a `TraceColumns` sink: the worker returning it is a
-# separate process and holds no solver.
-count_trace_dropped!(::TraceColumns)::Nothing = nothing
 
 function accumulate_trace!(
         sink::TraceColumns, x₀::Vector{ComplexF64}, x₀₁::Vector{ComplexF64},
@@ -633,46 +611,38 @@ function accumulate_trace!(
     return nothing
 end
 
+# A path asked for trace columns that never reached the halfway subspace.
+function count_trace_dropped!(MS::MonodromySolver)::Nothing
+    MS.trace_dropped += 1
+    return nothing
+end
+
 # Fold columns collected elsewhere into the solver's trace matrix.
 function accumulate_trace!(MS::MonodromySolver, columns::Matrix{ComplexF64})::Nothing
-    Base.@lock MS.trace_lock begin
-        for j in 1:3, i in axes(columns, 1)
-            MS.trace[i, j] += columns[i, j]
-        end
-        MS.trace_paths += 1
+    for j in 1:3, i in axes(columns, 1)
+        MS.trace[i, j] += columns[i, j]
     end
+    MS.trace_paths += 1
     return nothing
 end
 
 """
-    track_loop!(ws, loop::MonodromyLoop, res::PathResult, collect_trace, MS)
-    track_loop!(ws, loop, x, ω, μ, extended_precision, collect_trace, trace_sink)
+    track_loop!(ws, loop, x, ω, μ, extended_precision, collect_trace, sink::TraceColumns)
 
-Track the solution of `res` (or the point `x` with certificates `ω`, `μ`,
-`extended_precision`) around the monodromy loop `loop`. Middle segments run the
-raw inner tracker warm-started with those certificates; the final segment back
-to the base parameters runs the full endgame tracker and produces the returned
-[`PathResult`](@ref). If a segment fails, the returned `PathResult` is the
-tracker's at the failure and carries its failing code. When
-`collect_trace` (subspace loops only), the segment chain goes through the
-halfway subspace `p₀₁` and the column sums go to `trace_sink`, either a
-[`MonodromySolver`](@ref) or a [`TraceColumns`](@ref).
+Track the point `x` with certificates `ω`, `μ`, `extended_precision` around the
+monodromy loop `loop`. Middle segments run the raw inner tracker warm-started
+with those certificates; the final segment back to the base parameters runs the
+full endgame tracker and produces the returned [`PathResult`](@ref). If a
+segment fails, the returned `PathResult` is the tracker's at the failure and
+carries its failing code. When `collect_trace` (subspace loops only), the
+segment chain goes through the halfway subspace `p₀₁` and the three trace
+columns go to `sink`, which stays empty when a segment before `p₁` fails.
 """
-function track_loop!(
-        ws::MonodromyWorkerState, loop::MonodromyLoop{P}, res::PathResult,
-        collect_trace::Bool, MS::MonodromySolver,
-    )::PathResult where {P}
-    return track_loop!(
-        ws, loop, solution(res), res.ω, res.μ, res.extended_precision_used,
-        collect_trace, MS,
-    )
-end
-
 function track_loop!(
         ws::MonodromyWorkerState, loop::MonodromyLoop{P},
         x_start::Vector{ComplexF64}, ω::Float64, μ::Float64,
-        extended_precision::Bool, collect_trace::Bool, trace_sink::TS,
-    )::PathResult where {P, TS}
+        extended_precision::Bool, collect_trace::Bool, sink::TraceColumns,
+    )::PathResult where {P}
     tr = ws.tracker.tracker
     x = ws.x_buffer
     copyto!(x, x_start)
@@ -683,18 +653,14 @@ function track_loop!(
     if P === LinearSubspace{ComplexF64} && collect_trace
         x₀ = copy(x)
         set_loop_segment!(ws, loop, 1)   # p → p₀₁
-        if !track_middle_segment!(ws, ω, μ, extended_precision)
-            count_trace_dropped!(trace_sink)
+        track_middle_segment!(ws, ω, μ, extended_precision) ||
             return PathResult(tr; start_solution = x_start)
-        end
         x₀₁ = copy(x)
         set_loop_segment!(ws, loop, 2)   # p₀₁ → p₁
-        if !track_middle_segment!(ws, tr.state.ω, tr.state.μ, tr.state.extended_prec)
-            count_trace_dropped!(trace_sink)
+        track_middle_segment!(ws, tr.state.ω, tr.state.μ, tr.state.extended_prec) ||
             return PathResult(tr; start_solution = x_start)
-        end
         x₁ = copy(x)
-        accumulate_trace!(trace_sink, x₀, x₀₁, x₁)
+        accumulate_trace!(sink, x₀, x₀₁, x₁)
     else
         # p → p₁ directly (the halfway point is skipped without trace).
         retarget!(ws, loop.p, loop.p₁)
