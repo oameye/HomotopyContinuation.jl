@@ -36,8 +36,12 @@ struct NewtonCorrector
     x_ext::FSVec{ComplexDF64}
 end
 
+@inline function newton_convergence_h(a::Float64)::Float64
+    return 2a * (sqrt(4a^2 + 1) - 2a)
+end
+
 function NewtonCorrector(a::Float64, n::Int, m::Int)
-    h_a = 2a * (sqrt(4a^2 + 1) - 2a)
+    h_a = newton_convergence_h(a)
     sqrt_1m2ha = sqrt(1.0 - 2.0 * h_a)
     return NewtonCorrector(
         a, h_a, sqrt_1m2ha,
@@ -49,6 +53,32 @@ end
 
 const NEWTON_MAX_ITERS = 11
 
+# `H(x, t)` into `NC.r`, evaluated in double-double precision if `extended`.
+@inline function evaluate_residual!(
+        NC::NewtonCorrector, H::HomotopyEvaluator, x::FSVec{ComplexF64}, t::ComplexF64,
+        extended::Bool,
+    )::Nothing
+    if extended
+        copy_df64!(NC.x_ext, x)
+        evaluate!(NC.r, H, NC.x_ext, t)
+    else
+        evaluate!(NC.r, H, x, t)
+    end
+    return nothing
+end
+
+# The Jacobian of `H` at `(x, t)` into `J` and `H(x, t)` into `NC.r`, the latter
+# re-evaluated in double-double precision if `extended`.
+@inline function linearize!(
+        NC::NewtonCorrector, H::HomotopyEvaluator, x::FSVec{ComplexF64}, t::ComplexF64,
+        J::Jacobian, extended::Bool,
+    )::Nothing
+    evaluate_and_jacobian!(NC.r, J.workspace.A, H, x, t)
+    updated!(J)
+    extended && evaluate_residual!(NC, H, x, t, true)
+    return nothing
+end
+
 @inline function mixed_refine!(
         Δx::FSVec{ComplexF64},
         J::Jacobian,
@@ -57,10 +87,10 @@ const NEWTON_MAX_ITERS = 11
         tol::Float64,
         max_iters::Int = 3,
     )::Float64
-    δ = mixed_precision_iterative_refinement!(Δx, J.workspace, r, norm)
+    δ = refinement_step!(Δx, J.workspace, r, norm, true)
     for _ in 2:max_iters
         (!isfinite(δ) || δ <= tol) && return δ
-        δ′ = mixed_precision_iterative_refinement!(Δx, J.workspace, r, norm)
+        δ′ = refinement_step!(Δx, J.workspace, r, norm, true)
         if δ′ <= tol
             return δ′
         end
@@ -70,16 +100,6 @@ const NEWTON_MAX_ITERS = 11
         δ = δ′
     end
     return δ
-end
-
-@inline function copy_df64!(
-        dst::FSVec{ComplexDF64},
-        src::FSVec{ComplexF64},
-    )::Nothing
-    @inbounds for i in eachindex(dst, src)
-        dst[i] = ComplexDF64(src[i])
-    end
-    return nothing
 end
 
 function extended_prec_refinement_step!(
@@ -92,11 +112,7 @@ function extended_prec_refinement_step!(
         norm::WeightedNorm,
         simple_newton_step::Bool,
     )::Float64
-    evaluate_and_jacobian!(NC.r, J.workspace.A, H, x, t)
-    updated!(J)
-
-    copy_df64!(NC.x_ext, x)
-    evaluate!(NC.r, H, NC.x_ext, t)
+    linearize!(NC, H, x, t, J, true)
     LA.ldiv!(NC.Δx, J, NC.r, norm)
     mixed_refine!(NC.Δx, J, NC.r, norm, 1.0e-8)
 
@@ -105,8 +121,7 @@ function extended_prec_refinement_step!(
     end
 
     if simple_newton_step
-        copy_df64!(NC.x_ext, x̄)
-        evaluate!(NC.r, H, NC.x_ext, t)
+        evaluate_residual!(NC, H, x̄, t, true)
         LA.ldiv!(NC.Δx, J, NC.r, norm)
     end
 
@@ -155,14 +170,7 @@ function newton!(
     ā = a
 
     for k in 0:(NEWTON_MAX_ITERS - 1)
-        # Evaluate H(x̄, t) and Jacobian
-        evaluate_and_jacobian!(r, J.workspace.A, H, x̄, t)
-        updated!(J)
-
-        if extended_precision
-            copy_df64!(NC.x_ext, x̄)
-            evaluate!(r, H, NC.x_ext, t)
-        end
+        linearize!(NC, H, x̄, t, J, extended_precision)
 
         # Solve J * Δx = r
         LA.ldiv!(Δx, J, r, norm)
@@ -225,8 +233,7 @@ function newton!(
             if extended_precision
                 LA.ldiv!(Δx, J, r, norm)
                 μ_low = weighted_norm(Δx, norm)
-                copy_df64!(NC.x_ext, x̄)
-                evaluate!(r, H, NC.x_ext, t)
+                evaluate_residual!(NC, H, x̄, t, true)
             end
             LA.ldiv!(Δx, J, r)
             if extended_precision
@@ -259,14 +266,8 @@ function newton!(
             end
 
             # Update μ
-            if norm_Δx_next > 2.0 * μ && extended_precision
-                copy_df64!(NC.x_ext, x̄)
-                evaluate!(r, H, NC.x_ext, t)
-                LA.ldiv!(Δx, J, r, norm)
-                μ = weighted_norm(Δx, norm)
-            elseif norm_Δx_next > 2.0 * μ || accurate_μ
-                # Recompute from fresh residual
-                evaluate!(r, H, x̄, t)
+            if norm_Δx_next > 2.0 * μ || accurate_μ
+                evaluate_residual!(NC, H, x̄, t, extended_precision && norm_Δx_next > 2.0 * μ)
                 LA.ldiv!(Δx, J, r, norm)
                 μ = weighted_norm(Δx, norm)
             else
@@ -332,12 +333,7 @@ function init_newton!(
     r = NC.r
 
     # First Newton step from x₀ to get initial residual size
-    evaluate_and_jacobian!(r, J.workspace.A, H, x₀, t)
-    updated!(J)
-    if extended_precision
-        copy_df64!(NC.x_ext, x₀)
-        evaluate!(r, H, NC.x_ext, t)
-    end
+    linearize!(NC, H, x₀, t, J, extended_precision)
     LA.ldiv!(Δx, J, r, norm)
     v = weighted_norm(Δx, norm) + eps()
 
@@ -358,12 +354,7 @@ function init_newton!(
         end
 
         # First step from perturbed point
-        evaluate_and_jacobian!(r, J.workspace.A, H, x̄, t)
-        updated!(J)
-        if extended_precision
-            copy_df64!(NC.x_ext, x̄)
-            evaluate!(r, H, NC.x_ext, t)
-        end
+        linearize!(NC, H, x̄, t, J, extended_precision)
         LA.ldiv!(Δx, J, r, norm)
         norm_Δx₀ = weighted_norm(Δx, norm)
 
@@ -379,12 +370,7 @@ function init_newton!(
 
         # Second step: evaluate residual only at x̄, reuse Jacobian from first step
         # (the Jacobian changes slowly for small corrections)
-        if extended_precision
-            copy_df64!(NC.x_ext, x̄)
-            evaluate!(r, H, NC.x_ext, t)
-        else
-            evaluate!(r, H, x̄, t)
-        end
+        evaluate_residual!(NC, H, x̄, t, extended_precision)
         LA.ldiv!(Δx, J, r, norm)
         norm_Δx₁ = weighted_norm(Δx, norm) + eps()  # prevent zero-division in ω estimate
 

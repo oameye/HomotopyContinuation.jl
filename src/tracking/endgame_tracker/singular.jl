@@ -27,34 +27,7 @@ function add_sample!(eg::EndgameTracker, idx::Int)::Nothing
         state.samples[slot].data[2, i] = μ_s * tracker.predictor.tx3.data[2, i]
     end
     state.sample_times[slot] = s
-    state.sample_conds[slot] = scaled_cond(
-        tracker.state.jacobian.workspace,
-        state.unit_scaling,
-        state.col_scaling,
-    )
-    return nothing
-end
-
-function cubic_hermite!(
-        x_hat::FSVec{ComplexF64},
-        ty0::TaylorVector{2, ComplexF64}, s0::Float64,
-        ty1::TaylorVector{2, ComplexF64}, s1::Float64,
-        s_target::Float64,
-    )::Nothing
-    n = length(x_hat)
-    s = (s_target - s0) / (s1 - s0)
-    h00 = (1.0 + 2.0 * s) * (1.0 - s)^2
-    h10 = (s_target - s0) * (1.0 - s)^2
-    h01 = s^2 * (3.0 - 2.0 * s)
-    h11 = (s_target - s0) * s * (s - 1.0)
-
-    @inbounds for i in 1:n
-        y0 = ty0.data[1, i]
-        dy0 = ty0.data[2, i]
-        y1 = ty1.data[1, i]
-        dy1 = ty1.data[2, i]
-        x_hat[i] = h00 * y0 + h10 * dy0 + h01 * y1 + h11 * dy1
-    end
+    state.sample_conds[slot] = scaled_cond(tracker.state.jacobian.workspace, state.col_scaling)
     return nothing
 end
 
@@ -66,8 +39,8 @@ function predict_endpoint!(eg::EndgameTracker)::Float64
     if state.singular_steps == 2
         cubic_hermite!(
             state.prediction,
-            state.samples[1], state.sample_times[1],
-            state.samples[2], state.sample_times[2],
+            state.samples[1], state.sample_times[1], 1.0,
+            state.samples[2], state.sample_times[2], 1.0,
             0.0,
         )
     end
@@ -78,8 +51,8 @@ function predict_endpoint!(eg::EndgameTracker)::Float64
     # Compute new prediction from samples[2] and samples[3]
     cubic_hermite!(
         state.prediction,
-        state.samples[2], state.sample_times[2],
-        state.samples[3], state.sample_times[3],
+        state.samples[2], state.sample_times[2], 1.0,
+        state.samples[3], state.sample_times[3], 1.0,
         0.0,
     )
 
@@ -127,8 +100,8 @@ function predict_and_finalize!(eg::EndgameTracker, max_steps::Bool)::Nothing
         state.solution, complex(0.0),
     )
     updated!(ws)
-    κ_0 = scaled_cond(ws, state.unit_scaling, state.col_scaling)
-    J0_norm = row_scaled_inf_norm_matrix(ws, state.unit_scaling)
+    κ_0 = scaled_cond(ws, state.col_scaling)
+    J0_norm = inf_norm_matrix(ws.A, unit_weight)
 
     # Acceptance criteria for singular endpoint prediction
     accepted = state.accuracy < opts.singular_min_accuracy && (
@@ -168,13 +141,7 @@ function singular_endgame_step!(eg::EndgameTracker)::Nothing
 
     # Track inner tracker to next geometric point via lightweight segment reinit
     # (preserves x, counters, norm, Jacobian, last_steps_failed)
-    reinit!(tracker.state.segment, complex(t_current), complex(t_new))
-    tracker.state.code = TrackerCode.TRACKING
-    tracker.state.Δs_prev = 0.0
-    Δs = compute_initial_stepsize(
-        tracker.state, tracker.predictor, tracker.options, tracker.constants,
-    )
-    propose_step!(tracker.state.segment, Δs)
+    resume_from!(tracker, complex(t_current), complex(t_new))
 
     while tracker.state.code == TrackerCode.TRACKING
         step!(tracker)

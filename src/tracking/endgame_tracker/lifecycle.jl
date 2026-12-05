@@ -142,7 +142,7 @@ function tracking_stopped!(eg::EndgameTracker)::Nothing
 
         updated!(ws)
         factorize!(ws)
-        state.cond = scaled_cond(ws, state.unit_scaling, state.col_scaling)
+        state.cond = scaled_cond(ws, state.col_scaling)
         if state.cond > opts.sing_cond || state.accuracy > opts.sing_accuracy
             state.singular = true
         end

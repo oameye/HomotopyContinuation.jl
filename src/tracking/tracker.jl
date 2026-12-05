@@ -84,10 +84,8 @@ end
 
 function TrackerConstants(opts::TrackerOptions)
     a = opts.a
-    h_a = 2a * (sqrt(4a^2 + 1) - 2a)
-    step_a = opts.β_a * a
-    h_step = 2step_a * (sqrt(4step_a^2 + 1) - 2step_a)
-    return TrackerConstants(a^3 * h_a, sqrt(1 + 2 * h_step) - 1)
+    h_step = newton_convergence_h(opts.β_a * a)
+    return TrackerConstants(a^3 * newton_convergence_h(a), sqrt(1 + 2 * h_step) - 1)
 end
 
 """
@@ -164,14 +162,6 @@ function Tracker(
         options,
         TrackerConstants(options),
     )
-end
-
-# ---------------------------------------------------------------------------
-# Convergence helper
-# ---------------------------------------------------------------------------
-
-@inline function newton_convergence_h(a::Float64)::Float64
-    return 2a * (sqrt(4a^2 + 1) - 2a)
 end
 
 # ---------------------------------------------------------------------------
@@ -566,11 +556,7 @@ function init!(
     end
 
     # Initialize predictor (evaluate Jacobian + Taylor coefficients)
-    evaluate_and_jacobian!(
-        tracker.corrector.r, state.jacobian.workspace.A,
-        tracker.homotopy, state.x, t₁,
-    )
-    updated!(state.jacobian)
+    linearize!(tracker.corrector, tracker.homotopy, state.x, t₁, state.jacobian, false)
     update!(pred, tracker.homotopy, state.x, t₁, state.jacobian, state.norm)
     state.τ = pred.trust_region
     state.cond_J_ẋ = pred.cond_H_x
@@ -585,27 +571,27 @@ end
 ext_steps(state::TrackerState)::Int = state.ext_accepted_steps + state.ext_rejected_steps
 
 """
-    resume_from!(tracker, t₀) -> TrackerCode.T
+    resume_from!(tracker, [t₁,] t₀) -> TrackerCode.T
 
-Lightweight reinit: reset segment from current position to `t₀`, recompute
-initial step size, but preserve x, accuracy, ω, norm, Jacobian, and step
-counters. Used by endgame fallback to continue tracking without losing state.
+Lightweight reinit: reset the segment to run from `t₁`, by default the current
+`t`, to `t₀` and recompute the initial step size, but preserve x, accuracy, ω,
+norm, Jacobian, and step counters. Used by the endgame to continue tracking
+without losing state.
 """
-function resume_from!(tracker::Tracker, t₀::ComplexF64)::TrackerCode.T
+function resume_from!(tracker::Tracker, t₁::ComplexF64, t₀::ComplexF64)::TrackerCode.T
     state = tracker.state
-    pred = tracker.predictor
-    opts = tracker.options
-
-    t_current = state.segment.t
-    reinit!(state.segment, t_current, t₀)
+    reinit!(state.segment, t₁, t₀)
     state.code = TrackerCode.TRACKING
     state.Δs_prev = 0.0
 
-    Δs = compute_initial_stepsize(state, pred, opts, tracker.constants)
+    Δs = compute_initial_stepsize(state, tracker.predictor, tracker.options, tracker.constants)
     propose_step!(state.segment, Δs)
 
     return state.code
 end
+
+resume_from!(tracker::Tracker, t₀::ComplexF64)::TrackerCode.T =
+    resume_from!(tracker, tracker.state.segment.t, t₀)
 
 # ---------------------------------------------------------------------------
 # track! — track a full path

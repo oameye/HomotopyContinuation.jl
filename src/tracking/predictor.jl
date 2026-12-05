@@ -93,11 +93,11 @@ function update!(
     end
     LA.ldiv!(xtemp, J, u)
     # Fixed-precision refinement + condition estimate
-    δ = fixed_precision_iterative_refinement!(xtemp, J.workspace, u, norm)
+    δ = refinement_step!(xtemp, J.workspace, u, norm, false)
     pred.cond_H_x = δ / eps()
     # Multi-round mixed-precision refinement for accurate Taylor coefficients
     if δ > 1.0e-10
-        iterative_refinement!(xtemp, J.workspace, u, 1.0e-10, 5)
+        iterative_refinement!(xtemp, J.workspace, u, InfNorm(), 1.0e-10, 5)
     end
     @inbounds for i in 1:n
         pred.tx3.data[2, i] = xtemp[i]
@@ -305,7 +305,6 @@ function predict_hermite!(
         pred::Predictor,
         dt::ComplexF64,
     )::Nothing
-    n = length(x_hat)
     m = pred.winding_number
     t = pred.t
     prev_t = pred.prev_t
@@ -318,20 +317,30 @@ function predict_hermite!(
     prev_μ = m > 2 ? m * prev_s^(m - 1) : (m == 2 ? 2 * prev_s : 1.0 + 0.0im)
     μ = m > 2 ? m * s^(m - 1) : (m == 2 ? 2 * s : 1.0 + 0.0im)
 
-    h = s - prev_s
+    cubic_hermite!(x_hat, pred.prev_tx1, prev_s, prev_μ, pred.tx3, s, μ, s_target)
+    return nothing
+end
 
-    # Hermite basis on [prev_s, s] evaluated at s_target
-    u = (s_target - prev_s) / h
+# Cubic Hermite interpolation at `s_target` through the values `ty0[1, :]` at `s0`
+# and `ty1[1, :]` at `s1`, with derivatives `μ0 * ty0[2, :]` and `μ1 * ty1[2, :]`.
+function cubic_hermite!(
+        x_hat::FSVec{ComplexF64},
+        ty0::TaylorVector{N0, ComplexF64}, s0::S, μ0::M,
+        ty1::TaylorVector{N1, ComplexF64}, s1::S, μ1::M,
+        s_target::S,
+    )::Nothing where {N0, N1, S <: Union{Float64, ComplexF64}, M <: Union{Float64, ComplexF64}}
+    n = length(x_hat)
+    u = (s_target - s0) / (s1 - s0)
     h00 = (1 + 2u) * (1 - u)^2
-    h10 = (s_target - prev_s) * (1 - u)^2
+    h10 = (s_target - s0) * (1 - u)^2
     h01 = u^2 * (3 - 2u)
-    h11 = (s_target - prev_s) * u * (u - 1)
+    h11 = (s_target - s0) * u * (u - 1)
 
     @inbounds for i in 1:n
-        y0 = pred.prev_tx1.data[1, i]
-        dy0 = prev_μ * pred.prev_tx1.data[2, i]
-        y1 = pred.tx3.data[1, i]
-        dy1 = μ * pred.tx3.data[2, i]
+        y0 = ty0.data[1, i]
+        dy0 = μ0 * ty0.data[2, i]
+        y1 = ty1.data[1, i]
+        dy1 = μ1 * ty1.data[2, i]
         x_hat[i] = h00 * y0 + h10 * dy0 + h01 * y1 + h11 * dy1
     end
     return nothing

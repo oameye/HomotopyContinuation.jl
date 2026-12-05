@@ -2,24 +2,6 @@
 # Endgame linear algebra helpers
 # ---------------------------------------------------------------------------
 
-@inline function scaled_inf_norm_matrix(
-        ws::MatrixWorkspace,
-        row_scaling::FSVec{Float64},
-        col_scaling::FSVec{Float64},
-    )::Float64
-    A = ws.A
-    m, n = size(A)
-    norm_val = -Inf
-    @inbounds for i in 1:m
-        row_sum = 0.0
-        for j in 1:n
-            row_sum += fast_abs(A[i, j]) * col_scaling[j]
-        end
-        norm_val = max(norm_val, row_sum * row_scaling[i])
-    end
-    return norm_val
-end
-
 @inline function max_relative_residual(
         r::FSVec{ComplexF64},
         A::FSMat{ComplexF64},
@@ -38,32 +20,10 @@ end
     return worst
 end
 
-# Row-scaled-only inf norm for J₀ (no col_scaling — used for singular endgame acceptance)
-@inline function row_scaled_inf_norm_matrix(
-        ws::MatrixWorkspace,
-        row_scaling::FSVec{Float64},
-    )::Float64
-    A = ws.A
-    m, n = size(A)
-    norm_val = -Inf
-    @inbounds for i in 1:m
-        row_sum = 0.0
-        for j in 1:n
-            row_sum += fast_abs(A[i, j])
-        end
-        norm_val = max(norm_val, row_sum * row_scaling[i])
-    end
-    return norm_val
-end
-
-function scaled_cond(
-        ws::MatrixWorkspace,
-        row_scaling::FSVec{Float64},
-        col_scaling::FSVec{Float64},
-    )::Float64
+function scaled_cond(ws::MatrixWorkspace, col_scaling::FSVec{Float64})::Float64
     m, n = size(ws)
     if m == n == 1
-        return inv(row_scaling[1] * fast_abs(ws.A[1, 1]) * col_scaling[1])
+        return inv(fast_abs(ws.A[1, 1]) * col_scaling[1])
     elseif m > n
         ws.factorized || factorize!(ws)
         rmax = -Inf
@@ -76,9 +36,9 @@ function scaled_cond(
         return rmax / rmin
     else
         ws.factorized || factorize!(ws)
-        return scaled_inf_norm_matrix(ws, row_scaling, col_scaling) *
+        return inf_norm_matrix(ws.A, j -> @inbounds(col_scaling[j])) *
             scaled_inverse_inf_norm_est(
-            ws.lu, row_scaling, col_scaling, ws.row_scaling, ws.scaled,
+            ws.lu, col_scaling, ws.row_scaling, ws.scaled,
             ws.inf_norm_est_work, ws.inf_norm_est_rwork,
         )
     end

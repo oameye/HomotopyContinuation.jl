@@ -129,11 +129,7 @@ function check_at_infinity!(eg::EndgameTracker, relaxed::Bool = false)::Bool
                     ensure_endgame_scaling!(state, tracker)
                 end
                 if isnan(κ)
-                    κ = scaled_cond(
-                        tracker.state.jacobian.workspace,
-                        state.unit_scaling,
-                        state.col_scaling,
-                    )
+                    κ = scaled_cond(tracker.state.jacobian.workspace, state.col_scaling)
                 end
                 state.at_inf_active[i] = true
                 state.at_inf_starts[i] = t
@@ -148,11 +144,7 @@ function check_at_infinity!(eg::EndgameTracker, relaxed::Bool = false)::Bool
 
             ensure_endgame_scaling!(state, tracker)
             if isnan(κ)
-                κ = scaled_cond(
-                    tracker.state.jacobian.workspace,
-                    state.unit_scaling,
-                    state.col_scaling,
-                )
+                κ = scaled_cond(tracker.state.jacobian.workspace, state.col_scaling)
             end
 
             # Stage 2: confirm divergence

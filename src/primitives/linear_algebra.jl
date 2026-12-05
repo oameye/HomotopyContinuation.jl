@@ -504,108 +504,81 @@ end
 # Residual Computation
 # ---------------------------------------------------------------------------
 
-"""
-    residual!(r, A, x, b)
-
-Compute the residual `r = Ax - b` in-place using column-major order.
-"""
+# `r = Ax - b` in the precision of `r`: each entry of `A` and `b` is converted
+# before it is used, so a double-double `r` and `x` give a double-double residual.
 function residual!(
-        r::AbstractVector{T},
-        A::AbstractMatrix{T},
-        x::AbstractVector{T},
-        b::AbstractVector{T},
-    ) where {T}
+        r::AbstractVector{R},
+        A::AbstractMatrix{S},
+        x::AbstractVector{R},
+        b::AbstractVector{S},
+    ) where {R, S}
     m, n = size(A)
-    r .= zero(T)
+    r .= zero(R)
     @inbounds for j in 1:n
         xj = x[j]
         for i in 1:m
-            r[i] += A[i, j] * xj
+            r[i] += convert(R, A[i, j]) * xj
         end
     end
     @inbounds for i in 1:m
-        r[i] -= b[i]
+        r[i] -= convert(R, b[i])
     end
     return r
 end
 
-# Overload for mixed-precision: r is ComplexDF64, A is ComplexF64, x is ComplexDF64, b is ComplexF64
-function residual!(
-        r::AbstractVector{ComplexDF64},
-        A::AbstractMatrix{ComplexF64},
-        x::AbstractVector{ComplexDF64},
-        b::AbstractVector{ComplexF64},
-    )
-    m, n = size(A)
-    r .= zero(ComplexDF64)
-    @inbounds for j in 1:n
-        xj = x[j]
-        for i in 1:m
-            r[i] += ComplexDF64(A[i, j]) * xj
-        end
+@inline function copy_df64!(
+        dst::AbstractVector{ComplexDF64},
+        src::AbstractVector{ComplexF64},
+    )::Nothing
+    @inbounds for i in eachindex(dst, src)
+        dst[i] = ComplexDF64(src[i])
     end
-    @inbounds for i in 1:m
-        r[i] -= ComplexDF64(b[i])
-    end
-    return r
+    return nothing
 end
 
 # ---------------------------------------------------------------------------
-# Mixed Precision Iterative Refinement
+# Iterative Refinement
 # ---------------------------------------------------------------------------
 
-"""
-    mixed_precision_iterative_refinement!(x, M, b, norm)
-
-Perform one step of mixed-precision iterative refinement using extended
-precision (ComplexDF64) residual computation.
-
-Returns the normwise relative error `weighted_norm(δx, norm) / weighted_norm(x, norm)`.
-"""
-function mixed_precision_iterative_refinement!(
+# One refinement step `x -= A \ (Ax - b)`, with the residual in double-double
+# precision if `extended`. Returns the relative correction measured by `norm`.
+function refinement_step!(
         x::AbstractVector{ComplexF64},
         M::MatrixWorkspace,
         b::AbstractVector{ComplexF64},
-        norm::WeightedNorm,
-    )
-    @inbounds for i in eachindex(M.x̄, x)
-        M.x̄[i] = x[i]
-    end
-    residual!(M.r̄, M.A, M.x̄, b)
-    @inbounds for i in eachindex(M.r, M.r̄)
-        M.r[i] = M.r̄[i]
+        norm::Union{WeightedNorm, InfNorm},
+        extended::Bool,
+    )::Float64
+    if extended
+        copy_df64!(M.x̄, x)
+        residual!(M.r̄, M.A, M.x̄, b)
+        @inbounds for i in eachindex(M.r, M.r̄)
+            M.r[i] = M.r̄[i]
+        end
+    else
+        residual!(M.r, M.A, x, b)
     end
     LA.ldiv!(M.δx, M, M.r)
     @inbounds for i in eachindex(x)
         x[i] -= M.δx[i]
     end
-    return weighted_norm(M.δx, norm) / weighted_norm(x, norm)
+    return relative_correction(M.δx, x, norm)
 end
 
-# ---------------------------------------------------------------------------
-# Fixed Precision Iterative Refinement
-# ---------------------------------------------------------------------------
+@inline relative_correction(
+    δx::AbstractVector{ComplexF64}, x::AbstractVector{ComplexF64}, norm::WeightedNorm,
+)::Float64 = weighted_norm(δx, norm) / weighted_norm(x, norm)
 
-"""
-    fixed_precision_iterative_refinement!(x, M, b, norm)
-
-Perform one step of iterative refinement using Float64 (single) precision
-residual computation.
-
-Returns the normwise relative error `weighted_norm(δx, norm) / weighted_norm(x, norm)`.
-"""
-function fixed_precision_iterative_refinement!(
-        x::AbstractVector{ComplexF64},
-        M::MatrixWorkspace,
-        b::AbstractVector{ComplexF64},
-        norm::WeightedNorm,
-    )
-    residual!(M.r, M.A, x, b)
-    LA.ldiv!(M.δx, M, M.r)
+@inline function relative_correction(
+        δx::AbstractVector{ComplexF64}, x::AbstractVector{ComplexF64}, ::InfNorm,
+    )::Float64
+    norm_δx = 0.0
+    norm_x = 0.0
     @inbounds for i in eachindex(x)
-        x[i] -= M.δx[i]
+        norm_δx = max(norm_δx, fast_abs(δx[i]))
+        norm_x = max(norm_x, fast_abs(x[i]))
     end
-    return weighted_norm(M.δx, norm) / weighted_norm(x, norm)
+    return norm_x > 0 ? norm_δx / norm_x : norm_δx
 end
 
 # ---------------------------------------------------------------------------
@@ -616,13 +589,22 @@ function iterative_refinement!(
         x::AbstractVector{ComplexF64},
         M::MatrixWorkspace,
         b::AbstractVector{ComplexF64},
-        norm::WeightedNorm,
+        norm::Union{WeightedNorm, InfNorm},
         tol::Float64,
         max_iters::Int,
     )
-    return iterative_refinement_loop!(
-        mixed_precision_iterative_refinement!, tol, max_iters, x, M, b, norm,
-    )
+    δ = refinement_step!(x, M, b, norm, true)
+    δ < tol && return (accuracy = δ, diverged = false)
+    for _ in 2:max_iters
+        δ′ = refinement_step!(x, M, b, norm, true)
+        if δ′ < tol
+            return (accuracy = δ′, diverged = false)
+        elseif δ′ > 0.5 * δ
+            return (accuracy = δ′, diverged = true)
+        end
+        δ = δ′
+    end
+    return (accuracy = δ, diverged = false)
 end
 
 function iterative_refinement!(
@@ -648,66 +630,11 @@ last relative correction and whether the refinement stopped because it grew.
 function iterative_refinement!(
         x::AbstractVector{ComplexF64},
         M::MatrixWorkspace,
-        b::AbstractVector{ComplexF64},
-        tol::Float64,
-        max_iters::Int,
-    )
-    return iterative_refinement_loop!(
-        mixed_precision_refinement_infnorm!, tol, max_iters, x, M, b,
-    )
-end
-
-function iterative_refinement!(
-        x::AbstractVector{ComplexF64},
-        M::MatrixWorkspace,
         b::AbstractVector{ComplexF64};
         tol::Float64 = sqrt(eps()),
         max_iters::Int = 3,
     )
-    return iterative_refinement!(x, M, b, tol, max_iters)
-end
-
-# Shared refinement loop — Julia specializes on the concrete type of `refine!`,
-# so this has zero dispatch overhead. `args` is passed through rather than
-# captured, so `refine!` stays a named method the stability gate can see.
-@inline function iterative_refinement_loop!(
-        refine!::F, tol::Float64, max_iters::Int, args::Vararg{Any, N},
-    ) where {F, N}
-    δ = refine!(args...)
-    δ < tol && return (accuracy = δ, diverged = false)
-    for _ in 2:max_iters
-        δ′ = refine!(args...)
-        if δ′ < tol
-            return (accuracy = δ′, diverged = false)
-        elseif δ′ > 0.5 * δ
-            return (accuracy = δ′, diverged = true)
-        end
-        δ = δ′
-    end
-    return (accuracy = δ, diverged = false)
-end
-
-function mixed_precision_refinement_infnorm!(
-        x::AbstractVector{ComplexF64},
-        M::MatrixWorkspace,
-        b::AbstractVector{ComplexF64},
-    )::Float64
-    @inbounds for i in eachindex(M.x̄, x)
-        M.x̄[i] = x[i]
-    end
-    residual!(M.r̄, M.A, M.x̄, b)
-    @inbounds for i in eachindex(M.r, M.r̄)
-        M.r[i] = M.r̄[i]
-    end
-    LA.ldiv!(M.δx, M, M.r)
-    norm_δx = 0.0
-    norm_x = 0.0
-    @inbounds for i in eachindex(x)
-        x[i] -= M.δx[i]
-        norm_δx = max(norm_δx, fast_abs(M.δx[i]))
-        norm_x = max(norm_x, fast_abs(x[i]))
-    end
-    return norm_x > 0 ? norm_δx / norm_x : norm_δx
+    return iterative_refinement!(x, M, b, InfNorm(), tol, max_iters)
 end
 
 # ---------------------------------------------------------------------------
@@ -737,18 +664,31 @@ function inverse_inf_norm_est(WS::MatrixWorkspace)::Float64
     work = WS.inf_norm_est_work
     rwork = WS.inf_norm_est_rwork
     return if WS.scaled
-        inverse_inf_norm_est_row(WS.lu, WS.row_scaling, work, rwork)
+        d = WS.row_scaling
+        higham_inverse_inf_norm_est(
+            WS.lu, work, rwork,
+            (v, i) -> v * @inbounds(d[i]), (v, i) -> v / @inbounds(d[i]), unscaled,
+        )
     else
-        inverse_inf_norm_est_noscale(WS.lu, work, rwork)
+        higham_inverse_inf_norm_est(WS.lu, work, rwork, unscaled, unscaled, unscaled)
     end
 end
 
-# Higham (1988) inverse infinity-norm estimator — no scaling.
-function inverse_inf_norm_est_noscale(
+@inline unscaled(v, ::Int) = v
+@inline unit_weight(::Int) = 1.0
+
+# Higham (1988) estimate, a lower bound, of the infinity norm of a scaled inverse
+# of the LU factorization `lu`. `adj_scale(v, i)` scales entry `i` after each
+# solve with `lu'`, `fwd_scale(v, i)` before each solve with `lu`, and
+# `col_unscale(v, i)` divides by the column scaling. The loop stops after one pass.
+function higham_inverse_inf_norm_est(
         lu::LA.LU{ComplexF64, FSMat{ComplexF64}, Vector{Int64}},
         work::FSVec{ComplexF64},
         rwork::FSVec{Float64},
-    )::Float64
+        adj_scale::FA,
+        fwd_scale::FF,
+        col_unscale::FC,
+    )::Float64 where {FA, FF, FC}
     n = size(lu.factors, 1)
     y = work
     z = work
@@ -756,7 +696,7 @@ function inverse_inf_norm_est_noscale(
     x = rwork
 
     @inbounds for i in 1:n
-        x[i] = inv(n)
+        x[i] = col_unscale(inv(n), i)
     end
 
     @inbounds for i in 1:n
@@ -764,17 +704,24 @@ function inverse_inf_norm_est_noscale(
     end
     lu_ldiv_adj!(y, lu, y)
 
+    @inbounds for i in 1:n
+        y[i] = adj_scale(y[i], i)
+    end
+
     γ = sum(fast_abs, y)
 
     @inbounds for i in 1:n
         ay = fast_abs(y[i])
         ξ[i] = iszero(ay) ? one(ComplexF64) : y[i] / ay
     end
+    @inbounds for i in 1:n
+        ξ[i] = fwd_scale(ξ[i], i)
+    end
 
     lu_ldiv!(z, lu, ξ)
 
     @inbounds for i in 1:n
-        x[i] = real(z[i])
+        x[i] = col_unscale(real(z[i]), i)
     end
 
     k = 2
@@ -792,99 +739,7 @@ function inverse_inf_norm_est_noscale(
         @inbounds for i in 1:n
             x[i] = zero(Float64)
         end
-        @inbounds x[j] = one(Float64)
-
-        @inbounds for i in 1:n
-            y[i] = x[i]
-        end
-        lu_ldiv_adj!(y, lu, y)
-
-        γ̄ = γ
-        γ = sum(fast_abs, y)
-
-        if γ ≤ γ̄
-            γ = γ̄
-            break
-        end
-
-        @inbounds for i in 1:n
-            ay = fast_abs(y[i])
-            ξ[i] = iszero(ay) ? one(ComplexF64) : y[i] / ay
-        end
-
-        lu_ldiv!(z, lu, ξ)
-
-        @inbounds for i in 1:n
-            x[i] = real(z[i])
-        end
-
-        k += 1
-        if @inbounds(x[j] == norm_inf_real(x)) || k > 2
-            break
-        end
-    end
-
-    return nanmin(γ, Inf)
-end
-
-# Higham (1988) inverse infinity-norm estimator — row scaling only.
-function inverse_inf_norm_est_row(
-        lu::LA.LU{ComplexF64, FSMat{ComplexF64}, Vector{Int64}},
-        row_scaling::FSVec{Float64},
-        work::FSVec{ComplexF64},
-        rwork::FSVec{Float64},
-    )::Float64
-    n = size(lu.factors, 1)
-    y = work
-    z = work
-    ξ = work
-    x = rwork
-
-    @inbounds for i in 1:n
-        x[i] = inv(n)
-    end
-
-    @inbounds for i in 1:n
-        y[i] = x[i]
-    end
-    lu_ldiv_adj!(y, lu, y)
-
-    @inbounds for i in 1:n
-        y[i] *= row_scaling[i]
-    end
-
-    γ = sum(fast_abs, y)
-
-    @inbounds for i in 1:n
-        ay = fast_abs(y[i])
-        ξ[i] = iszero(ay) ? one(ComplexF64) : y[i] / ay
-    end
-    @inbounds for i in 1:n
-        ξ[i] /= row_scaling[i]
-    end
-
-    lu_ldiv!(z, lu, ξ)
-
-    @inbounds for i in 1:n
-        x[i] = real(z[i])
-    end
-
-    k = 2
-    while true
-        j = 1
-        @inbounds max_xi = abs(x[1])
-        @inbounds for i in 2:n
-            abs_xi = abs(x[i])
-            if abs_xi > max_xi
-                j = i
-                max_xi = abs_xi
-            end
-        end
-
-        @inbounds for i in 1:n
-            x[i] = zero(Float64)
-        end
-        @inbounds x[j] = one(Float64)
+        @inbounds x[j] = col_unscale(one(Float64), j)
 
         @inbounds for i in 1:n
             y[i] = x[i]
@@ -892,7 +747,7 @@ function inverse_inf_norm_est_row(
         lu_ldiv_adj!(y, lu, y)
 
         @inbounds for i in 1:n
-            y[i] *= row_scaling[i]
+            y[i] = adj_scale(y[i], i)
         end
 
         γ̄ = γ
@@ -908,13 +763,13 @@ function inverse_inf_norm_est_row(
             ξ[i] = iszero(ay) ? one(ComplexF64) : y[i] / ay
         end
         @inbounds for i in 1:n
-            ξ[i] /= row_scaling[i]
+            ξ[i] = fwd_scale(ξ[i], i)
         end
 
         lu_ldiv!(z, lu, ξ)
 
         @inbounds for i in 1:n
-            x[i] = real(z[i])
+            x[i] = col_unscale(real(z[i]), i)
         end
 
         k += 1
@@ -926,134 +781,32 @@ function inverse_inf_norm_est_row(
     return nanmin(γ, Inf)
 end
 
-# Higham (1988) inverse infinity-norm estimator (a lower bound) for `D_r A D_c`,
-# `D_r = diag(row_scaling)`, `D_c = diag(col_scaling)`. `factors_scaled` marks a
+# The estimate for `(A D_c)⁻¹`, `D_c = diag(col_scaling)`. `factors_scaled` marks a
 # factorization of `diag(lu_row_scaling) A` instead of `A`.
 function scaled_inverse_inf_norm_est(
         lu::LA.LU{ComplexF64, FSMat{ComplexF64}, Vector{Int64}},
-        row_scaling::FSVec{Float64},
         col_scaling::FSVec{Float64},
         lu_row_scaling::FSVec{Float64},
         factors_scaled::Bool,
         work::FSVec{ComplexF64},
         rwork::FSVec{Float64},
     )::Float64
-    n = size(lu.factors, 1)
-    y = work
-    z = work
-    ξ = work
-    x = rwork
-
-    @inbounds for i in 1:n
-        x[i] = inv(n) / col_scaling[i]
-    end
-
-    @inbounds for i in 1:n
-        y[i] = x[i]
-    end
-    lu_ldiv_adj!(y, lu, y)
-
-    @inbounds for i in 1:n
-        y[i] *= row_unscale(row_scaling, lu_row_scaling, factors_scaled, i)
-    end
-
-    γ = sum(fast_abs, y)
-
-    @inbounds for i in 1:n
-        ay = fast_abs(y[i])
-        ξ[i] = iszero(ay) ? one(ComplexF64) : y[i] / ay
-    end
-    @inbounds for i in 1:n
-        ξ[i] *= row_unscale(row_scaling, lu_row_scaling, factors_scaled, i)
-    end
-
-    lu_ldiv!(z, lu, ξ)
-
-    @inbounds for i in 1:n
-        x[i] = real(z[i]) / col_scaling[i]
-    end
-
-    k = 2
-    while true
-        j = 1
-        @inbounds max_xi = abs(x[1])
-        @inbounds for i in 2:n
-            abs_xi = abs(x[i])
-            if abs_xi > max_xi
-                j = i
-                max_xi = abs_xi
-            end
-        end
-
-        @inbounds for i in 1:n
-            x[i] = zero(Float64)
-        end
-        @inbounds x[j] = inv(col_scaling[j])
-
-        @inbounds for i in 1:n
-            y[i] = x[i]
-        end
-        lu_ldiv_adj!(y, lu, y)
-
-        @inbounds for i in 1:n
-            y[i] *= row_unscale(row_scaling, lu_row_scaling, factors_scaled, i)
-        end
-
-        γ̄ = γ
-        γ = sum(fast_abs, y)
-
-        if γ ≤ γ̄
-            γ = γ̄
-            break
-        end
-
-        @inbounds for i in 1:n
-            ay = fast_abs(y[i])
-            ξ[i] = iszero(ay) ? one(ComplexF64) : y[i] / ay
-        end
-        @inbounds for i in 1:n
-            ξ[i] *= row_unscale(row_scaling, lu_row_scaling, factors_scaled, i)
-        end
-
-        lu_ldiv!(z, lu, ξ)
-
-        @inbounds for i in 1:n
-            x[i] = real(z[i]) / col_scaling[i]
-        end
-
-        k += 1
-        if @inbounds(x[j] == norm_inf_real(x)) || k > 2
-            break
-        end
-    end
-
-    return nanmin(γ, Inf)
+    row_unscale = (v, i) -> v * (factors_scaled ? @inbounds(lu_row_scaling[i]) : 1.0)
+    return higham_inverse_inf_norm_est(
+        lu, work, rwork, row_unscale, row_unscale, (v, i) -> v / @inbounds(col_scaling[i]),
+    )
 end
 
-@inline function row_unscale(
-        row_scaling::FSVec{Float64},
-        lu_row_scaling::FSVec{Float64},
-        factors_scaled::Bool,
-        i::Int,
-    )::Float64
-    @inbounds return factors_scaled ? lu_row_scaling[i] / row_scaling[i] :
-        inv(row_scaling[i])
-end
-
-"""
-    inf_norm_matrix(WS::MatrixWorkspace)
-
-Compute the infinity norm (maximum absolute row sum) of `WS.A`. A NaN entry gives
-a NaN norm, since the IEEE `max` propagates it where `@fastmath max` may drop it.
-"""
-function inf_norm_matrix(WS::MatrixWorkspace)::Float64
-    A = WS.A
+# Maximum absolute row sum of `A` with column `j` weighted by `col_weight(j)`. A
+# NaN entry gives a NaN norm, since the IEEE `max` propagates it where
+# `@fastmath max` may drop it.
+function inf_norm_matrix(A::AbstractMatrix{ComplexF64}, col_weight::F)::Float64 where {F}
     m, n = size(A)
     norm_val = -Inf
     @inbounds for i in 1:m
         row_sum = 0.0
         for j in 1:n
-            row_sum += fast_abs(A[i, j])
+            row_sum += fast_abs(A[i, j]) * col_weight(j)
         end
         norm_val = max(norm_val, row_sum)
     end
@@ -1073,7 +826,7 @@ function LA.cond(WS::MatrixWorkspace)
         isnan(a) && return NaN
         return iszero(a) ? Inf : 1.0
     end
-    return inf_norm_matrix(WS) * inverse_inf_norm_est(WS)
+    return inf_norm_matrix(WS.A, unit_weight) * inverse_inf_norm_est(WS)
 end
 
 # ---------------------------------------------------------------------------
@@ -1149,10 +902,7 @@ function LA.ldiv!(
         skeel_row_scaling!(J.workspace, w.weights)
         apply_row_scaling!(J.workspace)
     end
-    J.factorizations[] += Int(!J.workspace.factorized)
-    LA.ldiv!(x, J.workspace, b)
-    J.ldivs[] += 1
-    return x
+    return LA.ldiv!(x, J, b)
 end
 
 """

@@ -26,33 +26,38 @@ struct EuclideanNorm end
 # NaN fails both comparisons and propagates from the first pass.
 @inline sumsq_out_of_range(s::Real) = s < floatmin(s) || isinf(s)
 
+# The norms and distances reduce the moduli of `entry(i)`, such as `x[i] - y[i]`
+# or `x[i] / wᵢ`, recomputing it on a second pass instead of storing it.
+@inline function euclidean_reduction(entry::F, indices, ::Type{T}) where {F, T}
+    s = zero(T)
+    @inbounds @simd for i in indices
+        s += abs2(entry(i))
+    end
+    sumsq_out_of_range(s) && return scaled_euclidean_reduction(entry, indices, T)
+    return sqrt(s)
+end
+
+@noinline function scaled_euclidean_reduction(entry::F, indices, ::Type{T}) where {F, T}
+    m = zero(T)
+    @inbounds for i in indices
+        m = max(m, abs(entry(i)))
+    end
+    (iszero(m) || !isfinite(m)) && return m
+    s = zero(m)
+    @inbounds for i in indices
+        s += abs2(entry(i) / m)
+    end
+    return m * sqrt(s)
+end
+
 """
     euclidean_norm(x::AbstractVector)
 
 Compute the Euclidean norm ``\\sqrt{\\sum_i |x_i|^2}`` without overflow or
 underflow in the squared moduli.
 """
-@inline function euclidean_norm(x::AbstractVector)
-    s = zero(float(real(eltype(x))))
-    @inbounds @simd for i in eachindex(x)
-        s += abs2(x[i])
-    end
-    sumsq_out_of_range(s) && return scaled_euclidean_norm(x)
-    return sqrt(s)
-end
-
-@noinline function scaled_euclidean_norm(x::AbstractVector)
-    m = zero(float(real(eltype(x))))
-    @inbounds for i in eachindex(x)
-        m = max(m, abs(x[i]))
-    end
-    (iszero(m) || !isfinite(m)) && return m
-    s = zero(m)
-    @inbounds for i in eachindex(x)
-        s += abs2(x[i] / m)
-    end
-    return m * sqrt(s)
-end
+@inline euclidean_norm(x::AbstractVector) =
+    euclidean_reduction(i -> @inbounds(x[i]), eachindex(x), float(real(eltype(x))))
 
 """
     euclidean_distance(x::AbstractVector, y::AbstractVector)
@@ -60,27 +65,10 @@ end
 Compute the Euclidean distance ``\\sqrt{\\sum_i |x_i - y_i|^2}`` without
 overflow or underflow in the squared moduli.
 """
-@inline function euclidean_distance(x::AbstractVector, y::AbstractVector)
-    s = zero(float(real(promote_type(eltype(x), eltype(y)))))
-    @inbounds @simd for i in eachindex(x, y)
-        s += abs2(x[i] - y[i])
-    end
-    sumsq_out_of_range(s) && return scaled_euclidean_distance(x, y)
-    return sqrt(s)
-end
-
-@noinline function scaled_euclidean_distance(x::AbstractVector, y::AbstractVector)
-    m = zero(float(real(promote_type(eltype(x), eltype(y)))))
-    @inbounds for i in eachindex(x, y)
-        m = max(m, abs(x[i] - y[i]))
-    end
-    (iszero(m) || !isfinite(m)) && return m
-    s = zero(m)
-    @inbounds for i in eachindex(x, y)
-        s += abs2((x[i] - y[i]) / m)
-    end
-    return m * sqrt(s)
-end
+@inline euclidean_distance(x::AbstractVector, y::AbstractVector) = euclidean_reduction(
+    i -> @inbounds(x[i] - y[i]), eachindex(x, y),
+    float(real(promote_type(eltype(x), eltype(y)))),
+)
 
 Base.@kwdef struct WeightedNormOptions
     scale_min::Float64 = 1.0e-4
@@ -105,13 +93,24 @@ WeightedNorm(n::Integer) = WeightedNorm(FSVec{Float64}(ones(n)), WeightedNormOpt
 
 Base.length(w::WeightedNorm) = length(w.weights)
 
-# ---------------------------------------------------------------------------
-# inf_norm: max_i |x_i|, using abs2 for speed with an `abs` fallback when the
-# largest squared modulus overflows or underflows.
-# FSVec is always 1-based, so we initialize with x[1] and loop from 2.
-# The IEEE `max` returns NaN once any operand is NaN, so a NaN coordinate gives a
-# NaN norm in this and the three kernels below; `@fastmath max` would drop it.
-# ---------------------------------------------------------------------------
+# `abs2` avoids a square root per entry; the `abs` pass runs only when the largest
+# squared modulus overflows or underflows. The IEEE `max` returns NaN once any
+# operand is NaN, so a NaN entry gives a NaN norm; `@fastmath max` would drop it.
+@inline function inf_reduction(entry::F, n::Int, ::Type{T}) where {F, T}
+    n == 0 && return zero(T)
+    dmax = abs2(entry(1))
+    for i in 2:n
+        dmax = max(dmax, abs2(entry(i)))
+    end
+    if sumsq_out_of_range(dmax)
+        dmax = abs(entry(1))
+        for i in 2:n
+            dmax = max(dmax, abs(entry(i)))
+        end
+        return dmax
+    end
+    return sqrt(dmax)
+end
 
 @noinline throw_length_mismatch(n::Integer, m::Integer) =
     throw(DimensionMismatch("expected length $n, got length $m"))
@@ -125,27 +124,8 @@ overflows or underflows.
 """
 @inline function inf_norm(x::AbstractVector)
     Base.require_one_based_indexing(x)
-    n = length(x)
-    n == 0 && return zero(float(real(eltype(x))))
-    @inbounds dmax = abs2(x[1])
-    for i in 2:n
-        @inbounds dᵢ = abs2(x[i])
-        dmax = max(dmax, dᵢ)
-    end
-    if sumsq_out_of_range(dmax)
-        @inbounds dmax = abs(x[1])
-        for i in 2:n
-            @inbounds dᵢ = abs(x[i])
-            dmax = max(dmax, dᵢ)
-        end
-        return dmax
-    end
-    return sqrt(dmax)
+    return inf_reduction(i -> @inbounds(x[i]), length(x), float(real(eltype(x))))
 end
-
-# ---------------------------------------------------------------------------
-# inf_distance: max_i |x_i - y_i|
-# ---------------------------------------------------------------------------
 
 """
     inf_distance(x::AbstractVector, y::AbstractVector)
@@ -156,26 +136,10 @@ Compute the infinity-norm distance ``\\max_i |x_i - y_i|``.
     Base.require_one_based_indexing(x, y)
     n = length(x)
     length(y) == n || throw_length_mismatch(n, length(y))
-    n == 0 && return zero(float(real(promote_type(eltype(x), eltype(y)))))
-    @inbounds dmax = abs2(x[1] - y[1])
-    for i in 2:n
-        @inbounds dᵢ = abs2(x[i] - y[i])
-        dmax = max(dmax, dᵢ)
-    end
-    if sumsq_out_of_range(dmax)
-        @inbounds dmax = abs(x[1] - y[1])
-        for i in 2:n
-            @inbounds dᵢ = abs(x[i] - y[i])
-            dmax = max(dmax, dᵢ)
-        end
-        return dmax
-    end
-    return sqrt(dmax)
+    return inf_reduction(
+        i -> @inbounds(x[i] - y[i]), n, float(real(promote_type(eltype(x), eltype(y)))),
+    )
 end
-
-# ---------------------------------------------------------------------------
-# weighted_norm: max_i |x_i / w_i|
-# ---------------------------------------------------------------------------
 
 """
     weighted_norm(x::AbstractVector, w::WeightedNorm)
@@ -187,26 +151,10 @@ Compute ``||D^{-1}x||_\\infty = \\max_i |x_i / w_i|``.
     n = length(x)
     weights = w.weights
     length(weights) == n || throw_length_mismatch(n, length(weights))
-    n == 0 && return zero(float(real(eltype(x))))
-    @inbounds dmax = abs2(x[1] / weights[1])
-    for i in 2:n
-        @inbounds dᵢ = abs2(x[i] / weights[i])
-        dmax = max(dmax, dᵢ)
-    end
-    if sumsq_out_of_range(dmax)
-        @inbounds dmax = abs(x[1] / weights[1])
-        for i in 2:n
-            @inbounds dᵢ = abs(x[i] / weights[i])
-            dmax = max(dmax, dᵢ)
-        end
-        return dmax
-    end
-    return sqrt(dmax)
+    return inf_reduction(
+        i -> @inbounds(x[i] / weights[i]), n, float(real(eltype(x))),
+    )
 end
-
-# ---------------------------------------------------------------------------
-# weighted_distance: max_i |(x_i - y_i) / w_i|
-# ---------------------------------------------------------------------------
 
 """
     weighted_distance(x::AbstractVector, y::AbstractVector, w::WeightedNorm)
@@ -223,21 +171,10 @@ Compute ``||D^{-1}(x-y)||_\\infty = \\max_i |(x_i - y_i) / w_i|``.
     weights = w.weights
     length(y) == n || throw_length_mismatch(n, length(y))
     length(weights) == n || throw_length_mismatch(n, length(weights))
-    n == 0 && return zero(float(real(promote_type(eltype(x), eltype(y)))))
-    @inbounds dmax = abs2((x[1] - y[1]) / weights[1])
-    for i in 2:n
-        @inbounds dᵢ = abs2((x[i] - y[i]) / weights[i])
-        dmax = max(dmax, dᵢ)
-    end
-    if sumsq_out_of_range(dmax)
-        @inbounds dmax = abs((x[1] - y[1]) / weights[1])
-        for i in 2:n
-            @inbounds dᵢ = abs((x[i] - y[i]) / weights[i])
-            dmax = max(dmax, dᵢ)
-        end
-        return dmax
-    end
-    return sqrt(dmax)
+    return inf_reduction(
+        i -> @inbounds((x[i] - y[i]) / weights[i]), n,
+        float(real(promote_type(eltype(x), eltype(y)))),
+    )
 end
 
 # ---------------------------------------------------------------------------
