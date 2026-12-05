@@ -136,6 +136,34 @@ include("../helpers/test_systems.jl")
         @test abs(only(solution(uncapped))) > 100 * abs(only(solution(capped)))
     end
 
+    @testset "min_coord_growth below the floor of 20 still lowers the demand" begin
+        # z = p^(-1/4) grows by 256^(1/4) = 4 while p shrinks by 256, under the
+        # floor of 20, so min_coord_growth alone sets the demand once it is below 20.
+        # min_cond_growth = 0 leaves the coordinate growth as the binding test.
+        @var z p
+        F = System([z^4 * p - 1]; variables = [z], parameters = [p])
+        diverge(min_coord_growth) = only(
+            path_results(
+                solve(
+                    F, [ComplexF64[1]], ComplexF64[1], ComplexF64[0],
+                    Continuation(;
+                        seed = UInt32(0x56),
+                        endgame_options = EndgameOptions(;
+                            min_coord_growth, min_cond_growth = 0.0,
+                        ),
+                        show_progress = false,
+                    ),
+                    Serial(),
+                ),
+            ),
+        )
+        paths = diverge.([2.0, 5.0, 10.0, 20.0])
+        @test all(is_at_infinity, paths)
+        norms = [abs(only(solution(path))) for path in paths]
+        @test issorted(norms; lt = <)
+        @test issorted(steps.(paths))
+    end
+
     @testset "winding-number family remains trackable" begin
         for d in 2:2:6
             @testset "d=$d" begin

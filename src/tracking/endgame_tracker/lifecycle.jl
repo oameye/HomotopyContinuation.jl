@@ -131,8 +131,10 @@ function tracking_stopped!(eg::EndgameTracker)::Nothing
             state.solution, complex(0.0),
         )
 
-        if max_relative_residual(eg.tracker.corrector.r, ws.A, state.col_scaling) >
-                opts.max_residual
+        if !(
+                max_relative_residual(eg.tracker.corrector.r, ws.A, state.col_scaling) <=
+                    opts.max_residual
+            )
             state.code = EndgameCode.AT_INFINITY
             return nothing
         end

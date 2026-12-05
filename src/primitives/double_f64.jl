@@ -87,9 +87,6 @@ end
 """
 const ComplexDF64 = Complex{DoubleF64}
 
-# Disambiguate with (::Type{T})(x::Real, r::RoundingMode) from Base.Rounding
-DoubleF64(x::Real, r::RoundingMode) = DoubleF64(round(Float64(x), r))
-
 # ---------------------------------------------------------------------------
 # Constructors
 # ---------------------------------------------------------------------------
@@ -135,6 +132,22 @@ end
 
 function DoubleF64(x::Rational)
     return DoubleF64(numerator(x)) / DoubleF64(denominator(x))
+end
+
+# Converts `x` rounding in the direction of `r`, as Base does for every
+# `AbstractFloat`. Defining it here also resolves the ambiguity between Base's
+# `(::Type{T})(x::Real, r::RoundingMode)` and the two-limb constructor.
+function DoubleF64(x::Real, r::RoundingMode)
+    y = DoubleF64(x)
+    down = r isa RoundingMode{:Down} ||
+        (r isa RoundingMode{:ToZero} && y > 0.0) ||
+        (r isa RoundingMode{:FromZero} && y < 0.0)
+    up = r isa RoundingMode{:Up} ||
+        (r isa RoundingMode{:ToZero} && y < 0.0) ||
+        (r isa RoundingMode{:FromZero} && y > 0.0)
+    down && y > x && return prevfloat(y)
+    up && y < x && return nextfloat(y)
+    return y
 end
 
 # ---------------------------------------------------------------------------
@@ -229,8 +242,16 @@ const double_inf = DoubleF64(Inf)
 
 const double_eps = 5.048709793414476e-29 # 2^-94, conservative for basic arithmetic
 
-Base.nextfloat(x::DoubleF64) = DoubleF64(x.hi, x.lo + double_eps * abs(x.hi))
-Base.prevfloat(x::DoubleF64) = DoubleF64(x.hi, x.lo - double_eps * abs(x.hi))
+# A step of `double_eps * |hi|` exceeds the rounding error of adding it, so the sum
+# lands strictly past `x`; the smallest subnormal floor keeps the step nonzero
+# where `double_eps * |hi|` underflows. Adding through `+` renormalizes the limbs.
+function Base.nextfloat(x::DoubleF64)
+    isnan(x) && return x
+    isinf(x.hi) && return x.hi > 0.0 ? x : -floatmax(DoubleF64)
+    y = x + max(double_eps * abs(x.hi), nextfloat(0.0))
+    return isfinite(y.hi) ? y : double_inf
+end
+Base.prevfloat(x::DoubleF64) = -nextfloat(-x)
 
 # ---------------------------------------------------------------------------
 # Addition
@@ -527,7 +548,7 @@ end
 
 Base.iszero(a::DoubleF64) = a.hi == 0.0
 Base.isone(a::DoubleF64) = a.hi == 1.0 && a.lo == 0.0
-Base.abs(a::DoubleF64) = a.hi < 0.0 ? -a : a
+Base.abs(a::DoubleF64) = signbit(a.hi) ? -a : a
 
 Base.eps(::DoubleF64) = double_eps
 Base.eps(::Type{DoubleF64}) = double_eps
@@ -626,26 +647,23 @@ Base.isinteger(x::DoubleF64)::Bool = iszero(x - trunc(x))
 # Decompose, ldexp, mul_pwr2
 # ---------------------------------------------------------------------------
 
-function Base.decompose(a::DoubleF64)::Tuple{Int128, Int, Int}
-    hi, lo = a.hi, a.lo
+# Base compares `Rational`s with `AbstractFloat`s through `decompose`. The exponent
+# gap between the limbs is unbounded, so the exact numerator is a `BigInt`.
+function Base.decompose(a::DoubleF64)::Tuple{BigInt, Int, Int}
+    hi, lo = limbs(a)
     num1, pow1, den1 = Base.decompose(hi)
+    (iszero(lo) || !isfinite(hi)) && return BigInt(num1), pow1, den1
     num2, pow2, den2 = Base.decompose(lo)
-
-    num = Int128(num1)
-
-    pdiff = pow1 - pow2
-    shift = min(pdiff, 52)
-    signed_num = den1 * (Int128(num) << shift)  # den1 is +1/-1
-    signed_num += den2 * (num2 >> (pdiff - shift))  # den2 is +1/-1
-
-    num = abs(signed_num)
-    den = signed_num >= 0 ? 1 : -1
-    pow = pow1 - shift
-
-    return num, pow, den
+    pow = min(pow1, pow2)
+    num = den1 * (BigInt(num1) << (pow1 - pow)) + den2 * (BigInt(num2) << (pow2 - pow))
+    return abs(num), pow, signbit(num) ? -1 : 1
 end
 
-Base.ldexp(a::DoubleF64, exp::Int) = DoubleF64(ldexp(a.hi, exp), ldexp(a.lo, exp))
+function Base.ldexp(a::DoubleF64, exp::Int)
+    hi = ldexp(a.hi, exp)
+    isfinite(hi) || return DoubleF64(hi, 0.0)
+    return DoubleF64(hi, ldexp(a.lo, exp))
+end
 
 """
     mul_pwr2(a::DoubleF64, b::Float64)
@@ -858,13 +876,13 @@ function Base.atan(y::DoubleF64, x::DoubleF64)::DoubleF64
         sx == sy && return sy > 0.0 ? double_pi4 : -double_3pi4
         return sy > 0.0 ? double_3pi4 : -double_pi4
     end
-    if iszero(x)
-        iszero(y) && return zero(DoubleF64)
-        return y.hi > 0.0 ? double_pi2 : -double_pi2
-    end
+    # A zero `y` keeps its sign, and the sign of `x` (signed zeros included)
+    # selects between the positive axis and π.
     if iszero(y)
-        return x.hi > 0.0 ? zero(DoubleF64) : double_pi
+        signbit(x.hi) || return DoubleF64(copysign(0.0, y.hi))
+        return signbit(y.hi) ? -double_pi : double_pi
     end
+    iszero(x) && return y.hi > 0.0 ? double_pi2 : -double_pi2
     iszero(x - y) && return y.hi > 0.0 ? double_pi4 : -double_3pi4
     iszero(x + y) && return y.hi > 0.0 ? double_3pi4 : -double_pi4
 

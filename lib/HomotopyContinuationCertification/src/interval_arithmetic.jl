@@ -144,45 +144,48 @@ function Base.:*(a::Interval, b::Interval)
     end
 end
 
+# Each endpoint is one `fma`, rounded once to nearest, so widening it by one ulp
+# encloses the exact value. `muladd` may round the product and the sum separately,
+# and under cancellation that error is many ulps of the result.
 function Base.muladd(a::Interval, b::Interval, c::Interval)
     lo = let
-        lo1 = muladd(a.lo, b.lo, c.lo)
-        lo2 = muladd(a.lo, b.hi, c.lo)
-        lo3 = muladd(a.hi, b.lo, c.lo)
-        lo4 = muladd(a.hi, b.hi, c.lo)
+        lo1 = fma(a.lo, b.lo, c.lo)
+        lo2 = fma(a.lo, b.hi, c.lo)
+        lo3 = fma(a.hi, b.lo, c.lo)
+        lo4 = fma(a.hi, b.hi, c.lo)
         round_down(min(lo1, lo2, lo3, lo4))
     end
     hi = let
-        hi1 = muladd(a.lo, b.lo, c.hi)
-        hi2 = muladd(a.lo, b.hi, c.hi)
-        hi3 = muladd(a.hi, b.lo, c.hi)
-        hi4 = muladd(a.hi, b.hi, c.hi)
+        hi1 = fma(a.lo, b.lo, c.hi)
+        hi2 = fma(a.lo, b.hi, c.hi)
+        hi3 = fma(a.hi, b.lo, c.hi)
+        hi4 = fma(a.hi, b.hi, c.hi)
         round_up(max(hi1, hi2, hi3, hi4))
     end
     return Interval(lo, hi)
 end
 function Base.muladd(a::Interval{T}, b::T, c::Interval) where {T}
     lo = let
-        lo1 = muladd(a.lo, b, c.lo)
-        lo2 = muladd(a.hi, b, c.lo)
+        lo1 = fma(a.lo, b, c.lo)
+        lo2 = fma(a.hi, b, c.lo)
         round_down(min(lo1, lo2))
     end
     hi = let
-        hi1 = muladd(a.lo, b, c.hi)
-        hi2 = muladd(a.hi, b, c.hi)
+        hi1 = fma(a.lo, b, c.hi)
+        hi2 = fma(a.hi, b, c.hi)
         round_up(max(hi1, hi2))
     end
     return Interval(lo, hi)
 end
 function Base.muladd(a::T, b::Interval{T}, c::Interval) where {T}
     lo = let
-        lo1 = muladd(a, b.lo, c.lo)
-        lo2 = muladd(a, b.hi, c.lo)
+        lo1 = fma(a, b.lo, c.lo)
+        lo2 = fma(a, b.hi, c.lo)
         round_down(min(lo1, lo2))
     end
     hi = let
-        hi1 = muladd(a, b.lo, c.hi)
-        hi2 = muladd(a, b.hi, c.hi)
+        hi1 = fma(a, b.lo, c.hi)
+        hi2 = fma(a, b.hi, c.hi)
         round_up(max(hi1, hi2))
     end
     return Interval(lo, hi)

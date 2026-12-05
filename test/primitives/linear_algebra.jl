@@ -50,6 +50,17 @@ end
     WS[1, 1] = 0.0
     updated!(WS)
     @test cond(WS) == Inf
+    WS[1, 1] = complex(NaN)
+    updated!(WS)
+    @test isnan(cond(WS))
+end
+
+@testset "a NaN entry in any row gives a NaN condition estimate" begin
+    for row in 1:3, col in 1:3
+        A = ComplexF64[2 1 0; 1 3 1; 0 1 4]
+        A[row, col] = NaN
+        @test isnan(cond(workspace(A)))
+    end
 end
 
 @testset "square LU solve against dense LinearAlgebra" begin

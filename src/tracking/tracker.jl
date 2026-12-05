@@ -250,7 +250,7 @@ function update_stepsize!(
         h_Θ_j = newton_convergence_h(Θ_j)
         h_half_a = newton_convergence_h(0.5 * opts.β_a * opts.a)
 
-        if isnan(Θ_j) ||
+        if !isfinite(h_Θ_j) ||
                 result.return_code == NewtonCode.NEWT_SINGULARITY ||
                 isnan(result.accuracy) ||
                 result.iters <= 1 ||
