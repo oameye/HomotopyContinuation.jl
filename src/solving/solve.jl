@@ -355,7 +355,7 @@ end
 function CommonSolve.init(
         F::Union{CompositionSystem, FixedParameterSystem}, alg::Polyhedral,
         exec::E = Threaded(),
-    )::PolyhedralSolveCache{E} where {E <: AbstractExecutor}
+    )::SolveCache{E} where {E <: AbstractExecutor}
     return CommonSolve.init(as_system(F), alg, exec)
 end
 

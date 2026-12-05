@@ -111,42 +111,6 @@ function (b::IntrinsicSubspaceBuilder)()::IntrinsicWorkerState
     )
 end
 
-"""
-    PolyhedralBuilder
-
-Builder for two-phase polyhedral homotopy. Returns `PolyhedralWorkerState` with
-coupled toric homotopy + tracker.
-
-The coefficient vectors are shared read-only across workers. Thread safety relies on
-`ToricHomotopy` and `CoefficientHomotopy` constructors copying into independent buffers.
-"""
-struct PolyhedralBuilder{S} <: AbstractPathBuilder
-    support_system::S
-    start_coeffs::Vector{Vector{ComplexF64}}
-    flat_start::Vector{ComplexF64}
-    flat_target::Vector{ComplexF64}
-    toric_options::TrackerOptions
-    tracker_options::TrackerOptions
-    endgame_options::EndgameOptions
-end
-
-function (b::PolyhedralBuilder)()::PolyhedralWorkerState
-    # Phase 1: toric — homotopy and tracker are coupled
-    toric_eval = clone_system_evaluator(b.support_system)
-    toric_H = ToricHomotopy(toric_eval, b.start_coeffs)
-    toric_tracker = Tracker(HomotopyEvaluator(toric_H); options = b.toric_options)
-
-    # Phase 2: coefficient
-    coeff_eval = clone_system_evaluator(b.support_system)
-    coeff_H = CoefficientHomotopy(coeff_eval, b.flat_start, b.flat_target)
-    coeff_tracker = endgame_tracker(coeff_H, b.tracker_options, b.endgame_options)
-
-    n = size(toric_eval)[2]
-    return PolyhedralWorkerState(
-        toric_H, toric_tracker, coeff_tracker, Vector{ComplexF64}(undef, n),
-    )
-end
-
 ## ── Type-erased worker ───────────────────────────────────────────────────────
 
 const WorkerTrackFW = FunctionWrapper{PathResult, Tuple{Vector{ComplexF64}, Int}}

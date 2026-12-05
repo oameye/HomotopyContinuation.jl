@@ -85,39 +85,69 @@ end
 SupportSystem(spec::SystemSpec)::SupportSystem =
     SupportSystem(lower(spec, CompileMode.INTERPRETED))
 
-# The work unit of a polyhedral solve: every start point with the mixed cell it
-# belongs to, and the support and lifting the toric phase reweights by.
-struct PolyhedralWork{B} <: PathWork{PathResult}
-    builder::B
-    starts::Vector{Tuple{MixedSubdivisions.MixedCell, Vector{ComplexF64}}}
+"""
+    PolyhedralRoute
+
+The two-phase polyhedral homotopy: a toric phase from the binomial start system
+of each mixed cell, then the coefficient homotopy from `start_coeffs` to
+`target_coeffs` on the support. Its starts pair each start point with the mixed
+cell it belongs to.
+"""
+struct PolyhedralRoute <: PathRoute
+    support_system::SupportSystem
     support::Vector{Matrix{Int32}}
     lifting::Vector{Vector{Int32}}
-    excess_checkers::ExcessCheckers
-    seed::UInt32
+    start_coeffs::Vector{Vector{ComplexF64}}
+    target_coeffs::Vector{Vector{ComplexF64}}
 end
 
-path_worker(w::PolyhedralWork)::PolyhedralWorkerState = w.builder()
+worker_type(::Type{PolyhedralRoute}) = PolyhedralWorkerState
 
-function (w::PolyhedralWork)(state, i::Int)::PathResult
-    cell, x₀ = w.starts[i]
-    return track_polyhedral_path!(state, w.support, w.lifting, cell, x₀, i)
+# The toric phase starts on a conservative initial step.
+toric_options(o::TrackerOptions)::TrackerOptions = TrackerOptions(;
+    max_steps = o.max_steps,
+    max_step_size = o.max_step_size,
+    max_initial_step_size = min(o.max_initial_step_size, 0.2),
+    extended_precision = o.extended_precision,
+    min_step_size = o.min_step_size,
+    a = o.a,
+    β_a = o.β_a,
+    β_ω = o.β_ω,
+    β_τ = o.β_τ,
+    strict_β_τ = o.strict_β_τ,
+)
+
+# The coefficient vectors are shared read-only across workers: the `ToricHomotopy`
+# and `CoefficientHomotopy` constructors copy into independent buffers. The toric
+# homotopy is coupled to its tracker: `update_weights!` mutates the exact one the
+# tracker's `HomotopyEvaluator` captured.
+function path_worker(plan::TrackingPlan{PolyhedralRoute})::PolyhedralWorkerState
+    r = plan.route
+    toric_eval = clone_system_evaluator(r.support_system)
+    toric_H = ToricHomotopy(toric_eval, r.start_coeffs)
+    toric_tracker = Tracker(
+        HomotopyEvaluator(toric_H); options = toric_options(plan.tracker_options),
+    )
+    coeff_H = CoefficientHomotopy(
+        clone_system_evaluator(r.support_system),
+        reduce(vcat, r.start_coeffs), reduce(vcat, r.target_coeffs),
+    )
+    coeff_tracker = endgame_tracker(coeff_H, plan.tracker_options, plan.endgame_options)
+    n = size(toric_eval)[2]
+    return PolyhedralWorkerState(
+        toric_H, toric_tracker, coeff_tracker, Vector{ComplexF64}(undef, n),
+    )
 end
 
-"""
-    PolyhedralSolveCache
-
-Holds the work unit and the worker states of the two-phase polyhedral homotopy.
-Created by `CommonSolve.init`.
-"""
-struct PolyhedralSolveCache{E <: AbstractExecutor}
-    executor::E
-    plan::PolyhedralWork{PolyhedralBuilder{SupportSystem}}
-    workers::WorkerPool{PolyhedralWorkerState}
-    show_progress::Bool
-    early_stop::EarlyStop
+function (plan::TrackingPlan{PolyhedralRoute})(
+        ws::PolyhedralWorkerState, i::Int,
+    )::PathResult
+    cell, x₀ = plan.starts[i]
+    r = plan.route
+    return track_polyhedral_path!(ws, r.support, r.lifting, cell, x₀, i)
 end
 
-# This cache pairs every start point with the mixed cell it belongs to.
+# A polyhedral plan pairs every start point with the mixed cell it belongs to.
 start_points(
     starts::Vector{Tuple{MixedSubdivisions.MixedCell, Vector{ComplexF64}}},
 )::Vector{Vector{ComplexF64}} = [copy(x) for (_, x) in starts]
@@ -485,7 +515,7 @@ padded_support(A::Matrix{Int32}, only_torus::Bool)::Matrix{Int32} =
 function CommonSolve.init(
         F::System, alg::Polyhedral,
         exec::E = Threaded(),
-    )::PolyhedralSolveCache{E} where {E <: AbstractExecutor}
+    )::SolveCache{E} where {E <: AbstractExecutor}
     return with_polyhedral_system(F, alg) do G
         init_polyhedral(G, alg, exec)
     end
@@ -493,8 +523,7 @@ end
 
 function init_polyhedral(
         F::System, alg::Polyhedral, exec::E,
-    )::PolyhedralSolveCache{E} where {E <: AbstractExecutor}
-    show_progress = algorithm_show_progress(alg)
+    )::SolveCache{E} where {E <: AbstractExecutor}
     seed = algorithm_seed(alg)
     n = F.nvars
 
@@ -560,37 +589,12 @@ function init_polyhedral(
         end
     end
 
-    # 6. Lower the cached support directly to the coefficient-parametric tape.
-    #    This avoids a synthetic DynamicPolynomials -> System compiler round trip.
-    support_system = build_support_system(support)
-
-    # 7. Toric phase (t goes from 0 to 1), on a conservative max_initial_step_size
-    toric_opts = TrackerOptions(;
-        max_steps = algorithm_tracker_options(alg).max_steps,
-        max_step_size = algorithm_tracker_options(alg).max_step_size,
-        max_initial_step_size = min(algorithm_tracker_options(alg).max_initial_step_size, 0.2),
-        extended_precision = algorithm_tracker_options(alg).extended_precision,
-        min_step_size = algorithm_tracker_options(alg).min_step_size,
-        a = algorithm_tracker_options(alg).a,
-        β_a = algorithm_tracker_options(alg).β_a,
-        β_ω = algorithm_tracker_options(alg).β_ω,
-        β_τ = algorithm_tracker_options(alg).β_τ,
-        strict_β_τ = algorithm_tracker_options(alg).strict_β_τ,
+    # 6. The support is lowered directly to the coefficient-parametric tape, which
+    #    avoids a synthetic DynamicPolynomials -> System compiler round trip.
+    route = PolyhedralRoute(
+        build_support_system(support), support, lifting, start_coeffs, target_coeffs,
     )
-
-    # 8. Coefficient phase (t goes from 1 to 0)
-    flat_start = reduce(vcat, start_coeffs)
-    flat_target = reduce(vcat, target_coeffs)
-
-    builder = PolyhedralBuilder(
-        support_system, start_coeffs, flat_start, flat_target,
-        toric_opts, algorithm_tracker_options(alg), algorithm_endgame_options(alg),
-    )
-    plan = PolyhedralWork(builder, all_starts, support, lifting, excess_checkers, seed)
-    return PolyhedralSolveCache(
-        exec, plan, WorkerPool{PolyhedralWorkerState}(), show_progress,
-        early_stop_callback(alg),
-    )
+    return SolveCache(exec, TrackingPlan(route, all_starts, alg, excess_checkers), alg)
 end
 
 # ── Toric phase tracking with two-stage reparameterization ─────────────────

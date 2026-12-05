@@ -145,7 +145,7 @@ end
 function CommonSolve.init(
         F::CloneableSystem, L::LinearSubspace, alg::Polyhedral,
         exec::E = Threaded(),
-    )::PolyhedralSolveCache{E} where {E <: AbstractExecutor}
+    )::SolveCache{E} where {E <: AbstractExecutor}
     return CommonSolve.init(
         sliced_solve_system(as_system(F), L, algorithm_seed(alg)), alg, exec,
     )

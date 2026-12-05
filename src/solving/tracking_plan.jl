@@ -22,16 +22,17 @@ abstract type HomotopyRoute <: PathRoute end
 builds_independent_workers(::PathRoute)::Bool = true
 
 """
-    TrackingPlan{R <: PathRoute}
+    TrackingPlan{R <: PathRoute, X}
 
-How the paths of one solve are tracked: the route, the start solutions, the
+How the paths of one solve are tracked: the route, the start solutions (each of
+type `X`, which is a point unless the route pairs it with more), the
 tracker and endgame options, the checkers that re-test squared-up endpoints, and
 the seed every random draw descends from. Immutable and shared by every task and
 process; [`path_worker`](@ref) builds the buffers one task tracks with.
 """
-struct TrackingPlan{R <: PathRoute} <: PathWork{PathResult}
+struct TrackingPlan{R <: PathRoute, X} <: PathWork{PathResult}
     route::R
-    starts::Vector{Vector{ComplexF64}}
+    starts::Vector{X}
     tracker_options::TrackerOptions
     endgame_options::EndgameOptions
     # One checker when the system was squared up, none when it was already square.
@@ -40,7 +41,7 @@ struct TrackingPlan{R <: PathRoute} <: PathWork{PathResult}
 end
 
 TrackingPlan(
-    route::PathRoute, starts::Vector{Vector{ComplexF64}}, alg::AbstractAlgorithm,
+    route::PathRoute, starts::Vector, alg::AbstractAlgorithm,
     excess_checkers::ExcessCheckers = ExcessCheckers(),
 ) = TrackingPlan(
     route, starts, algorithm_tracker_options(alg), algorithm_endgame_options(alg),
@@ -56,19 +57,19 @@ path_worker(plan::TrackingPlan{<:HomotopyRoute})::EndgameTracker = endgame_track
 
 worker_type(::Type{<:HomotopyRoute}) = EndgameTracker
 
-(plan::TrackingPlan)(worker, i::Int)::PathResult =
+(plan::TrackingPlan{<:PathRoute, Vector{ComplexF64}})(worker, i::Int)::PathResult =
     track_path!(worker, plan.starts[i], i)
 
 """
-    SolveCache{E, R, S}
+    SolveCache{E, P, S}
 
 What `CommonSolve.init` returns for a solve that tracks a fixed list of start
 solutions: the [`TrackingPlan`](@ref), the executor `E` that runs it, and the
 worker states of this process, built when a run first needs them.
 """
-struct SolveCache{E <: AbstractExecutor, R <: PathRoute, S}
+struct SolveCache{E <: AbstractExecutor, P <: TrackingPlan, S}
     executor::E
-    plan::TrackingPlan{R}
+    plan::P
     workers::WorkerPool{S}
     show_progress::Bool
     early_stop::EarlyStop
@@ -76,9 +77,9 @@ end
 
 SolveCache(
     exec::E, plan::TrackingPlan{R}, alg::AbstractAlgorithm,
+    workers::WorkerPool = WorkerPool{worker_type(R)}(),
 ) where {E <: AbstractExecutor, R <: PathRoute} = SolveCache(
-    exec, plan, WorkerPool{worker_type(R)}(), algorithm_show_progress(alg),
-    early_stop_callback(alg),
+    exec, plan, workers, algorithm_show_progress(alg), early_stop_callback(alg),
 )
 
 # ── Routes whose worker is one endgame tracker ──────────────────────────────

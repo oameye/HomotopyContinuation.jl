@@ -11,9 +11,9 @@ The solve caches that track a fixed list of start solutions with executor `E`.
 Each holds its work unit as `plan` and the worker states of this process as
 `workers`, whose first state the lazy [`ResultIterator`](@ref) uses.
 """
-const PathSolveCache{E} = Union{SolveCache{E}, PolyhedralSolveCache{E}, WorkerSolveCache{E}}
+const PathSolveCache{E} = Union{SolveCache{E}, WorkerSolveCache{E}}
 
-cache_excess_checkers(cache::Union{SolveCache, PolyhedralSolveCache})::ExcessCheckers =
+cache_excess_checkers(cache::SolveCache)::ExcessCheckers =
     cache.plan.excess_checkers
 # The subspace routes never square up, so they carry nothing to re-check.
 cache_excess_checkers(::WorkerSolveCache)::ExcessCheckers = ExcessCheckers()
