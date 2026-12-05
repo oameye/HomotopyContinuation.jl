@@ -12,8 +12,6 @@ on:
       - 'lib/**'
       - 'Project.toml'
   pull_request:
-    branches:
-      - 'main'
     paths:
       - '.github/workflows/Tests.yml'
       - 'src/**'
