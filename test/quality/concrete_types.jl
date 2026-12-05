@@ -70,8 +70,7 @@ end
 @testset "concrete public result and option types" begin
     base = Monodromy(; show_progress = false)
     @test isconcretetype(typeof(base))
-    @test isconcretetype(typeof(Monodromy(; dim = 1, show_progress = false)))
-    @test isconcretetype(typeof(Monodromy(; codim = 1, show_progress = false)))
+    @test isconcretetype(typeof(Witness(; dim = 1, solver = base)))
     @test isconcretetype(eltype(base.variables))
     @test isconcretetype(eltype(base.parameters))
 

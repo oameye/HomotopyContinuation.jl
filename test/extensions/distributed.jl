@@ -273,11 +273,15 @@ include("../helpers/solution_sets.jl")
             end
 
             Q = System([x^2 + 2y^2 + 3z^2 + x * y - 1]; variables = [x, y, z])
-            q_opts = (; dim = 2, seed = UInt32(99), show_progress = false)
-            serial_q = solve(Q, Monodromy(; q_opts...), Serial())
+            # Loops of lines through one point of the quadric.
+            q0 = ComplexF64[1, 0, 0]
+            seed!(0x51ab)
+            Lq = rand_subspace(q0; dim = 1)
+            q_opts = (; seed = UInt32(99), show_progress = false)
+            serial_q = solve(Q, [q0], Lq, Monodromy(; q_opts...), Serial())
             @test nsolutions(serial_q) == 2 && is_success(serial_q)
             for exec in (DistributedExecutor(), lockstep)
-                r = solve(Q, Monodromy(; q_opts...), exec)
+                r = solve(Q, [q0], Lq, Monodromy(; q_opts...), exec)
                 @test nsolutions(r) == 2
                 @test is_success(r)
                 @test !isnan(trace(r)) && trace(r) < 1.0e-10
@@ -289,12 +293,12 @@ include("../helpers/solution_sets.jl")
                 q_opts..., max_loops_no_progress = 2, permutations = true,
                 tracker_options = TrackerOptions(; max_steps = 2),
             )
-            serial_failing = solve(Q, Monodromy(; failing...), Serial())
+            serial_failing = solve(Q, [q0], Lq, Monodromy(; failing...), Serial())
             @test nsolutions(serial_failing) == 1
             @test all(iszero, permutations(serial_failing; reduced = false))
             @test occursin("• 0 tracked loops", sprint(show, serial_failing))
             for exec in (DistributedExecutor(), lockstep)
-                r = solve(Q, Monodromy(; failing...), exec)
+                r = solve(Q, [q0], Lq, Monodromy(; failing...), exec)
                 @test nsolutions(r) == 1
                 @test all(is_success, path_results(r))
                 @test return_code(r) == return_code(serial_failing) ==

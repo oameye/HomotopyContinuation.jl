@@ -5,8 +5,8 @@ using DynamicPolynomials: @polyvar
 @testset "public constructors infer" begin
     @testset "Monodromy" begin
         @inferred Monodromy(; show_progress = false)
-        @inferred Monodromy(; dim = 1, show_progress = false)
-        @inferred Monodromy(; codim = 1, show_progress = false)
+        @inferred Monodromy(; max_loops_no_progress = 3, show_progress = false)
+        @inferred Witness(; dim = 1, solver = Monodromy(; show_progress = false))
     end
 
     @testset "rand_subspace" begin

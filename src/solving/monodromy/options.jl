@@ -258,7 +258,7 @@ end
 const MONODROMY_ENDGAME = EndgameOptions(; endgame_start = 0.0)
 
 """
-    Monodromy([options]; variables, parameters, dim, codim, coords, catch_interrupt, warning, options...)
+    Monodromy([options]; variables, parameters, coords, catch_interrupt, warning, options...)
 
 Find solutions of `F(x; p)` by tracking loops in the parameter space of `F`.
 
@@ -267,12 +267,9 @@ the parameters `p`, and `solve(F, sols, L, Monodromy())` intersects with a
 [`LinearSubspace`](@ref). With no start data, `solve(F, Monodromy())` computes a
 start pair itself, which needs the parameters to occur linearly in `F`.
 
-`dim` or `codim`, the expected (co)dimension of a component of `V(F)`, selects
-the subspace route instead: `solve(F, Monodromy(; dim = d))` intersects a
-parameter-free `F` with a subspace of the complementary dimension. Which route
-runs is fixed by whether one of them was given, not by what `F` turns out to be,
-so passing either for a parameterized `F` is an error rather than silently
-ignored.
+A parameter-free system has no parameter space to loop in. To compute a witness
+set of one of its components by monodromy, pass this algorithm as the `solver` of
+[`Witness`](@ref).
 
 `variables` and `parameters` split the symbols of a polynomial `F`, exactly as
 they do in [`System`](@ref); they are ignored when `F` is already a `System`.
@@ -281,117 +278,59 @@ Accepts every [`MonodromyOptions`](@ref) keyword, or a pre-built `options` objec
 There is no `endgame_options`: this route runs no endgame.
 """
 struct Monodromy{
-        MO <: MonodromyOptions, V <: AbstractVector, P <: AbstractVector, SUBSPACE,
+        MO <: MonodromyOptions, V <: AbstractVector, P <: AbstractVector,
     } <: AbstractAlgorithm
     common::CommonOptions
     options::MO
     # Empty means "take them from the system".
     variables::V
     parameters::P
-    # `-1` marks an unset dimension, as in `rand_subspace`.
-    dim::Int
-    codim::Int
     coords::SubspaceCoords.T
     catch_interrupt::Bool
     warning::Bool
 end
 
-# `dim`/`codim` are the subspace route's only input, so whether one was given is
-# the route. The keyword names are part of the call's type, so the route is too.
-subspace_route(kwargs) = Val(haskey(kwargs, :dim) || haskey(kwargs, :codim))
-
-Monodromy(; kwargs...) = monodromy_algorithm(subspace_route(kwargs); kwargs...)
-Monodromy(options::MonodromyOptions; kwargs...) =
-    monodromy_algorithm(subspace_route(kwargs), options; kwargs...)
-
-# The one place monodromy's keyword surface is declared.
-function monodromy_algorithm(
-        route::Val;
+function Monodromy(;
         variables::AbstractVector = Expression[],
         parameters::AbstractVector = Expression[],
-        dim::Int = -1,
-        codim::Int = -1,
         coords::SubspaceCoords.T = SubspaceCoords.AUTO,
         catch_interrupt::Bool = true,
         warning::Bool = true,
         tracker_options::TrackerOptions = TrackerOptions(),
         seed::UInt32 = rand(Random.RandomDevice(), UInt32),
         show_progress::Bool = true,
-        check_startsolutions::Bool = true,
-        group_action = (),
-        group_actions = group_action,
-        loop_finished_callback = always_false,
-        parameter_sampler = independent_normal,
-        equivalence_classes::Bool = true,
-        trace_test::Bool = true,
-        trace_test_tol::Float64 = 1.0e-6,
-        target_solutions_count::Int = typemax(Int),
-        timeout::Real = Inf,
-        min_solutions::Int = 0,
-        max_loops_no_progress::Int = 5,
-        reuse_loops::ReuseLoops.T = ReuseLoops.ALL,
-        permutations::Bool = false,
-        duplicate_check::DuplicateCheck.T = DuplicateCheck.HEURISTIC,
-        certification_max_precision::Int = 256,
-        certification_refine_solution::Bool = true,
-        distance = InfNorm(),
-        triangle_inequality::Bool = satisfies_triangle_inequality(distance),
-        unique_points_atol::Float64 = 1.0e-14,
-        unique_points_rtol::Float64 = NaN,
-        single_loop_per_start_solution::Bool = false,
+        options...,
     )
-    opts = MonodromyOptions(;
-        check_startsolutions,
-        group_actions,
-        loop_finished_callback,
-        parameter_sampler,
-        equivalence_classes,
-        trace_test,
-        trace_test_tol,
-        target_solutions_count,
-        timeout,
-        min_solutions,
-        max_loops_no_progress,
-        reuse_loops,
-        permutations,
-        duplicate_check,
-        certification_max_precision,
-        certification_refine_solution,
-        distance,
-        triangle_inequality,
-        unique_points_atol,
-        unique_points_rtol,
-        single_loop_per_start_solution,
-    )
-    return monodromy_algorithm(
-        route, opts; variables, parameters, dim, codim, coords, catch_interrupt,
-        warning, tracker_options, seed, show_progress,
+    return Monodromy(
+        MonodromyOptions(; options...);
+        variables, parameters, coords, catch_interrupt, warning, tracker_options,
+        seed, show_progress,
     )
 end
 
-# A pre-built options object. The remaining keywords configure the algorithm
-# rather than the monodromy run, so none of them reach `MonodromyOptions`.
-function monodromy_algorithm(
-        ::Val{S}, options::MO;
+function Monodromy(
+        options::MonodromyOptions;
         variables::AbstractVector = Expression[],
         parameters::AbstractVector = Expression[],
-        dim::Int = -1,
-        codim::Int = -1,
         coords::SubspaceCoords.T = SubspaceCoords.AUTO,
         catch_interrupt::Bool = true,
         warning::Bool = true,
         tracker_options::TrackerOptions = TrackerOptions(),
         seed::UInt32 = rand(Random.RandomDevice(), UInt32),
         show_progress::Bool = true,
-    ) where {S, MO <: MonodromyOptions}
-    S && dim < 0 && codim < 0 && throw(
-        ArgumentError("`Monodromy` needs a non-negative `dim` or `codim`, got dim = $dim and codim = $codim"),
     )
-    return Monodromy{MO, typeof(variables), typeof(parameters), S}(
+    return Monodromy(
         CommonOptions(tracker_options, MONODROMY_ENDGAME, seed, show_progress),
-        options, variables, parameters, dim, codim, coords, catch_interrupt, warning,
+        options, variables, parameters, coords, catch_interrupt, warning,
     )
 end
+
+with_common(alg::Monodromy, common::CommonOptions) = Monodromy(
+    common, alg.options, alg.variables, alg.parameters, alg.coords,
+    alg.catch_interrupt, alg.warning,
+)
+reseed(alg::Monodromy, seed::UInt32) = with_common(alg, with_seed(alg.common, seed))
+without_progress(alg::Monodromy) = with_common(alg, without_progress(alg.common))
 
 # The polynomial input forms need the variable/parameter split, which the shared
 # `as_system` cannot know. Unannotated on purpose: an annotation would assert the

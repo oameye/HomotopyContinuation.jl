@@ -144,24 +144,23 @@ include("../helpers/solution_sets.jl")
             [z[1]^2 + 2z[2]^2 + 3z[3]^2 + z[1] * z[2] - 1];
             variables = z,
         )
-        result = solve(
-            Q,
-            Monodromy(; dim = 2, seed = UInt32(99), show_progress = false),
-            Serial(),
+        by_monodromy(; kwargs...) = Witness(;
+            seed = UInt32(99), show_progress = false,
+            solver = Monodromy(; show_progress = false), kwargs...,
         )
-        @test nsolutions(result) == 2
-        @test is_success(result)
-        @test !isnan(trace(result))
-        @test trace(result) < 1.0e-10
-        for x in solutions(result)
+        W = solve(Q, by_monodromy(; dim = 2), Serial())
+        @test W isa WitnessSet
+        @test degree(W) == 2
+        @test dim(W) == 2
+        @test trace_test(W) < 1.0e-8
+        for x in solutions(W)
             @test abs(x[1]^2 + 2x[2]^2 + 3x[3]^2 + x[1] * x[2] - 1) < 1.0e-8
         end
+        @test degree(solve(Q, by_monodromy(; codim = 1), Serial())) == 2
 
-        @test_throws ArgumentError solve(
-            Q,
-            Monodromy(; dim = 1, seed = UInt32(99), show_progress = false),
-            Serial(),
-        )
+        @test_throws ArgumentError solve(Q, by_monodromy(; dim = 1), Serial())
+        @test_throws ArgumentError Witness(; solver = Monodromy())
+        @test_throws ArgumentError solve(Q, Monodromy(; show_progress = false), Serial())
     end
 
     @testset "a trace that summed no path does not stop the run" begin
@@ -172,16 +171,16 @@ include("../helpers/solution_sets.jl")
         )
         # Two steps cannot reach the halfway subspace, so every loop fails before
         # it contributes to the trace.
-        algorithm = Monodromy(;
+        algorithm = Witness(;
             dim = 2, seed = UInt32(99), show_progress = false,
-            max_loops_no_progress = 2,
-            tracker_options = TrackerOptions(; max_steps = 2),
+            solver = Monodromy(;
+                show_progress = false, max_loops_no_progress = 2,
+                tracker_options = TrackerOptions(; max_steps = 2),
+            ),
         )
         for exec in (Serial(), Threaded())
-            r = solve(Q, algorithm, exec)
-            @test nsolutions(r) == 1
-            @test !is_success(r)
-            @test return_code(r) == MonodromyCode.HEURISTIC_STOP
+            W = @test_logs (:warn, r"HEURISTIC_STOP") solve(Q, algorithm, exec)
+            @test degree(W) == 1
         end
     end
 
@@ -261,7 +260,7 @@ include("../helpers/solution_sets.jl")
             r = solve(
                 Q, [P[1]], L,
                 Monodromy(;
-                    dim = 2, max_loops_no_progress = loops,
+                    max_loops_no_progress = loops,
                     seed = UInt32(seed), show_progress = false,
                 ),
                 Serial(),
@@ -311,13 +310,16 @@ include("../helpers/solution_sets.jl")
             [z[1]^2 + 2z[2]^2 + 3z[3]^2 + z[1] * z[2] - 1];
             variables = z,
         )
-        result = solve(
+        W = solve(
             Q,
-            Monodromy(; dim = 2, seed = UInt32(202), show_progress = false),
+            Witness(;
+                dim = 2, seed = UInt32(2), show_progress = false,
+                solver = Monodromy(; show_progress = false),
+            ),
             Serial(),
         )
-        @test is_success(result)
-        @test trace(result) < 1.0e-6
+        @test degree(W) == 2
+        @test trace_test(W) < 1.0e-6
     end
 
     @testset "loop reuse policies and heuristic stopping" begin
