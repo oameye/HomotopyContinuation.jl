@@ -29,7 +29,8 @@ struct SubspaceRoute <: PathRoute
     coords::SubspaceCoords.T
 end
 
-worker_type(::Type{SubspaceRoute}) = SubspaceWorkerState
+worker_pool(::SubspaceRoute)::WorkerPool{SubspaceWorkerState} =
+    WorkerPool{SubspaceWorkerState}()
 
 function path_worker(plan::TrackingPlan{SubspaceRoute})::SubspaceWorkerState
     r = plan.route

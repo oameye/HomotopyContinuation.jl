@@ -101,7 +101,8 @@ struct PolyhedralRoute <: PathRoute
     target_coeffs::Vector{Vector{ComplexF64}}
 end
 
-worker_type(::Type{PolyhedralRoute}) = PolyhedralWorkerState
+worker_pool(::PolyhedralRoute)::WorkerPool{PolyhedralWorkerState} =
+    WorkerPool{PolyhedralWorkerState}()
 
 # The toric phase starts on a conservative initial step.
 toric_options(o::TrackerOptions)::TrackerOptions = TrackerOptions(;
