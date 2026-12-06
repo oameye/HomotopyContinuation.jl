@@ -1,12 +1,14 @@
-function check_square_or_overdetermined(F::System)::Nothing
+function check_square_or_overdetermined(F::CloneableSystem)::Nothing
     return with_system_shape(F) do shape
         check_square_or_overdetermined(shape, F)
     end
 end
 
-check_square_or_overdetermined(::SquareShape, ::System)::Nothing = nothing
-check_square_or_overdetermined(::OverdeterminedShape, ::System)::Nothing = nothing
-function check_square_or_overdetermined(::UnderdeterminedShape, F::System)::Nothing
+check_square_or_overdetermined(::SquareShape, ::CloneableSystem)::Nothing = nothing
+check_square_or_overdetermined(::OverdeterminedShape, ::CloneableSystem)::Nothing = nothing
+function check_square_or_overdetermined(
+        ::UnderdeterminedShape, F::CloneableSystem,
+    )::Nothing
     m, n = size(F)
     throw(
         ArgumentError(
@@ -15,21 +17,6 @@ function check_square_or_overdetermined(::UnderdeterminedShape, F::System)::Noth
                 "finitely many solutions are supported.",
         ),
     )
-end
-
-check_square_or_overdetermined(F::FixedParameterSystem)::Nothing =
-    check_square_or_overdetermined(F.system)
-
-function check_square_or_overdetermined(C::CompositionSystem)::Nothing
-    m, n = size(C)
-    m >= n || throw(
-        ArgumentError(
-            "The composition has $m equation(s) in $n variables. The solution set is " *
-                "positive-dimensional; only square or overdetermined systems with " *
-                "finitely many solutions are supported.",
-        ),
-    )
-    return nothing
 end
 
 function check_projective_determined(F::CloneableSystem, route::String)::Nothing
@@ -146,7 +133,7 @@ function init_total_degree_shaped(
 end
 
 function init_total_degree(
-        shape::UnderdeterminedShape, F::System, ::TotalDegree, ::E,
+        shape::UnderdeterminedShape, F::CloneableSystem, ::TotalDegree, ::E,
         ::Random.MersenneTwister, ::ComplexF64,
     )::SolveCache{E} where {E <: AbstractExecutor}
     return check_square_or_overdetermined(shape, F)
