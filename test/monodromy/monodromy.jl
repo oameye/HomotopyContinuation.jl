@@ -507,4 +507,23 @@ include("../helpers/solution_sets.jl")
             Serial(),
         )
     end
+    # The trace sums one path per solution along the newest loop. A stop inside a
+    # generation leaves it short, and a short sum is not a trace test.
+    @testset "a run stopped inside a generation claims no trace test" begin
+        @polyvar x y z
+        Q = System([x^4 + y^4 + z^4 + x * y - 1]; variables = [x, y, z])
+        q0 = ComplexF64[1, 0, 0]
+        Random.seed!(0x51ab)
+        L = rand_subspace(3; dim = 1, through = q0)
+        opts = (; seed = UInt32(1), show_progress = false)
+        full = solve(Q, [q0], L, Monodromy(; opts...), Serial())
+        @test nsolutions(full) == 4
+        @test has_trace_test(full) && trace_residual(full) < 1.0e-10
+        stopped = solve(
+            Q, [q0], L, Monodromy(; target_solutions_count = 4, opts...), Serial(),
+        )
+        @test nsolutions(stopped) == 4
+        @test !has_trace_test(stopped)
+    end
+
 end

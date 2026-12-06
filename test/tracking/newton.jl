@@ -73,8 +73,8 @@ using HomotopyContinuation
 
     @testset "reusable public NewtonCache preserves independent solves" begin
         cache = NewtonCache(F)
-        positive = newton(F, [root + 0.05, root - 0.05]; cache = cache)
-        negative = newton(F, [-root - 0.05, -root + 0.05]; cache = cache)
+        positive = newton(cache, [root + 0.05, root - 0.05])
+        negative = newton(cache, [-root - 0.05, -root + 0.05])
         @test is_success(positive)
         @test is_success(negative)
         @test solution(positive) ≈ ComplexF64[root, root] atol = 1.0e-8

@@ -373,12 +373,12 @@ function fine_mixed_cells_canonical(
                     all_valid = false
                     break
                 end
+                # `iterate` returns a fresh cell in the 1.3 series, which the compat bound pins.
                 push!(cells, cell)
                 next = iterate(iter, state)
             end
         catch err
-            err isa InexactError || err isa LinearAlgebra.SingularException ||
-                rethrow()
+            is_lifting_failure(err) || rethrow()
             all_valid = false
         end
         all_valid && return cells, lifting
@@ -386,6 +386,10 @@ function fine_mixed_cells_canonical(
     has_zero_mixed_volume(support) && return MixedSubdivisions.MixedCell[], lifting
     return fine_mixed_cells_failure()
 end
+
+# MixedSubdivisions throws on an unlucky lifting and on `Int64` overflow.
+is_lifting_failure(err)::Bool =
+    err isa InexactError || err isa OverflowError || err isa LinearAlgebra.SingularException
 
 # A one-column support has mixed volume 0, but MixedSubdivisions cannot process it.
 function support_mixed_volume(support::Vector{Matrix{Int32}})::Int
@@ -398,7 +402,7 @@ function has_zero_mixed_volume(support::Vector{Matrix{Int32}})::Bool
     try
         return iszero(support_mixed_volume(support))
     catch err
-        if err isa InexactError || err isa LinearAlgebra.SingularException
+        if is_lifting_failure(err)
             return false
         end
         rethrow()

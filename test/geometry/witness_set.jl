@@ -226,7 +226,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
             System(reducible),
             Witness(; codim = 2, seed, show_progress = false),
         )
-        on = solutions(solve(W, rand_subspace(3; codim = 2), Witness(; seed)))[1]
+        on = solutions(solve(W, rand_subspace(3; codim = 1), Witness(; seed)))[1]
         starved = Membership(;
             seed, show_progress = false, tracker_options = TrackerOptions(; max_steps = 1),
         )
@@ -280,10 +280,11 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test !has_trace_test(t)
         @test_throws ArgumentError trace_residual(t)
         moved = @test_logs (:warn, r"did not arrive") solve(
-            W, rand_subspace(3; codim = 2), starved,
+            W, rand_subspace(3; codim = 1), starved,
         )
         @test degree(moved) < degree(W)
         @test return_code(trace_test(W, Witness(; seed))) == TraceTestCode.CONCLUSIVE
+        @test_throws ArgumentError solve(W, rand_subspace(3; codim = 2), Witness(; seed))
     end
 
     @testset "two paths ending on one point lose a witness point" begin
@@ -296,7 +297,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
         doubled = WitnessSet(system(W), linear_subspace(W), [S; [S[1]]])
         alg = Witness(; seed, show_progress = false)
         moved = @test_logs (:warn, r"1 of \d+ witness point") solve(
-            doubled, rand_subspace(3; codim = 2), alg,
+            doubled, rand_subspace(3; codim = 1), alg,
         )
         @test degree(moved) == degree(W)
         @test return_code(trace_test(doubled, alg)) == TraceTestCode.POINT_LOST
@@ -313,7 +314,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
             system(W), linear_subspace(W), solutions(W); undecided = [off],
         )
         moved = @test_logs (:warn, r"1 of 1 undecided point") solve(
-            V, rand_subspace(3; codim = 2), Witness(; seed, show_progress = false),
+            V, rand_subspace(3; codim = 1), Witness(; seed, show_progress = false),
         )
         @test degree(moved) == degree(W)
         @test isempty(undecided_points(moved))
@@ -344,7 +345,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
         alg = Membership(; seed, show_progress = false)
         expected = membership(P, W, alg, Serial())
         @test count(==(MembershipCode.MEMBER), expected) == degree(W)
-        L = rand_subspace(3; codim = 2)
+        L = rand_subspace(3; codim = 1)
         moved = solutions(solve(W, L, Witness(; seed, show_progress = false), Serial()))
         trace = trace_test(W, Witness(; seed), Serial())
         for exec in (Threaded(), Threaded(min(2, Threads.nthreads())))

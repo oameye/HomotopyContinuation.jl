@@ -460,10 +460,10 @@ end
 # colinearity test is attributed through this first.
 trace_complete(MS::MonodromySolver)::Bool = MS.trace_dropped == 0
 
-# An untouched trace keeps its row of ones and reads as colinear, so a
-# conclusive trace has summed at least one path.
-trace_conclusive(MS::MonodromySolver)::Bool =
-    MS.trace_paths > 0 && trace_complete(MS)
+# The trace is a sum over all `nsolutions` points along the newest loop. A stop inside
+# a generation, or a solution that only ran older loops, leaves it short.
+trace_conclusive(MS::MonodromySolver, nsolutions::Int)::Bool =
+    nsolutions > 0 && MS.trace_paths == nsolutions && trace_complete(MS)
 
 function trace_colinearity(MS::MonodromySolver)::Float64
     σ = LA.svdvals(MS.trace)
