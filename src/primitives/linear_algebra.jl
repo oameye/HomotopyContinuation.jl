@@ -26,6 +26,12 @@ complex linear system `Ax = b`. Set the entries with `WS[i, j] = aᵢⱼ` or
 `LinearAlgebra.ldiv!(x, WS, b)`, which factorizes on first use: LU for square
 systems and least squares by QR otherwise. `LinearAlgebra.cond(WS)` estimates
 the condition number in the infinity norm.
+
+The LU pivoting and triangular solves form squared magnitudes of pivots without
+rescaling, so matrix entries should lie roughly between `1e-150` and `1e150` in
+magnitude (well inside `sqrt(floatmin(Float64))` to `sqrt(floatmax(Float64))`).
+Outside that band, rescale the system or apply [`skeel_row_scaling!`](@ref) and
+[`apply_row_scaling!`](@ref) before factorizing.
 """
 mutable struct MatrixWorkspace <: AbstractMatrix{ComplexF64}
     const A::FSMat{ComplexF64}
@@ -130,6 +136,9 @@ function factorize!(WS::MatrixWorkspace)
     return WS
 end
 
+# Pivots on `abs2` and divides with `@fastmath` (`|Akk|²`), valid for pivot
+# magnitudes roughly in `(1e-150, 1e150)`; outside that band `abs2` underflows
+# or overflows and callers must rescale beforehand.
 function lu!(A::AbstractMatrix{ComplexF64}, ipiv::Vector{Int64})
     m, n = size(A)
     minmn = min(m, n)
@@ -513,7 +522,7 @@ end
         norm_δx = max(norm_δx, fast_abs(δx[i]))
         norm_x = max(norm_x, fast_abs(x[i]))
     end
-    return norm_x > 0 ? norm_δx / norm_x : norm_δx
+    return iszero(norm_x) ? norm_δx : norm_δx / norm_x
 end
 
 function iterative_refinement!(
@@ -525,12 +534,13 @@ function iterative_refinement!(
         max_iters::Int,
     )
     δ = refinement_step!(x, M, b, norm, true)
+    isfinite(δ) || return (accuracy = δ, diverged = true)
     δ < tol && return (accuracy = δ, diverged = false)
     for _ in 2:max_iters
         δ′ = refinement_step!(x, M, b, norm, true)
         if δ′ < tol
             return (accuracy = δ′, diverged = false)
-        elseif δ′ > 0.5 * δ
+        elseif !(δ′ <= 0.5 * δ)
             return (accuracy = δ′, diverged = true)
         end
         δ = δ′
