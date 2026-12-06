@@ -140,7 +140,7 @@ end
 
 builds_independent_workers(r::CustomHomotopyRoute)::Bool = r.independent
 
-route_tracker(
+@noinline route_tracker(
     r::CustomHomotopyRoute, topts::TrackerOptions, eopts::EndgameOptions,
 )::EndgameTracker = EndgameTracker(
     Tracker((r.factory[])()::HomotopyEvaluator; options = topts); options = eopts,
