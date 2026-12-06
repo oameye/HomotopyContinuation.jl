@@ -97,7 +97,7 @@ export undecided_points, undecided_queries, nlost_paths, WitnessSetCode
 export system, linear_subspace, irreducibility, Irreducibility, degree
 export NumericalIrreducibleDecomposition
 export ncomponents, witness_sets, degrees
-export irreducible_components, unresolved_witness_sets, unresolved_degree
+export irreducible_components, unresolved_witness_sets, unresolved_degree, DecompositionCode
 export newton, NewtonResult, NewtonCache, NewtonReturnCode
 export Serial, Threaded, DistributedExecutor
 export SemialgebraicSetsHCSolver

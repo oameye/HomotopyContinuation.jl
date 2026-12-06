@@ -89,10 +89,13 @@ quiet_decomposition_regeneration() = Regeneration(;
     show_progress = false,
 )
 
-run(::Val{:decomposition}) = solve(
-    sphere_and_plane(), Decomposition(quiet_decomposition_regeneration(); seed = SEED),
-    Serial(),
-)
+function run(::Val{:decomposition})
+    N = solve(
+        sphere_and_plane(), Decomposition(quiet_decomposition_regeneration(); seed = SEED),
+        Serial(),
+    )
+    return N, return_code(N), nlost_paths(N)
+end
 
 function run(::Val{:subspace_geometry})
     Random.seed!(15)
