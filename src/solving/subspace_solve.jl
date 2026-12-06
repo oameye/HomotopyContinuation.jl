@@ -14,14 +14,13 @@
     WorkerSolveCache{E, W, B}
 
 Solve cache for the routes that keep a concrete homotopy handle beside the
-tracker: `worker` tracks the paths, `builder` produces one independent worker
-state per task, and the homotopy inside `worker` can be retargeted
+tracker: `pool` holds one independent worker state per task, and the homotopy
+inside its first state, which a serial run tracks with, can be retargeted
 (`target_parameters!`) between solves.
 """
 struct WorkerSolveCache{E <: AbstractExecutor}
     executor::E
-    builder::WorkerPathBuilder
-    worker::PathWorker
+    pool::WorkerPool{PathWorker, WorkerPathBuilder}
     start_solutions::Vector{Vector{ComplexF64}}
     seed::UInt32
     show_progress::Bool
@@ -33,10 +32,8 @@ function WorkerSolveCache(
         starts::Vector{Vector{ComplexF64}}, seed::UInt32, show_progress::Bool,
         early_stop::EarlyStop = NEVER_STOP,
     )::WorkerSolveCache{E} where {E <: AbstractExecutor}
-    return WorkerSolveCache{E}(
-        exec, WorkerPathBuilder(builder), PathWorker(worker), starts, seed,
-        show_progress, early_stop,
-    )
+    pool = WorkerPool{PathWorker}(WorkerPathBuilder(builder), PathWorker(worker))
+    return WorkerSolveCache{E}(exec, pool, starts, seed, show_progress, early_stop)
 end
 
 # ── One path ───────────────────────────────────────────────────────────────

@@ -1,5 +1,5 @@
 using Test
-using HomotopyContinuation: @var, System
+using HomotopyContinuation: @var, System, instruction_sequences
 using HomotopyContinuationCertification:
     AcbInterpreter, acb_execute!, acb_execute_jacobian!, acb_op_log!,
     Certification, certify, ncertified, is_certified, certificates
@@ -13,8 +13,8 @@ import Arblib
         F = System([log(x + 2)]; variables = [x])
         xv = ComplexF64[0.3 + 0.2im]
 
-        eval_interp = AcbInterpreter(F._interp_f64.sequence; prec = prec)
-        jac_interp = AcbInterpreter(F._interp_jac.sequence; prec = prec)
+        eval_interp = AcbInterpreter(instruction_sequences(F).evaluate; prec = prec)
+        jac_interp = AcbInterpreter(instruction_sequences(F).jacobian; prec = prec)
 
         u = Arblib.AcbRefMatrix(1, 1; prec = prec)
         acb_execute!(u, eval_interp, xv, ComplexF64[])

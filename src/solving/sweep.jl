@@ -54,10 +54,10 @@ retarget!(ws::PathWorker, q)::Nothing = retarget!(ws._inner[], q)::Nothing
 
 # Retarget and track every start solution once.
 function sweep_one!(cache::WorkerSolveCache{Serial}, q)::Result
-    retarget!(cache.worker, q)
-    prs = track_paths(
-        cache.executor, cache.worker, path_work(cache),
-        length(cache.start_solutions), NoProgress(), NEVER_STOP,
+    retarget!(cache.pool.states[1], q)
+    prs = map_paths(
+        cache.executor, cache.pool, path_work(cache), 1:length(cache.start_solutions),
+        NoReport(), NoStop(),
     )
     return finalize_result(prs, length(prs), cache.seed, ExcessCheckers())
 end
@@ -111,7 +111,7 @@ function sweep_results_threaded(
     @tasks for f in 1:(n_targets * np)
         @set ntasks = nt
         @local begin
-            ws = cache.builder()
+            ws = cache.pool.builder()
             targeted = Ref(0)
         end
         # Target-major: `f` walks all paths of target 1, then of target 2, ...

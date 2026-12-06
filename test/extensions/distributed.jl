@@ -103,6 +103,21 @@ include("../helpers/solution_sets.jl")
             @test 0 < ntracked(stopped) < ntracked(full)
             @test nfailed(stopped) == 0
             @test length(path_results(stopped)) == ntracked(stopped)
+
+            for stop in (_ -> true, pr -> real(solution(pr)[1]) < 0)
+                alg = TotalDegree(;
+                    seed = UInt32(99), show_progress = false, early_stop_callback = stop,
+                )
+                serial = solve(F, alg, Serial())
+                @test ntracked(serial) < ntracked(full)
+                for exec in (
+                        DistributedExecutor(),
+                        DistributedExecutor(; batch_size = 1),
+                        lockstep,
+                    )
+                    @test same_path_semantics(serial, solve(F, alg, exec))
+                end
+            end
         end
 
         @testset "overdetermined and composition" begin

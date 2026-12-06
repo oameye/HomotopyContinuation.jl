@@ -6,7 +6,7 @@ using DynamicPolynomials: @polyvar
 using HomotopyContinuation:
     System, Interpreter, InstructionSequence,
     execute!, execute_taylor!, TaylorVector,
-    TruncatedTaylorSeries
+    TruncatedTaylorSeries, instruction_sequences
 
 function benchmark_interpreter!(SUITE::BenchmarkGroup)
     SUITE["interpreter"] = BenchmarkGroup()
@@ -29,29 +29,29 @@ function benchmark_interpreter!(SUITE::BenchmarkGroup)
 
     # --- Eval ---
     sys_katsura = System(F_katsura)
-    I_katsura = sys_katsura._interp_f64
+    I_katsura = Interpreter(Vector{ComplexF64}, instruction_sequences(sys_katsura).evaluate)
     u_katsura = zeros(ComplexF64, 4)
     x_katsura = ComplexF64.(randn(4))
     SUITE["interpreter"]["eval_katsura3"] = @benchmarkable execute!($u_katsura, $I_katsura, $x_katsura)
 
     sys_cyc7 = System(F_cyclic7)
-    I_cyc7 = sys_cyc7._interp_f64
+    I_cyc7 = Interpreter(Vector{ComplexF64}, instruction_sequences(sys_cyc7).evaluate)
     u_cyc7 = zeros(ComplexF64, 7)
     x_cyc7 = ComplexF64.(randn(7))
     SUITE["interpreter"]["eval_cyclic7"] = @benchmarkable execute!($u_cyc7, $I_cyc7, $x_cyc7)
 
     # --- Jacobian ---
-    I_jac = sys_katsura._interp_jac
+    I_jac = Interpreter(Vector{ComplexF64}, instruction_sequences(sys_katsura).jacobian)
     U_katsura = zeros(ComplexF64, 4, 4)
     SUITE["interpreter"]["jac_katsura3"] = @benchmarkable execute!($u_katsura, $U_katsura, $I_jac, $x_katsura)
 
-    I_jac7 = sys_cyc7._interp_jac
+    I_jac7 = Interpreter(Vector{ComplexF64}, instruction_sequences(sys_cyc7).jacobian)
     U_cyc7 = zeros(ComplexF64, 7, 7)
     SUITE["interpreter"]["jac_cyclic7"] = @benchmarkable execute!($u_cyc7, $U_cyc7, $I_jac7, $x_cyc7)
 
     # --- Taylor ---
     I_taylor = Interpreter(
-        Vector{TruncatedTaylorSeries{4, ComplexF64}}, sys_katsura._interp_f64.sequence,
+        Vector{TruncatedTaylorSeries{4, ComplexF64}}, instruction_sequences(sys_katsura).evaluate,
     )
     tx = TaylorVector{4, ComplexF64}(4)
     for i in 1:4

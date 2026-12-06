@@ -95,20 +95,6 @@ function update_progress!(
     return nothing
 end
 
-# The same for a path finished by one of several tasks, which share `counter`,
-# `stats` and the meter under `plock`.
-@inline update_progress!(
-    ::NoProgress, ::Threads.Atomic{Int}, ::ReentrantLock, ::ProgressStats, ::PathResult,
-)::Nothing = nothing
-function update_progress!(
-        progress::ProgressBar, counter::Threads.Atomic{Int}, plock::ReentrantLock,
-        stats::ProgressStats, r::PathResult,
-    )::Nothing
-    ntracked = Threads.atomic_add!(counter, 1) + 1
-    @lock plock update_progress!(progress, ntracked, stats, r)
-    return nothing
-end
-
 """
     next_progress!(progress)
     next_progress!(progress, plock::ReentrantLock)

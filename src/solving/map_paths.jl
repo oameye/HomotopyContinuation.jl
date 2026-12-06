@@ -1,0 +1,261 @@
+## One fan-out over path indices. Every executor runs the same claim loop, and the
+## Distributed extension ships index batches to that loop on other processes.
+
+"""
+    WorkerPool{S, B}
+
+The worker states of one process. `builder()` makes one state of type `S`, and
+task `t` of a [`map_paths`](@ref) call borrows `states[t]` for that call. States
+are built when a call first needs that many tasks and kept for later calls.
+"""
+struct WorkerPool{S, B}
+    builder::B
+    states::Vector{S}
+end
+
+WorkerPool{S}(builder::B) where {S, B} = WorkerPool{S, B}(builder, S[])
+WorkerPool{S}(builder::B, state) where {S, B} = WorkerPool{S, B}(builder, S[state])
+
+# A pool whose builder hands out states sharing mutable data runs one task.
+function pool_ntasks(ntasks::Int, pool::WorkerPool, n::Int)::Int
+    builds_independent_workers(pool.builder) || return 1
+    return max(min(ntasks, n), 1)
+end
+
+# A failed build leaves no undefined slot behind.
+function grow!(pool::WorkerPool, want::Int)::Nothing
+    have = length(pool.states)
+    have >= want && return nothing
+    resize!(pool.states, want)
+    try
+        if want == have + 1
+            pool.states[want] = pool.builder()
+        else
+            tasks = Task[Threads.@spawn(build_state!(pool, t)) for t in (have + 1):want]
+            wait_tasks(tasks)
+        end
+    catch
+        resize!(pool.states, have)
+        rethrow()
+    end
+    return nothing
+end
+
+function build_state!(pool::WorkerPool, t::Int)::Nothing
+    pool.states[t] = pool.builder()
+    return nothing
+end
+
+# Every task finishes before the first failure is rethrown, so no task still
+# holds a pool state or writes a result once the call has returned.
+function wait_tasks(tasks::Vector{Task})::Nothing
+    for t in tasks
+        try
+            wait(t)
+        catch
+        end
+    end
+    for t in tasks
+        istaskfailed(t) && throw(TaskFailedException(t))
+    end
+    return nothing
+end
+
+"""
+    PathWork{R}
+
+A work unit of [`map_paths`](@ref): `work(state, i)` returns an `R` for index `i`,
+and `work.builder()` makes the worker state it runs on.
+"""
+abstract type PathWork{R} end
+
+# ── Reports and stops ───────────────────────────────────────────────────────
+#
+# `report(i, r)` sees each admitted result once, never concurrently. `stop(r)` is
+# a pure predicate on one result.
+
+"""
+    NoReport()
+
+The report of a quiet [`map_paths`](@ref) call: it does nothing and takes no lock.
+"""
+struct NoReport end
+
+(::NoReport)(::Int, _)::Nothing = nothing
+
+"""
+    PathReport(progress)
+
+Advances `progress` by one tracked path per reported [`PathResult`](@ref) and
+shows the running solution counts.
+"""
+mutable struct PathReport{P}
+    const progress::P
+    const stats::ProgressStats
+    tracked::Int
+end
+
+PathReport(progress::P) where {P} = PathReport{P}(progress, ProgressStats(), 0)
+
+function (r::PathReport)(::Int, pr::PathResult)::Nothing
+    r.tracked += 1
+    update_progress!(r.progress, r.tracked, r.stats, pr)
+    return nothing
+end
+
+path_report(::NoProgress)::NoReport = NoReport()
+path_report(progress::ProgressBar)::PathReport{ProgressBar} = PathReport(progress)
+
+# The shared bookkeeping of a threaded call. Results are reported in position
+# order, so a path above the final stop is never reported: a position is reported
+# once every position below it is done, and by then every stop below it is known.
+# `failed_at` is the smallest position whose work threw, with the task that threw.
+mutable struct PathLedger
+    const lock::ReentrantLock
+    const done::BitVector
+    reported::Int
+    failed_at::Int
+    const failed::Vector{Task}
+end
+
+PathLedger(n::Int) = PathLedger(ReentrantLock(), falses(n), 0, n + 1, Task[])
+
+report_done!(
+    ::NoReport, ::PathLedger, ::Vector{R}, ::UnitRange{Int}, ::Int, ::Threads.Atomic{Int},
+) where {R} = nothing
+function report_done!(
+        report::P, ledger::PathLedger, results::Vector{R}, idxs::UnitRange{Int}, k::Int,
+        stop_at::Threads.Atomic{Int},
+    )::Nothing where {P, R}
+    @lock ledger.lock begin
+        ledger.done[k] = true
+        while ledger.reported < min(stop_at[], length(results)) &&
+                ledger.done[ledger.reported + 1]
+            ledger.reported += 1
+            report(idxs[ledger.reported], results[ledger.reported])
+        end
+    end
+    return nothing
+end
+
+function record_failure!(ledger::PathLedger, k::Int)::Nothing
+    @lock ledger.lock begin
+        if k < ledger.failed_at
+            ledger.failed_at = k
+            empty!(ledger.failed)
+            push!(ledger.failed, current_task())
+        end
+    end
+    return nothing
+end
+
+"""
+    NoStop()
+
+The stop of a [`map_paths`](@ref) call that runs every index.
+"""
+struct NoStop end
+
+(::NoStop)(_)::Bool = false
+
+stops_after(::NoStop, ::PathResult)::Bool = false
+stops_after(stop::S, r::PathResult) where {S} = is_success(r) && stop(r)::Bool
+
+# ── The loop ────────────────────────────────────────────────────────────────
+
+"""
+    map_paths(exec, pool::WorkerPool, work, idxs::UnitRange{Int}, report, stop)
+    map_paths(ntasks::Int, pool::WorkerPool, work, idxs::UnitRange{Int}, report, stop)
+
+Run `work(state, i)` for every `i` in `idxs` and return the results in index
+order, a `Vector{R}` for a `work::PathWork{R}`. `state` is a worker state of `pool`, one per
+task. `report(i, r)` sees each admitted result once, never concurrently.
+
+A run stops early at the smallest position `k` whose result `r` satisfies
+`is_success(r) && stop(r)`: the results are those of `idxs[1:k]`, and every one of
+them is computed. Indices are claimed in increasing order, so this prefix is the
+same for every executor and task count.
+
+`Serial()` and `Threaded(1)` run the loop inline. Otherwise the task count is
+`min(ntasks, length(idxs))`, and one when the pool's builder cannot hand out
+independent states.
+"""
+map_paths(::Serial, pool::WorkerPool, work::W, idxs::UnitRange{Int}, report::P, stop::S) where {W, P, S} =
+    map_paths(1, pool, work, idxs, report, stop)
+map_paths(exec::Threaded, pool::WorkerPool, work::W, idxs::UnitRange{Int}, report::P, stop::S) where {W, P, S} =
+    map_paths(exec.ntasks, pool, work, idxs, report, stop)
+
+# The Distributed extension adds the method for its executor.
+function map_paths(::DistributedExecutor, pool, work, idxs, report, stop)
+    Base.@nospecialize pool work idxs report stop
+    return distributed_ext_missing()
+end
+
+function map_paths(
+        ntasks::Int, pool::WorkerPool, work::W, idxs::UnitRange{Int}, report::P, stop::S,
+    ) where {R, W <: PathWork{R}, P, S}
+    n = length(idxs)
+    results = Vector{R}(undef, n)
+    n == 0 && return results
+    nt = pool_ntasks(ntasks, pool, n)
+    grow!(pool, nt)
+    nt == 1 && return map_inline!(results, pool.states[1], work, idxs, report, stop)
+
+    counter = Threads.Atomic{Int}(0)
+    stop_at = Threads.Atomic{Int}(n + 1)
+    ledger = PathLedger(n)
+    tasks = Task[
+        Threads.@spawn(
+            claim_paths!(
+                results, pool.states[t], work, idxs, report, stop, counter, stop_at, ledger,
+            )
+        ) for t in 1:nt
+    ]
+    foreach(
+        t -> (
+            try
+                wait(t)
+            catch end
+        ), tasks
+    )
+    # A failure above the stop position is one the inline loop never reaches.
+    ledger.failed_at <= min(stop_at[], n) && throw(TaskFailedException(only(ledger.failed)))
+    return resize!(results, min(stop_at[], n))
+end
+
+function map_inline!(
+        results::Vector{R}, state::T, work::W, idxs::UnitRange{Int}, report::P, stop::S,
+    )::Vector{R} where {R, T, W, P, S}
+    for k in eachindex(results, idxs)
+        r = work(state, idxs[k])
+        results[k] = r
+        report(idxs[k], r)
+        stops_after(stop, r) && return resize!(results, k)
+    end
+    return results
+end
+
+# `stop_at` only decreases, so a position claimed below its final value was below
+# it at claim time too, and is computed. A failing position needs nothing above
+# it, so it lowers `stop_at` to itself and the positions below still run.
+function claim_paths!(
+        results::Vector{R}, state::T, work::W, idxs::UnitRange{Int}, report::P, stop::S,
+        counter::Threads.Atomic{Int}, stop_at::Threads.Atomic{Int}, ledger::PathLedger,
+    )::Nothing where {R, T, W, P, S}
+    k = 0
+    try
+        while true
+            k = Threads.atomic_add!(counter, 1) + 1
+            k >= stop_at[] && break
+            r = work(state, idxs[k])
+            results[k] = r
+            stops_after(stop, r) && Threads.atomic_min!(stop_at, k)
+            report_done!(report, ledger, results, idxs, k, stop_at)
+        end
+    catch
+        record_failure!(ledger, k)
+        Threads.atomic_min!(stop_at, k)
+        rethrow()
+    end
+    return nothing
+end

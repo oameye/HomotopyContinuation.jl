@@ -54,22 +54,14 @@ end
 
 # ── Driver ──────────────────────────────────────────────────────────────────
 
-# `tasks_per_process == 0` resolves remotely, and the driver needs the exact count
-# to end every consumer.
-function monodromy_task_counts(
-        exec::HCN.DistributedExecutor, pids::Vector{Int},
-    )::Vector{Int}
-    exec.tasks_per_process > 0 && return fill(exec.tasks_per_process, length(pids))
-    return [transport_query(Threads.nthreads, pid) for pid in pids]
-end
-
 function HCN.distributed_monodromy_solve!(
         exec::HCN.DistributedExecutor, MS::HCN.MonodromySolver,
         results::Vector{HCN.PathResult}, seed::UInt32, progress,
     )::HCN.MonodromyCode.T
     pids = resolve_pids(exec)
     check_pids(pids)
-    ntasks = monodromy_task_counts(exec, pids)
+    # The driver needs the exact count to end every consumer.
+    ntasks = task_counts(exec, pids)
     total_tasks = sum(ntasks)
     batch_size = exec.batch_size > 0 ? exec.batch_size : 8
     # Two batches per task: one being tracked, one waiting behind it.

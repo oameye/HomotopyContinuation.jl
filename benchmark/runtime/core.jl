@@ -9,7 +9,7 @@ using HomotopyContinuation:
     System, evaluate!, evaluate_and_jacobian!, taylor!,
     StraightLineHomotopy, HomotopyEvaluator,
     TaylorVector, TruncatedTaylorSeries,
-    Interpreter, execute!
+    Interpreter, execute!, instruction_sequences
 
 const FSVec{T} = FixedSizeArray{T, 1, Memory{T}}
 const FSMat{T} = FixedSizeArray{T, 2, Memory{T}}
@@ -34,8 +34,8 @@ function benchmark_core!(SUITE::BenchmarkGroup)
     u_k3 = FSVec{ComplexF64}(zeros(ComplexF64, 4))
     U_k3 = FSMat{ComplexF64}(zeros(ComplexF64, 4, 4))
 
-    I_eval_k3 = sys_k3._interp_f64
-    I_jac_k3 = sys_k3._interp_jac
+    I_eval_k3 = Interpreter(Vector{ComplexF64}, instruction_sequences(sys_k3).evaluate)
+    I_jac_k3 = Interpreter(Vector{ComplexF64}, instruction_sequences(sys_k3).jacobian)
     u_raw_k3 = zeros(ComplexF64, 4)
     U_raw_k3 = zeros(ComplexF64, 4, 4)
     x_raw_k3 = ComplexF64.(randn(4))
@@ -64,8 +64,8 @@ function benchmark_core!(SUITE::BenchmarkGroup)
     u_c7 = FSVec{ComplexF64}(zeros(ComplexF64, 7))
     U_c7 = FSMat{ComplexF64}(zeros(ComplexF64, 7, 7))
 
-    I_eval_c7 = sys_c7._interp_f64
-    I_jac_c7 = sys_c7._interp_jac
+    I_eval_c7 = Interpreter(Vector{ComplexF64}, instruction_sequences(sys_c7).evaluate)
+    I_jac_c7 = Interpreter(Vector{ComplexF64}, instruction_sequences(sys_c7).jacobian)
     u_raw_c7 = zeros(ComplexF64, 7)
     U_raw_c7 = zeros(ComplexF64, 7, 7)
     x_raw_c7 = ComplexF64.(randn(7))

@@ -9,8 +9,8 @@ const AbstractSer = Serialization.AbstractSerializer
 
 # ── SystemEvaluator ─────────────────────────────────────────────────────────
 #
-# The kernel wrappers cannot cross a process; the rebuild thunk closes over plain
-# data, so ship that and call it. This is how a homotopy reaches another process.
+# The kernel wrappers cannot cross a process; the rebuild thunk can, so ship that
+# and call it. This is how a homotopy reaches another process.
 function Serialization.serialize(s::AbstractSer, ev::HCN.SystemEvaluator)
     Serialization.serialize_type(s, HCN.SystemEvaluator)
     Serialization.serialize(s, ev._clone[])
@@ -23,6 +23,23 @@ function Serialization.deserialize(
     return Serialization.deserialize(s)()::HCN.SystemEvaluator
 end
 
+# Shared kernels hold generated code, so only the spec and the mode ship and the
+# far side lowers them again.
+function Serialization.serialize(s::AbstractSer, kernels::HCN.EvaluatorKernels)
+    Serialization.serialize_type(s, HCN.EvaluatorKernels)
+    Serialization.serialize(s, kernels.spec)
+    Serialization.serialize(s, kernels.mode)
+    return nothing
+end
+
+function Serialization.deserialize(
+        s::AbstractSer, ::Type{HCN.EvaluatorKernels},
+    )::HCN.EvaluatorKernels
+    spec = Serialization.deserialize(s)::HCN.SystemSpec
+    mode = Serialization.deserialize(s)::HCN.CompileMode.T
+    return HCN.lower(spec, mode)
+end
+
 # ── System ──────────────────────────────────────────────────────────────────
 
 function Serialization.serialize(s::AbstractSer, sys::HCN.System)
@@ -30,7 +47,12 @@ function Serialization.serialize(s::AbstractSer, sys::HCN.System)
     Serialization.serialize(s, collect(sys.polys))
     Serialization.serialize(s, collect(sys.parameters))
     Serialization.serialize(s, collect(sys.variables))
-    Serialization.serialize(s, HCN.lowered_input(sys))
+    Serialization.serialize(s, sys.spec)
+    Serialization.serialize(s, sys.degrees)
+    Serialization.serialize(s, sys.equation_scales)
+    Serialization.serialize(s, sys.variable_groups)
+    Serialization.serialize(s, sys.group_degrees)
+    Serialization.serialize(s, sys.is_homogeneous)
     Serialization.serialize(s, sys.compile_mode)
     return nothing
 end
@@ -39,12 +61,16 @@ function Serialization.deserialize(s::AbstractSer, ::Type{HCN.System})::HCN.Syst
     polys = Serialization.deserialize(s)::Vector{HCN.Expression}
     parameters = Serialization.deserialize(s)::Vector{HCN.Expression}
     variables = Serialization.deserialize(s)::Vector{HCN.Expression}
-    lowered = Serialization.deserialize(s)::HCN.LoweredInput
+    spec = Serialization.deserialize(s)::HCN.SystemSpec
+    degrees = Serialization.deserialize(s)::Vector{Int}
+    scales = Serialization.deserialize(s)::Vector{Float64}
+    variable_groups = Serialization.deserialize(s)::Vector{Vector{Int}}
+    group_degrees = Serialization.deserialize(s)::Matrix{Int}
+    is_homogeneous = Serialization.deserialize(s)::Bool
     compile_mode = Serialization.deserialize(s)::HCN.CompileMode.T
-
     return HCN.build_system(
-        compile_mode, polys, variables, parameters, lowered,
-        length(polys), length(variables), length(parameters),
+        compile_mode, polys, parameters, variables, spec, degrees, scales,
+        variable_groups, group_degrees, is_homogeneous,
     )
 end
 
@@ -52,26 +78,14 @@ end
 
 function Serialization.serialize(s::AbstractSer, sys::HCN.SupportSystem)
     Serialization.serialize_type(s, typeof(sys))
-    Serialization.serialize(s, sys.eval_sequence)
-    Serialization.serialize(s, sys.jacobian_sequence)
-    Serialization.serialize(s, size(sys.evaluator))
-    Serialization.serialize(s, HCN.nparameters(sys.evaluator))
+    Serialization.serialize(s, sys.spec)
     return nothing
 end
 
 function Serialization.deserialize(
         s::AbstractSer, ::Type{HCN.SupportSystem},
     )::HCN.SupportSystem
-    eval_sequence = Serialization.deserialize(s)::HCN.InstructionSequence
-    jacobian_sequence = Serialization.deserialize(s)::HCN.InstructionSequence
-    neqs, nvariables = Serialization.deserialize(s)::Tuple{Int, Int}
-    nparams = Serialization.deserialize(s)::Int
-    return HCN.SupportSystem(
-        HCN.support_evaluator(
-            eval_sequence, jacobian_sequence, neqs, nvariables, nparams,
-        ),
-        eval_sequence, jacobian_sequence,
-    )
+    return HCN.SupportSystem(Serialization.deserialize(s)::HCN.SystemSpec)
 end
 
 # ── FixedParameterSystem ────────────────────────────────────────────────────

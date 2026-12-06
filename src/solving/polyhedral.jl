@@ -84,14 +84,16 @@ without_progress(alg::Polyhedral)::Polyhedral = with_common(alg, without_progres
     SupportSystem
 
 Minimal reconstruction data for `Fᵢ(x; p) = Σⱼ pᵢⱼ x^support[i][:,j]`.
-Polyhedral tracking needs only an evaluator and immutable instruction sequences
-for worker-local tapes; no symbolic variables or polynomial objects are needed.
+Polyhedral tracking needs only an evaluator and the `SystemSpec` it was lowered
+from; no symbolic variables or polynomial objects are needed.
 """
 struct SupportSystem
+    spec::SystemSpec
     evaluator::SystemEvaluator
-    eval_sequence::InstructionSequence
-    jacobian_sequence::InstructionSequence
 end
+
+SupportSystem(spec::SystemSpec)::SupportSystem =
+    SupportSystem(spec, lower(spec, CompileMode.INTERPRETED)())
 
 """
     PolyhedralSolveCache
@@ -101,8 +103,7 @@ Created by `CommonSolve.init`.
 """
 struct PolyhedralSolveCache{E <: AbstractExecutor}
     executor::E
-    builder::PolyhedralPathBuilder
-    worker::PolyhedralWorkerState
+    pool::WorkerPool{PolyhedralWorkerState, PolyhedralPathBuilder}
     support::Vector{Matrix{Int32}}
     lifting::Vector{Vector{Int32}}
     start_solutions::Vector{Tuple{MixedSubdivisions.MixedCell, Vector{ComplexF64}}}
@@ -277,106 +278,15 @@ function build_support_instruction_sequence(
     )
 end
 
-function support_evaluator(
-        eval_sequence::InstructionSequence,
-        jacobian_sequence::InstructionSequence,
-        nequations::Int,
-        nvariables::Int,
-        nparams::Int,
-    )::SystemEvaluator
-    # Polyhedral tracking evaluates order 1 directly and requests Taylor
-    # coefficients only at orders 2 and 3, always with Taylor parameters.
-    # Constructing the general System evaluator here eagerly compiled four
-    # unreachable kernels (three scalar-parameter Taylor methods and the
-    # order-1 parameter-Taylor method), including an otherwise-unused order-1
-    # Taylor tape. Keep the concrete SystemEvaluator firewall, but make this
-    # narrower internal capability explicit with fail-fast wrappers.
-    interp_f64 = Interpreter(Vector{ComplexF64}, eval_sequence)
-    interp_df64 = Interpreter(Vector{ComplexDF64}, eval_sequence)
-    interp_jac = Interpreter(Vector{ComplexF64}, jacobian_sequence)
-    interp_t2 = Interpreter(
-        Vector{TruncatedTaylorSeries{3, ComplexF64}}, eval_sequence,
-    )
-    interp_t3 = Interpreter(
-        Vector{TruncatedTaylorSeries{4, ComplexF64}}, eval_sequence,
-    )
-    evaluation_fws = build_interpreted_evaluation_fws(
-        interp_f64, interp_df64, interp_jac,
-    )
-    return SystemEvaluator(
-        evaluation_fws...,
-        SysTaylor1FW(unsupported_support_taylor!),
-        SysTaylor2FW(unsupported_support_taylor!),
-        SysTaylor3FW(unsupported_support_taylor!),
-        SysTaylor1ParamFW(unsupported_support_taylor!),
-        SysTaylor2ParamFW(
-            (u, tx, tp) -> (execute_taylor!(u, Val(2), interp_t2, tx, tp); nothing),
-        ),
-        SysTaylor3ParamFW(
-            (u, tx, tp) -> (execute_taylor!(u, Val(3), interp_t3, tx, tp); nothing),
-        ),
-        (nequations, nvariables),
-        nparams,
-        SystemFactory(
-            SupportEvaluatorCloner(
-                eval_sequence, jacobian_sequence, nequations, nvariables, nparams,
-            ),
-        ),
-    )
-end
-
-struct SupportEvaluatorCloner
-    eval_sequence::InstructionSequence
-    jacobian_sequence::InstructionSequence
-    nequations::Int
-    nvariables::Int
-    nparams::Int
-end
-
-(c::SupportEvaluatorCloner)()::SystemEvaluator = support_evaluator(
-    c.eval_sequence, c.jacobian_sequence, c.nequations, c.nvariables, c.nparams,
-)
-
-@noinline function unsupported_support_taylor!()::Nothing
-    throw(
-        ArgumentError(
-            "the internal polyhedral support evaluator does not provide this Taylor mode",
-        )
-    )
-end
-
-@inline function unsupported_support_taylor!(
-        ::FSVec{ComplexF64}, ::TaylorVector{2, ComplexF64}, ::FSVec{ComplexF64},
-    )::Nothing
-    return unsupported_support_taylor!()
-end
-@inline function unsupported_support_taylor!(
-        ::FSVec{ComplexF64}, ::TaylorVector{3, ComplexF64}, ::FSVec{ComplexF64},
-    )::Nothing
-    return unsupported_support_taylor!()
-end
-@inline function unsupported_support_taylor!(
-        ::FSVec{ComplexF64}, ::TaylorVector{4, ComplexF64}, ::FSVec{ComplexF64},
-    )::Nothing
-    return unsupported_support_taylor!()
-end
-@inline function unsupported_support_taylor!(
-        ::FSVec{ComplexF64}, ::TaylorVector{2, ComplexF64}, ::TaylorVector{2, ComplexF64},
-    )::Nothing
-    return unsupported_support_taylor!()
-end
-
 function build_support_system(support::Vector{Matrix{Int32}})::SupportSystem
-    eval_sequence = build_support_instruction_sequence(support, false)
-    jacobian_sequence = build_support_instruction_sequence(support, true)
-    evaluator = support_evaluator(
-        eval_sequence,
-        jacobian_sequence,
-        length(support),
-        size(first(support), 1),
-        support_parameter_count(support),
+    return SupportSystem(
+        SystemSpec(
+            build_support_instruction_sequence(support, false),
+            build_support_instruction_sequence(support, true),
+            (length(support), size(first(support), 1)),
+            support_parameter_count(support),
+        ),
     )
-    return SupportSystem(evaluator, eval_sequence, jacobian_sequence)
 end
 
 clone_system_evaluator(system::SupportSystem)::SystemEvaluator =
@@ -678,10 +588,10 @@ function init_polyhedral(
         support_system, start_coeffs, flat_start, flat_target,
         toric_opts, algorithm_tracker_options(alg), algorithm_endgame_options(alg),
     )
-    worker = builder()
+    pool = WorkerPool{PolyhedralWorkerState}(PolyhedralPathBuilder(builder), builder())
 
     return PolyhedralSolveCache(
-        exec, PolyhedralPathBuilder(builder), worker,
+        exec, pool,
         support, lifting,
         all_starts, seed,
         support_system,
