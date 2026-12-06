@@ -228,7 +228,7 @@ struct UWork{R <: StartTargetRoute} <: PathWork{Vector{ComplexF64}}
 end
 
 path_worker(w::UWork)::EndgameTracker =
-    endgame_tracker(route_homotopy(w.route), w.tracker_options, w.endgame_options)
+    route_tracker(w.route, w.tracker_options, w.endgame_options)
 
 (w::UWork)(eg::EndgameTracker, i::Int)::Vector{ComplexF64} =
     track_u_root(eg, w.starts[i])
