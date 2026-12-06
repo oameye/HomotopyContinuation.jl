@@ -1,24 +1,6 @@
-## `certify` of a `ResultIterator` never holds every certificate at once. It
-## streams the iterator, certifies each successful endpoint, and files the
-## enclosure of one coordinate's real part into a binary partition of the real
-## line. Leaves are refined until each holds at most `leaf_size_bound`
-## enclosures; only then is a leaf certified jointly and deduplicated, one leaf
-## at a time. Two enclosures in different leaves are separated in that
-## coordinate, so they cannot enclose the same solution and never have to be
-## compared. What bounds the memory is that a pass keeps one interval per path
-## and drops the certificate it came from.
-##
-## Tracking is therefore one pass over the iterator to place the solutions, plus
-## one pass per terminal leaf to certify it. Refining the partition needs no pass
-## of its own: the cut and both child memberships follow from the intervals the
-## first pass already collected.
-##
-## Follows Breiding, Brysiewicz and Johnson, "Low-Memory Numerical
-## Certification" (arXiv:2604.16623).
+# Breiding, Brysiewicz and Johnson, "Low-Memory Numerical Certification"
+# (arXiv:2604.16623).
 
-# What a pass keeps for one certified solution: where the path sits in the
-# iterator it was tracked from, and its enclosure projected to the chosen
-# coordinate.
 struct BSPLeafEntry
     index::Int
     lo::Float64
@@ -34,15 +16,10 @@ enclosures assigned to it. Iterate it, or `collect` it, to read the leaves in
 increasing order; `length` counts them.
 """
 struct BSPPartition
-    # Leaf `i` is the interval `(cuts[i], cuts[i + 1])`, so the leaves tile the
-    # real line in increasing order and are addressed by index. The cuts run from
-    # -Inf to Inf, which is what puts every finite enclosure in some leaf. All
-    # three vectors mutate in place: a leaf splits when it holds too much
-    # (inserting a cut), and neighbouring leaves merge when an enclosure straddles
-    # their boundary (deleting a run of cuts).
+    # Leaf `i` is `(cuts[i], cuts[i + 1])`; the cuts run from -Inf to Inf, so every finite
+    # enclosure lies in some leaf.
     cuts::Vector{Float64}
     counts::Vector{Int}
-    # Leaves that stayed oversized because the projection left no safe cut.
     unsplittable::BitVector
 end
 
@@ -56,15 +33,12 @@ function build_partition(boundaries::Vector{Float64})::BSPPartition
     return BSPPartition(cuts, zeros(Int, n), falses(n))
 end
 
-# A leaf owns its lower cut and not its upper one, so every cut belongs to exactly
-# one leaf and an enclosure reaching a cut straddles it. That is what keeps two
-# enclosures touching at a cut from being separated without being compared.
+# A leaf owns its lower cut only, so an enclosure reaching a cut straddles it and two
+# enclosures touching at a cut are never separated without being compared.
 leaf_at(bsp::BSPPartition, x::Float64)::Int =
     min(searchsortedlast(bsp.cuts, x), leaf_count(bsp))
 
-# Merge the run of leaves `[lo, hi]` touches into one, so it fits in a single leaf,
-# and absorb their entry lists into the merged leaf's. Keyed by lower cut, which is
-# the merged leaf's own key.
+# Keyed by lower cut, which is the merged leaf's own key.
 function merge_covering_leaves!(
         bsp::BSPPartition, by_leaf::Dict{Float64, Vector{BSPLeafEntry}},
         lo::Float64, hi::Float64,
@@ -110,11 +84,6 @@ const BSPLeafInfo = @NamedTuple{
     lo::Float64, hi::Float64, nenclosures::Int, unsplittable::Bool,
 }
 
-# Iterating a partition yields its leaves in increasing order, so `collect(bsp)`
-# lists them and no generic name has to be exported for it. Each leaf is a named
-# tuple: `lo` and `hi` bounds, the number `nenclosures` of certified enclosures
-# filed into it, and whether it is `unsplittable`, meaning the partitioned
-# coordinate left no cut clear of every enclosure in it.
 Base.eltype(::Type{BSPPartition}) = BSPLeafInfo
 Base.length(bsp::BSPPartition)::Int = leaf_count(bsp)
 
@@ -205,14 +174,10 @@ end
 
 @enumx IteratorCertificationPhase assignment refinement finished
 
-# Every count the run accumulates, in one place: the certified ones are written from
-# every task under the pass's lock, the leaf ones from the serial walk. Mutable
-# because that is what it is; no field is a buffer, so none can be `const`.
 mutable struct IteratorCertificationStats
     phase::IteratorCertificationPhase.T
-    # Path trackings over every pass, and the assignment pass's own counts, which
-    # are the ones that mean "every solution once": later passes recertify inside
-    # one leaf. Duplicates are found while certifying the leaves.
+    # `ntracked` spans every pass; the other counts are the assignment pass's own, since
+    # later passes recertify inside one leaf.
     ntracked::Int
     ncandidates::Int
     certified::Int
@@ -241,8 +206,6 @@ iterator_showvalues(s::IteratorCertificationStats, nsolutions::Int) = (
     ("# leaf splits", s.splits),
 )
 
-# A distinct certified solution, kept once its certificate is dropped: the
-# midpoint of the certified interval and whether it was certified real.
 struct CertifiedPoint
     solution::Vector{ComplexF64}
     real::Bool
@@ -258,12 +221,10 @@ solutions were filed into, but not their certificates: the point of this route i
 that the certificates are never all held at once.
 """
 struct IteratorCertificationResult
-    # The leaf counts are read off `bsp` rather than stored, so they cannot drift
-    # from the partition they describe; `options` is what `oversized_leaves` needs.
+    # Leaf counts are read off `bsp` rather than stored, so they cannot drift.
     bsp::BSPPartition
     options::IteratorCertification
     nstart_solutions::Int
-    # The run's own tally, taken over when it finishes. Nothing mutates it after.
     stats::IteratorCertificationStats
     # In the order of the leaves, and within a leaf of the paths.
     points::Vector{CertifiedPoint}
@@ -284,13 +245,10 @@ iterator tracks fewer paths than this.
 """
 nstart_solutions(R::IteratorCertificationResult)::Int = R.nstart_solutions
 
-# `ntracked` counts path trackings, so every pass over the iterator adds to it;
-# the eager routes track nothing and have no method.
 ntracked(R::IteratorCertificationResult)::Int = R.stats.ntracked
 
-# These count the same things as for a `CertificationResult`, where they are
-# documented. A leaf left oversized and uncertified holds certified candidates
-# that are neither distinct solutions nor duplicates.
+# A leaf left oversized and uncertified holds certified candidates that are neither
+# distinct solutions nor duplicates.
 ncandidates(R::IteratorCertificationResult)::Int = R.stats.ncandidates
 ncertified(R::IteratorCertificationResult)::Int = R.stats.certified
 nuncertified(R::IteratorCertificationResult)::Int = ncandidates(R) - ncertified(R)
@@ -375,18 +333,14 @@ struct IteratorCertificationContext{
     system::S
     cert_params::CertificationParameters
     is_real_system::Bool
-    # Applied to every path result; a lazily filtered iterator is certified by
-    # carrying its predicate here rather than by materializing the filter.
     predicate::Pred
     certificate_type::Type{CertT}
     options::IteratorCertification
     # One reference point for the whole run: it only decides how the per-leaf
     # interval tree buckets certificates, never whether two of them overlap.
     reference_point::Vector{ComplexF64}
-    # One certification workspace per task, handed out per pass. It is expensive
-    # to build and this route makes many passes, so it is built once for the whole
-    # run. The tracking workers belong to the iterator's cache, which every leaf's
-    # `restrict` shares, so they too are built once.
+    # Built once: a `CertificationCache` is expensive and the route makes many passes. The
+    # tracking workers live in the iterator's cache, which every `restrict` shares.
     caches::Vector{CertificationCache}
     # The parent iterator's selected start indices, so a leaf's mask costs one
     # write per entry rather than a walk over every start solution.
@@ -398,10 +352,8 @@ struct IteratorCertificationContext{
     meter::M
 end
 
-# Track every path the iterator selects, certify the successful endpoints, and
-# collect `keep(k, certificate)` for the certified ones in iterator order. The
-# certificate is dropped as soon as `keep` returns, so a pass that keeps only an
-# enclosure holds nothing per path but that enclosure.
+# The certificate is dropped as soon as `keep` returns, so a pass that keeps only an
+# enclosure holds nothing else per path.
 function certified_pass(
         keep::K,
         ::Type{Payload},
@@ -444,16 +396,14 @@ function certified_pass(
     end
     close(caches)
 
-    # Tasks finish out of order, so the payloads are put back into iterator order:
-    # per-leaf dedup picks a representative, and which one it is decides the real /
-    # complex counts, so the order has to be the task count's business.
+    # Tasks finish out of order; per-leaf dedup picks a representative that decides the
+    # real/complex counts, so payloads are restored to iterator order.
     sort!(payloads; by = payload_index)
     return payloads
 end
 
-# `throttled` is for the per-path calls, which run inside the pass's lock:
-# `showvalues` allocates and `update!` redraws at most every `dt`, so the tuple is
-# built only when a redraw is actually due.
+# Per-path calls run inside the pass's lock, so the allocating `showvalues` tuple is
+# built only when a redraw is due.
 draw_progress!(ctx::IteratorCertificationContext, throttled::Bool = false)::Nothing =
     draw_progress!(ctx.meter, ctx.stats, length(ctx.points), throttled)
 draw_progress!(::NoProgress, ::IteratorCertificationStats, ::Int, ::Bool)::Nothing = nothing
@@ -479,7 +429,6 @@ function finish_progress!(
     return nothing
 end
 
-# The enclosure of one coordinate's real part, which is what a leaf holds.
 function project(cert::AbstractSolutionCertificate, coordinate::Int)
     I = interval(cert)::AcbMatrix
     re = real(IComplexF64(Arblib.ref(I, coordinate, 1)))
@@ -504,8 +453,7 @@ certificate_pass(
 ) where {S, Pred, CertT} =
     certified_pass((_, cert) -> cert, CertT, ri, ctx, exec)
 
-# The iterator over exactly the paths `entries` came from. An entry's index is its
-# position in `ri`'s selection, so `selected` maps it straight to a start index.
+# An entry's index is its position in `ri`'s selection, not a start index.
 function leaf_iterator(
         ri::ResultIterator, selected::Vector{Int}, entries::Vector{BSPLeafEntry},
     )::ResultIterator
@@ -520,14 +468,8 @@ end
 inside(entry::BSPLeafEntry, lo::Float64, hi::Float64)::Bool =
     lo <= entry.lo && entry.hi < hi
 
-# The most balanced cut the leaf admits: a point at least `ε` clear of every
-# enclosure in it, splitting them as evenly as it can, as `(found, cut)`. `found`
-# is `false` when they leave no room, which is what makes an oversized leaf
-# terminal.
-#
-# Sorting by upper endpoint makes the candidates the gaps after each enclosure,
-# and a candidate is admissible exactly when no enclosure further along starts
-# at or before it, which the running suffix minimum answers in one pass.
+# Sorting by upper endpoint makes the candidates the gaps after each enclosure; one is
+# admissible exactly when no later enclosure starts at or before it.
 function best_split(
         entries::Vector{BSPLeafEntry}, lo::Float64, hi::Float64, ε::Float64,
     )::Tuple{Bool, Float64}
@@ -545,7 +487,6 @@ function best_split(
         cut = entries[order[k]].hi + ε
         cut < lower_bound_after[k + 1] || continue
         lo < cut < hi || continue
-        # |k on the left, n - k on the right|, smallest wins.
         score = abs(2k - n)
         if score < imbalance
             imbalance = score
@@ -555,9 +496,8 @@ function best_split(
     return (imbalance < typemax(Int), best)
 end
 
-# Split a leaf's enclosures at a cut `best_split` returned. Accepting the cut is
-# itself the separation certificate: every enclosure lies strictly on one side,
-# so solutions in different children cannot coincide and are never compared.
+# Accepting the cut is the separation certificate: every enclosure lies strictly on one
+# side, so solutions in different children cannot coincide.
 function partition_entries(entries::Vector{BSPLeafEntry}, cut::Float64)
     left = BSPLeafEntry[]
     right = BSPLeafEntry[]
@@ -576,11 +516,8 @@ function partition_entries(entries::Vector{BSPLeafEntry}, cut::Float64)
     return left, right
 end
 
-# Depth first, so only the current branch of the partition is ever held. The
-# return value is the index just past the leaves the subtree left behind, where the
-# walk over the partition resumes. Refinement is arithmetic on `entries`: the cut
-# and both child memberships follow from the enclosures already in hand, so nothing
-# is re-tracked until a leaf is terminal.
+# Depth first, so only the current branch is held; returns the index past the
+# subtree's leaves, where the walk resumes.
 function process_leaf!(
         bsp::BSPPartition, i::Int, ri::ResultIterator,
         entries::Vector{BSPLeafEntry}, depth::Int,
@@ -598,8 +535,6 @@ function process_leaf!(
         bsp.unsplittable[i] = true
     end
 
-    # From here the leaf is terminal, either small enough, out of depth, or
-    # unsplittable in this coordinate.
     bsp.counts[i] = length(entries)
     ctx.stats.processed_leaves += 1
     if isempty(entries) ||
@@ -636,7 +571,6 @@ function record_leaf_progress!(
     return draw_progress!(ctx)
 end
 
-# Certify one terminal leaf jointly and add its distinct solutions to the tally.
 # Only this leaf's certificates are held, and they are released when it returns.
 function certify_leaf!(
         leaf_iter::ResultIterator, lo::Float64, hi::Float64, expected::Int,
@@ -644,11 +578,8 @@ function certify_leaf!(
         exec::Union{Serial, Threaded},
     )::Nothing where {S, Pred, CertT}
     certs = certificate_pass(leaf_iter, ctx, exec)
-    # The partition rests on the enclosures being reproducible: they were computed
-    # once to place the solutions and are recomputed here to compare them. Both
-    # checks below are that assumption, since a leaf that came back with fewer
-    # enclosures, or with one reaching outside itself, would leave a solution
-    # unaccounted for or unseparated from its neighbour.
+    # The partition rests on reproducible enclosures; a re-tracked leaf with fewer of them,
+    # or one reaching outside, would leave a solution unaccounted for or unseparated.
     length(certs) == expected || error(
         "Re-tracking a leaf certified $(length(certs)) of $expected enclosures.",
     )
@@ -672,10 +603,8 @@ function certify_leaf!(
     return nothing
 end
 
-# First pass: stream the whole iterator and file every certified enclosure into
-# the coarse partition, merging leaves where one straddles a cut. Entry lists are
-# keyed by their leaf's lower cut, which survives a merge (the merged leaf keeps
-# the leftmost one) where an index would not.
+# Entry lists are keyed by their leaf's lower cut, which survives a merge where an
+# index would not.
 function assign_initial_leaves!(
         bsp::BSPPartition, ri::ResultIterator,
         ctx::IteratorCertificationContext, exec::Union{Serial, Threaded},
@@ -710,9 +639,8 @@ function certify_iterator(
         ),
     )
 
-    # Only as many caches as tasks will actually run: `replay_ntasks` drops to one
-    # for a cache that cannot hand out independent workers, and a
-    # `CertificationCache` is not cheap enough to build one per idle task.
+    # Only as many caches as tasks will run: `replay_ntasks` may drop to one, and a
+    # `CertificationCache` is too costly to build per idle task.
     selected = findall(selection(ri))
     ntasks = min(replay_ntasks(ri, exec), max(length(selected), 1))
     ctx = IteratorCertificationContext(
@@ -731,8 +659,7 @@ function certify_iterator(
     no_entries = BSPLeafEntry[]
     i = 1
     while i <= leaf_count(bsp)
-        # Walk the partition left to right. Processing one leaf may split it into
-        # a whole subtree, so the walk resumes past the leaves that subtree left.
+        # A leaf may split into a subtree, so the walk resumes past the leaves it left.
         entries = get(by_leaf, leaf_lo(bsp, i), no_entries)
         if isempty(entries)
             stats.processed_leaves += 1
@@ -745,9 +672,8 @@ function certify_iterator(
     max_size, oversized = leaf_stats(bsp, alg.leaf_size_bound)
     finish_progress!(ctx)
     if oversized > 0 && !alg.certify_oversized_leaves
-        # Their solutions are certified but never deduplicated, so they are missing
-        # from the distinct counts. Saying so is the difference between a partial
-        # answer and a wrong one.
+        # Certified but never deduplicated, so they are missing from the distinct counts;
+        # saying so keeps the answer partial rather than wrong.
         @warn "$oversized leaf/leaves hold more than leaf_size_bound = " *
             "$(alg.leaf_size_bound) enclosures (largest: $max_size) and were left " *
             "uncertified, so the distinct counts omit them. Raise leaf_size_bound, " *
@@ -757,10 +683,8 @@ function certify_iterator(
     return IteratorCertificationResult(bsp, alg, start_length, stats, ctx.points)
 end
 
-# A lazily filtered iterator is certified by carrying its predicate rather than
-# by materializing the filter, so `certify` still sees every path exactly once
-# per pass. `restrict(ri, select_paths(f, ri))` is the eager spelling and arrives
-# here as a plain `ResultIterator`.
+# A lazy filter is carried as a predicate rather than materialized, so `certify` still
+# sees every path exactly once per pass.
 iterator_and_predicate(ri::ResultIterator) = (ri, Returns(true))
 function iterator_and_predicate(it::Iterators.Filter)
     inner, predicate = iterator_and_predicate(it.itr)
@@ -773,10 +697,8 @@ iterator_and_predicate(it) = throw(
     ),
 )
 
-# No type spells "a filter nest bottoming out at a `ResultIterator`", so this route
-# accepts every `Iterators.Filter` and `iterator_and_predicate` is the single place
-# that decides. Narrowing the union here instead would only move some of the same
-# rejections from its message to a `MethodError`.
+# No type spells a filter nest bottoming out at a `ResultIterator`, so every
+# `Iterators.Filter` is accepted and `iterator_and_predicate` decides.
 const IteratorLike = Union{ResultIterator, Iterators.Filter}
 
 """
@@ -833,9 +755,8 @@ certify(
     cache::CertificationCache = CertificationCache(F),
 ) = certify(F, it, ComplexF64[], alg, exec; cache)
 
-# `Certification` is the eager algorithm, which would have to hold every
-# certificate at once. Saying so beats a `MethodError` on the most natural wrong
-# call, and beats silently collecting the iterator.
+# `Certification` would hold every certificate at once; an explicit error beats a
+# `MethodError` or silently collecting the iterator.
 eager_alg_error() = throw(
     ArgumentError(
         "certifying a `ResultIterator` takes an `IteratorCertification`, not a " *

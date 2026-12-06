@@ -52,9 +52,8 @@ function on_chart!(x::AbstractVector{ComplexF64}, chart::Vector{ComplexF64})::No
     @inbounds for i in eachindex(chart)
         λ += chart[i] * x[i]
     end
-    # A point orthogonal to the chart normal (v'x = 0) cannot be placed on the
-    # chart; guard rather than silently scaling by inv(0) = Inf/NaN (the plain
-    # `inv` avoids `@fastmath` swallowing the non-finite result).
+    # Guard v'x = 0 rather than scale by inv(0); the plain `inv` keeps `@fastmath` from
+    # swallowing the non-finite result.
     iszero(λ) && throw(
         ArgumentError(
             "point cannot be placed on the affine chart: it is orthogonal to the chart normal (v'x = 0)",
@@ -106,8 +105,7 @@ function evaluate_and_jacobian!(
         u::FSVec{ComplexF64}, U::FSMat{ComplexF64}, F::AffineChartSystem,
         x::FSVec{ComplexF64}, p::FSVec{ComplexF64},
     )::Nothing
-    # The interpreter writes only the first m rows (Cartesian indexing);
-    # the chart row is written afterwards.
+    # The interpreter writes only the first m rows; the chart row follows.
     evaluate_and_jacobian!(u, U, F.system, x, p)
     m = size(F.system)[1]
     u[m + 1] = evaluate_chart(F.chart, x)
@@ -170,8 +168,7 @@ function evaluate_and_jacobian!(
         u::FSVec{ComplexF64}, U::FSMat{ComplexF64},
         H::AffineChartHomotopy, x::FSVec{ComplexF64}, t::ComplexF64,
     )::Nothing
-    # The wrapped homotopy writes its rows with explicit 2D indexing; the chart
-    # row is written afterwards.
+    # The wrapped homotopy writes only its own rows; the chart row follows.
     evaluate_and_jacobian!(u, U, H.homotopy, x, t)
     m = size(H.homotopy)[1]
     u[m + 1] = evaluate_chart(H.chart, x)
@@ -202,9 +199,8 @@ function taylor!(
     return nothing
 end
 
-# Retargeting passthroughs for subspace-homotopy wrapping. Without these,
-# start_parameters!/target_parameters! would fall through to the AbstractHomotopy
-# no-op default and silently leave the inner homotopy on stale subspaces.
+# Without these passthroughs retargeting falls through to the `AbstractHomotopy` no-op
+# and leaves the inner homotopy on stale subspaces.
 set_subspaces!(
     H::AffineChartHomotopy{<:SubspaceHomotopy},
     start::LinearSubspace, target::LinearSubspace,

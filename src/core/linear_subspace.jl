@@ -1,5 +1,3 @@
-# Cold path: all fields are plain Matrix/Vector (they feed LAPACK svd/qr).
-
 const LKK19_REFERENCE = """Lim, Lek-Heng, Ken Sze-Wai Wong, and Ke Ye. "Numerical algorithms on the affine Grassmannian." SIAM Journal on Matrix Analysis and Applications 40.2 (2019): 371-393"""
 
 abstract type AbstractSubspace{T} end
@@ -45,8 +43,6 @@ function all_equal(A::AbstractArray, B::AbstractArray)::Bool
     return true
 end
 
-# Identity when the eltype already matches: convert may return its argument
-# (standard for convert(::Type{T}, ::T)), avoiding a needless orthonormal rebuild.
 Base.convert(::Type{ExtrinsicDescription{T}}, A::ExtrinsicDescription{T}) where {T} = A
 function Base.convert(
         ::Type{ExtrinsicDescription{T}}, A::ExtrinsicDescription,
@@ -102,7 +98,6 @@ are in orthogonal coordinates: the columns of ``A`` are orthonormal and
 ``A' b = 0``.
 """
 struct IntrinsicDescription{T}
-    # orthogonal coordinates
     A::Matrix{T}
     b::Vector{T}
     # stiefel coordinates for A
@@ -116,8 +111,6 @@ function IntrinsicDescription(A::Matrix{T}, b::Vector{T}) where {T}
     return IntrinsicDescription{T}(A, b, X, Y)
 end
 
-# Identity when the eltype already matches: skips the Stiefel-coordinate SVD
-# rebuild that the general method performs.
 Base.convert(::Type{IntrinsicDescription{T}}, A::IntrinsicDescription{T}) where {T} = A
 function Base.convert(
         ::Type{IntrinsicDescription{T}}, A::IntrinsicDescription,
@@ -196,9 +189,8 @@ Base.broadcastable(A::IntrinsicDescription) = Ref(A)
 IntrinsicDescription(E::ExtrinsicDescription{T}) where {T} =
     solution_space(E.A, E.b)
 
-# The intrinsic description of `{x | M x = c}` for any full-rank rows `M`: the SVD
-# gives an orthonormal kernel basis and the minimum-norm offset whether or not the
-# rows are orthonormal.
+# The SVD gives an orthonormal kernel basis and the minimum-norm offset whether or not
+# the rows of `M` are orthonormal.
 function solution_space(M::Matrix{T}, c::Vector{T})::IntrinsicDescription{T} where {T}
     svd = LA.svd(M; full = true)
     m = size(M, 1)
@@ -380,8 +372,6 @@ end
 auto_coords_message(what::String)::String =
     "$what needs `SubspaceCoords.INTRINSIC` or `SubspaceCoords.EXTRINSIC`, not `SubspaceCoords.AUTO`"
 
-# An omitted `dim`, `codim` or `through` keyword of `rand_subspace`. Each
-# combination of given and omitted keywords selects its own method.
 struct Unspecified end
 
 subspace_dim(dim::Integer, ::Unspecified, n::Int)::Int =
@@ -622,12 +612,8 @@ grassmannian_svd(A::I1, B::I2) where {I1 <: IntrinsicDescription, I2 <: Intrinsi
 function grassmannian_svd(A::AbstractMatrix, B::AbstractMatrix)
     # Here A and B are assumed to be Stiefel matrices representing linear spaces.
     n, k = size(A)
-    # A' B = U cos(Θ) V' and (I - A A') B V = Q sin(Θ): the columns of
-    # M V = (I - A A') B V are mutually orthogonal with norms sin(θⱼ), so a
-    # column-pivoted QR M V[:, p] = Q R has an (up to rounding) diagonal R with
-    # |R[i, i]| = sin(θ_{p[i]}). The pivot `p` maps each column back to the SVD
-    # order, which stays correct when angles are equal or reorder under
-    # rounding.
+    # The columns of (I - A A') B V are orthogonal with norms sin(θⱼ), so pivoted QR gives
+    # |R[i, i]| = sin(θ_{p[i]}) and `p` maps back to SVD order even for equal angles.
     U, Σ, V = LA.svd!(A' * B)
     MV = (LA.I - A * A') * B * V
     F = LA.qr!(MV, LA.ColumnNorm())
@@ -642,10 +628,8 @@ function grassmannian_svd(A::AbstractMatrix, B::AbstractMatrix)
         for l in 1:n
             Q′[l, j] = Q[l, i] * phase
         end
-        # Two subspaces sharing a direction have σⱼ = 1 up to rounding, where
-        # acos(σⱼ) has an O(sqrt(eps)) error (acos(1 - eps()) ≈ 2.1e-8). The
-        # absolute error of sin(θⱼ) is O(eps), so atan(sin, cos) resolves small
-        # angles to working precision and large ones through the cosine.
+        # Near σⱼ = 1, acos(σⱼ) errs by O(√eps) and sin(θⱼ) by O(eps), so atan(sin, cos)
+        # resolves small angles to working precision.
         Θ[j] = atan(sinθ, Σ[j])
     end
 

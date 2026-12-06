@@ -220,7 +220,8 @@ function reduce_space(
     return remapped, space_needed, updated_scratch_assignments, direct_assignments
 end
 
-# Linear-scan register allocation. Assignment targets get dedicated slots after all scratch registers and are never reused.
+# Linear-scan allocation; assignment targets get dedicated slots past the scratch
+# registers and are never reused.
 function index_compactification_mapping(
         instructions::Vector{Instruction},
         input_block_size::Int,

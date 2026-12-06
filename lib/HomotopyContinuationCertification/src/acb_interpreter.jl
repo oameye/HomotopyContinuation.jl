@@ -1,12 +1,5 @@
-## The generic `Interpreter{V}` uses value semantics (`tape[i] = op(...)`), which
-## is incompatible with Arb's precision-carrying in-place mutation: every `Acb`
-## carries its own working precision and every operation writes into a
-## pre-allocated ball. This file provides a dedicated interpreter over an
-## `AcbRefVector` tape that dispatches each `ExecInstruction` to an in-place
-## `Arblib.*!` operation, mirroring the generic loop in `interpreter.jl`.
-##
-## Used only by the extended-precision Krawczyk fallback in `certify`; not a hot
-## path, so the working precision is settable at run time via `setprecision!`.
+# Arb balls carry their own precision and mutate in place, which the value-semantics
+# `Interpreter{V}` cannot express, so this loop dispatches to in-place `Arblib.*!` ops.
 
 Base.@propagate_inbounds function acb_op_cb!(t, x, m)
     Arblib.sqr!(m[1], x)
@@ -109,7 +102,6 @@ let arms = generate_execute_arms(acb_arm)
             tape::AcbRefVector,
             instructions::Vector{ExecInstructionT},
         )::Nothing
-        # Two scratch balls at the tape's working precision.
         m = (copy(tape[1]), copy(tape[1]))
         @inbounds for instr in instructions
             @match instr begin

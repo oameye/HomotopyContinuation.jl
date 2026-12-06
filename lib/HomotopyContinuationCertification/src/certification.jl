@@ -1,11 +1,5 @@
-## `certify` proves that an approximate solution corresponds to a unique true
-## solution contained in an explicit complex-interval box, following
-## Breiding, Rose, Timme, "Certifying zeros of polynomial systems using interval
-## arithmetic" (arXiv:2011.05000) and Moore's test.
-##
-## The Float64 path computes with `IComplex{Float64}` through the generic tape
-## interpreter. When it fails, the arbitrary-precision Arb fallback retries at
-## increasing precision (see certification_arb.jl).
+# Breiding, Rose, Timme, "Certifying zeros of polynomial systems using interval
+# arithmetic" (arXiv:2011.05000), and Moore's test.
 
 """
     Certification(; max_precision, refine_solution, extended_certificate, show_progress)
@@ -60,11 +54,9 @@ struct SolutionCertificate <: AbstractSolutionCertificate
     complex::Bool
     index::Int
     prec::Int
-    # Enclosure of the unique zero. An uncertified certificate holds a `0×0`
-    # matrix here, which the public accessors refuse to return.
+    # `0×0` when uncertified; the public accessors refuse to return it.
     I::AcbMatrix
-    # Double-precision midpoint of the certified interval, the best available
-    # estimate of the true solution (empty when uncertified).
+    # Empty when uncertified.
     solution::Vector{ComplexF64}
 end
 
@@ -89,7 +81,6 @@ struct ExtendedSolutionCertificate <: AbstractSolutionCertificate
     solution::Vector{ComplexF64}
 end
 
-# Sentinel enclosure marking an uncertified certificate.
 empty_acb() = AcbMatrix(0, 0)
 
 """
@@ -183,8 +174,7 @@ function require_certified(C::AbstractSolutionCertificate, accessor::String)::No
     return nothing
 end
 
-# The same certificate under another index, for a caller that learns the index only
-# after certifying. The enclosures are shared, not copied.
+# The enclosures are shared, not copied.
 with_index(C::SolutionCertificate, index::Int)::SolutionCertificate = SolutionCertificate(
     C.solution_candidate, C.certified, C.real, C.complex, index, C.prec, C.I, C.solution,
 )
@@ -410,10 +400,8 @@ function squared_distance_interval(
     return IntervalTrees.Interval(d.lo, d.hi)
 end
 
-# `stored` holds the certificates in the order they were added, and the tree
-# indexes them by distance to the reference point. Certificates are bucketed per
-# interval key: two distinct certificates can share a `squared_distance_interval`
-# key, and a one-per-key map would drop one of them.
+# Certificates are bucketed per interval key: two distinct certificates can share a
+# `squared_distance_interval` key, and a one-per-key map would drop one of them.
 struct DistinctSolutionCertificates{S <: AbstractSolutionCertificate}
     reference_point::Vector{ComplexF64}
     stored::Vector{S}
@@ -448,7 +436,6 @@ function add_certificate!(
         cert::S,
     ) where {S <: AbstractSolutionCertificate}
     d = squared_distance_interval(cert, distinct_sols.reference_point)
-    # Becomes the bucket stored under `d`, or the existing one if there is one.
     bucket_for_d = S[]
     for match in intersect(distinct_sols.distinct_tree, d)
         bucket = IntervalTrees.value(match)
@@ -520,9 +507,8 @@ complexF64_params(C::CertificationParameters) = C.params
 complexF64_interval_params(C::CertificationParameters) = C.interval_params
 arb_interval_params(C::CertificationParameters) = C.arb_interval_params
 
-# The working precision grows during certification, so the buffers and the tape
-# views inside the interpreters are re-created at higher precision by
-# `set_arb_precision!`; hence the struct is mutable and the buffers are not `const`.
+# `set_arb_precision!` re-creates the buffers and tape views at higher precision, so
+# the struct is mutable and the buffers are not `const`.
 mutable struct AcbCertCache
     prec::Int
     const eval_interpreter::AcbInterpreter
@@ -565,7 +551,6 @@ function AcbCertCache(F::System; prec::Int = 128)
     return AcbCertCache(seqs.evaluate, seqs.jacobian, first(size(F)); prec = prec)
 end
 
-# Re-view an `AcbRefMatrix` at a new working precision, sharing the underlying data.
 setprec(A::AcbRefMatrix, p::Int) = Base.setprecision(A, p)
 
 function set_arb_precision!(cache::AcbCertCache, p::Int)
@@ -679,9 +664,8 @@ function cache_set(
     return caches
 end
 
-# A task takes whichever cache is free rather than owning one by index, so they are
-# handed out through a channel. Cheap enough to rebuild per threaded region, which
-# is what lets one cache set serve several of them.
+# A task takes whichever cache is free, so they are handed out through a channel that
+# is cheap enough to rebuild per threaded region.
 function cache_pool(caches::Vector{CertificationCache})::Channel{CertificationCache}
     pool = Channel{CertificationCache}(length(caches))
     for cache in caches
@@ -768,11 +752,8 @@ function ε_inflation_krawczyk(
     return certified, x₁, x₀, is_real
 end
 
-# The certificate type (`SolutionCertificate` vs `ExtendedSolutionCertificate`)
-# is threaded through the whole pipeline as a type parameter so that every
-# certification function returns a *concrete* type. Dispatching the builders on
-# `::Type{CertT}` rather than on a runtime `Bool`, which would force a `Union`
-# return.
+# The certificate type is a type parameter, not a runtime `Bool`, so every
+# certification function returns a concrete type rather than a `Union`.
 
 function float64_certificate(
         ::Type{SolutionCertificate},
@@ -798,8 +779,7 @@ function float64_certificate(
     )
 end
 
-# Build a certified Arb certificate. `x̃₀_ref`/`C_ref` are only copied into an
-# `AcbMatrix` for the extended variant, so the plain variant pays nothing.
+# `x̃₀_ref` and `C_ref` are copied into an `AcbMatrix` only for the extended variant.
 function arb_certificate(
         ::Type{SolutionCertificate},
         candidate::Vector{ComplexF64}, is_real::Bool, is_complex_sol::Bool, index::Int,
@@ -838,9 +818,8 @@ function certify_solution(
         index::Int,
         is_real_system::Bool,
         ::Type{CertT},
-        # Positional, not keywords: this runs once per solution candidate, and a
-        # keyword call there neither specializes nor stays allocation-free. The
-        # keywords live on `Certification` at the API boundary.
+        # Positional, not keywords: this runs once per candidate, and a keyword call there
+        # neither specializes nor stays allocation-free.
         max_precision::Int,
         refine_solution::Bool,
     ) where {CertT <: AbstractSolutionCertificate}
@@ -860,16 +839,13 @@ function certify_solution(
         x̃₀ = candidate
     end
 
-    # C ≈ J(x̃₀)⁻¹, computed in place into the pre-allocated `C_C64` buffer
-    # (`inv(J)` would allocate a fresh matrix per solution).
+    # In place into `C_C64`, since `inv(J)` would allocate per solution.
     execute!(cert_cache.u_C64, cert_cache.J_C64, cert_cache.jac_interpreter_C64, x̃₀, params_c64)
     C = cert_cache.C_C64
     copyto!(C, cert_cache.J_C64)
     J_lu = LinearAlgebra.lu!(C; check = false)
-    # Krawczyk needs an approximate inverse of the Jacobian, so a candidate with a
-    # numerically singular one is not certifiable rather than an error. A caller
-    # handing over every endpoint of a solve, not only the nonsingular ones, hits
-    # this: an endpoint at a condition number past 1/eps has an exact zero pivot.
+    # A numerically singular Jacobian (an exact zero pivot past condition 1/eps) makes the
+    # candidate uncertifiable rather than an error.
     LinearAlgebra.issuccess(J_lu) ||
         return uncertified_certificate(CertT, candidate, index, 53)
     LinearAlgebra.inv!(J_lu)
@@ -891,8 +867,6 @@ function certify_solution(
     )
 end
 
-# Boundary: resolve the runtime `extended_certificate` flag to a concrete
-# certificate type once, then dispatch to the type-stable implementation.
 function certify_candidates(
         F::System,
         solution_candidates::AbstractVector{<:AbstractVector{<:Number}},
@@ -1108,7 +1082,6 @@ struct DistinctCertifiedSolutions{S <: System, C <: AbstractSolutionCertificate}
     cache::CertificationCache
     is_real_system::Bool
     access_lock::ReentrantLock
-    # The certificate type `C` is the one `alg.extended_certificate` selects.
     distinct::DistinctSolutionCertificates{C}
     tally::DistinctCertifiedSolutionsTally
 end
@@ -1197,12 +1170,8 @@ function add!(
     return (status, representative)
 end
 
-# The two halves of `add!`, split at the certification so that a caller holding a
-# lock of its own can certify outside it and file the result inside it. Such a
-# caller learns the index only at filing and certifies under `0`; one that knows it
-# up front passes it here and files without a rewrite. The certificate returned is
-# the new one, or for a guaranteed duplicate the stored one it matched; only a
-# `CERTIFIED_DISTINCT` one is filed.
+# Split from `add!` so a caller holding its own lock can certify outside it and file
+# inside it; such a caller certifies under index `0` and learns the index at filing.
 function certify_candidate!(
         d::DistinctCertifiedSolutions{S, C},
         s::Vector{ComplexF64},
@@ -1217,8 +1186,7 @@ function certify_candidate!(
             return (AddSolutionCode.DUPLICATE, index(certᵢ), certᵢ)
         end
     end
-    # `C` is the concrete certificate type of this accumulator; pass it so
-    # `certify_solution` returns a concrete type instead of a `Union`.
+    # Passing the concrete `C` keeps `certify_solution` from returning a `Union`.
     cert = certify_solution(
         d.system, s, d.parameters, cache, Int(k), d.is_real_system, C,
         d.alg.max_precision, d.alg.refine_solution,

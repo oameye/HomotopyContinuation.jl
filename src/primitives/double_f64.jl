@@ -1,7 +1,3 @@
-# The transcendental surface is limited to what the tape can execute: `exp`,
-# `log`, `sin`, `cos`, `sincos`, `tan`, `asin`, `acos`, `atan`, `sinh`, `cosh`
-# and `tanh`.
-
 # Requires |a| ≥ |b|.
 @inline function quick_two_sum(a::Float64, b::Float64)
     s = a + b
@@ -97,9 +93,8 @@ function DoubleF64(x::Rational)
     return DoubleF64(numerator(x)) / DoubleF64(denominator(x))
 end
 
-# Converts `x` rounding in the direction of `r`, as Base does for every
-# `AbstractFloat`. Defining it here also resolves the ambiguity between Base's
-# `(::Type{T})(x::Real, r::RoundingMode)` and the two-limb constructor.
+# Resolves the ambiguity between Base's `(::Type{T})(x::Real, ::RoundingMode)` and
+# the two-limb constructor.
 function DoubleF64(x::Real, r::RoundingMode)
     y = DoubleF64(x)
     down = r isa RoundingMode{:Down} ||
@@ -114,9 +109,7 @@ function DoubleF64(x::Real, r::RoundingMode)
     return y
 end
 
-# A value that orders against a `DoubleF64` without first being rounded to one:
-# integers and rationals promote to `DoubleF64` or to a fixed-precision
-# `BigFloat`, and an irrational to its `DoubleF64` rounding.
+# Compared without a rounding to `DoubleF64`, so directed rounding is exact.
 exact_comparand(x::Union{Integer, Rational}) = Rational{BigInt}(x)
 exact_comparand(x::AbstractIrrational) = big(x)
 exact_comparand(x::Real) = x
@@ -130,10 +123,8 @@ Base.zero(::Type{DoubleF64}) = DoubleF64(0.0, 0.0)
 Base.one(::DoubleF64) = DoubleF64(1.0, 0.0)
 Base.one(::Type{DoubleF64}) = DoubleF64(1.0, 0.0)
 
-# Conversions from `DoubleF64` stay on concrete constructors. A broad
-# `convert(::Type{T}, ::DoubleF64) where T <: Number` supersedes Base's generic
-# number conversions: SnoopCompile measured 419 unique invalidations for that
-# shape against 15 for this one.
+# A broad `convert(::Type{T}, ::DoubleF64) where T <: Number` caused 419
+# invalidations, so conversions stay on concrete constructors.
 Base.Float64(a::DoubleF64) = a.hi
 Base.Float32(a::DoubleF64) = Float32(a.hi)
 Base.Float16(a::DoubleF64) = Float16(a.hi)
@@ -154,7 +145,6 @@ Base.Integer(a::DoubleF64) = Int64(a)
 Base.Signed(a::DoubleF64) = Int64(a)
 Base.Unsigned(a::DoubleF64) = UInt64(a)
 
-# Broad conversions into `DoubleF64` are safe because the target type is fixed.
 Base.convert(::Type{DoubleF64}, x::DoubleF64) = x
 Base.convert(::Type{DoubleF64}, x::AbstractFloat) = DoubleF64(x)
 Base.convert(::Type{DoubleF64}, x::Irrational) = DoubleF64(x)
@@ -178,8 +168,7 @@ const double_inf = DoubleF64(Inf)
 const double_eps = 5.048709793414476e-29 # 2^-94, conservative for basic arithmetic
 
 # A step of `double_eps * |hi|` exceeds the rounding error of adding it, so the sum
-# lands strictly past `x`; the smallest subnormal floor keeps the step nonzero
-# where `double_eps * |hi|` underflows. Adding through `+` renormalizes the limbs.
+# lands strictly past `x`; the subnormal floor keeps the step nonzero.
 function Base.nextfloat(x::DoubleF64)
     isnan(x) && return x
     isinf(x.hi) && return x.hi > 0.0 ? x : -floatmax(DoubleF64)
@@ -321,7 +310,6 @@ square(a::Float64) = wide_square(a)
     return DoubleF64(hi, lo)
 end
 
-# Implementation adapted from Base
 @inline function power_by_squaring(x::DoubleF64, p::Integer)
     if p == 1
         return copy(x)
@@ -354,11 +342,7 @@ end
 Base.:^(a::DoubleF64, p::Integer) = power_by_squaring(a, p)
 
 @inline function Base.sqrt(a::DoubleF64)
-    # Strategy: Use Karp's trick.  If x is an approximation to sqrt(a), then
-    #
-    #   sqrt(a) = a*x + [a - (a*x)^2] * x / 2   (approx)
-    #
-    # The approximation is accurate to twice the accuracy of x.
+    # Karp's trick: with x ≈ 1/√a, √a ≈ a·x + (a - (a·x)²)·x/2 to twice the accuracy of x.
     if a.hi < 0
         throw(
             DomainError(
@@ -374,10 +358,8 @@ Base.:^(a::DoubleF64, p::Integer) = power_by_squaring(a, p)
     return wide_add(ax, (a - square(ax)).hi * (x * 0.5))
 end
 
-# A finite `hi` stands for `hi + lo` and an infinite `hi` for itself, whatever
-# `lo` holds. A finite `hi` with a non-finite `lo` is NaN. Normalized limbs
-# satisfy |lo| ≤ ulp(hi)/2, so the pair returned here orders values
-# lexicographically, and a NaN `hi` makes every ordered comparison false.
+# An infinite `hi` stands for itself and a finite `hi` with non-finite `lo` is NaN;
+# normalized limbs order lexicographically and a NaN `hi` fails every comparison.
 @inline function limbs(a::DoubleF64)
     isinf(a.hi) && return (a.hi, 0.0)
     isfinite(a.lo) && return (a.hi, a.lo)
@@ -462,7 +444,6 @@ Base.round(a::DoubleF64, ::RoundingMode{:FromZero}) =
         hi, lo = quick_two_sum(hi, lo)
     else
         if abs(hi - a.hi) == 0.5 && a.lo < 0.0
-            # There is a tie in the high word; consult the low word to break it.
             hi -= 1.0
         end
     end
@@ -482,10 +463,8 @@ end
     return DoubleF64(hi, lo)
 end
 
-# We keep typed integer rounding helpers private and concrete. The broad
-# `floor(::Type{I}, ::DoubleF64) where I <: Integer` shape has the same
-# invalidation problem as broad `convert` methods, and the current code only
-# needs a concrete integer target.
+# A broad `floor(::Type{I}, ::DoubleF64) where I <: Integer` invalidates like a broad
+# `convert`, so integer rounding stays on concrete helpers.
 @inline function floor_int64(a::DoubleF64)::Int64
     hi = floor(Int64, a.hi)
     lo = zero(Int64)
@@ -551,9 +530,8 @@ const LOG2_F64 = 0.6931471805599453
 const EXP_MAX = 709.79
 const EXP_MIN = -745.2
 
-# `m` is chosen so that `a - m·log 2` lies in `[-log2/2, log2/2]`; that remainder is
-# scaled down by 2⁹ so the Taylor series converges in a handful of terms, then the
-# result is squared back up nine times.
+# The reduced argument in [-log2/2, log2/2] is scaled by 2⁻⁹ so the Taylor series
+# converges in a few terms, then squared back up nine times.
 function Base.exp(a::DoubleF64)::DoubleF64
     isnan(a) && return double_nan
     a.hi >= EXP_MAX && return double_inf
@@ -606,9 +584,8 @@ function Base.sincos(a::DoubleF64)::Tuple{DoubleF64, DoubleF64}
     isfinite(a) || return (double_nan, double_nan)
     iszero(a) && return (zero(DoubleF64), one(DoubleF64))
 
-    # `a - 2π·round(a/2π)` carries an absolute error of about |a|·2⁻¹⁰⁶, so past
-    # |a| = 2⁵³ sum the angle from its two limbs, each of which Base reduces
-    # exactly.
+    # Reducing `a` by 2π leaves an absolute error of ~|a|·2⁻¹⁰⁶, so past 2⁵³ the angle
+    # is summed from its two limbs, each reduced exactly by Base.
     if abs(a.hi) >= 0x1p53
         shi, chi = sincos(a.hi)
         slo, clo = sincos(a.lo)
@@ -717,7 +694,6 @@ end
 function Base.atan(y::DoubleF64, x::DoubleF64)::DoubleF64
     (isnan(x) || isnan(y)) && return double_nan
     if isinf(x) || isinf(y)
-        # The approached axis or diagonal fixes the angle exactly.
         sy = isinf(y) ? sign(y.hi) : 0.0
         sx = isinf(x) ? sign(x.hi) : 0.0
         iszero(sx) && return sy > 0.0 ? double_pi2 : -double_pi2
@@ -775,9 +751,8 @@ function Base.acos(a::DoubleF64)::DoubleF64
     return atan(sqrt(one(DoubleF64) - square(a)), a)
 end
 
-# Base's generic complex `exp`, `sqrt`, `sin`, `cos`, `sinh` and `cosh` already work
-# over `DoubleF64`. These route through `log1p`, `asinh` and `typemax` instead,
-# whose thresholds are tuned to `Float64`.
+# Base's versions of the complex methods below route through `log1p`, `asinh` and
+# `typemax`, whose thresholds are tuned to `Float64`.
 
 Base.log(z::ComplexDF64)::ComplexDF64 =
     ComplexDF64(log(abs(z)), atan(imag(z), real(z)))
@@ -817,9 +792,8 @@ function Base.tanh(z::ComplexDF64)::ComplexDF64
     return ComplexDF64(sinh(x2) / d, s / d)
 end
 
-# asin(z) = -i log(iz + √(1 - z²)), acos(z) = -i log(z + i√(1 - z²)).
-# Near the origin the log argument is near 1, where `abs` retains only absolute
-# accuracy: `asin(1e-8)` is relative-accurate to ~1e-24, not to the full width.
+# asin(z) = -i log(iz + √(1 - z²)), acos(z) = -i log(z + i√(1 - z²)); near the origin
+# only absolute accuracy survives: `asin(1e-8)` is relative-accurate to ~1e-24.
 function Base.asin(z::ComplexDF64)::ComplexDF64
     r = sqrt(one(ComplexDF64) - z * z)
     w = log(ComplexDF64(real(r) - imag(z), imag(r) + real(z)))

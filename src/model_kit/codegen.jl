@@ -1,6 +1,3 @@
-# Constants become literals, variables become x[i], intermediates become τₖ.
-# No tape vector is needed, so LLVM optimizes across the entire function.
-
 function op_globalref(op::OpType.T)::GlobalRef
     return GlobalRef(parentmodule(OpType), op_call(op))
 end
@@ -23,7 +20,6 @@ function build_tape_symbol_map(seq::InstructionSequence)::Dict{Int32, Any}
     return tape_sym
 end
 
-# Inputs are bound to locals once, which avoids repeated TaylorVector indexing.
 function taylor_preamble!(
         tape_sym::Dict{Int32, Any},
         preamble::Vector{Any},

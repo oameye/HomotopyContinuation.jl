@@ -74,7 +74,6 @@ function update!(
     LA.ldiv!(xtemp, J, u)
     δ = refinement_step!(xtemp, J.workspace, u, norm, false)
     pred.cond_H_x = δ / eps()
-    # Multi-round mixed-precision refinement for accurate Taylor coefficients
     if δ > 1.0e-10
         iterative_refinement!(xtemp, J.workspace, u, InfNorm(), 1.0e-10, 5)
     end
@@ -171,9 +170,8 @@ function compute_trust_region!(pred::Predictor)::Nothing
         if pred.tx_norm[3] > 0 && pred.tx_norm[4] > 0
             tau = pred.tx_norm[3] / pred.tx_norm[4]
         else
-            # No derivative-based radius is available. A state-magnitude fallback
-            # collapses to zero on paths crossing x = 0, which in turn makes the
-            # local-error bootstrap infinite. Use the neutral unit radius instead.
+            # A state-magnitude fallback collapses to zero on paths crossing x = 0 and
+            # makes the local-error bootstrap infinite, so the radius is 1.
             tau = 1.0
         end
     end

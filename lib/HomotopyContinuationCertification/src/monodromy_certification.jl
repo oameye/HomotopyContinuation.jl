@@ -1,13 +1,10 @@
-# `duplicate_check = DuplicateCheck.CERTIFIED` accepts a monodromy endpoint only if it
-# certifies as a solution distinct from every one found so far. The accumulator
-# below is what core's `monodromy_certified_solutions` hands back. Core certifies
-# one candidate at a time, so it holds one certification cache.
+# Core certifies one monodromy candidate at a time, so the accumulator holds one
+# certification cache.
 
 mutable struct MonodromyCertifiedSolutions{D <: DistinctCertifiedSolutions} <:
     AbstractCertifiedSolutions
-    # Kept for `empty!`, which rebuilds `distinct` wholesale: its interval tree of
-    # certificates has no `empty!`. The system and the options it is built with live
-    # on `distinct`; the parameters are empty for a parameter-free system.
+    # Kept for `empty!`, which rebuilds `distinct` wholesale since its interval tree of
+    # certificates has no `empty!`.
     const parameters::Vector{ComplexF64}
     distinct::D
     # Scratch for the fixed system, so it survives `empty!`.
@@ -31,11 +28,8 @@ Base.show(io::IO, d::MonodromyCertifiedSolutions) = print(
     io, "MonodromyCertifiedSolutions with ", length(d.distinct), " distinct solutions",
 )
 
-# The diagnostics of the certified midpoint, measured at that point rather than
-# carried over from the tracked endpoint they replace: one Newton update supplies
-# the update norm and the residual, and the workspace it factorized supplies the
-# condition estimate, all three the quantities core's own accessors name. The
-# update is discarded, so the point stays the midpoint of the proven enclosure.
+# Measured at the certified midpoint by one Newton update, which is discarded so the
+# point stays the midpoint of the proven enclosure.
 function certified_diagnostics(
         d::MonodromyCertifiedSolutions, x::Vector{ComplexF64}, cache::CertificationCache,
     )
@@ -52,11 +46,8 @@ function certified_diagnostics(
     )
 end
 
-# A candidate that has been certified but not yet filed: the verdict, the index of
-# the solution a guaranteed duplicate was matched to, and the certificate together
-# with the cache that produced it, which is the one the diagnostics of its midpoint
-# are measured on. Only a `CERTIFIED_DISTINCT` certificate is filed; the others are
-# what `certify_candidate!` returned for their verdict.
+# Holds the cache that produced the certificate, since the midpoint diagnostics are
+# measured on it; only a `CERTIFIED_DISTINCT` certificate is filed.
 struct MonodromyCandidate{C <: AbstractSolutionCertificate} <: AbstractCertifiedCandidate
     status::AddSolutionCode.T
     representative::Int
@@ -83,10 +74,8 @@ function HomotopyContinuation.monodromy_file_certified!(
     return (status, representative)
 end
 
-# The diagnostics are measured here rather than when the candidate was certified:
-# only a candidate that files as distinct is ever reported, and the others outnumber
-# it once the run saturates. Filing changes only the index of the certificate, so
-# the candidate's own certificate carries the stored midpoint.
+# Diagnostics are measured on filing, not on certification: only distinct candidates
+# are reported, and the others outnumber them once the run saturates.
 function HomotopyContinuation.monodromy_certified_endpoint(
         d::MonodromyCertifiedSolutions{D}, candidate::MonodromyCandidate{C},
     ) where {C, D <: DistinctCertifiedSolutions{<:System, C}}

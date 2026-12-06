@@ -41,8 +41,6 @@ const HomGetSolFW = FunctionWrapper{
 }
 const HomParamsFW = FunctionWrapper{Nothing, Tuple{FSVec{ComplexF64}}}
 
-# Erases the homotopy type behind `FunctionWrapper`s so the tracker is compiled
-# once and never dispatches on a user homotopy type.
 struct HomotopyEvaluator
     _evaluate!::HomEvalFW
     _evaluate_df64!::HomEvalDF64FW

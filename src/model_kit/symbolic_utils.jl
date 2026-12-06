@@ -1,8 +1,3 @@
-# `Expression` keeps products and powers unexpanded, so anything needing one term
-# per monomial goes through `expr_terms`, which expands into
-# `exponent vector in vars => coefficient expression`; variables outside `vars`
-# land in the coefficient.
-
 expression_summands(e::Expression)::Vector{Expression} = @match e begin
     SymExpr.EAdd(args) => args::Vector{Expression}
     _ => Expression[e]
@@ -118,9 +113,6 @@ function multiply_expr_terms(a::ExprTermDict, b::ExprTermDict)::ExprTermDict
     return out
 end
 
-# `found` and not an empty dict: cancellation can legitimately leave no terms at
-# all, since `clean_terms!` drops zero coefficients, so emptiness cannot double
-# as the failure marker.
 struct ExprTerms
     found::Bool
     terms::ExprTermDict
@@ -218,9 +210,7 @@ to_dict(x^2 + y * x * a + y * x, [x, y])   # Dict([2, 0] => 1, [1, 1] => a + 1)
 to_dict(f::Expression, vars::AbstractVector{Expression})::Dict{Vector{Int}, Expression} =
     terms_or_throw(f, vars)
 
-# Descending total degree, ties broken by descending lexicographic order. Shared, so
-# `monomials`, `coefficients` and `coeffs_as_dense_poly` agree column for column. The
-# degree is cached per vector rather than resummed on every comparison.
+# Shared, so `monomials`, `coefficients` and `coeffs_as_dense_poly` agree column for column.
 function sorted_td(exponents::Vector{Vector{Int}})::Vector{Vector{Int}}
     keyed = Tuple{Int, Vector{Int}}[(sum(e; init = 0), e) for e in exponents]
     stable_sort!(keyed, (a, b) -> a[1] == b[1] ? a[2] > b[2] : a[1] > b[1])

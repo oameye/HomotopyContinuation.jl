@@ -148,7 +148,6 @@ end
     return nothing
 end
 
-# The joint system has no parameters of its own, so a parameter series is empty.
 function taylor!(
         u::FSVec{ComplexF64}, v::Val{K}, S::StartPairSystem,
         txp::TaylorVector{N, ComplexF64},

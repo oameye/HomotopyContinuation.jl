@@ -5,9 +5,8 @@ const QRFactorizeFW = FunctionWrapper{Nothing, Tuple{QRFact}}
 const QRSolveFW =
     FunctionWrapper{Nothing, Tuple{FSVec{ComplexF64}, QRFact, FSVec{ComplexF64}}}
 
-# A square workspace never reaches the QR branch. Both entry points are erased
-# behind a shape-chosen `FunctionWrapper`, and the tall pair is built through a
-# dynamic call so a square-only session never compiles `qr!`.
+# The tall pair is built through a dynamic call so a square-only session never
+# compiles `qr!`.
 unreachable_qr_factorize(::QRFact)::Nothing = nothing
 unreachable_qr_solve(
     ::FSVec{ComplexF64}, ::QRFact, ::FSVec{ComplexF64},
@@ -61,8 +60,7 @@ function make_matrix_workspace(
     ipiv = zeros(Int64, m)
     lu = LA.LU{ComplexF64, FSMat{ComplexF64}, Vector{Int64}}(copy(A), ipiv, 0)
 
-    # A plain Matrix, since `qr!` on an FSMat returns a QRCompactWY. The factors
-    # copy `A` so `factorize!` is defined before the first `updated!`.
+    # A plain Matrix, since `qr!` on an FSMat returns a QRCompactWY.
     qr_factors = m == n ? Matrix{ComplexF64}(undef, 0, 0) :
         copyto!(Matrix{ComplexF64}(undef, m, n), A)
     qr = LA.QR(qr_factors, Vector{ComplexF64}(undef, size(qr_factors, 2)))
@@ -132,11 +130,6 @@ function factorize!(WS::MatrixWorkspace)
     return WS
 end
 
-# Adapted from LA.generic_lufact! with three changes:
-# 1) abs2 instead of abs for pivot selection (avoids sqrt)
-# 2) @fastmath naive division (no robust complex division needed)
-# 3) Stores ipiv for row permutation
-
 function lu!(A::AbstractMatrix{ComplexF64}, ipiv::Vector{Int64})
     m, n = size(A)
     minmn = min(m, n)
@@ -174,12 +167,8 @@ function lu!(A::AbstractMatrix{ComplexF64}, ipiv::Vector{Int64})
     return A
 end
 
-# Adapted from the LinearAlgebra implementation. The reflector divides by ξ1
-# with `@fastmath` (~50% speedup), which forms |ξ1|² and is therefore only
-# valid while that square is a normal float. After the update
-# |ξ1| ∈ [‖x‖, 2‖x‖], so this holds for 1e-150 < ‖x‖ < 1e150. Other columns
-# multiply by a reciprocal of ξ1 built from ξ1 / ‖x‖, whose modulus lies in
-# [1, 2], as LAPACK's zlarfg scales by one reciprocal.
+# `@fastmath` division by ξ1 forms |ξ1|², valid for 1e-150 < ‖x‖ < 1e150 since
+# |ξ1| ∈ [‖x‖, 2‖x‖]; other columns scale by one reciprocal of ξ1 / ‖x‖, as zlarfg.
 
 @inline function reflector!(x::AbstractVector{ComplexF64})
     n = length(x)
@@ -457,8 +446,7 @@ function apply_row_scaling!(W::MatrixWorkspace)
     return W
 end
 
-# `r = Ax - b` in the precision of `r`: each entry of `A` and `b` is converted
-# before it is used, so a double-double `r` and `x` give a double-double residual.
+# `A` and `b` are converted entrywise, so the residual has the precision of `r`.
 function residual!(
         r::AbstractVector{R},
         A::AbstractMatrix{S},
@@ -608,10 +596,7 @@ end
 @inline unscaled(v, ::Int) = v
 @inline unit_weight(::Int) = 1.0
 
-# Higham (1988) estimate, a lower bound, of the infinity norm of a scaled inverse
-# of the LU factorization `lu`. `adj_scale(v, i)` scales entry `i` after each
-# solve with `lu'`, `fwd_scale(v, i)` before each solve with `lu`, and
-# `col_unscale(v, i)` divides by the column scaling. The loop stops after one pass.
+# Higham (1988) lower-bound estimate of the infinity norm of a scaled inverse of `lu`.
 function higham_inverse_inf_norm_est(
         lu::LA.LU{ComplexF64, FSMat{ComplexF64}, Vector{Int64}},
         work::FSVec{ComplexF64},
@@ -712,8 +697,6 @@ function higham_inverse_inf_norm_est(
     return nanmin(γ, Inf)
 end
 
-# The estimate for `(A D_c)⁻¹`, `D_c = diag(col_scaling)`. `factors_scaled` marks a
-# factorization of `diag(lu_row_scaling) A` instead of `A`.
 function scaled_inverse_inf_norm_est(
         lu::LA.LU{ComplexF64, FSMat{ComplexF64}, Vector{Int64}},
         col_scaling::FSVec{Float64},

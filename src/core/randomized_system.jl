@@ -1,7 +1,5 @@
-# G = [I A]·(F∘perm). With perm sorting equations by descending degree,
-# deg(G_i) = deg(F_perm[i]), so the top-n degrees of F are the degrees of G.
-# Since x ↦ A·x is linear and constant in t, every Taylor coefficient of G is
-# the randomization of the corresponding Taylor coefficient of F.
+# G = [I A]·(F∘perm) with perm sorting equations by descending degree; A is constant
+# in t, so each Taylor coefficient of G randomizes that of F.
 
 struct RandomizedSystem <: AbstractSystem
     system::SystemEvaluator

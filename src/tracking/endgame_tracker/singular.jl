@@ -7,7 +7,6 @@ function add_sample!(eg::EndgameTracker, idx::Int)::Nothing
     μ_s = m > 1 ? m * s^(m - 1) : 1.0
     n = length(state.solution)
 
-    # Rolling buffer: fill slots 1-3, then shift
     if idx >= 3
         state.samples[1], state.samples[2], state.samples[3] =
             state.samples[2], state.samples[3], state.samples[1]
@@ -31,7 +30,6 @@ function predict_endpoint!(eg::EndgameTracker)::Float64
     state = eg.state
     state.singular_steps >= 2 || return Inf
 
-    # Bootstrap: the first call with 3 samples computes the initial prediction from [1] and [2]
     if state.singular_steps == 2
         cubic_hermite!(
             state.prediction,
@@ -184,8 +182,7 @@ function singular_endgame_step!(eg::EndgameTracker)::Nothing
     acc = predict_endpoint!(eg)
 
     if state.singular_steps == 2
-        # Always store the first prediction. Convergence acceptance
-        # happens in predict_and_finalize!, not here.
+        # Convergence acceptance happens in predict_and_finalize!, not here.
         state.accuracy = acc
         copyto!(state.solution, state.prediction)
         return nothing

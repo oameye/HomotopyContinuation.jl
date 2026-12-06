@@ -1,5 +1,4 @@
-# H(x,t) = F(x; p(t)) with p_j(t) = c_j * t^{w_j}. At t=0 only monomials with
-# w=0 survive (the binomial face).
+# H(x,t) = F(x; p(t)) with p_j(t) = c_j t^{w_j}; at t = 0 only w = 0 monomials survive.
 
 struct ToricHomotopy <: AbstractHomotopy
     system::SystemEvaluator

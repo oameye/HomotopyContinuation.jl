@@ -29,9 +29,8 @@ function step!(eg::EndgameTracker)::Nothing
         return nothing
     end
 
-    # This gates singular endgame entry for m=1 paths: only enter the singular
-    # endgame if a previous step already attempted to jump directly to zero.
-    # For a backward segment (1→0), s′=0.0 means the step targets the endpoint.
+    # m = 1 paths enter the singular endgame only after a step tried to jump to zero; on
+    # a backward segment s′ = 0.0 targets the endpoint.
     seg = tracker.state.segment
     is_jump_to_zero = !seg.forward && seg.s′ == 0.0
 
@@ -58,10 +57,8 @@ function step!(eg::EndgameTracker)::Nothing
 
     # Rejected steps keep the same predictor data and t-value, so the valuation is not updated.
     if !accepted
-        # If the valuation from previous accepted endgame steps already
-        # certifies a singular endpoint, do not burn additional rejected
-        # regular-tracking steps near t=0 before switching to the singular endgame.
-        # Guard: only when enough valuation samples exist for a reliable winding estimate.
+        # A valuation already certifying a singular endpoint switches to the singular
+        # endgame rather than burning rejected steps near t = 0.
         if state.in_endgame && eg.val.samples >= 3 && check_finite!(eg)
             return nothing
         end
@@ -70,14 +67,12 @@ function step!(eg::EndgameTracker)::Nothing
 
     update!(eg.val, tracker.predictor, t)
 
-    # Check for singular endpoint (need ≥2 valuation samples for reliable winding estimate).
     if !opts.only_nonsingular && eg.val.samples >= 2
         if check_finite!(eg)
             return nothing
         end
     end
 
-    # Check for at-infinity (need ≥2 valuation samples for reliable divergence estimate).
     if opts.at_infinity_check && eg.val.samples >= 2
         if check_at_infinity!(eg)
             return nothing

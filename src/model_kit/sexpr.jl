@@ -1,7 +1,5 @@
-# Every node lives in one `SGraph` arena and is named by an `Int32` id. Nodes are
-# interned on construction, so structurally equal expressions share one id and
-# the equality, hashing and set membership CSE relies on are integer operations
-# on plain containers.
+# Nodes are interned in one `SGraph`, so structurally equal expressions share one
+# `Int32` id and CSE compares, hashes and collects integers.
 
 @enumx SFuncKind::Int8 begin
     SFUNC_ADD
@@ -65,11 +63,8 @@ end
     S_FUNCSYM
 end
 
-# `int` holds the variable or parameter index, the temporary id or the integer
-# exponent; `val` the constant or the numeric exponent; `sub` the unary or
-# function-symbol kind. Children are `args[first:first+nargs-1]`, which holds the
-# single operand of a power, negation or unary node. `hash` is the seed-free part
-# of the structural hash of compound nodes.
+# `int`, `val` and `sub` hold the kind-specific payload; children are
+# `args[first:first+nargs-1]`. `hash` is the seed-free part of the structural hash.
 struct SNode
     kind::SKind.T
     sub::Int8

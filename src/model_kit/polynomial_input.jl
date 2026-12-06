@@ -1,10 +1,5 @@
-# MP.variables is only defined on concrete polynomial types (DynamicPolynomials),
-# not on the abstract MP.AbstractPolynomialLike. JET flags calls on abstract types.
-# We call it on individual polynomials (which are always concrete at runtime).
-
-# Canonical order is creation order, which DP exposes as the reverse of `isless`
-# (first-created variable compares largest). Symbol-name fallback for types
-# without a comparison.
+# Canonical order is creation order, which DynamicPolynomials exposes as the reverse
+# of `isless`.
 @inline function lt_variable(a, b)
     if applicable(isless, a, b)
         return isless(b, a)
@@ -34,9 +29,8 @@ end
     return all_vars
 end
 
-# `MP.variables` is undefined on `MP.RationalPoly`, so gather from numerator and
-# denominator. `parameters` are matched by name: they may arrive as MP variables
-# or as `Expression`s.
+# `MP.variables` is undefined on `MP.RationalPoly`. `parameters` are matched by name
+# since they may arrive as MP variables or as `Expression`s.
 @noinline function rational_variables(polys, parameters)
     Base.@nospecialize polys parameters
     all_vars = empty(MP.variables(numerator(first(polys))))

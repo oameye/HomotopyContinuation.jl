@@ -1,7 +1,5 @@
-# A `SystemSpec` is data. `lower` turns it once into `EvaluatorKernels`, the
-# immutable products every worker shares: the exec instruction vectors and, in the
-# compiled modes, the generated kernels. Calling the kernels builds a fresh
-# `SystemEvaluator` whose tapes belong to the caller alone.
+# `EvaluatorKernels` are immutable and shared by every worker; each `SystemEvaluator`
+# built from them owns its tapes.
 
 struct SystemSpec
     eval_sequence::InstructionSequence
@@ -89,9 +87,6 @@ end
     return nothing
 end
 
-# One evaluation on a system that holds no tapes: the compiled kernels need none,
-# and the interpreted route builds only the tape this call reads, not the full
-# evaluator a worker keeps.
 function evaluate_once!(
         u::FSVec{ComplexF64}, kernels::EvaluatorKernels,
         x::FSVec{ComplexF64}, p::FSVec{ComplexF64},
