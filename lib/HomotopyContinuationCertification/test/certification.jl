@@ -9,7 +9,7 @@ using HomotopyContinuationCertification:
     real_solutions, nreal, ncandidates, ncertified, nuncertified, nduplicates,
     statistics, CertificationStatistics,
     ExtendedSolutionCertificate, SolutionCertificate, CertificationResult,
-    write_certificates, DistinctCertifiedSolutions, add!, add_solutions!, AddSolutionCode
+    write_certificates, DistinctCertifiedSolutions, add_solution!, add_solutions!, AddSolutionCode
 import DynamicPolynomials as DP
 import Arblib
 using LinearAlgebra: det
@@ -234,7 +234,7 @@ end
         # streaming accumulator: add solutions one by one, keep only distinct
         dcs = DistinctCertifiedSolutions(F, real_conics)
         for s in real_sols
-            add!(dcs, s, 1)
+            add_solution!(dcs, s, 1)
         end
         @test length(solutions(dcs)) == 3264
 
@@ -255,12 +255,12 @@ end
         sols = solutions(solve(F, TotalDegree(; show_progress = false)))
 
         dcs = DistinctCertifiedSolutions(F)
-        status, representative = add!(dcs, sols[1], 1)
+        status, representative = add_solution!(dcs, sols[1], 1)
         @test status == AddSolutionCode.CERTIFIED_DISTINCT
         @test representative == 1
         @test only(solutions(dcs)) ≈ sols[1]
 
-        status, representative = add!(dcs, sols[1], 2)
+        status, representative = add_solution!(dcs, sols[1], 2)
         @test status == AddSolutionCode.DUPLICATE
         @test representative == 1
 
@@ -271,7 +271,7 @@ end
         @var xe ye
         C = System([xe^2 + ye^2 - 1, xe - ye]; variables = [xe, ye])
         not_certified = DistinctCertifiedSolutions(C, Certification(; max_precision = 64))
-        status, representative = add!(not_certified, ComplexF64[100.0, -70.0], 3)
+        status, representative = add_solution!(not_certified, ComplexF64[100.0, -70.0], 3)
         @test status == AddSolutionCode.NOT_CERTIFIED
         @test representative == 0
         @test statistics(not_certified) == CertificationStatistics(1, 0, 1, 0, 0, 0)
@@ -283,9 +283,9 @@ end
             System([z^2 - 1]; variables = [z]);
             reference_point = ComplexF64[0.0],
         )
-        status, representative = add!(collision, ComplexF64[1.0], 1)
+        status, representative = add_solution!(collision, ComplexF64[1.0], 1)
         @test status == AddSolutionCode.CERTIFIED_DISTINCT && representative == 1
-        status, representative = add!(collision, ComplexF64[-1.0], 2)
+        status, representative = add_solution!(collision, ComplexF64[-1.0], 2)
         @test status == AddSolutionCode.CERTIFIED_DISTINCT && representative == 2
         @test length(collision) == 2
         @test sort(map(s -> real(s[1]), solutions(collision))) == [-1.0, 1.0]

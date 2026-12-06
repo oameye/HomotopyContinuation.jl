@@ -1,3 +1,18 @@
+"""
+    MonodromyCode
+
+Why a monodromy run stopped, as [`return_code`](@ref) reports it:
+
+* `SUCCESS`: the run reached `target_solutions_count`, the trace test passed, or
+  the single loop of `single_loop_per_start_solution` is exhausted.
+* `HEURISTIC_STOP`: `max_loops_no_progress` generations in a row found no new
+  solution, see [`is_heuristic_stop`](@ref). The solutions may be incomplete.
+* `TIMEOUT`: the run exceeded `timeout` seconds.
+* `TERMINATED_CALLBACK`: `loop_finished_callback` returned `true`.
+* `INVALID_STARTVALUE`: no given start solution was valid at the base parameters.
+* `INTERRUPTED`: the run caught an interrupt and returned its partial result.
+* `IN_PROGRESS`: the run has not stopped; a returned result never carries it.
+"""
 @enumx MonodromyCode::Int8 begin
     IN_PROGRESS
     SUCCESS
@@ -8,12 +23,33 @@
     INTERRUPTED
 end
 
+"""
+    ReuseLoops
+
+Which existing loops a newly found solution is tracked along, the `reuse_loops`
+option of [`Monodromy`](@ref):
+
+* `ALL`: every loop.
+* `RANDOM`: one loop drawn from the seeded generator, besides the loop that found
+  the solution.
+* `NONE`: only the loop that found the solution.
+"""
 @enumx ReuseLoops::Int8 begin
     ALL
     RANDOM
     NONE
 end
 
+"""
+    DuplicateCheck
+
+How a monodromy run recognizes a solution it has already found, the
+`duplicate_check` option of [`Monodromy`](@ref):
+
+* `HEURISTIC`: by distance through [`UniquePoints`](@ref).
+* `CERTIFIED`: a solution is accepted only if it certifies as distinct from every
+  solution found so far; requires the HomotopyContinuationCertification package.
+"""
 @enumx DuplicateCheck::Int8 begin
     HEURISTIC
     CERTIFIED
@@ -199,9 +235,30 @@ struct MonodromyOptions{D, GA <: GroupActions, CB, PS}
     distance::D
     triangle_inequality::Bool
     unique_points_atol::Float64
-    # `NaN` defers to `uniqueness_rtol(res)`, which needs the endpoint.
+    # `uniqueness_rtol(res)` needs the endpoint, so the rule is resolved per point.
+    endpoint_rtol::Bool
+    # Read only when `endpoint_rtol` is false.
     unique_points_rtol::Float64
     single_loop_per_start_solution::Bool
+end
+
+show_field(io::IO, ::Symbol, x::MonodromyOptions)::Nothing = show_fields(io, x)
+
+"""
+    EndpointRtol()
+
+The relative tolerance of [`Monodromy`](@ref) deduplication derived from each
+endpoint: `clamp(1 / (4ω²), 1e-14, max(1e-14, sqrt(accuracy)))`, with `ω` the
+tracker's estimate of the Newton contraction constant at the endpoint and
+`accuracy` its [`accuracy`](@ref). Within this radius Newton's method contracts to
+the same solution. The default `unique_points_rtol` of [`Monodromy`](@ref).
+"""
+struct EndpointRtol end
+
+rtol_rule(::EndpointRtol)::Tuple{Bool, Float64} = (true, 0.0)
+function rtol_rule(rtol::Real)::Tuple{Bool, Float64}
+    check_option(rtol >= 0, :unique_points_rtol, rtol, "non-negative or `EndpointRtol()`")
+    return (false, Float64(rtol))
 end
 
 # A loop returns to the base parameters, where the solutions are regular, so no
@@ -308,9 +365,9 @@ Deduplication:
   which speeds up the deduplication. Derived from `distance` by default.
 * `unique_points_atol = 1e-14`: absolute distance below which two solutions are
   the same. Non-negative.
-* `unique_points_rtol = NaN`: relative distance below which two solutions are the
-  same. `NaN` derives it from the accuracy of each endpoint. Non-negative or
-  `NaN`.
+* `unique_points_rtol = EndpointRtol()`: relative distance below which two
+  solutions are the same: a non-negative number, or [`EndpointRtol`](@ref) to
+  derive it from each endpoint.
 """
 struct Monodromy{MO <: MonodromyOptions} <: AbstractAlgorithm
     common::CommonOptions
@@ -347,7 +404,7 @@ function Monodromy(;
         distance = InfNorm(),
         triangle_inequality::Bool = satisfies_triangle_inequality(distance),
         unique_points_atol::Real = 1.0e-14,
-        unique_points_rtol::Real = NaN,
+        unique_points_rtol = EndpointRtol(),
     )
     check_option(trace_test_tol > 0, :trace_test_tol, trace_test_tol, "positive")
     check_option(
@@ -367,10 +424,7 @@ function Monodromy(;
     check_option(
         unique_points_atol >= 0, :unique_points_atol, unique_points_atol, "non-negative",
     )
-    check_option(
-        isnan(unique_points_rtol) || unique_points_rtol >= 0, :unique_points_rtol,
-        unique_points_rtol, "non-negative or NaN",
-    )
+    endpoint_rtol, rtol = rtol_rule(unique_points_rtol)
     actions = GroupActions(group_actions)
     options = MonodromyOptions(
         check_start_solutions,
@@ -392,7 +446,8 @@ function Monodromy(;
         distance,
         triangle_inequality,
         Float64(unique_points_atol),
-        Float64(unique_points_rtol),
+        endpoint_rtol,
+        rtol,
         single_loop_per_start_solution,
     )
     return Monodromy(

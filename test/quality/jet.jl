@@ -11,7 +11,8 @@ include(joinpath(@__DIR__, "exemptions.jl"))
 
 const HC = HomotopyContinuation
 const EXTENSIONS = (:DistributedExt, :SemialgebraicSetsExt)
-const TARGETS = (HC, map(ext -> Base.get_extension(HC, ext), EXTENSIONS)...)
+const PACKAGE = (HC, HC.ModelKit)
+const TARGETS = (PACKAGE..., map(ext -> Base.get_extension(HC, ext), EXTENSIONS)...)
 
 # `FixedParameterHomotopy` forwards to methods the wrapped user homotopy must define.
 function extension_contract(report)
@@ -27,7 +28,7 @@ const SPECIALIZATIONS = compiled_specializations(TARGETS)
 
 @static if isempty(VERSION.prerelease)
     @testset "JET report_package" begin
-        test_no_reports(errors(JET.report_package(HC; target_modules = (HC,))))
+        test_no_reports(errors(JET.report_package(HC; target_modules = PACKAGE)))
         @testset "$ext" for ext in EXTENSIONS
             m = Base.get_extension(HC, ext)
             @test m isa Module

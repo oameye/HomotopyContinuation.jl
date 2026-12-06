@@ -9,13 +9,14 @@ include(joinpath(@__DIR__, "..", "..", "helpers", "jet_analysis.jl"))
 include(joinpath(@__DIR__, "..", "exemptions.jl"))
 
 const HC = HomotopyContinuation
+const PACKAGE = (HC, HC.ModelKit)
 
 for workload in Workloads.workloads()
     @info "StrictMode workload" workload
     Workloads.run(Val(workload))
 end
 
-const SPECIALIZATIONS = compiled_specializations((HC,))
+const SPECIALIZATIONS = compiled_specializations(PACKAGE)
 
 # A specialization that always throws infers `Union{}`, the exact type of a call that
 # never returns. Dispatch is accepted when JET charges all of it to `EXEMPTIONS`.
@@ -30,7 +31,7 @@ function typestable_failures(mi)
         startswith(finding.reason, "return type Union{} ") && return false
         dispatch_only = startswith(finding.reason, "internal instability / runtime dispatch (") &&
             !occursin("unoptimized frame", finding.reason)
-        return !(dispatch_only && isempty(unexempted_dispatch(mi.specTypes, (HC,), EXEMPTIONS)))
+        return !(dispatch_only && isempty(unexempted_dispatch(mi.specTypes, PACKAGE, EXEMPTIONS)))
     end
 end
 
@@ -69,10 +70,12 @@ end
 
 # Outside the log call: an exception raised while a log record is built is caught
 # by the logger and would not fail the gate.
-const STATIC_CORE_PROOFS = StrictModeTest.test_compiled(
-    HC;
-    guarantees = (:noalloc, :noboxing, :trim_compatible),
-    only = in_static_core,
-    exempt = collect(keys(NOT_KERNELS)),
-)
+const STATIC_CORE_PROOFS = mapreduce(vcat, PACKAGE) do mod
+    StrictModeTest.test_compiled(
+        mod;
+        guarantees = (:noalloc, :noboxing, :trim_compatible),
+        only = in_static_core,
+        exempt = collect(keys(NOT_KERNELS)),
+    )
+end
 @info "STATIC_CORE proved $(length(STATIC_CORE_PROOFS)) signature(s)"

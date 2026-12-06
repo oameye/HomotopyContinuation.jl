@@ -1,24 +1,24 @@
 # Only loop tracking is handed out; the driver keeps the queue and admits results in job
 # order. A handoff costs about one loop, so rounds travel as batches, not single jobs.
 
-struct LoopRounds{P}
+struct LoopRounds{J, R}
     exec::HCN.DistributedExecutor
-    jobs::Distributed.RemoteChannel{Channel{Tuple{Int, Vector{HCN.MonodromyJob{P}}}}}
-    out::Distributed.RemoteChannel{Channel{Tuple{Int, Vector{HCN.MonodromyJobResult}}}}
+    jobs::Distributed.RemoteChannel{Channel{Tuple{Int, Vector{J}}}}
+    out::Distributed.RemoteChannel{Channel{Tuple{Int, Vector{R}}}}
     ntasks::Vector{Int}
 end
 
 const LOOPS_PER_TASK = 4
 
 function serve_loop_rounds(
-        work::HCN.LoopWork, jobs::Distributed.RemoteChannel,
+        work::HCN.PathWork{R}, jobs::Distributed.RemoteChannel,
         out::Distributed.RemoteChannel, ntasks::Int,
-    )::Nothing
+    )::Nothing where {R}
     offset, batch = take!(jobs)
     isempty(batch) && return nothing
-    pool = HCN.WorkerPool([HCN.path_worker(work)])
+    pool = HCN.WorkerPool(work)
     while !isempty(batch)
-        tracked = Vector{HCN.MonodromyJobResult}(undef, length(batch))
+        tracked = Vector{R}(undef, length(batch))
         below = Ref(0)
         try
             HCN.map_queue!(
@@ -39,9 +39,8 @@ end
 # A failed process closes the channels; the results it sent below its failure are
 # still drained.
 function track_round!(
-        tracked::Vector{HCN.MonodromyJobResult}, rounds::LoopRounds{P},
-        jobs::Vector{HCN.MonodromyJob{P}},
-    )::Int where {P}
+        tracked::Vector{R}, rounds::LoopRounds{J, R}, jobs::Vector{J},
+    )::Int where {J, R}
     n = length(jobs)
     resize!(tracked, n)
     received = falses(n)
@@ -69,13 +68,12 @@ end
 
 # The rounds admit with the driver's own worker state, which tracks nothing else.
 function HCN.map_queue!(
-        rounds::LoopRounds{P}, pool::HCN.WorkerPool, work::HCN.LoopWork,
-        jobs::Vector{HCN.MonodromyJob{P}}, admit::A,
-    )::Nothing where {P, A}
+        rounds::LoopRounds{J, R}, pool::HCN.WorkerPool, work::HCN.PathWork{R},
+        jobs::Vector{J}, admit::A,
+    )::Nothing where {J, R, A}
     round = LOOPS_PER_TASK * sum(rounds.ntasks)
-    tracked = HCN.MonodromyJobResult[]
-    @lock pool.lock begin
-        state = pool.states[1]
+    tracked = R[]
+    HCN.with_worker_state(pool, work) do state
         k = 0
         while k < length(jobs)
             m = min(round, length(jobs) - k)
@@ -91,16 +89,14 @@ function HCN.map_queue!(
 end
 
 function HCN.with_loop_trackers(
-        f::F, exec::HCN.DistributedExecutor,
-        work::HCN.LoopWork{HCN.MonodromyBuilder{S, P}},
-    ) where {F, S, P}
+        f::F, exec::HCN.DistributedExecutor, work::HCN.PathWork{R}, ::Type{J},
+    ) where {F, R, J}
     pids = resolve_pids(exec)
     check_pids(pids)
     # The driver needs the exact count to size the rounds.
     ntasks = task_counts(exec, pids)
-    JobT = Vector{HCN.MonodromyJob{P}}
-    jobs = transport_channel(Tuple{Int, JobT}, typemax(Int))
-    out = transport_channel(Tuple{Int, Vector{HCN.MonodromyJobResult}}, typemax(Int))
+    jobs = transport_channel(Tuple{Int, Vector{J}}, typemax(Int))
+    out = transport_channel(Tuple{Int, Vector{R}}, typemax(Int))
     # The first failure, in the order the processes failed; the others follow from
     # the channels it closed.
     failures = Exception[]
@@ -128,7 +124,7 @@ function HCN.with_loop_trackers(
         end
 
         retcode = try
-            f(LoopRounds{P}(exec, jobs, out, ntasks))
+            f(LoopRounds{J, R}(exec, jobs, out, ntasks))
         catch e
             # A closed channel: a process failed and `tracking` has its error.
             e isa InvalidStateException || rethrow()
@@ -144,7 +140,7 @@ function HCN.with_loop_trackers(
         # the stop tokens go out, changes nothing.
         try
             for _ in pids
-                put!(jobs, (0, JobT()))
+                put!(jobs, (0, J[]))
             end
         catch e
             e isa InvalidStateException || rethrow()
