@@ -259,6 +259,14 @@ struct Witness{S <: Union{SliceSolver, Monodromy}} <: AbstractAlgorithm
     solver::S
 end
 
+function show_fields(io::IO, alg::Witness)::Nothing
+    show_fields(io, alg.common)
+    alg.dimension == DimensionSpec.DIM && print(io, "\n • dim → ", alg.k)
+    alg.dimension == DimensionSpec.CODIM && print(io, "\n • codim → ", alg.k)
+    show_field(io, :solver, alg.solver)
+    return nothing
+end
+
 function Witness(
         solver::Union{SliceSolver, Monodromy} = TotalDegree();
         seed::UInt32 = rand(Random.RandomDevice(), UInt32),

@@ -242,7 +242,7 @@ function decompose_with_monodromy(
         for p in P
             push!(decomposition, WitnessSet(G, L, [p]; irreducibility = Irreducibility.IRREDUCIBLE))
         end
-        return decomposition, DecompositionCode.COMPLETE
+        return decomposition, DecompositionCode.TRACE_TEST_PASSED
     end
 
     cp = convert(LinearSubspace{ComplexF64}, L)
@@ -264,14 +264,14 @@ function decompose_with_solver(
     )::Tuple{Vector{WT}, DecompositionCode.T} where {WT <: WitnessSet}
     res = monodromy_solve!(MS, P, cp, monodromy, rand(rng, UInt32), exec)
     code = if trace_gate(res) <= options.trace_test_tol
-        DecompositionCode.COMPLETE
+        DecompositionCode.TRACE_TEST_PASSED
     elseif has_trace_test(res)
         DecompositionCode.TRACE_TEST_FAILED
     else
         DecompositionCode.TRACE_TEST_INCONCLUSIVE
     end
 
-    if warning && code != DecompositionCode.COMPLETE
+    if warning && code != DecompositionCode.TRACE_TEST_PASSED
         if has_trace_test(res)
             @warn "Trying to decompose a non-complete set of witness points for " *
                 "codimension $(dim(L)) (trace test failed). Output contains all " *
@@ -410,19 +410,19 @@ decompose_monodromy_options(
 )
 
 """
-    DecompositionCode.COMPLETE
+    DecompositionCode.TRACE_TEST_PASSED
     DecompositionCode.TRACE_TEST_INCONCLUSIVE
     DecompositionCode.TRACE_TEST_FAILED
 
 The outcome of the trace test [`Decomposition`](@ref) runs on a witness superset
-before splitting it, read with [`return_code`](@ref). `COMPLETE` when the test
-passed, so the superset is a union of complete components; `TRACE_TEST_FAILED`
+before splitting it, read with [`return_code`](@ref). `TRACE_TEST_PASSED` when it
+passed, so no component found is missing witness points; `TRACE_TEST_FAILED`
 when it ran and failed, so components miss witness points;
 `TRACE_TEST_INCONCLUSIVE` when paths failed around the trace loop, so it could not
 decide. The components found are returned in every case.
 """
 @enumx DecompositionCode::Int8 begin
-    COMPLETE
+    TRACE_TEST_PASSED
     TRACE_TEST_INCONCLUSIVE
     TRACE_TEST_FAILED
 end
@@ -565,14 +565,14 @@ nlost_paths(N::NumericalIrreducibleDecomposition)::Int = N.lost_paths
 
 The worst [`DecompositionCode`](@ref) of the superset trace tests in the
 dimensions `dims`, by default every decomposed dimension: `TRACE_TEST_FAILED`
-over `TRACE_TEST_INCONCLUSIVE` over `COMPLETE`. A dimension whose superset had no
+over `TRACE_TEST_INCONCLUSIVE` over `TRACE_TEST_PASSED`. A dimension whose superset had no
 witness points ran no test and does not count.
 """
 function return_code(
         N::NumericalIrreducibleDecomposition;
         dims::Vector{Int} = collect(Int, keys(N.codes)),
     )::DecompositionCode.T
-    code = DecompositionCode.COMPLETE
+    code = DecompositionCode.TRACE_TEST_PASSED
     for k in dims
         haskey(N.codes, k) && (code = max(code, N.codes[k]))
     end
@@ -602,7 +602,7 @@ function Base.show(io::IO, N::NumericalIrreducibleDecomposition)
     l = nlost_paths(N)
     l > 0 && println(io, "• $l lost path(s): components may be missing points.")
     for d in stable_sort!(collect(Int, keys(N.codes)), isgreater_than)
-        N.codes[d] == DecompositionCode.COMPLETE ||
+        N.codes[d] == DecompositionCode.TRACE_TEST_PASSED ||
             println(io, "• dimension $d: $(N.codes[d]), components may be missing points.")
     end
     mdim = max_dim(N)

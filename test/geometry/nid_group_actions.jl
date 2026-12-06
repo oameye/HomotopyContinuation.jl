@@ -106,12 +106,12 @@ end
         Serial(),
     )
     @test unresolved_degree(decompose(10_000)) == 0
-    @test return_code(decompose(10_000)) == DecompositionCode.COMPLETE
+    @test return_code(decompose(10_000)) == DecompositionCode.TRACE_TEST_PASSED
     # A loop that may take a single step never closes, so nothing is resolved.
     starved = decompose(1)
     @test unresolved_degree(starved) == degree(W)
     @test return_code(starved) == DecompositionCode.TRACE_TEST_INCONCLUSIVE
-    @test return_code(starved; dims = [0]) == DecompositionCode.COMPLETE
+    @test return_code(starved; dims = [0]) == DecompositionCode.TRACE_TEST_PASSED
     @test occursin("TRACE_TEST_INCONCLUSIVE", sprint(show, starved))
 end
 
@@ -123,7 +123,7 @@ end
     N = solve(half, Decomposition(; warning = false, seed = UInt32(0x92)), Serial())
     @test return_code(N) == DecompositionCode.TRACE_TEST_FAILED
     @test return_code(solve(W, Decomposition(; seed = UInt32(0x92)), Serial())) ==
-        DecompositionCode.COMPLETE
+        DecompositionCode.TRACE_TEST_PASSED
 end
 
 @testset "undecided queries alone add no empty witness set" begin
