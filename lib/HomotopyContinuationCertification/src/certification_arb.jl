@@ -1,23 +1,12 @@
-## Arbitrary-precision (Arb) Krawczyk fallback for `certify`.
-##
 ## When the Float64 Krawczyk operator fails to certify a solution, `certify`
 ## retries at increasing bit precision using Arb `Acb` balls through the
-## in-place `AcbInterpreter` (see model_kit/acb_interpreter.jl). This mirrors the
+## in-place `AcbInterpreter` (see acb_interpreter.jl). This mirrors the
 ## Float64 `ε_inflation_krawczyk` but computes every step in place with a
 ## settable working precision, doubling the enclosure quality until either the
 ## Krawczyk test succeeds or `max_precision` is exceeded.
 
-# The magnitude of an `Acb`/`AcbRef` as a `Float64` (writes into scratch `mag`).
 magF64(x, mag::Mag) = Arblib.get(Arblib.get!(mag, x))
 
-"""
-    arb_ε_inflation_krawczyk(arb, p; prec)
-
-Apply the ε-inflation Krawczyk operator in Arb arithmetic at precision `prec`
-using the pre-allocated state in `arb::AcbCertCache`. The refined point lives in
-`arb.x̃₀` and the approximate inverse in `arb.C` (both updated in place). Returns
-`(certified, x₁::AcbMatrix, x₀::AcbMatrix, is_real)`.
-"""
 function arb_ε_inflation_krawczyk(
         arb::AcbCertCache,
         p::CertificationParameters;
@@ -112,7 +101,6 @@ function extended_prec_certify_solution(
     prec = 128
     set_arb_precision!(arb, prec)
 
-    # Seed the Arb inverse and refined point from the Float64 computation.
     @inbounds for j in 1:n, i in 1:n
         Arblib.set!(arb.C[i, j], C[i, j])
     end
@@ -148,6 +136,5 @@ function extended_prec_certify_solution(
         set_arb_precision!(arb, prec)
     end
 
-    # Certification failed at every attempted precision.
     return uncertified_certificate(CertT, solution_candidate, index, prec)
 end

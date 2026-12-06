@@ -1,5 +1,3 @@
-## Low-memory certification of a `ResultIterator`.
-##
 ## `certify` of a `ResultIterator` never holds every certificate at once. It
 ## streams the iterator, certifies each successful endpoint, and files the
 ## enclosure of one coordinate's real part into a binary partition of the real
@@ -17,10 +15,6 @@
 ##
 ## Follows Breiding, Brysiewicz and Johnson, "Low-Memory Numerical
 ## Certification" (arXiv:2604.16623).
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Binary partition of the real line
-# ─────────────────────────────────────────────────────────────────────────────
 
 # What a pass keeps for one certified solution: where the path sits in the
 # iterator it was tracked from, and its enclosure projected to the chosen
@@ -91,8 +85,6 @@ function merge_covering_leaves!(
     return left
 end
 
-# The leaf containing `[lo, hi]`, merging the leaves it straddles into one if it
-# straddles a cut.
 function ensure_leaf!(
         bsp::BSPPartition, by_leaf::Dict{Float64, Vector{BSPLeafEntry}},
         lo::Float64, hi::Float64,
@@ -102,7 +94,6 @@ function ensure_leaf!(
     return merge_covering_leaves!(bsp, by_leaf, lo, hi)
 end
 
-# Split leaf `i` at `cut`, leaving the halves at `i` and `i + 1`.
 function split_leaf!(bsp::BSPPartition, i::Int, cut::Float64)::Nothing
     insert!(bsp.cuts, i + 1, cut)
     bsp.counts[i] = 0
@@ -149,10 +140,6 @@ function Base.show(io::IO, ::MIME"text/plain", bsp::BSPPartition)
     length(occupied) > 10 && println(io, " ⋮ (", length(occupied) - 10, " more)")
     return
 end
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Options
-# ─────────────────────────────────────────────────────────────────────────────
 
 """
     IteratorCertification(certification = Certification(); leaf_size_bound,
@@ -216,10 +203,6 @@ function IteratorCertification(
     )
 end
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Running tally
-# ─────────────────────────────────────────────────────────────────────────────
-
 @enumx IteratorCertificationPhase assignment refinement finished
 
 # Every count the run accumulates, in one place: the certified ones are written from
@@ -257,10 +240,6 @@ iterator_showvalues(s::IteratorCertificationStats, nsolutions::Int) = (
     ("# leaves (processed)", string(s.leaves, " (", s.processed_leaves, ")")),
     ("# leaf splits", s.splits),
 )
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Result
-# ─────────────────────────────────────────────────────────────────────────────
 
 # A distinct certified solution, kept once its certificate is dropped: the
 # midpoint of the certified interval and whether it was certified real.
@@ -384,10 +363,6 @@ function Base.show(io::IO, ::MIME"text/plain", R::IteratorCertificationResult)
     return
 end
 
-# ─────────────────────────────────────────────────────────────────────────────
-# One pass over an iterator
-# ─────────────────────────────────────────────────────────────────────────────
-
 payload_index(entry::BSPLeafEntry)::Int = entry.index
 payload_index(cert::AbstractSolutionCertificate)::Int = index(cert)
 
@@ -417,7 +392,6 @@ struct IteratorCertificationContext{
     # write per entry rather than a walk over every start solution.
     selected::Vector{Int}
     stats::IteratorCertificationStats
-    # The distinct certified solutions found so far, appended leaf by leaf.
     points::Vector{CertifiedPoint}
     # How many passes the refinement needs is not known in advance, so the meter
     # counts paths tracked rather than a fraction of a known total.
@@ -530,10 +504,6 @@ certificate_pass(
 ) where {S, Pred, CertT} =
     certified_pass((_, cert) -> cert, CertT, ri, ctx, exec)
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Leaf iterators
-# ─────────────────────────────────────────────────────────────────────────────
-
 # The iterator over exactly the paths `entries` came from. An entry's index is its
 # position in `ri`'s selection, so `selected` maps it straight to a start index.
 function leaf_iterator(
@@ -545,10 +515,6 @@ function leaf_iterator(
     end
     return restrict(ri, mask)
 end
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Leaf refinement
-# ─────────────────────────────────────────────────────────────────────────────
 
 # Half-open on the right, the way `ensure_leaf!` files an enclosure.
 inside(entry::BSPLeafEntry, lo::Float64, hi::Float64)::Bool =
@@ -610,19 +576,11 @@ function partition_entries(entries::Vector{BSPLeafEntry}, cut::Float64)
     return left, right
 end
 
-"""
-    process_leaf!(bsp, i, ri, entries, depth, ctx, exec) -> next
-
-Refine leaf `i` and certify what stays in it, depth first, so only the current
-branch of the partition is ever held. `entries` are the enclosures filed into it,
-indexed by position in `ri`'s selection. Distinct-solution counts and splits go into
-`ctx.stats`; the return value is the index just past the leaves the subtree left
-behind, which is where the walk over the partition resumes.
-
-Refinement is arithmetic on `entries`: the cut and both child memberships follow
-from the enclosures already in hand, so nothing is re-tracked until a leaf is
-terminal.
-"""
+# Depth first, so only the current branch of the partition is ever held. The
+# return value is the index just past the leaves the subtree left behind, where the
+# walk over the partition resumes. Refinement is arithmetic on `entries`: the cut
+# and both child memberships follow from the enclosures already in hand, so nothing
+# is re-tracked until a leaf is terminal.
 function process_leaf!(
         bsp::BSPPartition, i::Int, ri::ResultIterator,
         entries::Vector{BSPLeafEntry}, depth::Int,
@@ -637,7 +595,6 @@ function process_leaf!(
         if found
             return split_and_recurse!(bsp, i, cut, entries, ri, depth, ctx, exec)
         end
-        # No cut this coordinate admits separates the leaf.
         bsp.unsplittable[i] = true
     end
 
@@ -714,11 +671,6 @@ function certify_leaf!(
     end
     return nothing
 end
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Driver
-# ─────────────────────────────────────────────────────────────────────────────
 
 # First pass: stream the whole iterator and file every certified enclosure into
 # the coarse partition, merging leaves where one straddles a cut. Entry lists are
@@ -804,10 +756,6 @@ function certify_iterator(
     end
     return IteratorCertificationResult(bsp, alg, start_length, stats, ctx.points)
 end
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Entry points
-# ─────────────────────────────────────────────────────────────────────────────
 
 # A lazily filtered iterator is certified by carrying its predicate rather than
 # by materializing the filter, so `certify` still sees every path exactly once

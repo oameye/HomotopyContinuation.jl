@@ -1,5 +1,3 @@
-## Multi-process transport for the core `map_paths`.
-#
 # Paths are handed out as index batches through a channel, so a process that
 # draws a run of expensive paths does not hold up the others. Each process runs
 # the core loop on its batch with its own worker pool, and each result is stored
@@ -16,8 +14,6 @@ transport_query(f, pid::Int, args...) = Distributed.remotecall_fetch(f, pid, arg
 # An empty range tells a process it is done; one is queued per process. A sentinel
 # keeps termination independent of how the transport reports a closed channel.
 const STOP_TOKEN = 1:0
-
-# ── Preconditions ───────────────────────────────────────────────────────────
 
 # `workers()` reports the driver itself when no worker process was started, which
 # would run the whole solve here.
@@ -74,8 +70,6 @@ function root_cause(e)
     return e
 end
 
-# ── Worker side ─────────────────────────────────────────────────────────────
-
 # One long-lived call per process. Only this task touches the channels. The pool
 # is built on the first batch and kept across batches, since a state carries
 # fresh interpreter tapes and, under a compiled mode, freshly generated code. A
@@ -119,8 +113,6 @@ function results_below_failure(
     end
     return below
 end
-
-# ── Driver ──────────────────────────────────────────────────────────────────
 
 # The stop is applied here, so a user callback never crosses to a worker process.
 # Batches are taken in increasing order, so once the stop position is known every

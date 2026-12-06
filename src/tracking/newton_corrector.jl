@@ -1,6 +1,3 @@
-# Newton corrector for homotopy continuation path tracking.
-# Implements alpha-theory based convergence monitoring.
-
 @enumx NewtonCode::Int8 begin
     NEWT_CONVERGED
     NEWT_TERMINATED
@@ -18,15 +15,6 @@ struct NewtonCorrectorResult
     norm_Δx₀::Float64
 end
 
-"""
-    NewtonCorrector
-
-Pre-allocated workspace for α-theory Newton correction.
-
-Fields:
-- `a`, `h_a`, `sqrt_1m2ha`: convergence parameters (constant for a given `a`)
-- `Δx`, `r`, `x_ext`: scratch buffers (contents mutated, references fixed)
-"""
 struct NewtonCorrector
     a::Float64
     h_a::Float64
@@ -53,7 +41,6 @@ end
 
 const NEWTON_MAX_ITERS = 11
 
-# `H(x, t)` into `NC.r`, evaluated in double-double precision if `extended`.
 @inline function evaluate_residual!(
         NC::NewtonCorrector, H::HomotopyEvaluator, x::FSVec{ComplexF64}, t::ComplexF64,
         extended::Bool,
@@ -67,8 +54,6 @@ const NEWTON_MAX_ITERS = 11
     return nothing
 end
 
-# The Jacobian of `H` at `(x, t)` into `J` and `H(x, t)` into `NC.r`, the latter
-# re-evaluated in double-double precision if `extended`.
 @inline function linearize!(
         NC::NewtonCorrector, H::HomotopyEvaluator, x::FSVec{ComplexF64}, t::ComplexF64,
         J::Jacobian, extended::Bool,
@@ -128,16 +113,6 @@ function extended_prec_refinement_step!(
     return weighted_norm(NC.Δx, norm)
 end
 
-"""
-    newton!(x̄, NC, H, x₀, t, J, norm, ω, μ, first_correction,
-            extended_precision=false, accurate_μ=false) → NewtonCorrectorResult
-
-Perform Newton correction on predicted point `x₀`. Writes corrected point into `x̄`.
-
-- `ω`: Lipschitz constant estimate
-- `μ`: accuracy target
-- `first_correction`: true on the very first correction from init (skips early exit)
-"""
 function newton!(
         x̄::FSVec{ComplexF64},
         NC::NewtonCorrector,
@@ -158,7 +133,6 @@ function newton!(
     Δx = NC.Δx
     r = NC.r
 
-    # Copy starting point
     @inbounds for i in eachindex(x̄, x₀)
         x̄[i] = x₀[i]
     end
@@ -172,7 +146,6 @@ function newton!(
     for k in 0:(NEWTON_MAX_ITERS - 1)
         linearize!(NC, H, x̄, t, J, extended_precision)
 
-        # Solve J * Δx = r
         LA.ldiv!(Δx, J, r, norm)
         if extended_precision
             mixed_refine!(Δx, J, r, norm, ā^2)
@@ -180,34 +153,30 @@ function newton!(
 
         norm_Δx = weighted_norm(Δx, norm)
 
-        # Check for singularity
         if isnan(norm_Δx)
             return NewtonCorrectorResult(
                 NewtonCode.NEWT_SINGULARITY, norm_Δx, k + 1, ω, θ, μ_low, norm_Δx₀,
             )
         end
 
-        # Apply correction: x̄ -= Δx
         @inbounds for i in eachindex(x̄, Δx)
             x̄[i] -= Δx[i]
         end
 
         if k == 0
             norm_Δx₀ = norm_Δx
-            # Early termination check for non-first corrections
             if !first_correction && 0.125 * norm_Δx₀ * ω > h_a
                 return NewtonCorrectorResult(
                     NewtonCode.NEWT_TERMINATED, norm_Δx, k + 1, ω, θ, μ_low, norm_Δx₀,
                 )
             end
         else
-            # Update ω at k=1 only — later iterations have tiny corrections where
+            # Update ω at k=1 only: later iterations have tiny corrections where
             # numerical noise dominates the ratio ‖Δx_k‖/‖Δx_{k-1}‖²
             if k == 1 && norm_Δx_prev > eps()
                 norm_Δx_prev_sq = norm_Δx_prev * norm_Δx_prev
                 ω = 2.0 * norm_Δx / norm_Δx_prev_sq
             end
-            # Update theta at every iteration after the first
             if norm_Δx_prev > eps()
                 θ = norm_Δx / norm_Δx_prev
             else
@@ -221,11 +190,9 @@ function newton!(
             end
         end
 
-        # Convergence check: ω * ‖Δx‖² < 2μ * √(1 - 2h_a)
         norm_Δx_sq = norm_Δx * norm_Δx
         if ω * norm_Δx_sq < 2.0 * μ * sqrt_1m2ha
-            # One more eval+solve to get accuracy estimate.
-            # Final accuracy solve without row scaling — the accuracy estimate
+            # Final accuracy solve without row scaling: the accuracy estimate
             # should reflect the unscaled residual, not the preconditioned one.
             evaluate_and_jacobian!(r, J.workspace.A, H, x̄, t)
             updated!(J)
@@ -247,7 +214,6 @@ function newton!(
                 )
             end
 
-            # Check for divergence
             if norm_Δx_next > sqrt(norm_Δx)
                 return NewtonCorrectorResult(
                     NewtonCode.NEWT_TERMINATED,
@@ -260,12 +226,10 @@ function newton!(
                 )
             end
 
-            # Apply final correction
             @inbounds for i in eachindex(x̄, Δx)
                 x̄[i] -= Δx[i]
             end
 
-            # Update μ
             if norm_Δx_next > 2.0 * μ || accurate_μ
                 evaluate_residual!(NC, H, x̄, t, extended_precision && norm_Δx_next > 2.0 * μ)
                 LA.ldiv!(Δx, J, r, norm)
@@ -279,7 +243,6 @@ function newton!(
                 )
             end
 
-            # Refine ω estimate at first iteration
             if k == 0 && norm_Δx_sq > eps()^2
                 ω_new = 2.0 * norm_Δx / (norm_Δx_next * norm_Δx_next)
                 if ω_new < ω
@@ -311,13 +274,8 @@ function newton!(
     )
 end
 
-"""
-    init_newton!(x̄, NC, H, x₀, t, J, norm, extended_precision=false)
-        → (success, ω, μ)
-
-Compute initial `ω` and `μ` estimates by taking Newton steps from `x₀`.
-Uses perturbation strategy for exact/near-exact start points.
-"""
+# Exact or near-exact start points give a vanishing Newton update, so ω and μ
+# are estimated from a perturbed point.
 function init_newton!(
         x̄::FSVec{ComplexF64},
         NC::NewtonCorrector,
@@ -332,28 +290,24 @@ function init_newton!(
     Δx = NC.Δx
     r = NC.r
 
-    # First Newton step from x₀ to get initial residual size
     linearize!(NC, H, x₀, t, J, extended_precision)
     LA.ldiv!(Δx, J, r, norm)
     v = weighted_norm(Δx, norm) + eps()
 
-    # Perturb from x₀ directly — using x₀ - Δx would couple the perturbation
+    # Perturb from x₀ directly: using x₀ - Δx would couple the perturbation
     # direction to the Newton correction quality
     copyto!(x̄, x₀)
 
-    # Perturbation strategy: try up to 3 times with decreasing perturbation
     ε = sqrt(v)
     ω = NaN
     μ = NaN
     valid = false
 
     for _attempt in 1:3
-        # Perturb from x₀: x̄ = x₀ + ε * weights
         @inbounds for i in eachindex(x̄)
             x̄[i] = x₀[i] + ε * norm.weights[i]
         end
 
-        # First step from perturbed point
         linearize!(NC, H, x̄, t, J, extended_precision)
         LA.ldiv!(Δx, J, r, norm)
         norm_Δx₀ = weighted_norm(Δx, norm)
@@ -363,28 +317,24 @@ function init_newton!(
             continue
         end
 
-        # x̄ = perturbed - Δx (the corrected point)
         @inbounds for i in eachindex(x̄)
             x̄[i] -= Δx[i]
         end
 
-        # Second step: evaluate residual only at x̄, reuse Jacobian from first step
-        # (the Jacobian changes slowly for small corrections)
+        # The Jacobian of the first step is reused because it changes slowly over
+        # small corrections.
         evaluate_residual!(NC, H, x̄, t, extended_precision)
         LA.ldiv!(Δx, J, r, norm)
         norm_Δx₁ = weighted_norm(Δx, norm) + eps()  # prevent zero-division in ω estimate
 
         if norm_Δx₁ < a * norm_Δx₀
-            # Apply second correction
             @inbounds for i in eachindex(x̄)
                 x̄[i] -= Δx[i]
             end
 
-            # Compute estimates
             ω = 2.0 * norm_Δx₁ / (norm_Δx₀^2)
             μ = norm_Δx₁
 
-            # If ω*μ is too large, refine
             if ω * μ > a^7
                 result = newton!(
                     x̄, NC, H, x̄, t, J, norm, ω, a^7 / ω, true, extended_precision, true,

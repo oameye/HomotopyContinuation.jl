@@ -1,12 +1,7 @@
 module HomotopyContinuationCertification
 
-# Solution certification (Krawczyk / interval arithmetic + Arb fallback) for
-# HomotopyContinuation. This is a separate package so the heavy Arblib
-# binary dependency stays out of the core package (which keeps core TTFX
-# minimal). Load this package to certify:
-#
-#     using HomotopyContinuation, HomotopyContinuationCertification
-#     certify(F, solutions)
+# A separate package, so that the Arblib binary dependency stays out of the core
+# package and its first-use latency.
 
 using Printf: Printf
 using Random: Random
@@ -22,7 +17,6 @@ using OhMyThreads: @tasks, @set, @local
 using Moshi.Match: @match
 using SciMLPublic: @public
 
-# Certification uses the exported and `@public` interface of HomotopyContinuation.
 using HomotopyContinuation:
     HomotopyContinuation,
     System, LinearSubspace, slice, nparameters, parameters, base_point,

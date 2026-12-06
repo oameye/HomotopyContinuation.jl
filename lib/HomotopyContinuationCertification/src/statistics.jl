@@ -1,11 +1,7 @@
-## What the three certification outcomes share: the distinct certified solutions
-## and the counts of `ncandidates` and its family.
-
 const CertificationOutcome = Union{
     CertificationResult, IteratorCertificationResult, DistinctCertifiedSolutions,
 }
 
-# The two that hold certificates read their solutions off them.
 const CertificateHolder = Union{CertificationResult, DistinctCertifiedSolutions}
 
 """

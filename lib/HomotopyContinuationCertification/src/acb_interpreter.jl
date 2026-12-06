@@ -1,5 +1,3 @@
-## Arbitrary-precision (Arb) tape interpreter.
-##
 ## The generic `Interpreter{V}` uses value semantics (`tape[i] = op(...)`), which
 ## is incompatible with Arb's precision-carrying in-place mutation: every `Acb`
 ## carries its own working precision and every operation writes into a
@@ -10,11 +8,6 @@
 ## Used only by the extended-precision Krawczyk fallback in `certify`; not a hot
 ## path, so the working precision is settable at run time via `setprecision!`.
 
-# ─────────────────────────────────────────────────────────────────────────────
-# In-place Acb operations (output ref `t`, input refs, scratch tuple `m`)
-# ─────────────────────────────────────────────────────────────────────────────
-
-# arity 1
 Base.@propagate_inbounds function acb_op_cb!(t, x, m)
     Arblib.sqr!(m[1], x)
     return Arblib.mul!(t, m[1], x)
@@ -56,7 +49,6 @@ Base.@propagate_inbounds acb_op_asin!(t, x::Arblib.AcbOrRef, m) =
 Base.@propagate_inbounds acb_op_acos!(t, x::Arblib.AcbOrRef, m) =
     acb_on_inverse_trig_cut(x) ? Arblib.indeterminate!(t) : Arblib.acos!(t, x)
 
-# arity 2
 Base.@propagate_inbounds acb_op_add!(t, x, y, m) = Arblib.add!(t, x, y)
 Base.@propagate_inbounds acb_op_div!(t, x, y, m) = Arblib.div!(t, x, y)
 Base.@propagate_inbounds acb_op_mul!(t, x, y, m) = Arblib.mul!(t, x, y)
@@ -65,7 +57,6 @@ Base.@propagate_inbounds acb_op_pow_int!(t, x, k, m) = Arblib.pow!(t, x, convert
 Base.@propagate_inbounds acb_op_pow!(t, x::Arblib.AcbOrRef, y, m) =
     acb_on_negative_axis(x) ? Arblib.indeterminate!(t) : Arblib.pow!(t, x, y)
 
-# arity 3
 Base.@propagate_inbounds function acb_op_add3!(t, x, y, z, m)
     Arblib.add!(m[1], x, y)
     return Arblib.add!(t, m[1], z)
@@ -87,7 +78,6 @@ Base.@propagate_inbounds function acb_op_submul!(t, x, y, z, m)
     return Arblib.sub!(t, z, m[1])
 end
 
-# arity 4
 Base.@propagate_inbounds function acb_op_add4!(t, x, y, z, w, m)
     Arblib.add!(m[1], x, y)
     Arblib.add!(m[2], z, w)
@@ -109,12 +99,7 @@ Base.@propagate_inbounds function acb_op_mulmulsub!(t, x, y, z, w, m)
     return Arblib.sub!(t, m[1], m[2])
 end
 
-# The in-place op function name for an `OpType` value.
 acb_op_call(op::OpType.T)::Symbol = Symbol(:acb_, op_call(op), :!)
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Generated in-place execution loop
-# ─────────────────────────────────────────────────────────────────────────────
 
 acb_arm(op::OpType.T, operands::Vector{Any})::Expr =
     :(@inbounds $(Expr(:call, acb_op_call(op), :(tape[output]), operands..., :m)))
@@ -135,17 +120,8 @@ let arms = generate_execute_arms(acb_arm)
     end
 end
 
-# ─────────────────────────────────────────────────────────────────────────────
-# AcbInterpreter
-# ─────────────────────────────────────────────────────────────────────────────
-
-"""
-    AcbInterpreter
-
-Tape interpreter over an `AcbRefVector` for arbitrary-precision evaluation. The
-working precision is mutable (`setprecision!` re-views the tape at a new
-precision), so the `tape` field cannot be `const`.
-"""
+# `setprecision!` re-views the tape at a new working precision, so `tape` cannot be
+# `const`.
 mutable struct AcbInterpreter
     const sequence::InstructionSequence
     const instructions::Vector{ExecInstructionT}
@@ -165,18 +141,12 @@ function AcbInterpreter(seq::InstructionSequence; prec::Int = 128)
     return AcbInterpreter(seq, instructions, tape)
 end
 
-"""
-    setprecision!(I::AcbInterpreter, prec::Int)
-
-Set the working precision of the interpreter's tape. Constants keep their exact
-loaded midpoints (the tape data is shared; only the precision view changes).
-"""
+# Constants keep their exact loaded midpoints: the tape data is shared and only the
+# precision view changes.
 function setprecision!(I::AcbInterpreter, prec::Int)
     I.tape = Base.setprecision(I.tape, prec)
     return I
 end
-
-## input loading / output extraction
 
 Base.@propagate_inbounds function acb_load!(I::AcbInterpreter, x, p)::Nothing
     @inbounds for (i, k) in enumerate(I.sequence.parameters_range)
@@ -204,8 +174,6 @@ Base.@propagate_inbounds function acb_extract_U!(U, I::AcbInterpreter)::Nothing
     return nothing
 end
 
-## execute! — evaluate system (`u`) and Jacobian (`U`)
-
 Base.@propagate_inbounds function acb_execute!(
         u::AcbRefMatrix, I::AcbInterpreter, x, p,
     )
@@ -215,7 +183,6 @@ Base.@propagate_inbounds function acb_execute!(
     return u
 end
 
-# The Jacobian alone; `acb_execute!(u, U, I, x, p)` also extracts the system value.
 Base.@propagate_inbounds function acb_execute_jacobian!(
         U::AcbRefMatrix, I::AcbInterpreter, x, p,
     )

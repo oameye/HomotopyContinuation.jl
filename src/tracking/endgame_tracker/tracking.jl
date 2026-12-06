@@ -1,13 +1,8 @@
-# ---------------------------------------------------------------------------
-# step!
-# ---------------------------------------------------------------------------
-
 function step!(eg::EndgameTracker)::Nothing
     state = eg.state
     tracker = eg.tracker
     opts = eg.options
 
-    # Check endgame step limits
     if state.in_endgame && state.steps_eg >= opts.max_endgame_steps
         if !isnan(state.accuracy) && state.accuracy < opts.singular_max_accuracy
             state.code = EndgameCode.SUCCESS
@@ -29,20 +24,17 @@ function step!(eg::EndgameTracker)::Nothing
         end
     end
 
-    # Singular endgame phase
     if state.in_singular_endgame
         singular_endgame_step!(eg)
         return nothing
     end
 
-    # Track whether the proposed step was trying to reach t=0.
     # This gates singular endgame entry for m=1 paths: only enter the singular
     # endgame if a previous step already attempted to jump directly to zero.
     # For a backward segment (1→0), s′=0.0 means the step targets the endpoint.
     seg = tracker.state.segment
     is_jump_to_zero = !seg.forward && seg.s′ == 0.0
 
-    # Regular tracker step
     accepted = step!(tracker)
 
     if tracker.state.code != TrackerCode.TRACKING
@@ -52,23 +44,19 @@ function step!(eg::EndgameTracker)::Nothing
 
     t = real(tracker.state.segment.t)
 
-    # Update jump-to-zero history: shift (prev_prev, prev) window.
     state.jump_to_zero_attempted = (state.jump_to_zero_attempted[2], is_jump_to_zero)
 
-    # Pre-endgame: just forward
     if t > opts.endgame_start
         return nothing
     end
 
-    # Enter endgame phase
     if !state.in_endgame
         state.in_endgame = true
         state.ext_steps_eg_start = ext_steps(tracker.state)
     end
     state.steps_eg += 1
 
-    # Only update valuation state after an accepted tracker step.
-    # Rejected steps keep the same predictor data and t-value.
+    # Rejected steps keep the same predictor data and t-value, so the valuation is not updated.
     if !accepted
         # If the valuation from previous accepted endgame steps already
         # certifies a singular endpoint, do not burn additional rejected
@@ -80,7 +68,6 @@ function step!(eg::EndgameTracker)::Nothing
         return nothing
     end
 
-    # Update valuation
     update!(eg.val, tracker.predictor, t)
 
     # Check for singular endpoint (need ≥2 valuation samples for reliable winding estimate).
@@ -99,10 +86,6 @@ function step!(eg::EndgameTracker)::Nothing
 
     return nothing
 end
-
-# ---------------------------------------------------------------------------
-# track!
-# ---------------------------------------------------------------------------
 
 function track!(
         eg::EndgameTracker,

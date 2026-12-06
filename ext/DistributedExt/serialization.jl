@@ -1,5 +1,3 @@
-## Wire formats for the system types a tracking plan carries.
-#
 # A `SystemEvaluator` is a bundle of `FunctionWrapper`s closing over interpreter
 # tapes, whose gensym'd types the generic serializer would have to match across
 # processes. The instruction sequences are plain data and are the source of truth,
@@ -7,8 +5,6 @@
 
 const AbstractSer = Serialization.AbstractSerializer
 
-# ── SystemEvaluator ─────────────────────────────────────────────────────────
-#
 # The kernel wrappers cannot cross a process; the rebuild thunk can, so ship that
 # and call it. This is how a homotopy reaches another process.
 function Serialization.serialize(s::AbstractSer, ev::HCN.SystemEvaluator)
@@ -39,8 +35,6 @@ function Serialization.deserialize(
     mode = Serialization.deserialize(s)::HCN.CompileMode.T
     return HCN.lower(spec, mode)
 end
-
-# ── System ──────────────────────────────────────────────────────────────────
 
 function Serialization.serialize(s::AbstractSer, sys::HCN.System)
     Serialization.serialize_type(s, typeof(sys))
