@@ -2,6 +2,8 @@ using Test, Random
 using HomotopyContinuation
 using DynamicPolynomials: @polyvar
 
+@test Threads.nthreads() > 1
+
 include("../helpers/solution_sets.jl")
 
 @testset "Monodromy" begin
@@ -258,7 +260,7 @@ include("../helpers/solution_sets.jl")
 
     # An interrupt reaches a run only where it waits for its tasks, which a run on
     # one thread never does.
-    Threads.nthreads() > 1 && @testset "an interrupt stops a threaded run promptly" begin
+    @testset "an interrupt stops a threaded run promptly" begin
         @var u[1:3]
         parts = [dense_poly(u, 3; coeff_name = Symbol(:k, i)) for i in 1:3]
         F = System(
