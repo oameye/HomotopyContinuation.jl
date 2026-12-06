@@ -161,7 +161,10 @@ function verify_solution_completeness(
         ),
         Serial(),
     )
-    nsolutions(qq_res) == min(n, length(sols)) || return inconclusive(show_progress, "Lost solution during parameter homotopy. Abort.")
+    if nsolutions(qq_res) != min(n, length(sols))
+        show_progress && @warn "Lost solution during parameter homotopy. Abort."
+        return Completeness.INCONCLUSIVE
+    end
     a0 = reduce(vcat, transpose.(solutions(qq_res))) \ ones(nsolutions(qq_res))
     Y = map(s -> [s; 1], solutions(qq_res))
     base_params = [q0; qq .- q0; a0]
@@ -178,8 +181,10 @@ function verify_solution_completeness(
     )
     # The run ends on its no-progress bound; any other stop leaves the witnesses
     # on the second component unknown.
-    return_code(additional_mres) in (MonodromyCode.SUCCESS, MonodromyCode.HEURISTIC_STOP) ||
-        return inconclusive(show_progress, "The auxiliary monodromy run failed. Abort.")
+    return_code(additional_mres) in (MonodromyCode.SUCCESS, MonodromyCode.HEURISTIC_STOP) || begin
+        show_progress && @warn "The auxiliary monodromy run failed. Abort."
+        return Completeness.INCONCLUSIVE
+    end
     additional_sols = solutions(additional_mres)
     if show_progress
         @info additional_mres
@@ -198,7 +203,10 @@ function verify_solution_completeness(
         Serial(),
     )
     S1 = solutions(res1)
-    length(S1) == length(S) || return inconclusive(show_progress, "Lost solution during parameter homotopy. Abort.")
+    if length(S1) != length(S)
+        show_progress && @warn "Lost solution during parameter homotopy. Abort."
+        return Completeness.INCONCLUSIVE
+    end
 
     res2 = solve(
         verify_system, S1, [0.5 * γ; base_params], [1.0 * γ; base_params],
@@ -209,7 +217,10 @@ function verify_solution_completeness(
         Serial(),
     )
     S2 = solutions(res2)
-    length(S2) == length(S) || return inconclusive(show_progress, "Lost solution during parameter homotopy. Abort.")
+    if length(S2) != length(S)
+        show_progress && @warn "Lost solution during parameter homotopy. Abort."
+        return Completeness.INCONCLUSIVE
+    end
 
     trace_norm = trace_colinearity(ComplexF64[sum(S) sum(S1) sum(S2); 1 1 1])
 
@@ -218,9 +229,4 @@ function verify_solution_completeness(
     end
 
     return trace_norm < alg.trace_test_tol ? Completeness.COMPLETE : Completeness.INCOMPLETE
-end
-
-function inconclusive(show_progress::Bool, reason::String)::Completeness.T
-    show_progress && @warn reason
-    return Completeness.INCONCLUSIVE
 end
