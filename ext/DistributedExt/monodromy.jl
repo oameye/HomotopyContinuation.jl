@@ -11,9 +11,11 @@ end
 const LOOPS_PER_TASK = 4
 
 function serve_loop_rounds(
-        work::HCN.PathWork{R}, jobs::Distributed.RemoteChannel,
-        out::Distributed.RemoteChannel, ntasks::Int,
-    )::Nothing where {R}
+        work::W,
+        jobs::Distributed.RemoteChannel{Channel{Tuple{Int, Vector{J}}}},
+        out::Distributed.RemoteChannel{Channel{Tuple{Int, Vector{R}}}},
+        ntasks::Int,
+    )::Nothing where {R, W <: HCN.PathWork{R}, J}
     offset, batch = take!(jobs)
     isempty(batch) && return nothing
     pool = HCN.WorkerPool(work)

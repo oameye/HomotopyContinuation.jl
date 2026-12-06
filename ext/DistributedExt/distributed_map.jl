@@ -67,9 +67,12 @@ end
 # Only this task touches the channels. A stop is checked before each take, so a taken
 # batch is always tracked; a failing batch still sends the results below the failure.
 function run_batches(
-        work::W, jobs::Distributed.RemoteChannel, out::Distributed.RemoteChannel,
-        ntasks::Int, stopflag::Distributed.RemoteChannel,
-    )::Nothing where {W}
+        work::W,
+        jobs::Distributed.RemoteChannel{Channel{UnitRange{Int}}},
+        out::Distributed.RemoteChannel{Channel{Tuple{UnitRange{Int}, Vector{R}}}},
+        ntasks::Int,
+        stopflag::Distributed.RemoteChannel{Channel{Bool}},
+    )::Nothing where {R, W <: HCN.PathWork{R}}
     isready(stopflag) && return nothing
     batch = take!(jobs)
     isempty(batch) && return nothing
