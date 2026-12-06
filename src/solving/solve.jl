@@ -114,11 +114,15 @@ function check_polynomial(C::CompositionSystem, route::String)::Nothing
     )
 end
 
-# `init` accepts the input `solve` accepts, in every form. For a vector of
-# polynomials with no package type among `args`, this extends `CommonSolve.init`
-# on types the package does not own; the input stands for the `System` it spells.
 solve(F::EquationInput, args...) = solve(as_system(F), args...)
-CommonSolve.init(F::EquationInput, args...) = CommonSolve.init(as_system(F), args...)
+CommonSolve.init(F::Union{AbstractVector{Expression}, Expression}, args...) =
+    CommonSolve.init(as_system(F), args...)
+# `CommonSolve.init` and the polynomial types are both foreign, so a package type
+# must follow the input, or the method would be type piracy.
+CommonSolve.init(
+    F::Union{AbstractVector{<:MP.AbstractPolynomialLike}, MP.AbstractPolynomialLike},
+    x::Union{AbstractAlgorithm, AbstractExecutor, LinearSubspace}, args...,
+) = CommonSolve.init(as_system(F), x, args...)
 
 function CommonSolve.init(
         F::CloneableSystem, alg::TotalDegree = TotalDegree(),
