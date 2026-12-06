@@ -155,25 +155,30 @@ end
 # ─────────────────────────────────────────────────────────────────────────────
 
 """
-    IteratorCertification(; certification, leaf_size_bound, coordinate,
-                          boundaries, ε, max_depth, certify_oversized_leaves)
+    IteratorCertification(certification = Certification(); leaf_size_bound,
+                          coordinate, boundaries, ε, max_depth,
+                          certify_oversized_leaves)
 
 Options for [`certify`](@ref) of a `ResultIterator`, which certifies without
-holding every certificate at once. `certification` carries the per-solution
-options and its keywords (`max_precision`, `refine_solution`,
-`extended_certificate`, `show_progress`) may be given here directly; the rest
-describe the partition of the real line the solutions are filed into.
+holding every certificate at once. `certification` holds the per-solution
+[`Certification`](@ref) options, progress included.
+
+## Options
+
+The options describe the partition of the real line the solutions are filed into.
 
 - `leaf_size_bound = 50_000`: how many enclosures a leaf may hold before it is
   split. Only a single leaf's certificates are held at once, so this bounds the
   memory. A leaf cannot be refined below the number of enclosures that overlap in
   `coordinate`, which is at least the number of paths reaching the same solution,
-  so a bound under that leaves an oversized leaf.
+  so a bound under that leaves an oversized leaf. Positive.
 - `coordinate = 1`: the solution coordinate whose real part is partitioned.
+  Positive.
 - `boundaries = -100:0.1:100`: the initial cut points, which must be finite.
 - `ε = 1.0e-4`: how far a proposed cut is placed from the enclosure it is
-  derived from.
+  derived from, in the units of the coordinate. Positive and finite.
 - `max_depth = 500`: how deep the refinement may go. `0` splits nothing.
+  Non-negative.
 - `certify_oversized_leaves = false`: whether a leaf that stayed oversized is
   certified anyway. Its size is reported either way.
 """
@@ -187,18 +192,14 @@ struct IteratorCertification
     certify_oversized_leaves::Bool
 end
 
-function IteratorCertification(;
-        certification::Certification = Certification(),
+function IteratorCertification(
+        certification::Certification = Certification();
         leaf_size_bound::Int = 50_000,
         coordinate::Int = 1,
         boundaries::AbstractVector{<:Real} = -100:0.1:100,
-        ε::Float64 = 1.0e-4,
+        ε::Real = 1.0e-4,
         max_depth::Int = 500,
         certify_oversized_leaves::Bool = false,
-        max_precision::Int = certification.max_precision,
-        refine_solution::Bool = certification.refine_solution,
-        extended_certificate::Bool = certification.extended_certificate,
-        show_progress::Bool = certification.show_progress,
     )
     leaf_size_bound > 0 ||
         throw(ArgumentError("`leaf_size_bound` must be positive, got $leaf_size_bound."))
@@ -211,10 +212,7 @@ function IteratorCertification(;
     cuts = unique!(sort!(Vector{Float64}(boundaries)))
     all(isfinite, cuts) || throw(ArgumentError("`boundaries` must be finite."))
     return IteratorCertification(
-        Certification(
-            max_precision, refine_solution, extended_certificate, show_progress,
-        ),
-        leaf_size_bound, coordinate, cuts, ε, max_depth, certify_oversized_leaves,
+        certification, leaf_size_bound, coordinate, cuts, ε, max_depth, certify_oversized_leaves,
     )
 end
 
@@ -395,7 +393,6 @@ struct IteratorCertificationContext{
         S <: System,
         Pred,
         CertT <: AbstractSolutionCertificate,
-        W,
         M <: Union{ProgressMeter.ProgressUnknown, NoProgress},
     }
     system::S
@@ -409,12 +406,11 @@ struct IteratorCertificationContext{
     # One reference point for the whole run: it only decides how the per-leaf
     # interval tree buckets certificates, never whether two of them overlap.
     reference_point::Vector{ComplexF64}
-    # One certification workspace and one tracking worker per task, handed out per
-    # pass. Both are expensive to build and this route makes many passes, so they
-    # are built once for the whole run. Workers are keyed to the cache, not the
-    # iterator, so the same ones serve every leaf's `restrict` of it.
+    # One certification workspace per task, handed out per pass. It is expensive
+    # to build and this route makes many passes, so it is built once for the whole
+    # run. The tracking workers belong to the iterator's cache, which every leaf's
+    # `restrict` shares, so they too are built once.
     caches::Vector{CertificationCache}
-    workers::Vector{W}
     # The parent iterator's selected start indices, so a leaf's mask costs one
     # write per entry rather than a walk over every start solution.
     selected::Vector{Int}
@@ -444,7 +440,7 @@ function certified_pass(
     # certified counts mean anything; later passes recertify inside one leaf.
     counting = stats.phase === IteratorCertificationPhase.assignment
 
-    foreach_path(() -> take!(caches), ri, exec, ctx.workers) do cache, k, path_result
+    foreach_path(() -> take!(caches), ri, exec) do cache, k, path_result
         if !(ctx.predicate(path_result)::Bool && is_success(path_result))
             Base.@lock lk begin
                 stats.ntracked += 1
@@ -760,15 +756,14 @@ function certify_iterator(
         ),
     )
 
-    # Only as many caches and workers as tasks will actually run: `replay_ntasks`
-    # drops to one for a cache that cannot hand out independent workers, and
-    # neither a `CertificationCache` nor a worker is cheap enough to build one per
-    # idle task.
+    # Only as many caches as tasks will actually run: `replay_ntasks` drops to one
+    # for a cache that cannot hand out independent workers, and a
+    # `CertificationCache` is not cheap enough to build one per idle task.
     selected = findall(selection(ri))
     ntasks = min(replay_ntasks(ri, exec), max(length(selected), 1))
     ctx = IteratorCertificationContext(
         F, cert_params, is_real(F), predicate, CertT, alg, randn(ComplexF64, n),
-        cache_set(F, cache, ntasks), path_workers(ri, ntasks), selected,
+        cache_set(F, cache, ntasks), selected,
         IteratorCertificationStats(), meter,
     )
     stats = ctx.stats
@@ -893,9 +888,9 @@ certify(
 eager_alg_error() = throw(
     ArgumentError(
         "certifying a `ResultIterator` takes an `IteratorCertification`, not a " *
-            "`Certification`. Pass `IteratorCertification(; ...)`, whose keywords " *
-            "include the `Certification` ones, or `certify(F, collect(ri), ...)` to " *
-            "certify eagerly and hold every certificate.",
+            "`Certification`. Pass `IteratorCertification(certification)`, or " *
+            "`certify(F, collect(ri), ...)` to certify eagerly and hold every " *
+            "certificate.",
     ),
 )
 

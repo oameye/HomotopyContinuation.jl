@@ -79,7 +79,9 @@ end
 # One long-lived call per process. Only this task touches the channels. The pool
 # is built on the first batch and kept across batches, since a state carries
 # fresh interpreter tapes and, under a compiled mode, freshly generated code. A
-# stop is checked before each take, so a batch once taken is always tracked.
+# stop is checked before each take, so a batch once taken is always tracked. A
+# batch whose work throws still sends the results below the failing position,
+# because a stop among them makes the failure one the inline loop never reaches.
 function run_batches(
         work::W, jobs::Distributed.RemoteChannel, out::Distributed.RemoteChannel,
         ntasks::Int, stopflag::Distributed.RemoteChannel,
@@ -90,11 +92,33 @@ function run_batches(
     state = work.builder()
     pool = HCN.WorkerPool{typeof(state)}(work.builder, state)
     while !isempty(batch)
-        put!(out, (batch, HCN.map_paths(ntasks, pool, work, batch, HCN.NoReport(), HCN.NoStop())))
+        rs = try
+            HCN.map_paths(ntasks, pool, work, batch, HCN.NoReport(), HCN.NoStop())
+        catch
+            below = results_below_failure(pool, work, batch)
+            isempty(below) || put!(out, (first(batch):(first(batch) + length(below) - 1), below))
+            rethrow()
+        end
+        put!(out, (batch, rs))
         isready(stopflag) && break
         batch = take!(jobs)
     end
     return nothing
+end
+
+# Paths are deterministic, so tracking the batch again in order stops at its
+# smallest failing position.
+function results_below_failure(
+        pool::HCN.WorkerPool, work::W, batch::UnitRange{Int},
+    )::Vector{R} where {R, W <: HCN.PathWork{R}}
+    below = R[]
+    try
+        for i in batch
+            push!(below, only(HCN.map_paths(1, pool, work, i:i, HCN.NoReport(), HCN.NoStop())))
+        end
+    catch
+    end
+    return below
 end
 
 # ── Driver ──────────────────────────────────────────────────────────────────
@@ -161,7 +185,6 @@ function HCN.map_paths(
                 batch, rs = take!(out)
                 first_k = first(batch) - first(idxs) + 1
                 copyto!(results, first_k, rs, 1, length(rs))
-                received[fld1(first_k, bs)] = true
                 for (m, r) in enumerate(rs)
                     k = first_k + m - 1
                     k < stop_at || break
@@ -171,6 +194,10 @@ function HCN.map_paths(
                         isready(stopflag) || put!(stopflag, true)
                     end
                 end
+                # A batch cut short by a failure counts only if the stop is in it.
+                last_k = min(first_k + bs - 1, n)
+                received[fld1(first_k, bs)] =
+                    first_k + length(rs) - 1 >= min(last_k, stop_at)
                 # Reported in position order once every batch below has arrived,
                 # so a path above the final stop is never reported.
                 while prefix < n_batches && received[prefix + 1]

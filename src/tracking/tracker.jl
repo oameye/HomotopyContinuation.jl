@@ -19,35 +19,70 @@ algorithm as `tracker_options`.
 
 ## Options
 
-* `max_steps = 10_000`: steps a single path may take before it is declared failed.
-* `max_step_size = Inf`, `max_initial_step_size = Inf`: caps on the step length,
-  the second only on the first step of a path.
+Step lengths are measured in the homotopy parameter `t`.
+
+* `max_steps = 10_000`: steps, accepted and rejected, a single path may take
+  before it is declared failed. At least `1`.
+* `max_step_size = Inf`: cap on the step length. Positive.
+* `max_initial_step_size = Inf`: cap on the length of the first step of a path.
+  Positive.
+* `min_step_size = 1e-48`: a step shorter than this declares the path failed.
+  Non-negative.
 * `extended_precision = true`: refine in double-double precision when double
   precision no longer resolves the path.
-* `min_step_size = 1e-48`: below this the path is declared failed.
-* `a = 0.125`: target accuracy of the Newton corrector; a smaller value corrects
-  harder per step.
-* `β_a = 1.0`, `β_ω = 3.0`, `β_τ = 0.4`: safety factors trimming the step length
-  proposed by, respectively, the corrector accuracy, the Newton contraction
-  estimate `ω`, and the distance-to-singularity estimate `τ`. Smaller means
-  shorter, safer steps.
+* `a = 0.125`: target accuracy of the Newton corrector, in `(0, 1)`; a smaller
+  value corrects harder per step.
+* `β_a = 1.0`, `β_ω = 3.0`, `β_τ = 0.4`: dimensionless safety factors trimming the
+  step length proposed by, respectively, the corrector accuracy, the Newton
+  contraction estimate `ω`, and the distance-to-singularity estimate `τ`. Smaller
+  means shorter, safer steps. Positive.
 * `strict_β_τ = 0.3`: the `β_τ` used near the target and after a path-jumping
-  suspicion; must not exceed `β_τ`.
+  suspicion. Positive and at most `β_τ`.
 
-See [`DEFAULT_TRACKER_OPTIONS`](@ref), [`FAST_TRACKER_OPTIONS`](@ref) and
+An invalid value throws an `ArgumentError`. See [`DEFAULT_TRACKER_OPTIONS`](@ref), [`FAST_TRACKER_OPTIONS`](@ref) and
 [`CONSERVATIVE_TRACKER_OPTIONS`](@ref) for ready-made sets.
 """
-@kwdef struct TrackerOptions
-    max_steps::Int = 10_000
-    max_step_size::Float64 = Inf
-    max_initial_step_size::Float64 = Inf
-    extended_precision::Bool = true
-    min_step_size::Float64 = 1.0e-48
-    a::Float64 = 0.125
-    β_a::Float64 = 1.0
-    β_ω::Float64 = 3.0
-    β_τ::Float64 = 0.4
-    strict_β_τ::Float64 = 0.3
+struct TrackerOptions
+    max_steps::Int
+    max_step_size::Float64
+    max_initial_step_size::Float64
+    extended_precision::Bool
+    min_step_size::Float64
+    a::Float64
+    β_a::Float64
+    β_ω::Float64
+    β_τ::Float64
+    strict_β_τ::Float64
+end
+
+function TrackerOptions(;
+        max_steps::Int = 10_000,
+        max_step_size::Real = Inf,
+        max_initial_step_size::Real = Inf,
+        extended_precision::Bool = true,
+        min_step_size::Real = 1.0e-48,
+        a::Real = 0.125,
+        β_a::Real = 1.0,
+        β_ω::Real = 3.0,
+        β_τ::Real = 0.4,
+        strict_β_τ::Real = 0.3,
+    )::TrackerOptions
+    check_option(max_steps >= 1, :max_steps, max_steps, "at least 1")
+    check_option(max_step_size > 0, :max_step_size, max_step_size, "positive")
+    check_option(
+        max_initial_step_size > 0, :max_initial_step_size, max_initial_step_size,
+        "positive",
+    )
+    check_option(min_step_size >= 0, :min_step_size, min_step_size, "non-negative")
+    check_option(0 < a < 1, :a, a, "in (0, 1)")
+    check_option(β_a > 0, :β_a, β_a, "positive")
+    check_option(β_ω > 0, :β_ω, β_ω, "positive")
+    check_option(β_τ > 0, :β_τ, β_τ, "positive")
+    check_option(0 < strict_β_τ <= β_τ, :strict_β_τ, strict_β_τ, "in (0, β_τ]")
+    return TrackerOptions(
+        max_steps, max_step_size, max_initial_step_size, extended_precision,
+        min_step_size, a, β_a, β_ω, β_τ, strict_β_τ,
+    )
 end
 
 # Preset option sets; strict_β_τ = min(0.75 β_τ, 0.4).

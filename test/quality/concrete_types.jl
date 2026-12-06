@@ -70,7 +70,7 @@ end
 @testset "concrete public result and option types" begin
     base = Monodromy(; show_progress = false)
     @test isconcretetype(typeof(base))
-    @test isconcretetype(typeof(Witness(; dim = 1, solver = base)))
+    @test isconcretetype(typeof(Witness(base; dim = 1)))
     @test isconcretetype(eltype(base.variables))
     @test isconcretetype(eltype(base.parameters))
 
@@ -80,10 +80,12 @@ end
     witness_superset = solve(F, Regeneration(; seed, show_progress = false), Serial())
     @test isconcretetype(eltype(witness_superset))
     decomposition = solve(
-        witness_superset, Decomposition(; seed, show_progress = false), Serial(),
+        witness_superset, Decomposition(; seed), Serial(),
     )
     @test isconcretetype(eltype(decomposition))
     @test eltype(decomposition) === eltype(witness_superset)
-    nid = solve(F, Decomposition(; seed, show_progress = false), Serial())
+    nid = solve(
+        F, Decomposition(Regeneration(; show_progress = false); seed), Serial(),
+    )
     @test isconcretetype(typeof(nid))
 end

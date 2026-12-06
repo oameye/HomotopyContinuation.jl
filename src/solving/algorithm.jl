@@ -18,8 +18,18 @@ abstract type AbstractAlgorithm end
 """
     CommonOptions(tracker_options, endgame_options, seed, show_progress)
 
-The settings every algorithm carries: path-tracker and endgame options, the seed
-every random choice descends from, and whether to draw a progress bar.
+The settings every algorithm carries, each set through the keyword of the same
+name on the algorithm's constructor:
+
+* `tracker_options = TrackerOptions()`: the [`TrackerOptions`](@ref) of every
+  path the algorithm tracks.
+* `endgame_options = EndgameOptions()`: the [`EndgameOptions`](@ref) of every
+  path the algorithm tracks. An algorithm with a different default states it.
+* `seed = rand(RandomDevice(), UInt32)`: the `UInt32` every random choice of the
+  algorithm descends from, so the same seed reproduces the same run regardless of
+  the state of the global random number generator.
+* `show_progress = true`: whether to draw a progress bar. An algorithm with a
+  different default states it.
 """
 struct CommonOptions
     tracker_options::TrackerOptions
@@ -88,8 +98,11 @@ const NEVER_STOP = EarlyStop(never_stop)
 """
     early_stop_callback(alg) -> EarlyStop
 
-The early-stop callback of a tracking algorithm. Algorithms that track no paths of
-their own report a callback that stops nothing.
+The early-stop callback of a tracking algorithm, set by its `early_stop_callback`
+keyword. It is called with each successful [`PathResult`](@ref) and returns `true`
+to stop. Paths already running still finish, so which extra results appear is not
+reproducible under [`Threaded`](@ref) or [`DistributedExecutor`](@ref).
+Algorithms that track no paths of their own report a callback that stops nothing.
 """
 early_stop_callback(alg::AbstractAlgorithm)::EarlyStop = NEVER_STOP
 
@@ -99,36 +112,42 @@ early_stop_callback(alg::AbstractAlgorithm)::EarlyStop = NEVER_STOP
     excess_residual_tol(alg) -> Float64
 
 The bound on `‖F(x)‖∞` at which an endpoint that solves only the squared-up
-system is still reported as a solution, read on the equations [`evaluate`](@ref)
-gives rather than on the squared-up system the [`residual`](@ref) of a
-[`PathResult`](@ref) is measured on. `0.0` for a strict check, and for every
-algorithm that does not square a system up.
+system is still reported as a solution, set by the `excess_residual_tol` keyword
+of [`TotalDegree`](@ref) and [`Polyhedral`](@ref). For an overdetermined system an
+endpoint solving the squared-up system but not the original one is otherwise
+reported as an excess solution; a positive bound keeps it, which is what a system
+consistent only up to a measurement error needs. The bound is read on the
+equations [`evaluate`](@ref) gives rather than on the squared-up system the
+[`residual`](@ref) of a [`PathResult`](@ref) is measured on; divide by
+[`equation_scales`](@ref) to state it in the units of a system whose coefficients
+were normalized. `0.0` for a strict check, and for every algorithm that does not
+square a system up.
 """
 excess_residual_tol(::AbstractAlgorithm)::Float64 = 0.0
 
-function checked_excess_residual_tol(tol::Float64)::Float64
-    tol >= 0 || throw(
-        ArgumentError("`excess_residual_tol` must be non-negative, got $tol"),
-    )
+function checked_excess_residual_tol(tol::Real)::Float64
+    check_option(tol >= 0, :excess_residual_tol, tol, "non-negative")
     return tol
 end
 
 # ── Continuation: the homotopy is already determined by the arguments ────────
 
 """
-    Continuation(; intrinsic, early_stop_callback, tracker_options, endgame_options, seed, show_progress)
+    Continuation(; coords, early_stop_callback, options...)
 
 Track given start solutions along the homotopy the remaining arguments determine:
 a parameter homotopy, a subspace homotopy, a start/target system pair, or a
 homotopy supplied directly. Nothing is constructed, unlike [`TotalDegree`](@ref)
 and [`Polyhedral`](@ref).
 
-`coords` applies to subspace endpoints only and chooses the tracking
-coordinates; `SubspaceCoords.AUTO` picks intrinsic when `dim(L_start) <= codim(L_start)`.
+## Options
 
-`early_stop_callback` is called with each successful [`PathResult`](@ref); return
-`true` to stop. Paths already running still finish, so which extra results appear
-is not reproducible under [`Threaded`](@ref) or [`DistributedExecutor`](@ref).
+* `coords = SubspaceCoords.AUTO`: the [`SubspaceCoords`](@ref) to track subspace
+  endpoints in; `AUTO` picks intrinsic when `dim(L_start) <= codim(L_start)`.
+  Ignored by the other homotopies, which have no subspace.
+* `early_stop_callback`: see [`early_stop_callback`](@ref). Stops nothing by
+  default.
+* `options...`: the [`CommonOptions`](@ref) keywords.
 """
 struct Continuation <: AbstractAlgorithm
     common::CommonOptions
@@ -162,10 +181,16 @@ without_progress(alg::Continuation)::Continuation =
 Track given start solutions to every target in a vector of targets, retargeting a
 single homotopy per target, and return one entry per target.
 
-`transform_result(result, target)` builds each entry and `transform_parameters(target)`
-maps each element of the target vector to the actual target, so the vector may hold
-indices or other metadata. The transforms exist so a long sweep need not retain every
-[`Result`](@ref).
+## Options
+
+* `transform_result = tuple`: `transform_result(result, target)` builds each entry.
+* `transform_parameters = identity`: `transform_parameters(target)` maps each
+  element of the target vector to the actual target, so the vector may hold
+  indices or other metadata.
+* `coords = SubspaceCoords.AUTO`: as for [`Continuation`](@ref).
+* `options...`: the [`CommonOptions`](@ref) keywords.
+
+The transforms exist so a long sweep need not retain every [`Result`](@ref).
 
 The result is always the vector of per-target entries. Pass it to
 [`flatten_results`](@ref) to concatenate array-valued entries: doing that here would

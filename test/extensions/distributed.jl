@@ -74,7 +74,7 @@ include("../helpers/solution_sets.jl")
     remotecall_eval(Main, pids, :(using HomotopyContinuation))
 
     try
-        lockstep = DistributedExecutor(; pids = [pids[1]], tasks_per_process = 1)
+        lockstep = DistributedExecutor([pids[1]]; tasks_per_process = 1)
 
         @testset "TotalDegree parity" begin
             alg = TotalDegree(; seed = UInt32(99), show_progress = false)
@@ -255,6 +255,24 @@ include("../helpers/solution_sets.jl")
             end
         end
 
+        @testset "membership and witness moves" begin
+            wseed = UInt32(0x5eed)
+            W = solve(F_curve, Witness(; seed = wseed, show_progress = false), Serial())
+            P = [solutions(W); [randn(3) for _ in 1:3]]
+            alg = Membership(; seed = wseed, show_progress = false)
+            expected = membership(P, W, alg, Serial())
+            L = rand_subspace(3; codim = 1)
+            moved = solutions(solve(W, L, Witness(; seed = wseed, show_progress = false), Serial()))
+            trace = trace_test(W, Serial(); seed = wseed)
+            for exec in (DistributedExecutor(), DistributedExecutor(; batch_size = 1), lockstep)
+                @test membership(P, W, alg, exec) == expected
+                @test solutions(
+                    solve(W, L, Witness(; seed = wseed, show_progress = false), exec),
+                ) == moved
+                @test isequal(trace_test(W, exec; seed = wseed), trace)
+            end
+        end
+
         @testset "monodromy" begin
             G = System(
                 [x^2 + y^2 - a^2, x * y - b^3];
@@ -341,7 +359,7 @@ include("../helpers/solution_sets.jl")
             bare = addprocs(1; exeflags = ["--project=$(Base.active_project())"])
             try
                 err = try
-                    solve(F, alg, DistributedExecutor(; pids = bare))
+                    solve(F, alg, DistributedExecutor(bare))
                     nothing
                 catch e
                     e

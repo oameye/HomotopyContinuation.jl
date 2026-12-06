@@ -78,8 +78,19 @@ function run(::Val{:intersection})
     return intersect(W, x + y + z - 1, Intersection(; seed = SEED, show_progress = false), Serial())
 end
 
-run(::Val{:decomposition}) =
-    solve(sphere_and_plane(), Decomposition(; seed = SEED, show_progress = false), Serial())
+# The first stage `Decomposition` builds by default, without its progress bar.
+quiet_decomposition_regeneration() = Regeneration(;
+    endgame_options = EndgameOptions(;
+        max_endgame_steps = 100, max_endgame_extended_steps = 100,
+        singular_accuracy = 1.0e-10,
+    ),
+    show_progress = false,
+)
+
+run(::Val{:decomposition}) = solve(
+    sphere_and_plane(), Decomposition(quiet_decomposition_regeneration(); seed = SEED),
+    Serial(),
+)
 
 function run(::Val{:subspace_geometry})
     Random.seed!(15)

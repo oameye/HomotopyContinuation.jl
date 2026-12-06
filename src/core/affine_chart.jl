@@ -47,7 +47,7 @@ generated chart `v`. Each entry is drawn independently from a normal
 distribution.
 """
 on_affine_chart(F::System) =
-    AffineChartSystem(F.evaluator, randn(ComplexF64, size(F.evaluator)[2]))
+    AffineChartSystem(clone_system_evaluator(F), randn(ComplexF64, nvariables(F)))
 on_affine_chart(
     H::AbstractHomotopy,
     chart::Vector{ComplexF64} = randn(ComplexF64, size(H)[2]),
@@ -287,8 +287,8 @@ function with_linear_subspace_homotopy(
                     SystemEvaluator(on_affine_chart(F)), V, W; gamma = gamma,
                 ),
             ) :
-            f(IntrinsicSubspaceHomotopy(F.evaluator, V, W; gamma = gamma))
+            f(IntrinsicSubspaceHomotopy(clone_system_evaluator(F), V, W; gamma = gamma))
     end
-    H = ExtrinsicSubspaceHomotopy(F.evaluator, V, W; gamma = gamma)
+    H = ExtrinsicSubspaceHomotopy(clone_system_evaluator(F), V, W; gamma = gamma)
     return projective ? f(on_affine_chart(H)) : f(H)
 end

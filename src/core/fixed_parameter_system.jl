@@ -22,9 +22,9 @@ function fix_parameters(F::System, p::AbstractVector{<:Number})
     vars = collect(variables(F))
     groups = variable_groups(F)
     polys = substitute_parameters(polynomials(F), collect(parameters(F)), values)
-    isempty(groups) && return System(polys; variables = vars, compile = F.compile_mode)
+    isempty(groups) && return System(polys; variables = vars, compile = compile_mode(F))
     return System(
-        polys; variables = vars, compile = F.compile_mode,
+        polys; variables = vars, compile = compile_mode(F),
         variable_groups = [vars[g] for g in groups],
     )
 end
@@ -61,14 +61,12 @@ there are no equations to substitute into.
 struct FixedParameterSystem{S <: SystemLike}
     system::S
     parameters::Vector{ComplexF64}
-    evaluator::SystemEvaluator
-end
 
-function FixedParameterSystem(
-        F::SystemLike, p::AbstractVector{<:Number},
-    )::FixedParameterSystem
-    values = parameter_values(F, p)
-    return FixedParameterSystem(F, values, bound_evaluator(F.evaluator, values))
+    function FixedParameterSystem(
+            F::S, p::AbstractVector{<:Number},
+        )::FixedParameterSystem{S} where {S <: SystemLike}
+        return new{S}(F, parameter_values(F, p))
+    end
 end
 
 fix_parameters(C::CompositionSystem, p::AbstractVector{<:Number})::FixedParameterSystem =

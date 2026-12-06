@@ -275,4 +275,25 @@ using Random: seed!
             @test maximum(norm.(a1 .- a2, Inf)) < 1.0e-8
         end
     end
+
+    # Every executor tracks the same (target, path) product, so the entries agree
+    # path by path, not only up to the order of the solutions.
+    @testset "executors agree path by path" begin
+        shown(r::Result) = [sprint(show, MIME("text/plain"), pr) for pr in path_results(r)]
+        execs = (Threaded(), (Threaded(nt) for nt in TASK_COUNTS)...)
+        opts = (; seed = UInt32(0x5EED), show_progress = false)
+        rs = solve(F, S₀, p₀, params, Sweep(; opts...), Serial())
+        for exec in execs
+            rt = solve(F, S₀, p₀, params, Sweep(; opts...), exec)
+            @test [shown(first(t)) for t in rt] == [shown(first(t)) for t in rs]
+        end
+        for coords in (SubspaceCoords.INTRINSIC, SubspaceCoords.EXTRINSIC)
+            sub = (; coords, opts...)
+            rs = solve(f, S, L₀, subspaces, Sweep(; sub...), Serial())
+            for exec in execs
+                rt = solve(f, S, L₀, subspaces, Sweep(; sub...), exec)
+                @test [shown(first(t)) for t in rt] == [shown(first(t)) for t in rs]
+            end
+        end
+    end
 end

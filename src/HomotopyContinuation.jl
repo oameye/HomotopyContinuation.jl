@@ -74,7 +74,7 @@ export IntrinsicSubspaceHomotopy, ExtrinsicSubspaceHomotopy, set_subspaces!
 export AffineChartHomotopy, on_affine_chart, with_linear_subspace_homotopy
 export find_start_pair, StartPair, is_parameterized
 export verify_solution_completeness, Completeness
-export MonodromyOptions, MonodromyResult, MonodromyCode, is_heuristic_stop, permutations, trace
+export MonodromyResult, MonodromyCode, is_heuristic_stop, permutations, trace
 export ReuseLoops, DuplicateCheck, ncertified_distinct, ndiscarded_uncertified
 export independent_normal, weighted_normal
 # Witness sets / numerical irreducible decomposition
@@ -99,7 +99,7 @@ export write_solutions, read_solutions, write_parameters, read_parameters
 @public WeightedNorm, weighted_norm, weighted_distance
 @public NoProgress, next_progress!, make_progress, make_progress_spinner
 @public InstructionSequence, Interpreter, execute!, instruction_sequences
-@public foreach_path, replay_ntasks, path_workers
+@public foreach_path, replay_ntasks
 @public AbstractCertifiedSolutions, AbstractCertifiedCandidate, AddSolutionCode
 @public monodromy_certified_solutions, monodromy_certify_candidate
 @public monodromy_file_certified!, monodromy_certified_endpoint, monodromy_size_caches!

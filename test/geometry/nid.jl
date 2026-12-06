@@ -1,6 +1,6 @@
 using Test, Random
 using HomotopyContinuation
-using HomotopyContinuation: TrackerOptions, MonodromyOptions, linear_subspace,
+using HomotopyContinuation: TrackerOptions, linear_subspace,
     is_linear, dim, EquationSorting
 using DynamicPolynomials: @polyvar
 import MultivariatePolynomials as MP
@@ -10,6 +10,15 @@ function rand_poly(T, vars, d; homogeneous = false)
     return sum(randn(T) * m for m in monos)
 end
 rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneous = homogeneous)
+
+# The first stage `Decomposition` builds by default, with `options` added.
+decomposition_regeneration(; options...) = Regeneration(;
+    endgame_options = EndgameOptions(;
+        max_endgame_steps = 100, max_endgame_extended_steps = 100,
+        singular_accuracy = 1.0e-10,
+    ),
+    show_progress = false, options...,
+)
 
 
 @testset "Numerical Irreducible Decomposition" begin
@@ -48,46 +57,49 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
         @test sort(degree.(W); rev = true) == [8, 2]
 
         # no threading
-        N = solve(F, Decomposition(; show_progress = false), Serial())
+        N = solve(F, Decomposition(decomposition_regeneration()), Serial())
         @test isa(N, NumericalIrreducibleDecomposition)
 
         # seed
         s = 0x42c9d504
-        N = solve(F, Decomposition(; seed = s, show_progress = false))
+        N = solve(F, Decomposition(decomposition_regeneration(); seed = s))
         @test seed(N) == s
 
         # Without an explicit seed a random one is drawn and recorded, so the
         # result always carries a seed that reproduces it.
-        N = solve(F, Decomposition(; show_progress = false))
+        N = solve(F, Decomposition(decomposition_regeneration()))
         @test seed(N) isa UInt32
 
         # seed roundtrip / stability
-        N = solve(F, Decomposition(; seed = 0xc770fa47, show_progress = false))
+        N = solve(F, Decomposition(decomposition_regeneration(); seed = 0xc770fa47))
         degs = degrees(N)
         @test degs[2] == [2]
         @test sort(degs[1]) == [4, 4]
 
-        N = solve(F, Decomposition(; show_progress = false))
+        N = solve(F, Decomposition(decomposition_regeneration()))
         @test isa(N, NumericalIrreducibleDecomposition)
 
-        N = solve(F, Decomposition(; warning = false, show_progress = false))
+        N = solve(F, Decomposition(decomposition_regeneration(); warning = false))
         @test isa(N, NumericalIrreducibleDecomposition)
 
         # options
         N_fails = solve(
             F,
-            Decomposition(;
-                endgame_options = EndgameOptions(; max_endgame_steps = 0),
-                show_progress = false,
+            Decomposition(
+                decomposition_regeneration(;
+                    endgame_options = EndgameOptions(; max_endgame_steps = 0),
+                ),
             ),
         )
         @test isempty(witness_sets(N_fails))
 
         N2 = solve(
             F,
-            Decomposition(;
+            Decomposition(
+                decomposition_regeneration(;
+                    tracker_options = TrackerOptions(; extended_precision = false),
+                );
                 tracker_options = TrackerOptions(; extended_precision = false),
-                show_progress = false,
             ),
         )
         @test isa(N2, NumericalIrreducibleDecomposition)
@@ -96,9 +108,10 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
         # of the two 1-dimensional components counted below.
         N3 = solve(
             F,
-            Decomposition(;
-                monodromy = MonodromyOptions(; trace_test_tol = 1.0e-5),
-                seed = UInt32(0x1234), show_progress = false,
+            Decomposition(
+                decomposition_regeneration();
+                monodromy = Monodromy(; trace_test_tol = 1.0e-5),
+                seed = UInt32(0x1234),
             ),
         )
         @test isa(N3, NumericalIrreducibleDecomposition)
@@ -116,7 +129,8 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
 
         # max_codim = 1
         N4 = solve(
-            F, Decomposition(; max_codim = 1, show_progress = false),
+            F,
+            Decomposition(decomposition_regeneration(; max_codim = 1)),
         )
         @test isa(N4, NumericalIrreducibleDecomposition)
     end
@@ -124,7 +138,7 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
     @testset "rational systems" begin
         @var x y z
         g = System([x^2 + y^2 - z, x / (y - 1) + y + z - 1]; variables = [x, y, z])
-        N = solve(g, Decomposition(; show_progress = false))
+        N = solve(g, Decomposition(decomposition_regeneration()))
         @test ncomponents(N) == 1
         W = first(witness_sets(N)[1])
         @test degree(W) == 4
@@ -230,7 +244,7 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
         f = rand_poly(ComplexF64, x, 5)
         Hyp = System([f]; variables = x)
 
-        N_Hyp = solve(Hyp, Decomposition(; show_progress = false))
+        N_Hyp = solve(Hyp, Decomposition(decomposition_regeneration()))
         @test degrees(N_Hyp) == Dict(3 => [5])
         @test ncomponents(N_Hyp) == 1
     end
@@ -241,7 +255,7 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
         g = rand_poly(ComplexF64, x, 3)
         Curve = System([f, g]; variables = x)
 
-        N_Curve = solve(Curve, Decomposition(; show_progress = false))
+        N_Curve = solve(Curve, Decomposition(decomposition_regeneration()))
         @test degrees(N_Curve) == Dict(1 => [6])
         @test ncomponents(N_Curve) == 1
     end
@@ -255,7 +269,7 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
         # in P³. Homogeneous input is regenerated projectively, so the witness
         # sets are cut by linear (not affine) subspaces.
         G = System([a * c, b * c]; variables = x)
-        N = solve(G, Decomposition(; seed = 0x00000078, show_progress = false))
+        N = solve(G, Decomposition(decomposition_regeneration(); seed = 0x00000078))
         @test degrees(N) == Dict(2 => [4], 1 => [6])
         @test ncomponents(N) == 2
 
@@ -296,8 +310,8 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
         g = rand_poly(ComplexF64, [x, y, z], 3)
         N = solve(
             System([f, g]; variables = [x, y, z]),
-            Decomposition(;
-                sorted = EquationSorting.RANDOMIZED, show_progress = false,
+            Decomposition(
+                decomposition_regeneration(; sorted = EquationSorting.RANDOMIZED),
             ),
         )
         @test degrees(N) == Dict(1 => [6])
@@ -320,7 +334,7 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
         g = y * z + x
         ThreeLines = System([f, g]; variables = [x, y, z])
 
-        N_ThreeLines = solve(ThreeLines, Decomposition(; show_progress = false))
+        N_ThreeLines = solve(ThreeLines, Decomposition(decomposition_regeneration()))
         @test degrees(N_ThreeLines) == Dict(1 => [1, 1, 1])
         @test ncomponents(N_ThreeLines) == 3
     end

@@ -23,13 +23,10 @@ H = Homotopy([x^2 + y + z + 2t, 4x^2 * z^2 * y + 4z - 6x * y * z^2], [x, y, z], 
 ```
 """
 struct Homotopy
-    expressions::Vector{Expression}
-    variables::Vector{Expression}
-    t::Expression
-    parameters::Vector{Expression}
+    # in the variables, with parameters `[t; parameters]`
+    system::System
+    # relative to the equations `H` was built from, which `fix_parameters` can change
     equation_scales::Vector{Float64}
-    evaluator::SystemEvaluator
-    compile_mode::CompileMode.T
 end
 
 function Homotopy(
@@ -61,10 +58,7 @@ function Homotopy(
         exprs; variables = declared_vars,
         parameters = Expression[t; params], compile = compile,
     )
-    return Homotopy(
-        polynomials(F), declared_vars, t, params,
-        equation_scales(F), F.evaluator, F.compile_mode,
-    )
+    return Homotopy(F, equation_scales(F))
 end
 
 Homotopy(
@@ -75,38 +69,42 @@ Homotopy(
     h, vars, convert(Expression, t); parameters = parameters, compile = compile,
 )
 
-Base.size(H::Homotopy)::Tuple{Int, Int} = (length(H.expressions), length(H.variables))
+Base.size(H::Homotopy)::Tuple{Int, Int} = size(H.system)
 Base.size(H::Homotopy, i::Integer)::Int = size(H)[i]
-Base.length(H::Homotopy)::Int = length(H.expressions)
-nvariables(H::Homotopy)::Int = length(H.variables)
-nparameters(H::Homotopy)::Int = length(H.parameters)
-variables(H::Homotopy)::Vector{Expression} = H.variables
-parameters(H::Homotopy)::Vector{Expression} = H.parameters
-expressions(H::Homotopy)::Vector{Expression} = H.expressions
+Base.length(H::Homotopy)::Int = size(H)[1]
+nvariables(H::Homotopy)::Int = nvariables(H.system)
+nparameters(H::Homotopy)::Int = nparameters(H.system) - 1
+variables(H::Homotopy)::Vector{Expression} = collect(Expression, variables(H.system))
+parameters(H::Homotopy)::Vector{Expression} =
+    collect(Expression, @view parameters(H.system)[2:end])
+expressions(H::Homotopy)::Vector{Expression} = collect(Expression, polynomials(H.system))
 equation_scales(H::Homotopy)::Vector{Float64} = H.equation_scales
+path_parameter(H::Homotopy)::Expression = parameters(H.system)[1]
 
 Base.:(==)(H::Homotopy, G::Homotopy)::Bool =
-    H.expressions == G.expressions && H.variables == G.variables &&
-    H.t == G.t && H.parameters == G.parameters
+    polynomials(H.system) == polynomials(G.system) &&
+    variables(H.system) == variables(G.system) &&
+    parameters(H.system) == parameters(G.system)
 
 function Base.show(io::IO, H::Homotopy)
+    exprs = polynomials(H.system)
     if get(io, :compact, false) === true
         print(io, "[")
-        join(io, H.expressions, ", ")
+        join(io, exprs, ", ")
         print(io, "]")
         return
     end
-    println(io, "Homotopy in ", H.t, " of length ", length(H.expressions))
-    print(io, " ", length(H.variables), " variables: ")
-    join(io, H.variables, ", ")
-    if !isempty(H.parameters)
-        print(io, "\n ", length(H.parameters), " parameters: ")
-        join(io, H.parameters, ", ")
+    println(io, "Homotopy in ", path_parameter(H), " of length ", length(exprs))
+    print(io, " ", nvariables(H), " variables: ")
+    join(io, variables(H.system), ", ")
+    if nparameters(H) > 0
+        print(io, "\n ", nparameters(H), " parameters: ")
+        join(io, parameters(H), ", ")
     end
     print(io, "\n\n")
-    for (i, e) in enumerate(H.expressions)
+    for (i, e) in enumerate(exprs)
         print(io, " ", e)
-        i < length(H.expressions) && print(io, "\n")
+        i < length(exprs) && print(io, "\n")
     end
     return
 end
@@ -127,21 +125,19 @@ solve(fix_parameters(H, [3]), [[2.0 + 0im, 1]])
 """
 function fix_parameters(H::Homotopy, p::AbstractVector{<:Number})::Homotopy
     values = parameter_values(H, p)
+    params = parameters(H)
     G = Homotopy(
-        [subs(e, H.parameters => values) for e in H.expressions],
-        H.variables, H.t; compile = H.compile_mode,
+        [subs(e, params => values) for e in polynomials(H.system)],
+        variables(H), path_parameter(H); compile = compile_mode(H.system),
     )
-    return Homotopy(
-        G.expressions, G.variables, G.t, G.parameters,
-        H.equation_scales .* G.equation_scales, G.evaluator, G.compile_mode,
-    )
+    return Homotopy(G.system, H.equation_scales .* G.equation_scales)
 end
 
 # `[t; p]` in the layout the compiled system takes its parameters in.
 function path_parameters(
         H::Homotopy, t::Number, p::AbstractVector{<:Number},
     )::Vector{ComplexF64}
-    np = length(H.parameters)
+    np = nparameters(H)
     length(p) == np || throw(
         ArgumentError(
             string(
@@ -167,7 +163,7 @@ Value of `H` at the point `x` and path parameter `t`, on the normalized equation
 evaluate(
     H::Homotopy, x::AbstractVector{<:Number}, t::Number,
     p::AbstractVector{<:Number} = ComplexF64[],
-) = evaluate(H.evaluator, x, path_parameters(H, t, p))
+) = evaluate(H.system, x, path_parameters(H, t, p))
 
 """
     jacobian(H::Homotopy, x, t, p = ComplexF64[])
@@ -178,7 +174,7 @@ complex; call `real.` on the result when a real answer is wanted.
 jacobian(
     H::Homotopy, x::AbstractVector{<:Number}, t::Number,
     p::AbstractVector{<:Number} = ComplexF64[],
-) = jacobian(H.evaluator, x, path_parameters(H, t, p))
+) = jacobian(H.system, x, path_parameters(H, t, p))
 
 (H::Homotopy)(x::AbstractVector{<:Number}, t::Number) = evaluate(H, x, t)
 (H::Homotopy)(x::AbstractVector{<:Number}, t::Number, p::AbstractVector{<:Number}) =
@@ -190,12 +186,14 @@ as_homotopy(H::AbstractHomotopy) = H
 const HomotopyLike = Union{AbstractHomotopy, Homotopy}
 
 function as_homotopy(H::Homotopy)::ParameterHomotopy
-    np = length(H.parameters)
+    np = nparameters(H)
     np == 0 || throw(
         ArgumentError(
             "tracking requires a parameter-free homotopy, but this one has $np " *
                 "parameter(s). Fix them first with `fix_parameters(H, p)`.",
         ),
     )
-    return ParameterHomotopy(H.evaluator, ComplexF64[1], ComplexF64[0])
+    return ParameterHomotopy(
+        clone_system_evaluator(H.system), ComplexF64[1], ComplexF64[0],
+    )
 end

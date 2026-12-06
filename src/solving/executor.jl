@@ -17,31 +17,25 @@ Useful for debugging and reproducibility.
 struct Serial <: AbstractExecutor end
 
 """
-    Threaded(ntasks::Int = Threads.nthreads())
+    Threaded(ntasks = Threads.nthreads())
 
 Execute path tracking in parallel using `ntasks` tasks via OhMyThreads.jl.
 Each task gets its own worker state (built by the builder).
 
-`ntasks` must not exceed `Threads.nthreads()` — path tracking is CPU-bound,
-so extra tasks waste memory (each holds a full WorkerState) with no throughput gain.
-
-Default: one task per available Julia thread.
+`ntasks` is between `1` and `Threads.nthreads()`. Path tracking is CPU-bound, so
+extra tasks would waste memory (each holds a full worker state) with no
+throughput gain.
 """
 struct Threaded <: AbstractExecutor
     ntasks::Int
-    function Threaded(ntasks::Int)
-        ntasks < 1 && throw(
-            ArgumentError("ntasks ($ntasks) must be at least 1")
-        )
-        ntasks > Threads.nthreads() && throw(
-            ArgumentError(
-                "ntasks ($ntasks) exceeds available threads ($(Threads.nthreads()))"
-            )
+    function Threaded(ntasks::Int = Threads.nthreads())
+        check_option(
+            1 <= ntasks <= Threads.nthreads(), :ntasks, ntasks,
+            "between 1 and Threads.nthreads() = $(Threads.nthreads())",
         )
         return new(ntasks)
     end
 end
-Threaded() = Threaded(Threads.nthreads())
 
 # Whether an executor asks for more than one task. Used where a route chooses
 # between a task fan-out and a plain loop, so `Threaded(1)` takes the plain one.
@@ -56,7 +50,7 @@ local_ntasks(exec::Threaded)::Int = exec.ntasks
 local_ntasks(::AbstractExecutor)::Int = Threads.nthreads()
 
 """
-    DistributedExecutor(; pids = Int[], tasks_per_process = 0, batch_size = 0)
+    DistributedExecutor(pids = Int[]; tasks_per_process = 0, batch_size = 0)
 
 Execute path tracking across several Julia processes, each process internally
 threaded. Requires `Distributed`:
@@ -76,14 +70,17 @@ run of expensive paths does not hold up the others. Each result is stored at its
 global path index, so the returned [`Result`](@ref) is identical to the one
 [`Serial`](@ref) produces.
 
-- `pids`: processes to track on. Empty means `Distributed.workers()`, resolved
-  when the solve starts rather than when the executor is built; if no worker
-  process was started the solve errors instead of running on the driver. Naming
-  the driver in `pids` is allowed.
-- `tasks_per_process`: tasks each process runs. `0` means that process's
-  `Threads.nthreads()`, which the driver cannot know in advance.
-- `batch_size`: paths per batch. `0` picks a size from the path count, the
-  process count and the task count.
+`pids` are the processes to track on. Empty means `Distributed.workers()`,
+resolved when the solve starts rather than when the executor is built; if no
+worker process was started the solve errors instead of running on the driver.
+Naming the driver in `pids` is allowed.
+
+## Options
+
+* `tasks_per_process = 0`: tasks each process runs. `0` means that process's
+  `Threads.nthreads()`, which the driver cannot know in advance. Non-negative.
+* `batch_size = 0`: paths per batch. `0` picks a size from the path count, the
+  process count and the task count. Non-negative.
 
 [`Monodromy`](@ref) is scheduled differently, since its work is generated as
 solutions are found: the calling process keeps the job queue, the deduplication
@@ -96,26 +93,18 @@ struct DistributedExecutor <: AbstractExecutor
     tasks_per_process::Int
     batch_size::Int
     function DistributedExecutor(
-            pids::Vector{Int}, tasks_per_process::Int, batch_size::Int,
+            pids::AbstractVector{<:Integer} = Int[];
+            tasks_per_process::Int = 0,
+            batch_size::Int = 0,
         )
-        tasks_per_process < 0 && throw(
-            ArgumentError(
-                "tasks_per_process ($tasks_per_process) must be nonnegative " *
-                    "(0 = one task per thread on each process)"
-            )
+        check_option(
+            tasks_per_process >= 0, :tasks_per_process, tasks_per_process,
+            "non-negative",
         )
-        batch_size < 0 && throw(
-            ArgumentError("batch_size ($batch_size) must be nonnegative (0 = auto)")
-        )
-        return new(pids, tasks_per_process, batch_size)
+        check_option(batch_size >= 0, :batch_size, batch_size, "non-negative")
+        return new(Vector{Int}(pids), tasks_per_process, batch_size)
     end
 end
-
-DistributedExecutor(;
-    pids::AbstractVector{<:Integer} = Int[],
-    tasks_per_process::Int = 0,
-    batch_size::Int = 0,
-) = DistributedExecutor(Vector{Int}(pids), tasks_per_process, batch_size)
 
 # Hooks the Distributed extension fills in. A method the extension overwrites
 # cannot be precompiled, while these untyped fallbacks are strictly less specific
@@ -132,14 +121,5 @@ end
 
 function distributed_monodromy_solve!(executor, MS, results, seed, progress)
     Base.@nospecialize executor MS results seed progress
-    return distributed_ext_missing()
-end
-
-function distributed_sweep_entries(
-        cache, targets, idxs, first_q, transform_result, transform_parameters,
-        progress,
-    )
-    Base.@nospecialize cache targets idxs first_q transform_result
-    Base.@nospecialize transform_parameters progress
     return distributed_ext_missing()
 end

@@ -251,7 +251,9 @@ function IntrinsicSubspaceHomotopy(
         F::System, start::LinearSubspace, target::LinearSubspace;
         gamma::ComplexF64 = cis(2 * pi * rand()),
     )
-    return IntrinsicSubspaceHomotopy(F.evaluator, start, target; gamma = gamma)
+    return IntrinsicSubspaceHomotopy(
+        clone_system_evaluator(F), start, target; gamma = gamma,
+    )
 end
 
 Base.size(H::IntrinsicSubspaceHomotopy) = (size(H.system)[1], dim(H.start))
@@ -340,7 +342,9 @@ function ExtrinsicSubspaceHomotopy(
         F::System, start::LinearSubspace, target::LinearSubspace;
         gamma::ComplexF64 = cis(2 * pi * rand()),
     )
-    return ExtrinsicSubspaceHomotopy(F.evaluator, start, target; gamma = gamma)
+    return ExtrinsicSubspaceHomotopy(
+        clone_system_evaluator(F), start, target; gamma = gamma,
+    )
 end
 
 Base.size(H::ExtrinsicSubspaceHomotopy) =

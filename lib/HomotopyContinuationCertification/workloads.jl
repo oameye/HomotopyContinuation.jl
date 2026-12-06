@@ -68,7 +68,7 @@ end
 function run(::Val{:iterator_certification})
     @var x y
     F = System([x^2 - 1, y - 1]; variables = [x, y])
-    alg = IteratorCertification(; show_progress = false, boundaries = -3:3)
+    alg = IteratorCertification(Certification(; show_progress = false); boundaries = -3:3)
     return certify(F, result_iterator(F), alg)
 end
 

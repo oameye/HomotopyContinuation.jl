@@ -11,7 +11,7 @@
 # ── One path per cache kind ────────────────────────────────────────────────
 
 path_result_at(cache::PathSolveCache, i::Int)::PathResult =
-    path_work(cache)(cache.pool.states[1], i)
+    @lock cache.pool.lock path_work(cache)(cache.pool.states[1], i)
 
 # ── Iteration ──────────────────────────────────────────────────────────────
 
@@ -45,15 +45,12 @@ end
 
 # ── Replay across tasks ────────────────────────────────────────────────────
 #
-# Iterating a `ResultIterator` is serial: it goes through the cache's single
-# tracker. Tracking the same paths concurrently needs one worker state per task,
-# which is what the cache's builder makes.
+# Iterating a `ResultIterator` is serial: it goes through the first state of the
+# cache's worker pool. A replay borrows one pool state per task, so the states
+# are built once per cache and serve every replay of it and of its `restrict`s.
 
-# `worker` comes from `path_worker` over the same cache.
-path_result_at(cache::PathSolveCache, worker, i::Int)::PathResult =
-    path_work(cache)(worker, i)
 """
-    replay_ntasks(ri::ResultIterator, exec::AbstractExecutor)
+    replay_ntasks(ri::ResultIterator, exec::Union{Serial, Threaded})
 
 The number of tasks [`foreach_path`](@ref) will use to replay `ri` under `exec`.
 One whatever `exec` asks for when the cache's builder cannot hand out independent
@@ -61,23 +58,38 @@ workers, which is the case for a cache built around a caller's homotopy: the
 alternative is tracking it on several tasks at once. A caller sizing its own
 per-task resources reads it from here rather than from `exec`.
 """
-replay_ntasks(ri::ResultIterator, exec::AbstractExecutor)::Int =
+replay_ntasks(ri::ResultIterator, exec::Union{Serial, Threaded})::Int =
     builds_independent_workers(ri.cache.pool.builder) ? local_ntasks(exec) : 1
 
-"""
-    path_workers(ri::ResultIterator, ntasks::Int)
+# A replay task holds a worker of the cache's pool beside the caller's state.
+struct ReplayState{W, U}
+    worker::W
+    user::U
+end
 
-One worker state per task, ready to be handed to [`foreach_path`](@ref). Building
-one clones a system evaluator and an endgame tracker, so a caller that replays `ri`
-(or any iterator over the same cache) more than once builds them once here rather
-than per pass. `ntasks` is [`replay_ntasks`](@ref).
-"""
-path_workers(ri::ResultIterator, ntasks::Int) =
-    [path_worker(ri.cache) for _ in 1:max(ntasks, 1)]
+struct ReplayBuilder{B, G}
+    builder::B
+    make_state::G
+end
+
+(b::ReplayBuilder)() = ReplayState(b.builder(), b.make_state())
+
+builds_independent_workers(b::ReplayBuilder)::Bool = builds_independent_workers(b.builder)
+
+struct ReplayWork{F, P} <: PathWork{Nothing}
+    f::F
+    work::P
+    idxs::Vector{Int}
+end
+
+function (w::ReplayWork)(state::ReplayState, k::Int)::Nothing
+    w.f(state.user, k, w.work(state.worker, w.idxs[k]))
+    return nothing
+end
+
 
 """
-    foreach_path(f, make_state, ri::ResultIterator, exec::AbstractExecutor)
-    foreach_path(f, make_state, ri::ResultIterator, exec, workers)
+    foreach_path(f, make_state, ri::ResultIterator, exec::Union{Serial, Threaded})
 
 Track every path `ri` selects and call `f(state, k, path_result)` for each, where
 `k` is the path's position in `ri`'s selection. `state` is what `make_state()`
@@ -85,52 +97,32 @@ returns, once per task.
 
 The paths are tracked concurrently, so `f` must be thread-safe and must not depend
 on the order it is called in. A path result never depends on the task count, which
-is [`replay_ntasks`](@ref) rather than whatever `exec` asks for.
-
-`workers` are [`path_workers`](@ref) over the same cache, reused rather than
-rebuilt; the task count is then bounded by how many were given.
+is [`replay_ntasks`](@ref) bounded by the number of selected paths. The worker
+states come from the cache's pool and are kept for later replays. Replays and
+iterations of one cache from several tasks run one after the other.
 """
 function foreach_path(
-        f::F, make_state::G, ri::ResultIterator, exec::AbstractExecutor,
+        f::F, make_state::G, ri::ResultIterator, exec::Union{Serial, Threaded},
     )::Nothing where {F, G}
-    workers = path_workers(ri, replay_ntasks(ri, exec))
-    return foreach_path(f, make_state, ri, exec, workers)
-end
-
-function foreach_path(
-        f::F, make_state::G, ri::ResultIterator, exec::AbstractExecutor,
-        workers::Vector{W},
-    )::Nothing where {F, G, W}
-    idxs = findall(ri.mask)
-    ntasks = min(replay_ntasks(ri, exec), length(workers))
-    if ntasks > 1 && length(idxs) > 1
-        nt = min(ntasks, length(idxs))
-        # A task draws whichever worker is free rather than owning one by index,
-        # since `@local` gives no task index to key on.
-        pool = Channel{W}(nt)
-        for j in 1:nt
-            put!(pool, workers[j])
-        end
-        @tasks for k in eachindex(idxs)
-            @set ntasks = nt
-            # One `@local` block, not two `@local` lines: only the first is read.
-            @local begin
-                worker = take!(pool)
-                state = make_state()
-            end
-            f(state, k, path_result_at(ri.cache, worker, idxs[k]))
-        end
-        close(pool)
-    else
-        state = make_state()
-        for (k, i) in enumerate(idxs)
-            f(state, k, path_result_at(ri.cache, workers[1], i))
-        end
-    end
+    @lock ri.cache.pool.lock replay_paths(f, make_state, ri, exec)
     return nothing
 end
 
-path_worker(cache::PathSolveCache) = cache.pool.builder()
+function replay_paths(
+        f::F, make_state::G, ri::ResultIterator, exec::Union{Serial, Threaded},
+    )::Nothing where {F, G}
+    idxs = findall(ri.mask)
+    workers = ri.cache.pool
+    nt = pool_ntasks(local_ntasks(exec), workers, length(idxs))
+    grow!(workers, nt)
+    states = [ReplayState(workers.states[t], make_state()) for t in 1:nt]
+    pool = WorkerPool(ReplayBuilder(workers.builder, make_state), states)
+    map_paths(
+        nt, pool, ReplayWork(f, path_work(ri.cache), idxs), 1:length(idxs),
+        NoReport(), NoStop(),
+    )
+    return nothing
+end
 
 function Base.show(io::IO, ri::ResultIterator)
     print(

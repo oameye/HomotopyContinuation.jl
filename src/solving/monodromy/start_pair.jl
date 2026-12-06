@@ -65,15 +65,16 @@ end
         C::CompositionSystem, rng::Random.AbstractRNG, max_tries::Int,
         refine_atol::Float64, rtol::Float64,
     )::StartPair
-    m, n = size(C)
+    n = nvariables(C)
     np = nparameters(C)
-    joint = SystemEvaluator(StartPairSystem(C.evaluator))
-    joint_cache = newton_cache(m, n + np)
+    joint_cache = newton_cache(
+        SystemEvaluator(StartPairSystem(clone_system_evaluator(C))),
+    )
     cache = NewtonCache(C)
     for _ in 1:max_tries
         xp₀ = randn(rng, ComplexF64, n + np)
         res = newton_iterate(
-            joint, joint_cache, xp₀, EMPTY_PARAMS, 1.0e-8, 1.0e-8, 20, false,
+            joint_cache, xp₀, EMPTY_PARAMS, 1.0e-8, 1.0e-8, 20, false,
             1.0, typemax(Int), Inf, Inf,
         )
         if res.return_code == NewtonReturnCode.NEWTON_SUCCESS

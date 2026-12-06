@@ -97,6 +97,25 @@ using LinearAlgebra: norm
         @test length(ri) == 4
     end
 
+    @testset "foreach_path agrees with iteration on every executor" begin
+        F = System([x^3 + y^2 - 2, x * y^2 - 3x + 2y - 1]; variables = [x, y])
+        ri = result_iterator(F, TotalDegree(; seed = UInt32(11)))
+        shown(pr) = sprint(show, MIME("text/plain"), pr)
+        for it in (ri, restrict(ri, selection(pr -> real(solution(pr)[1]) > 0, ri)))
+            expected = [shown(pr) for pr in it]
+            for exec in (Serial(), Threaded(), Threaded(min(2, Threads.nthreads())))
+                got = Vector{String}(undef, length(it))
+                nstates = Threads.Atomic{Int}(0)
+                make_state = () -> Threads.atomic_add!(nstates, 1)
+                HomotopyContinuation.foreach_path(make_state, it, exec) do _, k, pr
+                    got[k] = shown(pr)
+                end
+                @test got == expected
+                @test nstates[] <= HomotopyContinuation.replay_ntasks(it, exec)
+            end
+        end
+    end
+
     @testset "filter keeps the results, getindex tracks one path" begin
         F = System([x^2 - 1, y^2 - 4]; variables = [x, y])
         ri = result_iterator(F)
@@ -228,5 +247,25 @@ using LinearAlgebra: norm
         @test [start_solution(pr) for pr in replayed] == S[findall(B)]
         @test sort(round.(abs.(reduce(vcat, solutions(Result(compressed)))); digits = 8)) ==
             sort(round.(abs.(reduce(vcat, solutions(Result(full)))); digits = 8))
+    end
+
+    @testset "concurrent replays of one cache do not share a worker state" begin
+        @var x y z
+        F = System([x^3 + y^2 - z - 1, x * y * z - 2 + x^2, x + y + z^3 - 3])
+        ri = result_iterator(F, TotalDegree(; seed = UInt32(1)))
+        reference = [solution(pr) for pr in ri]
+        function replay()
+            out = Vector{Vector{ComplexF64}}(undef, length(reference))
+            HomotopyContinuation.foreach_path(() -> nothing, ri, Threaded()) do _, k, pr
+                out[k] = solution(pr)
+            end
+            return out
+        end
+        for _ in 1:5
+            tasks = [Threads.@spawn replay() for _ in 1:3]
+            iterated = [solution(pr) for pr in ri]
+            @test iterated == reference
+            @test all(t -> fetch(t) == reference, tasks)
+        end
     end
 end

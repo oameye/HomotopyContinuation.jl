@@ -185,35 +185,6 @@ end
 
 ## ── User-facing composition ─────────────────────────────────────────────────
 
-# A stage is a thunk producing a fresh evaluator, so a composition of any depth
-# is one concrete type and every worker can clone the whole chain.
-# Converting a stage's equations costs as much as it has terms, so they sit
-# behind a second thunk.
-const StageEquations = FunctionWrapper{Vector{Expression}, Tuple{}}
-
-struct SystemCloner{S <: System}
-    system::S
-end
-
-(cloner::SystemCloner)()::SystemEvaluator = clone_system_evaluator(cloner.system)
-
-struct StageEquationsThunk{S <: System}
-    system::S
-end
-
-(eqs::StageEquationsThunk)()::Vector{Expression} =
-    as_expressions(collect(eqs.system.polys))
-
-struct CompositionStage
-    factory::SystemFactory
-    equations::StageEquations
-    variables::Vector{Expression}
-    # equation scales of this stage, undone when it feeds another stage
-    scales::Vector{Float64}
-    degrees::Vector{Int}
-    is_homogeneous::Bool
-end
-
 """
     CompositionSystem
 
@@ -236,9 +207,8 @@ are upper bounds and homogeneity is structural, and an equation that is not
 polynomial in its variables gives a degree of `-1`.
 """
 struct CompositionSystem
-    # innermost stage first
-    stages::Vector{CompositionStage}
-    evaluator::SystemEvaluator
+    # innermost stage first; every worker folds fresh evaluators of the stages
+    stages::Vector{System}
     variables::Vector{Expression}
     parameters::Vector{Expression}
     # `-1` entries where the composed degree is not determined
@@ -249,28 +219,20 @@ end
 """
     SystemLike
 
-A [`System`](@ref) or a [`CompositionSystem`](@ref): input that carries a
-`SystemEvaluator` and can be cloned per worker.
+A [`System`](@ref) or a [`CompositionSystem`](@ref): input that builds a fresh
+`SystemEvaluator` per worker.
 """
 const SystemLike = Union{System, CompositionSystem}
 
-composition_stages(F::System)::Vector{CompositionStage} = CompositionStage[
-    CompositionStage(
-        SystemFactory(SystemCloner(F)),
-        StageEquations(StageEquationsThunk(F)),
-        as_expression_vector(F.variables),
-        equation_scales(F),
-        degrees(F),
-        is_homogeneous(F),
-    ),
-]
-composition_stages(C::CompositionSystem)::Vector{CompositionStage} = copy(C.stages)
+composition_stages(F::System)::Vector{System} = System[F]
+composition_stages(C::CompositionSystem)::Vector{System} = C.stages
 
-function fold_composition(stages::Vector{CompositionStage})::SystemEvaluator
-    evaluator = (stages[1].factory[])()::SystemEvaluator
+function fold_composition(stages::Vector{System})::SystemEvaluator
+    evaluator = clone_system_evaluator(stages[1])
     for k in 2:length(stages)
         evaluator = composition_evaluator(
-            (stages[k].factory[])()::SystemEvaluator, evaluator, stages[k - 1].scales,
+            clone_system_evaluator(stages[k]), evaluator,
+            equation_scales(stages[k - 1]),
         )
     end
     return evaluator
@@ -280,17 +242,15 @@ end
 # when `gⱼ` is homogeneous in those weights and every `fᵢ` is. Uniform `deg(fᵢ)`
 # collapses that to `deg(gⱼ) · d` with `gⱼ` homogeneous, which the stage already
 # records; that branch is kept because it reads no equations.
-function fold_composition_degrees(
-        stages::Vector{CompositionStage},
-    )::Tuple{Vector{Int}, Bool}
-    degs = copy(stages[1].degrees)
-    homogeneous = stages[1].is_homogeneous
+function fold_composition_degrees(stages::Vector{System})::Tuple{Vector{Int}, Bool}
+    degs = copy(degrees(stages[1]))
+    homogeneous = is_homogeneous(stages[1])
     for k in 2:length(stages)
         stage = stages[k]
         d = uniform_degree(degs)
-        if d >= 0 && all(>=(0), stage.degrees)
-            degs = stage.degrees .* d
-            homogeneous &= stage.is_homogeneous
+        if d >= 0 && all(>=(0), degrees(stage))
+            degs = degrees(stage) .* d
+            homogeneous &= is_homogeneous(stage)
         else
             degs, homogeneous = weighted_stage_degrees(stage, degs, homogeneous)
         end
@@ -300,12 +260,12 @@ end
 
 # `inner` holds one degree per variable of the stage, `-1` where it is unknown.
 function weighted_stage_degrees(
-        stage::CompositionStage, inner::Vector{Int}, inner_homogeneous::Bool,
+        stage::System, inner::Vector{Int}, inner_homogeneous::Bool,
     )::Tuple{Vector{Int}, Bool}
     weights = Dict{Symbol, Int}(
-        Symbol(v) => inner[i] for (i, v) in enumerate(stage.variables)
+        Symbol(v) => inner[i] for (i, v) in enumerate(variables(stage))
     )
-    degs, homogeneous = weighted_degrees(stage.equations(), weights)
+    degs, homogeneous = weighted_degrees(polynomials(stage), weights)
     return degs, homogeneous & inner_homogeneous
 end
 
@@ -358,20 +318,19 @@ function compose(g::SystemLike, f::SystemLike)::CompositionSystem
     (isempty(pg) || isempty(pf) || pg == pf) || throw(
         ArgumentError("cannot compose two systems with different parameters"),
     )
-    stages = CompositionStage[composition_stages(f); composition_stages(g)]
+    stages = System[composition_stages(f); composition_stages(g)]
     degs, homogeneous = fold_composition_degrees(stages)
     return CompositionSystem(
-        stages, fold_composition(stages),
-        composition_variables(f), isempty(pg) ? pf : pg,
-        degs, homogeneous,
+        stages, composition_variables(f), isempty(pg) ? pf : pg, degs, homogeneous,
     )
 end
 
 Base.:∘(g::SystemLike, f::SystemLike)::CompositionSystem = compose(g, f)
 
-Base.size(C::CompositionSystem)::Tuple{Int, Int} = size(C.evaluator)
-nvariables(C::CompositionSystem)::Int = size(C.evaluator)[2]
-nparameters(C::CompositionSystem)::Int = nparameters(C.evaluator)
+Base.size(C::CompositionSystem)::Tuple{Int, Int} =
+    (size(last(C.stages))[1], size(first(C.stages))[2])
+nvariables(C::CompositionSystem)::Int = size(C)[2]
+nparameters(C::CompositionSystem)::Int = maximum(nparameters, C.stages)
 variables(C::CompositionSystem)::Vector{Expression} = C.variables
 parameters(C::CompositionSystem)::Vector{Expression} = C.parameters
 degrees(C::CompositionSystem)::Vector{Int} = C.degrees
@@ -387,10 +346,10 @@ clone_system_evaluator(C::CompositionSystem)::SystemEvaluator =
 
 # The evaluator undoes an inner stage's normalization and leaves the outermost
 # stage's in place, so the symbolic fold has to do the same.
-function stage_equations(stage::CompositionStage, unscale::Bool)::Vector{Expression}
-    eqs = stage.equations()
+function stage_equations(stage::System, unscale::Bool)::Vector{Expression}
+    eqs = collect(Expression, polynomials(stage))
     unscale || return eqs
-    scales = stage.scales
+    scales = equation_scales(stage)
     return Expression[
         isone(scales[i]) ? e : e * scales[i] for (i, e) in enumerate(eqs)
     ]
@@ -417,7 +376,7 @@ function System(
     exprs = stage_equations(stages[1], true)
     for k in 2:last_stage
         outer = stage_equations(stages[k], k < last_stage)
-        exprs = subs(outer, stages[k].variables => exprs)
+        exprs = subs(outer, collect(Expression, variables(stages[k])) => exprs)
     end
     return System(
         exprs; variables = C.variables, parameters = C.parameters, compile = compile,

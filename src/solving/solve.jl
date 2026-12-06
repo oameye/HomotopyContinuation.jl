@@ -27,7 +27,7 @@ end
 check_square_or_overdetermined(::SquareShape, ::System)::Nothing = nothing
 check_square_or_overdetermined(::OverdeterminedShape, ::System)::Nothing = nothing
 function check_square_or_overdetermined(::UnderdeterminedShape, F::System)::Nothing
-    m, n = size(F.evaluator)
+    m, n = size(F)
     throw(
         ArgumentError(
             "The system has $m equation(s) in $n variables. The solution set is " *
@@ -235,7 +235,7 @@ function init_total_degree(
     )::SolveCache{E} where {E <: AbstractExecutor}
     n = nvariables(F)
     A, perm, excess_checker =
-        square_up(rng, F.evaluator, degrees(F), alg.excess_residual_tol)
+        square_up(rng, clone_system_evaluator(F), degrees(F), alg.excess_residual_tol)
     degs = degrees(F)[perm[1:n]]
     builder = RandomizedStraightLineBuilder(
         degs, F, A, perm, γ, algorithm_tracker_options(alg), algorithm_endgame_options(alg),

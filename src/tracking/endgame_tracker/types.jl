@@ -8,54 +8,124 @@ algorithm as `endgame_options`.
 
 ## Options
 
-* `endgame_start = 0.1`: the endgame runs once `t` is below this value.
-* `max_endgame_steps = 2000`, `max_endgame_extended_steps = 400`: step budgets
-  inside the endgame, the second for steps in extended precision.
+* `endgame_start = 0.1`: the endgame runs once the homotopy parameter `t` is
+  below this value. Non-negative.
+* `max_endgame_steps = 2000`: steps a path may take inside the endgame.
+  Non-negative.
+* `max_endgame_extended_steps = 400`: steps in extended precision a path may take
+  inside the endgame. Non-negative.
 * `only_nonsingular = false`: skip the singular endgame.
 * `at_infinity_check = true`: classify diverging paths as at infinity.
 * `zero_is_at_infinity = false`: treat a coordinate tending to zero like one
   tending to infinity.
 * `max_winding_number = 6`: largest winding number the singular endgame accepts.
-* `val_finite_tol = 0.05`: valuation tolerance for a finite endpoint and a
-  reliable winding number.
-* `val_at_infinity_tol = 0.01`: valuation tolerance for marking a coordinate as
-  diverging.
-* `singular_min_accuracy = 1e-6`: accuracy a singular endpoint prediction must
-  reach to be accepted.
+  At least `1`.
+* `val_finite_tol = 0.05`: tolerance on the valuation for a finite endpoint and a
+  reliable winding number. Positive.
+* `val_at_infinity_tol = 0.01`: tolerance on the valuation for marking a
+  coordinate as diverging. Positive.
+* `singular_min_accuracy = 1e-6`: accuracy, the norm of the last Newton update, a
+  singular endpoint prediction must reach to be accepted. Positive.
 * `min_cond = 1e6`: condition number a singular classification requires.
-* `min_cond_growth = 1e4`: growth of the condition number that confirms a
-  diverging path; a condition number above `max(1e8, min_cond)` confirms it too.
-* `min_coord_growth = 100`: cap on the growth a coordinate must show, from the
-  moment it is marked as diverging, before the path is declared at infinity. A
+  Positive.
+* `min_cond_growth = 1e4`: factor by which the condition number must grow to
+  confirm a diverging path; a condition number above `max(1e8, min_cond)` confirms
+  it too. Non-negative.
+* `min_coord_growth = 100`: cap on the factor by which a coordinate must grow, from
+  the moment it is marked as diverging, before the path is declared at infinity. A
   coordinate of valuation `v` must grow by `256^(-v)`, at least `20`;
   `min_coord_growth` bounds that demand from above, the floor of `20` included.
-* `sing_cond = 1/eps()`, `sing_accuracy = 1e-12`: an endpoint whose condition
-  number or accuracy exceeds these is singular.
+  Non-negative.
+* `singular_cond = 1/eps()`: an endpoint whose condition number exceeds this is
+  singular. Positive.
+* `singular_accuracy = 1e-12`: an endpoint whose accuracy, the norm of the last
+  Newton update, exceeds this is singular. Positive.
 * `max_residual = 1e-3`: a regular endpoint whose relative residual at `t = 0`
-  exceeds this is at infinity.
-* `refine_steps = 3`: extended-precision refinement steps at the endpoint, after
-  a first one that always runs.
+  exceeds this is at infinity. Positive.
+* `refine_steps = 3`: Newton steps in extended precision at the endpoint, after a
+  first one that always runs. Non-negative.
 * `lambda = 0.25`: factor by which the singular endgame shrinks `t` per sample.
+  In `(0, 1)`.
+
+An invalid value throws an `ArgumentError`.
 """
-@kwdef struct EndgameOptions
-    endgame_start::Float64 = 0.1
-    max_endgame_steps::Int = 2000
-    max_endgame_extended_steps::Int = 400
-    only_nonsingular::Bool = false
-    at_infinity_check::Bool = true
-    zero_is_at_infinity::Bool = false
-    max_winding_number::Int = 6
-    val_finite_tol::Float64 = 0.05
-    val_at_infinity_tol::Float64 = 0.01
-    singular_min_accuracy::Float64 = 1.0e-6
-    min_cond::Float64 = 1.0e6
-    min_cond_growth::Float64 = 1.0e4
-    min_coord_growth::Float64 = 100.0
-    sing_cond::Float64 = inv(eps(Float64))
-    sing_accuracy::Float64 = 1.0e-12
-    max_residual::Float64 = 1.0e-3
-    refine_steps::Int = 3
-    lambda::Float64 = 0.25
+struct EndgameOptions
+    endgame_start::Float64
+    max_endgame_steps::Int
+    max_endgame_extended_steps::Int
+    only_nonsingular::Bool
+    at_infinity_check::Bool
+    zero_is_at_infinity::Bool
+    max_winding_number::Int
+    val_finite_tol::Float64
+    val_at_infinity_tol::Float64
+    singular_min_accuracy::Float64
+    min_cond::Float64
+    min_cond_growth::Float64
+    min_coord_growth::Float64
+    singular_cond::Float64
+    singular_accuracy::Float64
+    max_residual::Float64
+    refine_steps::Int
+    lambda::Float64
+end
+
+function EndgameOptions(;
+        endgame_start::Real = 0.1,
+        max_endgame_steps::Int = 2000,
+        max_endgame_extended_steps::Int = 400,
+        only_nonsingular::Bool = false,
+        at_infinity_check::Bool = true,
+        zero_is_at_infinity::Bool = false,
+        max_winding_number::Int = 6,
+        val_finite_tol::Real = 0.05,
+        val_at_infinity_tol::Real = 0.01,
+        singular_min_accuracy::Real = 1.0e-6,
+        min_cond::Real = 1.0e6,
+        min_cond_growth::Real = 1.0e4,
+        min_coord_growth::Real = 100.0,
+        singular_cond::Real = inv(eps(Float64)),
+        singular_accuracy::Real = 1.0e-12,
+        max_residual::Real = 1.0e-3,
+        refine_steps::Int = 3,
+        lambda::Real = 0.25,
+    )::EndgameOptions
+    check_option(endgame_start >= 0, :endgame_start, endgame_start, "non-negative")
+    check_option(
+        max_endgame_steps >= 0, :max_endgame_steps, max_endgame_steps, "non-negative",
+    )
+    check_option(
+        max_endgame_extended_steps >= 0, :max_endgame_extended_steps,
+        max_endgame_extended_steps, "non-negative",
+    )
+    check_option(
+        max_winding_number >= 1, :max_winding_number, max_winding_number, "at least 1",
+    )
+    check_option(val_finite_tol > 0, :val_finite_tol, val_finite_tol, "positive")
+    check_option(
+        val_at_infinity_tol > 0, :val_at_infinity_tol, val_at_infinity_tol, "positive",
+    )
+    check_option(
+        singular_min_accuracy > 0, :singular_min_accuracy, singular_min_accuracy,
+        "positive",
+    )
+    check_option(min_cond > 0, :min_cond, min_cond, "positive")
+    check_option(min_cond_growth >= 0, :min_cond_growth, min_cond_growth, "non-negative")
+    check_option(
+        min_coord_growth >= 0, :min_coord_growth, min_coord_growth, "non-negative",
+    )
+    check_option(singular_cond > 0, :singular_cond, singular_cond, "positive")
+    check_option(singular_accuracy > 0, :singular_accuracy, singular_accuracy, "positive")
+    check_option(max_residual > 0, :max_residual, max_residual, "positive")
+    check_option(refine_steps >= 0, :refine_steps, refine_steps, "non-negative")
+    check_option(0 < lambda < 1, :lambda, lambda, "in (0, 1)")
+    return EndgameOptions(
+        endgame_start, max_endgame_steps, max_endgame_extended_steps,
+        only_nonsingular, at_infinity_check, zero_is_at_infinity, max_winding_number,
+        val_finite_tol, val_at_infinity_tol, singular_min_accuracy, min_cond,
+        min_cond_growth, min_coord_growth, singular_cond, singular_accuracy,
+        max_residual, refine_steps, lambda,
+    )
 end
 
 @enumx EndgameCode::Int8 begin

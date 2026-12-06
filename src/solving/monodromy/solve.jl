@@ -554,9 +554,7 @@ and `p` can be omitted and the generated parameters can be obtained with
 
 With a [`LinearSubspace`](@ref) in place of `p` the system `[F(x); L(x)] = 0` is
 solved instead. To start from neither `sols` nor `L`, compute a witness set with
-`Witness(; dim, solver = Monodromy())`. With a subspace, `coords` is a
-[`SubspaceCoords`](@ref) value choosing the tracking coordinates; the default
-`SubspaceCoords.AUTO` tracks intrinsically when `dim(L) <= codim(L)`.
+`Witness(Monodromy(); dim)`.
 
 `exec` is [`Serial`](@ref), [`Threaded`](@ref) or [`DistributedExecutor`](@ref).
 Only the loop tracking is handed out; loop generation, deduplication and the
@@ -564,58 +562,7 @@ trace test always run in the calling process. [`Threaded`](@ref) is the default
 and the faster of the two on one machine, since a loop costs about as much to
 hand to another process as to track.
 
-## Options
-
-* `catch_interrupt = true`: If true catches interruptions (e.g. issued by
-  pressing Ctrl-C) and returns the partial result.
-* `check_startsolutions = true`: If `true`, track each entry of `sols` at the
-  base parameters and sort out any that fail to converge. If `false`, the
-  provided solutions are refined but trusted (non-converged points are kept).
-* `distance = InfNorm()`: The distance function used for [`UniquePoints`](@ref).
-* `duplicate_check = DuplicateCheck.HEURISTIC`: How a new solution is recognized as
-  one already found. `DuplicateCheck.HEURISTIC` deduplicates by distance through
-  [`UniquePoints`](@ref). `DuplicateCheck.CERTIFIED` accepts a solution only if it
-  certifies as distinct from every solution found so far, and discards an endpoint
-  that certifies as neither; the accepted solutions are the certified interval
-  midpoints, so [`solutions`](@ref) returns certified approximations, and
-  [`ncertified_distinct`](@ref) and [`ndiscarded_uncertified`](@ref) report the
-  counts. Needs `using HomotopyContinuationCertification`.
-* `certification_max_precision = 256`: Maximal precision used when certifying,
-  under `duplicate_check = DuplicateCheck.CERTIFIED`.
-* `certification_refine_solution = true`: Whether to refine an endpoint with
-  Newton before certifying it, under `duplicate_check = DuplicateCheck.CERTIFIED`.
-* `loop_finished_callback = always_false`: A callback called with all current
-  [`PathResult`](@ref)s after a loop is exhausted. Return `true` to stop.
-* `equivalence_classes = true`: Only applies with group actions: consider two
-  solutions equivalent when one maps to the other under the actions, and only
-  track one solution per equivalence class.
-* `group_action`: A function taking one solution and returning other
-  solutions obtainable constructively (e.g. by symmetry). None by default.
-* `group_actions`: Several group actions chained via [`GroupActions`](@ref).
-  None by default.
-* `max_loops_no_progress = 5`: Maximal number of loop generations without any
-  progress.
-* `min_solutions`: Minimal number of solutions before a stopping heuristic
-  applies.
-* `parameter_sampler = independent_normal`: A function `sampler(rng, p)` taking
-  a random number generator and the parameter `p`, and returning a new random
-  parameter `q`. Drawing from the given `rng` is what makes `seed` determine the
-  result.
-* `variables`, `parameters`: split the symbols of a polynomial `F`, as in
-  [`System`](@ref). Ignored when `F` is already a `System`.
-* `permutations = false`: Whether to keep track of the permutations induced by
-  the loops.
-* `reuse_loops = ReuseLoops.ALL`: Strategy to reuse other loops for newly found
-  solutions: `ReuseLoops.ALL`, `ReuseLoops.RANDOM` or `ReuseLoops.NONE`.
-* `seed`: Every random choice descends from it, so the same `seed` gives the
-  same loops regardless of the state of the global random number generator.
-* `target_solutions_count`: Stop once this number of solutions is reached.
-* `timeout`: Maximal number of seconds the computation is allowed to run.
-* `trace_test = true`: Perform a trace test to check completeness (only for
-  linear-subspace monodromy).
-* `trace_test_tol = 1e-6`: Tolerance for the trace test.
-* `unique_points_atol` / `unique_points_rtol`: tolerances for the solution
-  deduplication.
+See [`Monodromy`](@ref) for the options.
 """
 function solve(
         F::Union{SystemLike, PolynomialInput},
@@ -631,7 +578,7 @@ function solve(
         ArgumentError(
             "The system has no parameters, so there is no parameter space to " *
                 "track loops in. To compute a witness set of a component by " *
-                "monodromy, use `Witness(; dim, solver = Monodromy())`.",
+                "monodromy, use `Witness(Monodromy(); dim)`.",
         ),
     )
     return monodromy_parameters(G, [start_pair.x], start_pair.p, alg, exec, rng)

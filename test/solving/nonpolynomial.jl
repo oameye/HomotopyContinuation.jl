@@ -23,6 +23,15 @@ end
 
 include("../helpers/solution_sets.jl")
 
+# The first stage `Decomposition` builds by default, with `options` added.
+decomposition_regeneration(; options...) = Regeneration(;
+    endgame_options = EndgameOptions(;
+        max_endgame_steps = 100, max_endgame_extended_steps = 100,
+        singular_accuracy = 1.0e-10,
+    ),
+    show_progress = false, options...,
+)
+
 
 @testset "non-polynomial systems through the public API" begin
     @testset "transcendental parameter continuation follows a known curve" begin
@@ -184,7 +193,7 @@ include("../helpers/solution_sets.jl")
         polynomial = System([x^2 + y^2 - z, x + y + z - 1]; variables = [x, y, z])
         regeneration = solve(polynomial, Regeneration(; show_progress = false))
         @test degree.(regeneration) == [2]
-        @test ncomponents(solve(polynomial, Decomposition(; show_progress = false))) == 1
+        @test ncomponents(solve(polynomial, Decomposition(decomposition_regeneration()))) == 1
         witness = solve(polynomial, Witness(; show_progress = false))
         @test degree(witness) == 2
 
@@ -202,7 +211,7 @@ include("../helpers/solution_sets.jl")
             )
             F = System([equation, x * y - z]; variables = [x, y, z])
             @test_throws ArgumentError solve(F, Regeneration(; show_progress = false))
-            @test_throws ArgumentError solve(F, Decomposition(; show_progress = false))
+            @test_throws ArgumentError solve(F, Decomposition(decomposition_regeneration()))
         end
 
         W = first(regeneration)

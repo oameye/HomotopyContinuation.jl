@@ -28,11 +28,10 @@ using Random: MersenneTwister
         @test isequal(solution.(threaded), solution.(serial))
         @test steps.(threaded) == steps.(serial)
 
-        copies = [copy(F) for _ in 1:ntasks]
         rng = MersenneTwister(7)
         points = [randn(rng, ComplexF64, 5) for _ in 1:500]
         reference = [jacobian(F, p) for p in points]
-        concurrent = fetch.([Threads.@spawn([jacobian(G, p) for p in points]) for G in copies])
+        concurrent = fetch.([Threads.@spawn([jacobian(F, p) for p in points]) for _ in 1:ntasks])
         @test all(isequal(reference), concurrent)
     end
 

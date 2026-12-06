@@ -3,12 +3,26 @@
 
 const EvaluableSystem = Union{SystemEvaluator, CloneableSystem, AbstractSystem}
 
-# A system carrying a cached evaluator is evaluated through it. A bare `AbstractSystem`
-# already implements the same interface, and wrapping one in a `SystemEvaluator` per call
-# would cost more than the evaluation it is meant to serve.
+# A system holds no tapes, so each call evaluates on a fresh evaluator. A bare
+# `AbstractSystem` already implements the same interface, and wrapping one in a
+# `SystemEvaluator` per call would cost more than the evaluation it is meant to serve.
 evaluation_target(S::SystemEvaluator)::SystemEvaluator = S
-evaluation_target(F::CloneableSystem)::SystemEvaluator = F.evaluator
+evaluation_target(F::CloneableSystem)::SystemEvaluator = clone_system_evaluator(F)
 evaluation_target(F::AbstractSystem) = F
+
+evaluate_once!(u::FSVec{ComplexF64}, F::System, x::FSVec{ComplexF64}, p::FSVec{ComplexF64})::Nothing =
+    evaluate_once!(u, F.kernels, x, p)
+evaluate_once!(u::FSVec{ComplexF64}, F::EvaluableSystem, x::FSVec{ComplexF64}, p::FSVec{ComplexF64})::Nothing =
+    evaluate!(u, evaluation_target(F), x, p)
+
+evaluate_and_jacobian_once!(
+    u::FSVec{ComplexF64}, U::FSMat{ComplexF64}, F::System,
+    x::FSVec{ComplexF64}, p::FSVec{ComplexF64},
+)::Nothing = evaluate_and_jacobian_once!(u, U, F.kernels, x, p)
+evaluate_and_jacobian_once!(
+    u::FSVec{ComplexF64}, U::FSMat{ComplexF64}, F::EvaluableSystem,
+    x::FSVec{ComplexF64}, p::FSVec{ComplexF64},
+)::Nothing = evaluate_and_jacobian!(u, U, evaluation_target(F), x, p)
 
 function evaluation_arguments(
         S::EvaluableSystem, x::AbstractVector{<:Number}, p::AbstractVector{<:Number},
@@ -44,18 +58,17 @@ equations [`polynomials`](@ref) reports, which are normalized: an equation whose
 coefficients are far from unit scale was divided by that scale, and
 [`equation_scales`](@ref) records the factors.
 
-One system evaluates one point at a time: concurrent calls on the same `F` share
-its scratch space and would overwrite each other. `solve` and its executors are
-the threaded entry points.
+A system holds no evaluation buffers, so concurrent calls on the same `F` are
+safe. Each call builds the buffer it needs; `solve` and its executors build
+theirs once per task.
 """
 function evaluate(
         F::EvaluableSystem, x::AbstractVector{<:Number},
         p::AbstractVector{<:Number} = ComplexF64[],
     )::Vector{ComplexF64}
     xs, ps = evaluation_arguments(F, x, p)
-    S = evaluation_target(F)
     u = FSVec{ComplexF64}(undef, size(F)[1])
-    evaluate!(u, S, xs, ps)
+    evaluate_once!(u, F, xs, ps)
     return collect(u)
 end
 
@@ -70,11 +83,10 @@ function jacobian(
         p::AbstractVector{<:Number} = ComplexF64[],
     )::Matrix{ComplexF64}
     xs, ps = evaluation_arguments(F, x, p)
-    S = evaluation_target(F)
     m, n = size(F)
     u = FSVec{ComplexF64}(undef, m)
     U = FSMat{ComplexF64}(undef, m, n)
-    evaluate_and_jacobian!(u, U, S, xs, ps)
+    evaluate_and_jacobian_once!(u, U, F, xs, ps)
     return collect(U)
 end
 

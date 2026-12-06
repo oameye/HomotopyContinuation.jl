@@ -210,6 +210,27 @@ witness_rand_poly(vars, d; homogeneous = false) =
         ) == [false, true]
     end
 
+    @testset "executors agree on membership and witness moves" begin
+        seed = UInt32(0x5eed)
+        W = solve(
+            System(reducible),
+            Witness(; codim = 2, seed, show_progress = false),
+        )
+        P = [solutions(W); [randn(3) for _ in 1:3]]
+        alg = Membership(; seed, show_progress = false)
+        expected = membership(P, W, alg, Serial())
+        @test count(expected) == degree(W)
+        L = rand_subspace(3; codim = 2)
+        moved = solutions(solve(W, L, Witness(; seed, show_progress = false), Serial()))
+        trace = trace_test(W, Serial(); seed)
+        for exec in (Threaded(), Threaded(min(2, Threads.nthreads())))
+            @test membership(P, W, alg, exec) == expected
+            @test solutions(solve(W, L, Witness(; seed, show_progress = false), exec)) ==
+                moved
+            @test isequal(trace_test(W, exec; seed), trace)
+        end
+    end
+
     @testset "affine intersections" begin
         hypersurfaces = [
             solve(System([f]), Witness(; show_progress = false)) for f in reducible

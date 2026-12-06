@@ -1,7 +1,8 @@
 using Test
 using HomotopyContinuation
 using HomotopyContinuationCertification:
-    IteratorCertification, certify, ncertified, ndistinct_certified, nnotcertified,
+    Certification, IteratorCertification, certify, ncertified, ndistinct_certified,
+    nnotcertified,
     ntracked, nleaves, max_leaf_size, oversized_leaves, unsplittable_leaves,
     ncandidates
 using Random: MersenneTwister
@@ -22,8 +23,9 @@ isdefined(@__MODULE__, :steiner_system) || include("../helpers/test_systems.jl")
     )
     res = certify(
         F, ri, p,
-        IteratorCertification(;
-            leaf_size_bound = 200, boundaries = -10:0.5:10, show_progress = false,
+        IteratorCertification(
+            Certification(; show_progress = false);
+            leaf_size_bound = 200, boundaries = -10:0.5:10,
         ),
     )
 

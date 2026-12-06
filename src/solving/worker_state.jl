@@ -1,4 +1,4 @@
-## Worker state types and system evaluator cloning for thread-safe path tracking.
+## Worker state types for thread-safe path tracking.
 
 # ── Worker state bundles ─────────────────────────────────────────────────────
 
@@ -49,10 +49,3 @@ struct PolyhedralWorkerState
     coeff_tracker::EndgameTracker
     x_buffer::Vector{ComplexF64}
 end
-
-# ── System evaluator cloning ─────────────────────────────────────────────────
-
-# The evaluator carries the thunk that rebuilds it, so the compile mode is
-# already accounted for and a system only has to hand over its evaluator.
-clone_system_evaluator(sys::System)::SystemEvaluator =
-    clone_system_evaluator(sys.evaluator)
