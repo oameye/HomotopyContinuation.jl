@@ -395,6 +395,8 @@ end
     UP = unique_points(W)
     @test length(UP) == 8
     @test unique_points(W; atol = 0.0, rtol = 0.0) == W
+    @test unique_points(Vector{ComplexF64}[]) == Vector{ComplexF64}[]
+    @test isempty(multiplicities(Vector{ComplexF64}[]))
 end
 
 @testset "EuclideanNorm as the distance" begin

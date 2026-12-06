@@ -21,7 +21,7 @@ end
 
 function StraightLineHomotopy(
         start::SystemEvaluator, target::SystemEvaluator;
-        γ::ComplexF64 = cis(2π * rand()),
+        γ::ComplexF64,
     )
     m, n = size(target)
     size(start) == (m, n) || throw(

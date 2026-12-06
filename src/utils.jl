@@ -53,6 +53,10 @@ pluralize(n::Int, word::String)::String = n == 1 ? "$n $word" : "$n $(word)s"
 random_gamma(rng::Random.AbstractRNG)::ComplexF64 = cis(2π * rand(rng))
 random_gamma(seed::UInt32)::ComplexF64 = random_gamma(Random.MersenneTwister(seed))
 
+# The γ of a homotopy constructed without one, fixed so that construction is
+# reproducible and leaves the global generator alone.
+const DEFAULT_GAMMA = random_gamma(UInt32(0))
+
 # A second stream from the same seed: the seed vector differs from the one
 # `MersenneTwister(seed)` builds, so the two never share draws.
 tagged_rng(seed::UInt32, tag::UInt32)::Random.MersenneTwister =

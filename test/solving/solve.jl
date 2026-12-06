@@ -477,6 +477,8 @@ include("../helpers/solution_sets.jl")
             alg = TotalDegree(; seed = UInt32(11), show_progress = false)
             @test npaths(F, alg) == npaths(solve(F, alg, Serial()))
         end
+        # 2^32 * 2^32 wraps to 0 in `Int`.
+        @test_throws r"overflows" total_degree_start_solutions([2^32, 2^32])
     end
 
     @testset "early_stop_callback preserves executed-path accounting" begin

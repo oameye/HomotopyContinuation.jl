@@ -19,7 +19,29 @@ witness_geometry(F::System, L::LinearSubspace)::Geometry.T =
     is_linear(L) && is_homogeneous(F) ? Geometry.PROJECTIVE : Geometry.AFFINE
 
 """
-    WitnessSet(F, L, points; undecided = [], undecided_queries = 0)
+    WitnessSetCode.SUCCESS
+    WitnessSetCode.MONODROMY_STOPPED
+    WitnessSetCode.PATHS_LOST
+    WitnessSetCode.UNDECIDED_QUERIES
+
+What the computation of a [`WitnessSet`](@ref) knows it may have missed, read with
+[`return_code`](@ref). `SUCCESS` when nothing is known to be missing.
+`MONODROMY_STOPPED` when the last [`Monodromy`](@ref) run that filled the set
+ended short of `MonodromyCode.SUCCESS`. `PATHS_LOST` when [`nlost_paths`](@ref) is
+positive. `UNDECIDED_QUERIES` when [`undecided_queries`](@ref) is positive. When
+several hold, the first in this list is returned. A witness set other than
+`SUCCESS` may miss witness points.
+"""
+@enumx WitnessSetCode::Int8 begin
+    SUCCESS
+    MONODROMY_STOPPED
+    PATHS_LOST
+    UNDECIDED_QUERIES
+end
+
+"""
+    WitnessSet(F, L, points; undecided = [], undecided_queries = 0, lost_paths = 0,
+               monodromy_stopped = false)
 
 Store the points `points` of `V(F) ∩ L` as a witness set. `F` is the system,
 `L` the (affine) linear subspace, and `points` the witness points (only the
@@ -27,7 +49,10 @@ nonsingular solutions are kept). `undecided` holds points of `V(F) ∩ L` whose
 place a membership query could not decide, see [`undecided_points`](@ref); they
 are not witness points and do not count towards the degree. `undecided_queries`
 counts the points of this slice that a hypersurface query could not place, see
-[`undecided_queries`](@ref).
+[`undecided_queries`](@ref). `lost_paths` counts the paths towards witness points
+that failed, see [`nlost_paths`](@ref), and `monodromy_stopped` records that the
+monodromy run that filled the set stopped short of success; both enter its
+[`return_code`](@ref).
 """
 struct WitnessSet{S <: System} <: AbstractResult
     F::S
@@ -37,6 +62,8 @@ struct WitnessSet{S <: System} <: AbstractResult
     irreducibility::Irreducibility.T
     undecided::Vector{Vector{ComplexF64}}
     undecided_queries::Int
+    lost_paths::Int
+    monodromy_stopped::Bool
 end
 
 function WitnessSet(
@@ -47,6 +74,8 @@ function WitnessSet(
         irreducibility::Irreducibility.T = Irreducibility.UNKNOWN,
         undecided::Vector{Vector{ComplexF64}} = Vector{ComplexF64}[],
         undecided_queries::Int = 0,
+        lost_paths::Int = 0,
+        monodromy_stopped::Bool = false,
     )
     nparameters(F) == 0 || throw(
         ArgumentError(
@@ -57,7 +86,7 @@ function WitnessSet(
     )
     return WitnessSet(
         F, convert(LinearSubspace{ComplexF64}, L), R, geometry, irreducibility,
-        undecided, undecided_queries,
+        undecided, undecided_queries, lost_paths, monodromy_stopped,
     )
 end
 
@@ -135,12 +164,37 @@ miss up to that many witness points.
 """
 undecided_queries(W::WitnessSet)::Int = W.undecided_queries
 
+"""
+    nlost_paths(W::WitnessSet) -> Int
+
+How many paths towards witness points of `W` failed: the u-homotopy paths of
+[`Regeneration`](@ref) or [`Intersection`](@ref) that failed before reaching the
+endgame, and the points that did not arrive when `W` was moved to a new subspace. A positive count means `W` may miss up to that many witness points.
+"""
+nlost_paths(W::WitnessSet)::Int = W.lost_paths
+
+"""
+    return_code(W::WitnessSet) -> WitnessSetCode.T
+
+The [`WitnessSetCode`](@ref) that says whether the computation of `W` knows it may
+have missed witness points, and why.
+"""
+function return_code(W::WitnessSet)::WitnessSetCode.T
+    W.monodromy_stopped && return WitnessSetCode.MONODROMY_STOPPED
+    W.lost_paths > 0 && return WitnessSetCode.PATHS_LOST
+    W.undecided_queries > 0 && return WitnessSetCode.UNDECIDED_QUERIES
+    return WitnessSetCode.SUCCESS
+end
+
 function Base.show(io::IO, W::WitnessSet)
     print(io, "Witness set for dimension $(dim(W)) of degree $(degree(W))")
     u = length(W.undecided)
     u > 0 && print(io, " and $u undecided point(s)")
     q = W.undecided_queries
     q > 0 && print(io, ", $q undecided hypersurface quer$(q == 1 ? "y" : "ies")")
+    l = W.lost_paths
+    l > 0 && print(io, ", $l lost path(s)")
+    W.monodromy_stopped && print(io, ", monodromy stopped before its trace test passed")
     return
 end
 
@@ -179,7 +233,8 @@ or [`Polyhedral`](@ref). With a [`Monodromy`](@ref) solver the witness points ar
 found by tracking loops of subspaces from one point of the component, which
 avoids the paths of a full solve. This needs `dim` or `codim`, since the rank
 only bounds the dimension. The loops stop on a trace test, and a run that ends
-without passing it warns that the witness set may be incomplete;
+without passing it warns that the witness set may be incomplete and returns it
+with [`return_code`](@ref) `WitnessSetCode.MONODROMY_STOPPED`;
 [`trace_test`](@ref) checks a witness set afterwards.
 
 ## Options
@@ -351,7 +406,8 @@ Compute a [`WitnessSet`](@ref) for `F` and the given (affine) linear subspace `L
 
 Move the witness set `W` to the new linear subspace `L`. A point whose path
 fails, ends singular or ends on the endpoint of another path is lost; the moved
-set keeps one copy of a shared endpoint and a warning counts the lost points.
+set keeps one copy of a shared endpoint, adds the lost points to its
+[`nlost_paths`](@ref) and a warning counts them.
 The [`undecided_points`](@ref) move along, and a second warning counts those lost.
 
 `F` may be any system input [`solve`](@ref) takes, and must be parameter-free;
@@ -421,7 +477,10 @@ function solve(
         "Monodromy stopped with $(return_code(result)) before the trace test " *
             "passed: the witness set may be incomplete."
     )
-    return WitnessSet(as_system(G), L, solutions(result))
+    return WitnessSet(
+        as_system(G), L, solutions(result);
+        monodromy_stopped = return_code(result) != MonodromyCode.SUCCESS,
+    )
 end
 
 function solve(
@@ -490,7 +549,8 @@ function solve(
     return WitnessSet(
         W.F, convert(LinearSubspace{ComplexF64}, L), R;
         geometry = is_linear(L) ? W.geometry : Geometry.AFFINE, undecided = U,
-        undecided_queries = W.undecided_queries,
+        undecided_queries = W.undecided_queries, lost_paths = W.lost_paths + lost,
+        monodromy_stopped = W.monodromy_stopped,
     )
 end
 
@@ -611,6 +671,5 @@ function trace_test(
     s₋₁ = sum(R₋₁)
 
     M = [reshape(s₋₁, :, 1) reshape(s₀, :, 1) reshape(s₁, :, 1); ones(ComplexF64, 1, 3)]
-    singvals = LA.svdvals(M)
-    return TraceTestResult(TraceTestCode.CONCLUSIVE, singvals[3] / singvals[1])
+    return TraceTestResult(TraceTestCode.CONCLUSIVE, trace_colinearity(M))
 end
