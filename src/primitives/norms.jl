@@ -112,8 +112,8 @@ Base.length(w::WeightedNorm) = length(w.weights)
     return sqrt(dmax)
 end
 
-@noinline throw_length_mismatch(n::Integer, m::Integer) =
-    throw(DimensionMismatch("expected length $n, got length $m"))
+@noinline throw_length_mismatch(n::Int, m::Int) =
+    throw(DimensionMismatch(lazy"expected length $n, got length $m"))
 
 """
     inf_norm(x::AbstractVector)

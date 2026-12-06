@@ -112,8 +112,7 @@ function check_parameter_length(
     )::Nothing
     length(p) == length(H.start_p) || throw(
         ArgumentError(
-            "$which parameters have length $(length(p)), but the homotopy has " *
-                "$(length(H.start_p)) parameter(s).",
+            lazy"$which parameters have length $(length(p)), but the homotopy has $(length(H.start_p)) parameter(s).",
         ),
     )
     return nothing
