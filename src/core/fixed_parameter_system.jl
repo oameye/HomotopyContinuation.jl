@@ -94,18 +94,12 @@ Base.size(F::FixedParameterSystem)::Tuple{Int, Int} = size(F.system)
 # Conservative: binding values can only create homogeneity, never destroy it.
 is_homogeneous(F::FixedParameterSystem)::Bool = is_homogeneous(F.system)
 
-"""
-    CloneableSystem
-
-Input a solve route can clone a fresh parameter-free `SystemEvaluator` from.
-"""
 const CloneableSystem = Union{System, CompositionSystem, FixedParameterSystem}
 
 bound_evaluator(
     inner::SystemEvaluator, p::AbstractVector{<:Number},
 )::SystemEvaluator = SystemEvaluator(BoundParameterSystem(inner, p))
 
-# `F(x; p)` with `p` frozen, as a parameter-free `AbstractSystem`.
 struct BoundParameterSystem <: AbstractSystem
     system::SystemEvaluator
     p::FSVec{ComplexF64}

@@ -1,14 +1,6 @@
-## SlicedSystem: `[F(x); A x − b]` (plus an optional affine chart row) built by
-## wrapping an existing `SystemEvaluator` instead of rebuilding polynomials.
-#
-# The linear rows are evaluated in a plain loop, their Jacobian rows are `A`, and
-# their order-K Taylor coefficient is `A x_K`, NOT zero (see
-# `sliced_taylor_rows!`). `A` is stored transposed so the inner loop runs over the
-# contiguous index.
-
+# `A` is stored transposed so the inner loop runs over the contiguous index.
 struct SlicedSystem <: AbstractSystem
     system::SystemEvaluator
-    # transpose of the k × n matrix A of the extrinsic description
     Aᵗ::FSMat{ComplexF64}
     b::FSVec{ComplexF64}
     # empty unless the problem is projective
@@ -38,8 +30,6 @@ function SlicedSystem(
     )
 end
 
-# Canonical wrap: all consumers go through this so evaluator construction cannot
-# drift between call sites.
 sliced_evaluator(
     inner::SystemEvaluator, L::LinearSubspace, chart::Vector{ComplexF64},
 )::SystemEvaluator = SystemEvaluator(SlicedSystem(inner, L, chart))
@@ -57,8 +47,7 @@ end
 
 nparameters(S::SlicedSystem)::Int = nparameters(S.system)
 
-# `A x − b` into the rows after the wrapped system's, then the chart row. The
-# accumulator follows the input precision; only the store rounds.
+# The accumulator follows the input precision; only the store rounds.
 @inline function sliced_rows!(
         u::FSVec{U}, S::SlicedSystem, x::FSVec{X}, m::Int,
     )::Nothing where {U <: Complex, X <: Complex}
@@ -88,8 +77,6 @@ function evaluate_and_jacobian!(
         u::FSVec{ComplexF64}, U::FSMat{ComplexF64}, S::SlicedSystem,
         x::FSVec{ComplexF64}, p::FSVec{ComplexF64},
     )::Nothing
-    # The interpreter writes only the wrapped system's rows; the linear rows and
-    # the chart row are written afterwards.
     evaluate_and_jacobian!(u, U, S.system, x, p)
     m = size(S.system)[1]
     sliced_rows!(u, S, x, m)
@@ -106,11 +93,9 @@ function evaluate_and_jacobian!(
     return nothing
 end
 
-# The appended rows are affine forms, so the order-K coefficient of
-# `A x(t) − b` is `A x_K`: only the highest-order coefficient of `x` contributes.
-# It is zero exactly when the caller zeroed that row (the predictor does), but a
-# straight-line homotopy also asks for the order-(K-1) coefficient with a
-# nonzero top row, and dropping the term there costs prediction accuracy.
+# The order-K coefficient of `A x(t) − b` is `A x_K`, not zero: a straight-line
+# homotopy asks for the order-(K-1) coefficient with a nonzero top row, and
+# dropping the term there costs prediction accuracy.
 @inline function sliced_taylor_rows!(
         u::FSVec{ComplexF64}, S::SlicedSystem, tx::TaylorVector{N, ComplexF64},
         ::Val{K},

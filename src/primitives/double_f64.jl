@@ -1,28 +1,14 @@
-# DoubleF64: extended-precision arithmetic using error-free transformations.
 # The transcendental surface is limited to what the tape can execute: `exp`,
 # `log`, `sin`, `cos`, `sincos`, `tan`, `asin`, `acos`, `atan`, `sinh`, `cosh`
 # and `tanh`.
 
-# ---------------------------------------------------------------------------
-# Error-free transformations
-# ---------------------------------------------------------------------------
-
-"""
-    quick_two_sum(a, b)
-
-Computes `s = fl(a+b)` and `e = err(a+b)`. Assumes `|a| ≥ |b|`.
-"""
+# Requires |a| ≥ |b|.
 @inline function quick_two_sum(a::Float64, b::Float64)
     s = a + b
     e = b - (s - a)
     return s, e
 end
 
-"""
-    two_sum(a, b)
-
-Computes `s = fl(a+b)` and `e = err(a+b)`.
-"""
 @inline function two_sum(a::Float64, b::Float64)
     s = a + b
     v = s - a
@@ -30,11 +16,6 @@ Computes `s = fl(a+b)` and `e = err(a+b)`.
     return s, e
 end
 
-"""
-    two_diff(a, b)
-
-Computes `s = fl(a-b)` and `e = err(a-b)`.
-"""
 @inline function two_diff(a::Float64, b::Float64)
     s = a - b
     v = s - a
@@ -42,31 +23,17 @@ Computes `s = fl(a-b)` and `e = err(a-b)`.
     return s, e
 end
 
-"""
-    two_prod(a, b)
-
-Computes `s = fl(a*b)` and `e = err(a*b)`.
-"""
 @inline function two_prod(a::Float64, b::Float64)
     p = a * b
     e = fma(a, b, -p)
     return p, e
 end
 
-"""
-    two_square(a)
-
-Computes `s = fl(a*a)` and `e = err(a*a)`. Faster than [`two_prod(a, a)`](@ref).
-"""
 @inline function two_square(a::Float64)
     p = a * a
     e = fma(a, a, -p)
     return p, e
 end
-
-# ---------------------------------------------------------------------------
-# DoubleF64 type
-# ---------------------------------------------------------------------------
 
 """
     DoubleF64 <: AbstractFloat
@@ -86,10 +53,6 @@ end
 `Complex{DoubleF64}`, a complex number with double-double real and imaginary parts.
 """
 const ComplexDF64 = Complex{DoubleF64}
-
-# ---------------------------------------------------------------------------
-# Constructors
-# ---------------------------------------------------------------------------
 
 DoubleF64(x::DoubleF64) = DoubleF64(x.hi, x.lo)
 
@@ -158,16 +121,8 @@ exact_comparand(x::Union{Integer, Rational}) = Rational{BigInt}(x)
 exact_comparand(x::AbstractIrrational) = big(x)
 exact_comparand(x::Real) = x
 
-# ---------------------------------------------------------------------------
-# Accessors
-# ---------------------------------------------------------------------------
-
 hi(x::DoubleF64) = x.hi
 lo(x::DoubleF64) = x.lo
-
-# ---------------------------------------------------------------------------
-# Special values
-# ---------------------------------------------------------------------------
 
 Base.zero(::DoubleF64) = DoubleF64(0.0, 0.0)
 Base.zero(::Type{DoubleF64}) = DoubleF64(0.0, 0.0)
@@ -175,35 +130,15 @@ Base.zero(::Type{DoubleF64}) = DoubleF64(0.0, 0.0)
 Base.one(::DoubleF64) = DoubleF64(1.0, 0.0)
 Base.one(::Type{DoubleF64}) = DoubleF64(1.0, 0.0)
 
-# ---------------------------------------------------------------------------
-# Conversions
-# ---------------------------------------------------------------------------
-
-# Conversion design:
-#
-# - Conversions *to* `DoubleF64` are cheap and safe to define broadly because
-#   the target type is fixed. Those methods are important for generic
-#   `promote`/mixed arithmetic with ordinary Julia numbers.
-# - Conversions *from* `DoubleF64` are intentionally kept on concrete
-#   constructors such as `Float64(x)` and `Int64(x)`, rather than broad
-#   `convert(::Type{T}, ::DoubleF64) where T <: Number` methods. The broad form
-#   supersedes Base's generic number-conversion methods and triggers a large
-#   invalidation cascade.
-#   Measured with SnoopCompile on a minimal reproduction, the broad method
-#   shape causes 419 unique invalidations; the narrowed shape used here causes 15.
-# - We still provide the practical interop surface used by the package and by
-#   generic Julia code: common signed/unsigned integer targets, common float
-#   targets, and abstract `Integer`/`Signed`/`Unsigned` entry points.
-
-# Concrete result-type constructors preserve the expected user-facing behavior
-# without overriding Base's generic conversion fallback for every numeric type.
+# Conversions from `DoubleF64` stay on concrete constructors. A broad
+# `convert(::Type{T}, ::DoubleF64) where T <: Number` supersedes Base's generic
+# number conversions: SnoopCompile measured 419 unique invalidations for that
+# shape against 15 for this one.
 Base.Float64(a::DoubleF64) = a.hi
 Base.Float32(a::DoubleF64) = Float32(a.hi)
 Base.Float16(a::DoubleF64) = Float16(a.hi)
 Base.BigFloat(a::DoubleF64) = big(a.hi) + big(a.lo)
 
-# Integer-valued targets stay on constructors for the same reason: broad
-# `convert(::Type{T}, ::DoubleF64)` definitions are the main invalidation trap.
 Base.Int8(a::DoubleF64) = Int8(a.hi)
 Base.Int16(a::DoubleF64) = Int16(a.hi)
 Base.Int64(a::DoubleF64) = Int64(a.hi)
@@ -220,25 +155,17 @@ Base.Signed(a::DoubleF64) = Int64(a)
 Base.Unsigned(a::DoubleF64) = UInt64(a)
 
 # Broad conversions into `DoubleF64` are safe because the target type is fixed.
-# This is what keeps `promote` and mixed arithmetic ergonomic with ordinary
-# integers and floats.
 Base.convert(::Type{DoubleF64}, x::DoubleF64) = x
 Base.convert(::Type{DoubleF64}, x::AbstractFloat) = DoubleF64(x)
 Base.convert(::Type{DoubleF64}, x::Irrational) = DoubleF64(x)
 Base.convert(::Type{DoubleF64}, x::Integer) = DoubleF64(x)
 
-# The promotion rules follow the same split: ordinary integers/floats promote to
-# `DoubleF64`, while `BigInt`/`BigFloat` stay in the BigFloat tower.
 Base.promote_rule(::Type{DoubleF64}, ::Type{<:Integer}) = DoubleF64
 Base.promote_rule(::Type{DoubleF64}, ::Type{BigInt}) = BigFloat
 Base.promote_rule(::Type{DoubleF64}, ::Type{BigFloat}) = BigFloat
 Base.promote_rule(::Type{DoubleF64}, ::Type{<:AbstractFloat}) = DoubleF64
 
 Base.big(x::DoubleF64) = big(x.hi) + big(x.lo)
-
-# ---------------------------------------------------------------------------
-# Constants
-# ---------------------------------------------------------------------------
 
 const double_2pi = DoubleF64(2 * BigFloat(Base.pi))
 const double_pi = DoubleF64(BigFloat(Base.pi))
@@ -261,15 +188,6 @@ function Base.nextfloat(x::DoubleF64)
 end
 Base.prevfloat(x::DoubleF64) = -nextfloat(-x)
 
-# ---------------------------------------------------------------------------
-# Addition
-# ---------------------------------------------------------------------------
-
-"""
-    wide_add(a::Float64, b::Float64)
-
-Add two `Float64`s with `DoubleF64` precision.
-"""
 @inline function wide_add(a::Float64, b::Float64)
     hi, lo = two_sum(a, b)
     return DoubleF64(hi, lo)
@@ -295,10 +213,6 @@ Base.:+(a::DoubleF64, b::Bool) = a + float(b)
     return DoubleF64(hi, lo)
 end
 
-# ---------------------------------------------------------------------------
-# Subtraction
-# ---------------------------------------------------------------------------
-
 @inline function Base.:-(a::DoubleF64, b::Float64)
     hi, lo = two_diff(a.hi, b)
     lo += a.lo
@@ -323,10 +237,6 @@ end
 
 Base.:-(a::DoubleF64) = DoubleF64(-a.hi, -a.lo)
 
-# ---------------------------------------------------------------------------
-# Multiplication
-# ---------------------------------------------------------------------------
-
 @inline function Base.:*(a::DoubleF64, b::Float64)
     p1, p2 = two_prod(a.hi, b)
     p2 += a.lo * b
@@ -347,34 +257,24 @@ Base.:*(a::DoubleF64, b::Integer) = a * float(b)
     return DoubleF64(p1, p2)
 end
 
-# ---------------------------------------------------------------------------
-# Division
-# ---------------------------------------------------------------------------
-
 @inline function Base.:/(a::DoubleF64, b::Float64)
     q1 = a.hi / b
-    # Compute this - q1 * d
     p1, p2 = two_prod(q1, b)
     s, e = two_diff(a.hi, p1)
     e += a.lo
     e -= p2
-    # get next approximation
     q2 = (s + e) / b
-    # renormalize
     hi, lo = quick_two_sum(q1, q2)
     return DoubleF64(hi, lo)
 end
 
 @inline function Base.:/(a::DoubleF64, b::DoubleF64)
-    q1 = a.hi / b.hi  # approximate quotient
-    # compute this - q1 * dd
+    q1 = a.hi / b.hi
     r = b * q1
     s1, s2 = two_diff(a.hi, r.hi)
     s2 -= r.lo
     s2 += a.lo
-    # get next approximation
     q2 = (s1 + s2) / b.hi
-    # renormalize
     hi, lo = quick_two_sum(q1, q2)
     return DoubleF64(hi, lo)
 end
@@ -384,10 +284,6 @@ Base.:/(a::Integer, b::DoubleF64) = float(a) / b
 Base.:/(a::DoubleF64, b::Integer) = a / float(b)
 
 Base.inv(a::DoubleF64) = 1.0 / a
-
-# ---------------------------------------------------------------------------
-# Remainder, mod, divrem
-# ---------------------------------------------------------------------------
 
 # Base defines `rem(x, y, ::RoundingMode{M})` for each mode `M` listed, so each
 # needs its own method here to stay unambiguous.
@@ -410,15 +306,6 @@ function Base.mod(x::DoubleF64, y::DoubleF64)
     return (x - y * n)
 end
 
-# ---------------------------------------------------------------------------
-# Powers and square root
-# ---------------------------------------------------------------------------
-
-"""
-    square(x::DoubleF64)
-
-Compute `x * x` more efficiently than the generic product of two `DoubleF64`s.
-"""
 @inline function square(a::DoubleF64)
     p1, p2 = two_square(a.hi)
     p2 += 2.0 * a.hi * a.lo
@@ -429,11 +316,6 @@ end
 
 square(a::Float64) = wide_square(a)
 
-"""
-    wide_square(x::Float64)
-
-Convert `x` to a `DoubleF64` and compute `x*x`.
-"""
 @inline function wide_square(a::Float64)
     hi, lo = two_square(a)
     return DoubleF64(hi, lo)
@@ -492,10 +374,6 @@ Base.:^(a::DoubleF64, p::Integer) = power_by_squaring(a, p)
     return wide_add(ax, (a - square(ax)).hi * (x * 0.5))
 end
 
-# ---------------------------------------------------------------------------
-# Comparison and equality
-# ---------------------------------------------------------------------------
-
 # A finite `hi` stands for `hi + lo` and an infinite `hi` for itself, whatever
 # `lo` holds. A finite `hi` with a non-finite `lo` is NaN. Normalized limbs
 # satisfy |lo| ≤ ulp(hi)/2, so the pair returned here orders values
@@ -552,10 +430,6 @@ function Base.hash(a::DoubleF64, h::UInt)
     return hash(big(hi) + big(lo), h)
 end
 
-# ---------------------------------------------------------------------------
-# Predicates and special value queries
-# ---------------------------------------------------------------------------
-
 Base.iszero(a::DoubleF64) = a.hi == 0.0
 Base.isone(a::DoubleF64) = a.hi == 1.0 && a.lo == 0.0
 Base.abs(a::DoubleF64) = signbit(a.hi) ? -a : a
@@ -572,13 +446,9 @@ Base.isnan(a::DoubleF64) = isnan(a.hi) | (isfinite(a.hi) & !isfinite(a.lo))
 Base.isinf(a::DoubleF64) = isinf(a.hi)
 Base.isfinite(a::DoubleF64) = isfinite(a.hi) & isfinite(a.lo)
 
-# ---------------------------------------------------------------------------
-# Rounding
-# ---------------------------------------------------------------------------
-
 # Disambiguate specific RoundingModes that Base defines methods for on AbstractFloat
-Base.round(a::DoubleF64, ::RoundingMode{:NearestTiesAway}) = round(a, RoundNearest) # fallback
-Base.round(a::DoubleF64, ::RoundingMode{:NearestTiesUp}) = round(a, RoundNearest) # fallback
+Base.round(a::DoubleF64, ::RoundingMode{:NearestTiesAway}) = round(a, RoundNearest)
+Base.round(a::DoubleF64, ::RoundingMode{:NearestTiesUp}) = round(a, RoundNearest)
 Base.round(a::DoubleF64, ::RoundingMode{:FromZero}) =
     a >= zero(a) ? floor(a + DoubleF64(0.5)) : ceil(a - DoubleF64(0.5))
 
@@ -587,12 +457,10 @@ Base.round(a::DoubleF64, ::RoundingMode{:FromZero}) =
     lo = 0.0
 
     if hi == a.hi
-        # High word is an integer already. Round the low word.
         lo = round(a.lo, r)
-        # Renormalize. This is needed if hi = some integer, lo = 1/2.
+        # Renormalization is needed when `hi` is an integer and `lo = 1/2`.
         hi, lo = quick_two_sum(hi, lo)
     else
-        # High word is not an integer.
         if abs(hi - a.hi) == 0.5 && a.lo < 0.0
             # There is a tie in the high word; consult the low word to break it.
             hi -= 1.0
@@ -653,10 +521,6 @@ trunc_int64(a::DoubleF64)::Int64 = a.hi >= 0.0 ? floor_int64(a) : ceil_int64(a)
 Base.trunc(::Type{Int64}, a::DoubleF64)::Int64 = trunc_int64(a)
 Base.isinteger(x::DoubleF64)::Bool = iszero(x - trunc(x))
 
-# ---------------------------------------------------------------------------
-# Decompose, ldexp, mul_pwr2
-# ---------------------------------------------------------------------------
-
 # Base orders `Rational`s against `AbstractFloat`s through `decompose`. The exponent
 # gap between the limbs is unbounded, so the exact numerator is a `BigInt`.
 function Base.decompose(a::DoubleF64)::Tuple{BigInt, Int, Int}
@@ -675,18 +539,9 @@ function Base.ldexp(a::DoubleF64, exp::Int)
     return DoubleF64(hi, ldexp(a.lo, exp))
 end
 
-"""
-    mul_pwr2(a::DoubleF64, b::Float64)
-
-`a * b` where `b` is a power of 2. Exact when `b` is a power of 2.
-"""
+# Exact when `b` is a power of 2.
 mul_pwr2(a::DoubleF64, b::Float64) = DoubleF64(a.hi * b, a.lo * b)
 
-# ---------------------------------------------------------------------------
-# Transcendental functions
-# ---------------------------------------------------------------------------
-
-# 1/n! for n = 1, …, 32, accurate to double-double precision.
 const INV_FACTORIAL = ntuple(
     n -> DoubleF64(one(BigFloat) / BigFloat(factorial(big(n)))), 32,
 )
@@ -696,13 +551,9 @@ const LOG2_F64 = 0.6931471805599453
 const EXP_MAX = 709.79
 const EXP_MIN = -745.2
 
-"""
-    exp(a::DoubleF64)
-
-`m` is chosen so that `a - m·log 2` lies in `[-log2/2, log2/2]`; that remainder is
-scaled down by 2⁹ so the Taylor series converges in a handful of terms, then the
-result is squared back up nine times.
-"""
+# `m` is chosen so that `a - m·log 2` lies in `[-log2/2, log2/2]`; that remainder is
+# scaled down by 2⁹ so the Taylor series converges in a handful of terms, then the
+# result is squared back up nine times.
 function Base.exp(a::DoubleF64)::DoubleF64
     isnan(a) && return double_nan
     a.hi >= EXP_MAX && return double_inf
@@ -767,14 +618,13 @@ function Base.sincos(a::DoubleF64)::Tuple{DoubleF64, DoubleF64}
         )
     end
 
-    # Reduce to [-π, π], then to [-π/4, π/4] plus a quadrant index.
     t = a - double_2pi * round(a / double_2pi)
-    q = round(t / double_pi2)
-    t = t - double_pi2 * q
+    quadrant = round(t / double_pi2)
+    t = t - double_pi2 * quadrant
     s = sin_taylor(t)
     c = cos_taylor(t)
 
-    j = mod(Int(trunc_int64(q)), 4)
+    j = mod(Int(trunc_int64(quadrant)), 4)
     j == 0 && return (s, c)
     j == 1 && return (c, -s)
     j == 2 && return (-s, -c)
@@ -841,12 +691,8 @@ function Base.tanh(a::DoubleF64)::DoubleF64
     return s / sqrt(one(DoubleF64) + square(s))
 end
 
-"""
-    log(a::DoubleF64)
-
-One Newton step on `exp` from a `Float64` seed, which doubles the ~53 correct bits
-to the full double-double width.
-"""
+# One Newton step on `exp` from a `Float64` seed doubles the ~53 correct bits to
+# the full double-double width.
 function Base.log(a::DoubleF64)::DoubleF64
     isnan(a) && return double_nan
     isone(a) && return zero(DoubleF64)
@@ -866,12 +712,8 @@ function Base.log(a::DoubleF64)::DoubleF64
     return x + double_log2 * k
 end
 
-"""
-    atan(y::DoubleF64, x::DoubleF64)
-
-One Newton step on whichever of `sin` or `cos` has the larger derivative at the
-`Float64` seed angle, which doubles its ~53 correct bits.
-"""
+# One Newton step on whichever of `sin` or `cos` has the larger derivative at the
+# `Float64` seed angle doubles its ~53 correct bits.
 function Base.atan(y::DoubleF64, x::DoubleF64)::DoubleF64
     (isnan(x) || isnan(y)) && return double_nan
     if isinf(x) || isinf(y)
@@ -933,10 +775,6 @@ function Base.acos(a::DoubleF64)::DoubleF64
     return atan(sqrt(one(DoubleF64) - square(a)), a)
 end
 
-# ---------------------------------------------------------------------------
-# ComplexDF64 transcendental functions
-# ---------------------------------------------------------------------------
-#
 # Base's generic complex `exp`, `sqrt`, `sin`, `cos`, `sinh` and `cosh` already work
 # over `DoubleF64`. These route through `log1p`, `asinh` and `typemax` instead,
 # whose thresholds are tuned to `Float64`.
@@ -993,10 +831,6 @@ function Base.acos(z::ComplexDF64)::ComplexDF64
     w = log(ComplexDF64(real(z) - imag(r), imag(z) + real(r)))
     return ComplexDF64(imag(w), -real(w))
 end
-
-# ---------------------------------------------------------------------------
-# Display
-# ---------------------------------------------------------------------------
 
 function Base.show(io::IO, x::DoubleF64)
     return Printf.@printf io "%.32g" big(x)

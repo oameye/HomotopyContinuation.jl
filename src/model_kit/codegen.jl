@@ -1,8 +1,5 @@
-## Code generation: InstructionSequence → Julia Expr for RuntimeGeneratedFunctions
-#
-# Converts tape-based instructions into straight-line Julia code.
 # Constants become literals, variables become x[i], intermediates become τₖ.
-# No tape vector needed — LLVM optimizes across the entire function.
+# No tape vector is needed, so LLVM optimizes across the entire function.
 
 function op_globalref(op::OpType.T)::GlobalRef
     return GlobalRef(parentmodule(OpType), op_call(op))
@@ -26,7 +23,7 @@ function build_tape_symbol_map(seq::InstructionSequence)::Dict{Int32, Any}
     return tape_sym
 end
 
-# Shared preamble for Taylor tape symbol maps: constants → TTS locals, variables → TTS locals
+# Inputs are bound to locals once, which avoids repeated TaylorVector indexing.
 function taylor_preamble!(
         tape_sym::Dict{Int32, Any},
         preamble::Vector{Any},
@@ -47,7 +44,6 @@ function taylor_preamble!(
     return nothing
 end
 
-# Scalar parameters: promote to order-0 TTS
 function build_taylor_tape_symbol_map(
         seq::InstructionSequence, ::Val{K},
     )::Tuple{Dict{Int32, Any}, Vector{Any}} where {K}
@@ -63,7 +59,6 @@ function build_taylor_tape_symbol_map(
     return tape_sym, preamble
 end
 
-# TaylorVector parameters: load full TTS from TaylorVector
 function build_taylor_param_tape_symbol_map(
         seq::InstructionSequence, ::Val{K},
     )::Tuple{Dict{Int32, Any}, Vector{Any}} where {K}
@@ -102,7 +97,6 @@ function emit_instruction_body!(
     return nothing
 end
 
-# Shared tail for Taylor expr generators: extract order-K coefficients into u
 function taylor_extract_output!(
         body::Vector{Any},
         tape_sym::Dict{Int32, Any},
@@ -120,15 +114,6 @@ function taylor_extract_output!(
     return nothing
 end
 
-"""
-    instruction_sequence_to_taylor_expr(seq, Val(K)) -> Expr
-
-Generate `(u, tx, p) -> nothing` as straight-line Taylor code for order K.
-`p` is a scalar parameter vector; parameters are promoted to order-0 TTS.
-
-All inputs are pre-bound to local variables in the preamble to avoid
-repeated TaylorVector indexing.
-"""
 function instruction_sequence_to_taylor_expr(
         seq::InstructionSequence, ::Val{K},
     )::Expr where {K}
@@ -144,13 +129,6 @@ function instruction_sequence_to_taylor_expr(
     )
 end
 
-"""
-    instruction_sequence_to_taylor_param_expr(seq, Val(K)) -> Expr
-
-Generate `(u, tx, tp) -> nothing` as straight-line Taylor code for order K.
-`tp` is a `TaylorVector{K+1}` carrying full Taylor series for parameters.
-This is the production path used by CoefficientHomotopy and ToricHomotopy.
-"""
 function instruction_sequence_to_taylor_param_expr(
         seq::InstructionSequence, ::Val{K},
     )::Expr where {K}
@@ -166,11 +144,6 @@ function instruction_sequence_to_taylor_param_expr(
     )
 end
 
-"""
-    instruction_sequence_to_eval_expr(seq::InstructionSequence) -> Expr
-
-Generate `(u, x, p) -> nothing` as straight-line Julia code.
-"""
 function instruction_sequence_to_eval_expr(seq::InstructionSequence)::Expr
     tape_sym = build_tape_symbol_map(seq)
     body = Any[]
@@ -192,11 +165,6 @@ function instruction_sequence_to_eval_expr(seq::InstructionSequence)::Expr
     )
 end
 
-"""
-    instruction_sequence_to_jac_expr(seq::InstructionSequence) -> Expr
-
-Generate `(u, U, x, p) -> nothing` for simultaneous eval + Jacobian.
-"""
 function instruction_sequence_to_jac_expr(seq::InstructionSequence)::Expr
     tape_sym = build_tape_symbol_map(seq)
     body = Any[]
@@ -204,7 +172,6 @@ function instruction_sequence_to_jac_expr(seq::InstructionSequence)::Expr
 
     ref(k::Int32) = tape_sym[k]
 
-    # Extract Jacobian
     if !seq.all_U_assigned
         push!(body, :(fill!(U, zero(eltype(U)))))
     end
@@ -214,7 +181,6 @@ function instruction_sequence_to_jac_expr(seq::InstructionSequence)::Expr
         push!(body, :(U[$row, $col] = $(ref(Int32(k)))))
     end
 
-    # Extract u
     if !seq.all_u_assigned
         push!(body, :(fill!(u, zero(eltype(u)))))
     end
@@ -230,8 +196,6 @@ function instruction_sequence_to_jac_expr(seq::InstructionSequence)::Expr
     )
 end
 
-## ── Compiled kernels ────────────────────────────────────────────────────────
-#
 # A generated kernel captures no tape, so `lower` builds it once and every
 # evaluator of the system shares it.
 

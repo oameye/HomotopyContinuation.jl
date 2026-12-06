@@ -1,4 +1,3 @@
-## FunctionWrapper type aliases for HomotopyEvaluator
 const HomEvalFW = FunctionWrapper{
     Nothing, Tuple{
         FSVec{ComplexF64}, FSVec{ComplexF64}, ComplexF64,
@@ -42,13 +41,8 @@ const HomGetSolFW = FunctionWrapper{
 }
 const HomParamsFW = FunctionWrapper{Nothing, Tuple{FSVec{ComplexF64}}}
 
-"""
-    HomotopyEvaluator
-
-Concrete, monomorphic wrapper around any `AbstractHomotopy`. Uses `FunctionWrapper`
-closures to erase the homotopy type — the tracker never sees the original homotopy type,
-eliminating runtime dispatch on hot paths.
-"""
+# Erases the homotopy type behind `FunctionWrapper`s so the tracker is compiled
+# once and never dispatches on a user homotopy type.
 struct HomotopyEvaluator
     _evaluate!::HomEvalFW
     _evaluate_df64!::HomEvalDF64FW
@@ -62,8 +56,6 @@ struct HomotopyEvaluator
     _target_parameters!::HomParamsFW
     _size::Tuple{Int, Int}
 end
-
-## Dispatch methods — forward to FW closures
 
 Base.size(H::HomotopyEvaluator) = H._size
 

@@ -1,4 +1,3 @@
-## FunctionWrapper type aliases for SystemEvaluator
 const SysEvalFW = FunctionWrapper{
     Nothing, Tuple{
         FSVec{ComplexF64}, FSVec{ComplexF64}, FSVec{ComplexF64},
@@ -9,9 +8,9 @@ const SysEvalDF64FW = FunctionWrapper{
         FSVec{ComplexF64}, FSVec{ComplexDF64}, FSVec{ComplexF64},
     },
 }
-# DF64 output variant: consumers that combine several system evaluations
-# (homotopy mixing, randomization fold) need the unrounded residual, since the
-# cancellation between the combined terms is exactly what DF64 is there for.
+# Consumers that combine several system evaluations (homotopy mixing,
+# randomization fold) need the unrounded residual, since the cancellation
+# between the combined terms is exactly what DF64 is there for.
 const SysEvalDF64OutFW = FunctionWrapper{
     Nothing, Tuple{
         FSVec{ComplexDF64}, FSVec{ComplexDF64}, FSVec{ComplexF64},
@@ -38,7 +37,6 @@ const SysTaylor3FW = FunctionWrapper{
         FSVec{ComplexF64}, TaylorVector{4, ComplexF64}, FSVec{ComplexF64},
     },
 }
-# Taylor with TaylorVector parameters (Cauchy product convolution for parametric homotopies)
 const SysTaylor1ParamFW = FunctionWrapper{
     Nothing, Tuple{
         FSVec{ComplexF64}, TaylorVector{2, ComplexF64}, TaylorVector{2, ComplexF64},
@@ -61,13 +59,7 @@ const SysTaylor3ParamFW = FunctionWrapper{
 # A type-erased box costs one dynamic call per clone, which is once per task.
 const SystemFactory = Base.RefValue{Any}
 
-"""
-    SystemEvaluator
-
-Concrete, monomorphic wrapper around any `AbstractSystem`. Uses `FunctionWrapper`
-closures to erase the system type — the tracker never sees the original system type,
-eliminating runtime dispatch on hot paths.
-"""
+# Erases the system type so the tracker never dispatches on it at runtime.
 struct SystemEvaluator
     _evaluate!::SysEvalFW
     _evaluate_df64!::SysEvalDF64FW
@@ -84,7 +76,6 @@ struct SystemEvaluator
     _clone::SystemFactory
 end
 
-# An evaluator equal to `S` with its own tapes, usable from another task.
 clone_system_evaluator(S::SystemEvaluator)::SystemEvaluator =
     (S._clone[])()::SystemEvaluator
 
@@ -98,8 +89,6 @@ struct EvaluatorCloner{F <: AbstractSystem}
 end
 
 (c::EvaluatorCloner)()::SystemEvaluator = SystemEvaluator(clone_system(c.system))
-
-## Dispatch methods — forward to FW closures
 
 Base.size(S::SystemEvaluator) = S._size
 nparameters(S::SystemEvaluator)::Int = S._nparameters
@@ -160,8 +149,6 @@ function taylor!(
     return nothing
 end
 
-## Dispatch: taylor! with TaylorVector parameters (Cauchy product convolution)
-
 function taylor!(
         u::FSVec{ComplexF64}, ::Val{1}, S::SystemEvaluator,
         tx::TaylorVector{2, ComplexF64}, tp::TaylorVector{2, ComplexF64},
@@ -185,8 +172,6 @@ function taylor!(
     S._taylor_3_param!(u, tx, tp)
     return nothing
 end
-
-## Constructor from AbstractSystem
 
 function SystemEvaluator(F::AbstractSystem)
     return SystemEvaluator(

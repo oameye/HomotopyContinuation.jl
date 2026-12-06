@@ -1,6 +1,3 @@
-## Allocating evaluation at the API boundary. The hot path is `evaluate!` /
-## `evaluate_and_jacobian!` on preallocated buffers.
-
 const EvaluableSystem = Union{SystemEvaluator, CloneableSystem, AbstractSystem}
 
 # A system holds no tapes, so each call evaluates on a fresh evaluator. A bare

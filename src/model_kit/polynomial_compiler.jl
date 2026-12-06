@@ -1,5 +1,3 @@
-## Monomial memoization for lowering supports straight to tape instructions
-
 struct MonomialKey
     data::Vector{Int32}
 end

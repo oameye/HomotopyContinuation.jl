@@ -1,25 +1,22 @@
-## ToricHomotopy: H(x,t) = F(x; p(t)) where p_j(t) = c_j * t^{w_j}
-#
-# Part of polyhedral homotopy — reverses toric degeneration from t=0 to t=1.
-# At t=0: only monomials with w=0 survive (the binomial face).
-# At t=1: all coefficients are active (full system).
+# H(x,t) = F(x; p(t)) with p_j(t) = c_j * t^{w_j}. At t=0 only monomials with
+# w=0 survive (the binomial face).
 
 struct ToricHomotopy <: AbstractHomotopy
     system::SystemEvaluator
-    system_coeffs::FSVec{ComplexF64}     # base coefficients c_j
-    weights::FSVec{Float64}              # w_j per coefficient
-    t_weights::FSVec{Float64}            # cached t^{w_j} for real t
-    coeffs::FSVec{ComplexF64}            # p₀ = c_j * t^{w_j} -- current values (mutated)
-    dt_coeffs::FSVec{ComplexF64}         # p₁ = w_j * c_j * t^{w_j-1} (mutated)
-    d2t_coeffs::FSVec{ComplexF64}        # p₂ = w(w-1)/2 * c_j * t^{w_j-2} (mutated)
-    d3t_coeffs::FSVec{ComplexF64}        # p₃ = w(w-1)(w-2)/6 * c_j * t^{w_j-3} (mutated)
+    system_coeffs::FSVec{ComplexF64}
+    weights::FSVec{Float64}
+    # t^{w_j}, valid only for real positive t
+    t_weights::FSVec{Float64}
+    coeffs::FSVec{ComplexF64}            # p₀ = c_j * t^{w_j}
+    dt_coeffs::FSVec{ComplexF64}         # p₁ = w_j * c_j * t^{w_j-1}
+    d2t_coeffs::FSVec{ComplexF64}        # p₂ = w(w-1)/2 * c_j * t^{w_j-2}
+    d3t_coeffs::FSVec{ComplexF64}        # p₃ = w(w-1)(w-2)/6 * c_j * t^{w_j-3}
     t_cache::Base.RefValue{ComplexF64}
-    dt_cache::Base.RefValue{ComplexF64}  # cached t for dt_coeffs
-    d2t_cache::Base.RefValue{ComplexF64} # cached t for d2t_coeffs
-    d3t_cache::Base.RefValue{ComplexF64} # cached t for d3t_coeffs
-    # Parameter TaylorVectors for Cauchy product convolution
-    tp2::TaylorVector{3, ComplexF64}     # [p₀, p₁, p₂] for Val(2)
-    tp3::TaylorVector{4, ComplexF64}     # [p₀, p₁, p₂, p₃] for Val(3)
+    dt_cache::Base.RefValue{ComplexF64}
+    d2t_cache::Base.RefValue{ComplexF64}
+    d3t_cache::Base.RefValue{ComplexF64}
+    tp2::TaylorVector{3, ComplexF64}
+    tp3::TaylorVector{4, ComplexF64}
 end
 
 function ToricHomotopy(
@@ -42,12 +39,12 @@ function ToricHomotopy(
     return ToricHomotopy(
         system,
         FSVec{ComplexF64}(flat_coeffs),
-        FSVec{Float64}(zeros(nparams)),                  # weights
-        FSVec{Float64}(zeros(nparams)),                  # t_weights
-        FSVec{ComplexF64}(zeros(ComplexF64, nparams)),   # coeffs (p₀)
-        FSVec{ComplexF64}(zeros(ComplexF64, nparams)),   # dt_coeffs (p₁)
-        FSVec{ComplexF64}(zeros(ComplexF64, nparams)),   # d2t_coeffs (p₂)
-        FSVec{ComplexF64}(zeros(ComplexF64, nparams)),   # d3t_coeffs (p₃)
+        FSVec{Float64}(zeros(nparams)),
+        FSVec{Float64}(zeros(nparams)),
+        FSVec{ComplexF64}(zeros(ComplexF64, nparams)),
+        FSVec{ComplexF64}(zeros(ComplexF64, nparams)),
+        FSVec{ComplexF64}(zeros(ComplexF64, nparams)),
+        FSVec{ComplexF64}(zeros(ComplexF64, nparams)),
         Ref(complex(NaN)),
         Ref(complex(NaN)),
         Ref(complex(NaN)),
@@ -58,8 +55,6 @@ function ToricHomotopy(
 end
 
 Base.size(H::ToricHomotopy) = size(H.system)
-
-## ── update_weights! ──────────────────────────────────────────────────────────
 
 function update_weights!(
         H::ToricHomotopy,
@@ -95,7 +90,7 @@ function update_weights!(
         end
     end
 
-    # Normalize weights (skip if all weights are zero — s_min stays Inf)
+    # s_min stays Inf when all weights are zero; there is nothing to normalize.
     if !isnan(min_weight) && isfinite(s_min)
         lambda = s_min / min_weight
         @inbounds for i in eachindex(H.weights)
@@ -118,8 +113,6 @@ function update_weights!(
     return s_min, s_max
 end
 
-## ── Coefficient computation ──────────────────────────────────────────────────
-
 function update_toric_coeffs!(H::ToricHomotopy, t::ComplexF64)::Nothing
     if H.t_cache[] == t
         return nothing
@@ -136,7 +129,6 @@ function update_toric_coeffs!(H::ToricHomotopy, t::ComplexF64)::Nothing
             H.coeffs[i] = iszero(H.weights[i]) ? H.system_coeffs[i] : zero(ComplexF64)
         end
     else
-        # Complex t or negative real -- use t^w = exp(w * log(t))
         log_t = log(t)
         @inbounds for i in eachindex(H.coeffs)
             H.coeffs[i] = H.system_coeffs[i] * exp(H.weights[i] * log_t)
@@ -163,14 +155,12 @@ function update_toric_dt_coeffs!(H::ToricHomotopy, t::ComplexF64)::Nothing
             end
         end
     elseif tr == 0.0 && isreal(t)
-        # At t=0, only w=1 terms contribute: d/dt(c * t^w) = w * c * t^{w-1}
-        # For w=1: derivative = c. For w!=1 and w>0: derivative = 0 (since t^{w-1} -> 0 for w>1).
+        # At t=0 only w=1 terms contribute, since t^{w-1} -> 0 for w>1.
         @inbounds for i in eachindex(H.dt_coeffs)
             w = H.weights[i]
             H.dt_coeffs[i] = isone(w) ? H.system_coeffs[i] : zero(ComplexF64)
         end
     else
-        # Complex t
         @fastmath t_inv = inv(t)
         @inbounds for i in eachindex(H.dt_coeffs)
             w = H.weights[i]
@@ -184,15 +174,6 @@ function update_toric_dt_coeffs!(H::ToricHomotopy, t::ComplexF64)::Nothing
     H.dt_cache[] = t
     return nothing
 end
-
-## ── Higher-order parameter Taylor coefficients ──────────────────────────────
-#
-# For the toric homotopy p_j(t) = c_j * t^{w_j}, the Taylor coefficients around
-# the current t are:
-#   p₀ = c_j * t^w              (stored in coeffs)
-#   p₁ = w * c_j * t^{w-1}      (stored in dt_coeffs)
-#   p₂ = w(w-1)/2 * c_j * t^{w-2}
-#   p₃ = w(w-1)(w-2)/6 * c_j * t^{w-3}
 
 function update_toric_d2t_coeffs!(H::ToricHomotopy, t::ComplexF64)::Nothing
     if H.d2t_cache[] == t
@@ -276,8 +257,6 @@ function update_toric_d3t_coeffs!(H::ToricHomotopy, t::ComplexF64)::Nothing
     return nothing
 end
 
-## ── Interface methods ────────────────────────────────────────────────────────
-
 function evaluate!(
         u::FSVec{ComplexF64}, H::ToricHomotopy,
         x::Union{FSVec{ComplexF64}, FSVec{ComplexDF64}}, t::ComplexF64,
@@ -296,9 +275,7 @@ function evaluate_and_jacobian!(
     return nothing
 end
 
-## taylor! order 1: dH/dt at fixed x
-# Since F is linear in parameters: dH/dt = F(x; dp/dt)
-
+# F is linear in its parameters, so dH/dt = F(x; dp/dt).
 function taylor!(
         u::FSVec{ComplexF64}, ::Val{1}, H::ToricHomotopy,
         x::FSVec{ComplexF64}, t::ComplexF64,
@@ -307,12 +284,6 @@ function taylor!(
     evaluate!(u, H.system, x, H.dt_coeffs)
     return nothing
 end
-
-## taylor! order 2 and 3 — Cauchy product convolution via TaylorVector parameters
-#
-# H(x(t), t) = F(x(t); p(t)), Taylor coefficients computed via single system call:
-#   [H]_k = Σ_{j=0}^{k} [F(x)]_{k-j} · p_j
-# The interpreter's taylor_op_mul handles the Cauchy product automatically.
 
 @inline function pack_param_taylor!(
         H::ToricHomotopy, t::ComplexF64, ::Val{2},

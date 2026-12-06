@@ -1,30 +1,7 @@
-## Subspace homotopies.
-#
-# The computation is performed using Stiefel coordinates for the Grassmannian.
-# Two homotopies move a linear space V (start, t = 1) to W (target, t = 0):
-# * ExtrinsicSubspaceHomotopy
-#       for V = {x | Ax - a = 0} and W = {x | Bx - b = 0}
-#       moves [F; Ax - a] to [F; Bx - b] by taking a geodesic in the
-#       Grassmannian from A to B and interpolating a and b linearly
-# * IntrinsicSubspaceHomotopy
-#       for V = {x = Av + a} and W = {x = Bv + b}
-#       moves F(Av + a) to F(Bv + b) by taking a geodesic in the
-#       Grassmannian from A to B and interpolating a and b linearly
-#
-# Implementation notes:
-# * Cache invalidation uses complex(NaN), never complex(0.0): a 0.0 sentinel
-#   serves a stale γ when the first query after a retarget is exactly t = 0.
-# * Taylor methods go up to Val(3) (the predictor's maximum order). The
-#   formulas drop the highest-order tx term; that is correct because the
-#   predictor zeroes that row before each taylor! call (see
-#   src/tracking/predictor.jl).
-# * Solution conversion is not tracker business: the tracker-facing
-#   set_solution!/get_solution! are identity copies; the monodromy solver calls
-#   intrinsic_coordinates!/ambient_coordinates! on the concrete homotopy.
-# * Each homotopy memoizes the geodesics it has built, so a retarget that
-#   revisits a (start, target) pair skips the Grassmannian SVD.
-
-## Data structure for geodesics in the Grassmannian
+# Cache invalidation uses complex(NaN), never complex(0.0): a 0.0 sentinel
+# serves a stale γ when the first query after a retarget is exactly t = 0.
+# The Taylor formulas drop the highest-order tx term; that is correct because
+# the predictor zeroes that row before each taylor! call.
 
 struct GrassmannianGeodesic
     Q::Matrix{ComplexF64}
@@ -32,17 +9,12 @@ struct GrassmannianGeodesic
     Θ::Vector{Float64}
     U::Matrix{ComplexF64}
     γ1::Matrix{ComplexF64}
-    # Base change, extrinsic only. Empty for an intrinsic geodesic, which never
-    # reads them.
+    # Empty for an intrinsic geodesic, which never reads them.
     B_start::Matrix{ComplexF64}
     B_target::Matrix{ComplexF64}
 end
 
-## Per-homotopy geodesic memo
-
-# Round-robin ring of geodesics keyed on the Stiefel frames they were built from
-# (`X` for intrinsic, `A` for extrinsic descriptions). A homotopy only ever
-# stores frames of one kind, and it holds copies because `copy!(::LinearSubspace,
+# The cache holds copies of the frames because `copy!(::LinearSubspace,
 # ::LinearSubspace)` may overwrite a subspace the caller handed in.
 const GEODESIC_CACHE_CAPACITY = 8
 
@@ -50,14 +22,13 @@ mutable struct GeodesicCache
     const start_frames::Vector{Matrix{ComplexF64}}
     const target_frames::Vector{Matrix{ComplexF64}}
     const geodesics::Vector{GrassmannianGeodesic}
-    next::Int # slot to overwrite once the ring is full
+    next::Int
 end
 
 GeodesicCache() = GeodesicCache(
     Matrix{ComplexF64}[], Matrix{ComplexF64}[], GrassmannianGeodesic[], 1,
 )
 
-# Index of the cached geodesic for this frame pair, 0 if there is none.
 function find_geodesic(
         cache::GeodesicCache, start_frame::Matrix{ComplexF64},
         target_frame::Matrix{ComplexF64},
@@ -122,10 +93,6 @@ function geodesic_start_frame(
     return γ1
 end
 
-# Two concrete constructors: `start` and `target` always share the same
-# description kind (both extrinsic or both intrinsic). Keeping the argument
-# types concrete (rather than a shared `Union`) means grassmannian_svd is only
-# ever called on matching kinds, never a mixed extrinsic/intrinsic dispatch.
 function GrassmannianGeodesic(
         start::ExtrinsicDescription{ComplexF64}, target::ExtrinsicDescription{ComplexF64},
     )
@@ -163,36 +130,24 @@ geodesic is formed, and again on every [`set_subspaces!`](@ref). `gamma = 1`
 disables it.
 """
 mutable struct IntrinsicSubspaceHomotopy <: AbstractHomotopy
-    # Mutable: start/target/path are reassigned by set_subspaces! between
-    # monodromy loops. All buffer fields are const (contents mutated in place).
     const system::SystemEvaluator
     start::LinearSubspace{ComplexF64}
     target::LinearSubspace{ComplexF64}
     path::GrassmannianGeodesic
     const geodesics::GeodesicCache
-
-    # For the offset part (linear interpolation)
     const a_minus_b::FSVec{ComplexF64}
     const offset::FSVec{ComplexF64}
-
-    # caches for t
     const t_cache::Base.RefValue{ComplexF64}
     const offset_t_cache::Base.RefValue{ComplexF64}
-
-    # caches for Jacobian, ambient point x and its derivative ẋ
     const J::FSMat{ComplexF64}
     const x::FSVec{ComplexF64}
     const ẋ::FSVec{ComplexF64}
     const x_high::FSVec{ComplexDF64}
-
-    # for taylor
     const taylor_t_cache::Base.RefValue{ComplexF64}
     const taylor_γ::NTuple{4, Matrix{ComplexF64}}
     const tx2::TaylorVector{3, ComplexF64}
     const tx3::TaylorVector{4, ComplexF64}
-
-    # Genericity perturbation of a caller-supplied start subspace; |gamma| = 1,
-    # or exactly 1 when disabled.
+    # |gamma| = 1, or exactly 1 when disabled.
     const gamma::ComplexF64
 end
 
@@ -204,8 +159,6 @@ clone_homotopy(H::IntrinsicSubspaceHomotopy)::IntrinsicSubspaceHomotopy =
     gamma = H.gamma,
 )
 
-# Normalize a caller-supplied gamma to |gamma| = 1. Pass `one(ComplexF64)` to
-# disable the perturbation: `apply_gamma` is the identity there.
 function normalize_gamma(gamma::Number)::ComplexF64
     g = ComplexF64(gamma)
     (iszero(g) || !isfinite(g)) &&
@@ -213,7 +166,6 @@ function normalize_gamma(gamma::Number)::ComplexF64
     return g / abs(g)
 end
 
-# Apply the genericity perturbation to a start subspace (identity when g == 1).
 function apply_gamma(g::ComplexF64, L::LinearSubspace{ComplexF64})::LinearSubspace{ComplexF64}
     isone(g) && return L
     return LinearSubspace(g .* extrinsic(L).A, g .* extrinsic(L).b)
@@ -226,7 +178,6 @@ function IntrinsicSubspaceHomotopy(
         gamma::Number = cis(2 * pi * rand()),
     )
     g = normalize_gamma(gamma)
-    # multiply with random complex number to get generic paths
     start_c = apply_gamma(g, convert(LinearSubspace{ComplexF64}, start))
     target_c = convert(LinearSubspace{ComplexF64}, target)
     geodesics = GeodesicCache()
@@ -284,31 +235,22 @@ interpolates linearly.
 [`set_subspaces!`](@ref) retargets the homotopy.
 """
 mutable struct ExtrinsicSubspaceHomotopy <: AbstractHomotopy
-    # Mutable: start/target/path are reassigned by set_subspaces! between
-    # monodromy loops. All buffer fields are const (contents mutated in place).
     const system::SystemEvaluator
     start::LinearSubspace{ComplexF64}
     target::LinearSubspace{ComplexF64}
     path::GrassmannianGeodesic
     const geodesics::GeodesicCache
-
     # Offsets in the Stiefel bases
     const a0::FSVec{ComplexF64}
     const b0::FSVec{ComplexF64}
     const a_minus_b::FSVec{ComplexF64}
     const offset::FSVec{ComplexF64}
-
-    # caches for t
     const t_cache::Base.RefValue{ComplexF64}
     const offset_t_cache::Base.RefValue{ComplexF64}
-
-    # for taylor
     const L::FSVec{ComplexF64}
     const taylor_t_cache::Base.RefValue{ComplexF64}
     const taylor_γ::NTuple{4, Matrix{ComplexF64}}
-
-    # Genericity perturbation of a caller-supplied start subspace; |gamma| = 1,
-    # or exactly 1 when disabled.
+    # |gamma| = 1, or exactly 1 when disabled.
     const gamma::ComplexF64
 end
 
@@ -330,9 +272,8 @@ function ExtrinsicSubspaceHomotopy(
 
     geodesics = GeodesicCache()
     path = cached_geodesic!(geodesics, extrinsic(start_c), extrinsic(target_c))
-    # Get correct coordinates for a and b in the Stiefel homotopy:
     # extrinsic(start).A is replaced by transpose(path.γ1) and
-    # extrinsic(target).A by transpose(path.Q_cos).
+    # extrinsic(target).A by transpose(path.Q_cos), so the offsets change basis.
     a0 = path.B_start * extrinsic(start_c).b
     b0 = path.B_target * extrinsic(target_c).b
     k = size(path.γ1, 2)
@@ -422,9 +363,6 @@ start_parameters!(H::SubspaceHomotopy, p::LinearSubspace)::Nothing =
 target_parameters!(H::SubspaceHomotopy, q::LinearSubspace)::Nothing =
     update_subspaces!(H, H.start, convert(LinearSubspace{ComplexF64}, q))
 
-## Geodesic frame helpers
-
-# γ(t) into first(H.taylor_γ), cached on t.
 function γ!(H::SubspaceHomotopy, t::ComplexF64)::Matrix{ComplexF64}
     H.t_cache[] != t || return first(H.taylor_γ)
     if isreal(t)
@@ -433,9 +371,8 @@ function γ!(H::SubspaceHomotopy, t::ComplexF64)::Matrix{ComplexF64}
         γ_at!(H, t)
     end
     H.t_cache[] = t
-    # The order-0 frame was just overwritten in place; the cached higher-order
-    # frames no longer belong to the same t, so a later taylor_γ! at the old t
-    # must recompute instead of trusting its cache.
+    # The order-0 frame was overwritten in place, so the cached higher-order
+    # frames no longer belong to one t.
     H.taylor_t_cache[] = complex(NaN, NaN)
 
     return first(H.taylor_γ)
@@ -456,8 +393,7 @@ end
 end
 
 function γ̇!(H::SubspaceHomotopy, t::ComplexF64)
-    # Overwrites the order-1 frame in place; invalidate the taylor_γ! cache for
-    # the same reason as in γ!.
+    # Overwrites the order-1 frame in place.
     H.taylor_t_cache[] = complex(NaN, NaN)
     return isreal(t) ? γ̇_at!(H, real(t)) : γ̇_at!(H, t)
 end
@@ -478,7 +414,6 @@ end
     return γ̇
 end
 
-# Compute the offset at parameter t: offset(t) = t*a + (1-t)*b = t(a-b) + b
 @inline function compute_offset!(H::IntrinsicSubspaceHomotopy, t::ComplexF64)
     H.offset .= intrinsic(H.target).b
     LA.axpy!(t, H.a_minus_b, H.offset)
@@ -497,7 +432,6 @@ end
     return H.offset
 end
 
-# Taylor coefficients of γ(t) up to order 3, the predictor's maximum order.
 function update_taylor_γ!(H::SubspaceHomotopy, t::Number)
     Q, Q_cos, Θ = H.path.Q, H.path.Q_cos, H.path.Θ
     γ, γ¹, γ², γ³ = H.taylor_γ
@@ -532,22 +466,12 @@ function taylor_γ!(H::SubspaceHomotopy, t::ComplexF64)
         update_taylor_γ!(H, t)
     end
     H.taylor_t_cache[] = t
-    # The order-0 frame is now valid for γ! too.
     H.t_cache[] = t
 
     return H.taylor_γ
 end
 
-############################
-## IntrinsicSubspaceHomotopy
-############################
-
-"""
-    intrinsic_coordinates!(u, H::IntrinsicSubspaceHomotopy, x, t)
-
-Convert the ambient point `x` into intrinsic coordinates `u` of the subspace
-γ(t), using the exact frames `γ1` at t = 1 and `Q_cos` at t = 0.
-"""
+# At t = 1 and t = 0 the exact frames `γ1` and `Q_cos` are used.
 function intrinsic_coordinates!(
         u::AbstractVector{ComplexF64}, H::IntrinsicSubspaceHomotopy,
         x::AbstractVector{ComplexF64}, t::ComplexF64,
@@ -566,12 +490,6 @@ function intrinsic_coordinates!(
     return nothing
 end
 
-"""
-    ambient_coordinates!(x, H::IntrinsicSubspaceHomotopy, u, t)
-
-Convert intrinsic coordinates `u` on the subspace γ(t) into the ambient point
-`x = γ(t) u + offset(t)`.
-"""
 function ambient_coordinates!(
         x::AbstractVector{ComplexF64}, H::IntrinsicSubspaceHomotopy,
         u::AbstractVector{ComplexF64}, t::ComplexF64,
@@ -635,7 +553,6 @@ function taylor!(
         u::FSVec{ComplexF64}, ::Val{1}, H::IntrinsicSubspaceHomotopy,
         v::FSVec{ComplexF64}, t::ComplexF64,
     )::Nothing
-    # d/dt H(v,t) = d/dt F(A(t)v + b(t)) = J_F(A(t)v + b(t)) * (Ȧ(t)v + ḃ(t))
     γ = γ!(H, t)
     γ̇ = γ̇!(H, t)
 
@@ -644,7 +561,7 @@ function taylor!(
 
     offset_at_t!(H, t)
     H.x .+= H.offset
-    H.ẋ .+= H.a_minus_b  # a_minus_b = ḃ = derivative of the offset in t
+    H.ẋ .+= H.a_minus_b
 
     evaluate_and_jacobian!(u, H.J, H.system, H.x, EMPTY_PARAMS)
     LA.mul!(u, H.J, H.ẋ)
@@ -699,21 +616,16 @@ function taylor!(
     return nothing
 end
 
-############################
-## ExtrinsicSubspaceHomotopy
-############################
-
 function evaluate!(
         u::FSVec{ComplexF64}, H::ExtrinsicSubspaceHomotopy,
         x::FSVec{ComplexF64}, t::ComplexF64,
     )::Nothing
     γ = γ!(H, t)
     offset_at_t!(H, t)
-    n, k = size(γ) # linear equation is: transpose(γ) x - offset
+    n, k = size(γ)
 
     evaluate!(u, H.system, x, EMPTY_PARAMS)
     m = size(H.system)[1]
-    # transpose(γ) x - offset, one column of γ at a time (column-major).
     @inbounds for i in 1:k
         acc = -H.offset[i]
         for j in 1:n
@@ -734,7 +646,6 @@ function evaluate!(
 
     evaluate!(u, H.system, x, EMPTY_PARAMS)
     m = size(H.system)[1]
-    # transpose(γ) x - offset accumulated in DF64, one γ column at a time.
     @inbounds for i in 1:k
         acc = -ComplexDF64(H.offset[i])
         for j in 1:n
@@ -753,11 +664,8 @@ function evaluate_and_jacobian!(
     offset_at_t!(H, t)
     n, k = size(γ)
 
-    # The interpreter writes only the first m rows of u and U (Cartesian
-    # indexing); the appended linear rows are written afterwards.
     evaluate_and_jacobian!(u, U, H.system, x, EMPTY_PARAMS)
     m = size(H.system)[1]
-    # transpose(γ) x - offset, one column of γ at a time (column-major).
     @inbounds for i in 1:k
         acc = -H.offset[i]
         for j in 1:n
@@ -775,14 +683,13 @@ function taylor!(
         u::FSVec{ComplexF64}, ::Val{1}, H::ExtrinsicSubspaceHomotopy,
         x::FSVec{ComplexF64}, t::ComplexF64,
     )::Nothing
-    # d/dt [F(x); L(t)] = [0; L̇(t)] with L(t) = γ(t)'x - offset(t)
     γ̇ = γ̇!(H, t)
     m = size(H.system)[1]
     k = size(γ̇, 2)
 
     LA.mul!(H.L, transpose(γ̇), x)
     offset_at_t!(H, t)
-    H.L .-= H.a_minus_b  # -a_minus_b = derivative of -offset(t)
+    H.L .-= H.a_minus_b
 
     @inbounds for i in 1:m
         u[i] = zero(ComplexF64)
@@ -800,7 +707,7 @@ function taylor!(
     γ, γ¹, γ², _ = taylor_γ!(H, t)
     v, v¹, _ = vectors(tv)
 
-    # L² = γ¹' v¹ + γ²' v (no γ' v² term: highest-order row of tv is zeroed).
+    # No γ' v² term: the caller zeroes the highest-order row of tv.
     LA.mul!(H.L, transpose(γ¹), v¹)
     LA.mul!(H.L, transpose(γ²), v, true, true)
 
@@ -820,7 +727,7 @@ function taylor!(
     γ, γ¹, γ², γ³ = taylor_γ!(H, t)
     v, v¹, v², _ = vectors(tv)
 
-    # L³ = γ¹' v² + γ²' v¹ + γ³' v (no γ' v³ term: top row of tv is zeroed).
+    # No γ' v³ term: the caller zeroes the highest-order row of tv.
     LA.mul!(H.L, transpose(γ¹), v²)
     LA.mul!(H.L, transpose(γ²), v¹, true, true)
     LA.mul!(H.L, transpose(γ³), v, true, true)

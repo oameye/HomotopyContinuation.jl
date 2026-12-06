@@ -1,7 +1,3 @@
-# Norms: InfNorm, EuclideanNorm and WeightedNorm for homotopy continuation.
-# Only the infinity norm is used internally. WeightedNorm is hardcoded to infinity norm.
-# Weights are stored in FSVec{Float64} for a single concrete type regardless of size.
-
 """
     InfNorm()
 
@@ -177,15 +173,6 @@ Compute ``||D^{-1}(x-y)||_\\infty = \\max_i |(x_i - y_i) / w_i|``.
     )
 end
 
-# ---------------------------------------------------------------------------
-# init!: set weights from x so that ||D⁻¹x||_∞ ≈ 1
-# ---------------------------------------------------------------------------
-
-"""
-    init!(w::WeightedNorm, x::AbstractVector)
-
-Initialize the weights of `w` from `x` so that ``||D^{-1}x||_\\infty \\approx 1``.
-"""
 function init!(w::WeightedNorm, x::AbstractVector)
     opts = w.options
     point_norm = inf_norm(x)
@@ -202,16 +189,6 @@ function init!(w::WeightedNorm, x::AbstractVector)
     return w
 end
 
-# ---------------------------------------------------------------------------
-# update!: interpolate weights toward new x
-# ---------------------------------------------------------------------------
-
-"""
-    update!(w::WeightedNorm, x::AbstractVector)
-
-Update the weights of `w` by interpolating between the previous weights and
-the elementwise magnitudes of `x`.
-"""
 function update!(w::WeightedNorm, x::AbstractVector)
     opts = w.options
     norm_x = weighted_norm(x, w)

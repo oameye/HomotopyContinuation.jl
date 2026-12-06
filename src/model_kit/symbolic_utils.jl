@@ -1,12 +1,7 @@
-## Polynomial-oriented utilities on `Expression`: expansion, monomial
-## enumeration, coefficient extraction, Horner rewriting and numeric evaluation.
-#
 # `Expression` keeps products and powers unexpanded, so anything needing one term
 # per monomial goes through `expr_terms`, which expands into
 # `exponent vector in vars => coefficient expression`; variables outside `vars`
 # land in the coefficient.
-
-## ── Expansion ───────────────────────────────────────────────────────────────
 
 expression_summands(e::Expression)::Vector{Expression} = @match e begin
     SymExpr.EAdd(args) => args::Vector{Expression}
@@ -79,8 +74,6 @@ end
 
 expand(exprs::AbstractArray{Expression}) = map(expand, exprs)
 
-## ── Expansion into monomial => coefficient ──────────────────────────────────
-
 const ExprTermDict = Dict{Vector{Int}, Expression}
 
 var_index(vars::AbstractVector{Expression})::Dict{Symbol, Int} =
@@ -136,7 +129,6 @@ end
 const NOT_POLYNOMIAL_TERMS = ExprTerms(false, ExprTermDict())
 polynomial_terms(t::ExprTermDict)::ExprTerms = ExprTerms(true, t)
 
-# `found` is `false` when `e` is not polynomial in the indexed variables.
 function expr_terms(
         e::Expression, var_to_idx::Dict{Symbol, Int}, n::Int,
     )::ExprTerms
@@ -341,8 +333,6 @@ function poly_from_exponents_coefficients(
     return eadd(terms)
 end
 
-## ── Monomials and dense polynomials ─────────────────────────────────────────
-
 function monomial_exponents!(
         E::Vector{Vector{Int}}, e::Vector{Int}, i::Int, rest::Int, homogeneous::Bool,
     )::Nothing
@@ -516,8 +506,6 @@ rand_poly(
 )::Expression =
     rand_poly(Random.default_rng(), ComplexF64, vars, d; homogeneous = homogeneous)
 
-## ── Horner ──────────────────────────────────────────────────────────────────
-
 function univariate_horner(c::Vector{Expression}, var::Expression)::Expression
     h = c[end]
     for k in (length(c) - 1):-1:1
@@ -526,7 +514,6 @@ function univariate_horner(c::Vector{Expression}, var::Expression)::Expression
     return h
 end
 
-# Factor out the variable occurring in the most terms, recurse on the rest.
 function multivariate_horner(
         M::Matrix{Int}, c::Vector{Expression}, vars::AbstractVector{Expression},
     )::Expression
@@ -583,8 +570,6 @@ function horner(
 end
 
 horner(f::Expression, var::Expression)::Expression = horner(f, Expression[var])
-
-## ── Numeric evaluation ──────────────────────────────────────────────────────
 
 """
     to_number(e::Expression) -> ComplexF64

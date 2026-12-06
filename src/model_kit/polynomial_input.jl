@@ -1,11 +1,4 @@
-## MP polynomial input helpers
-#
-# The public entry point for polynomial input is `System(polys; ...)`, which
-# converts to `Expression`. This file finds the variables of that input.
-
-## ── Variable discovery ──────────────────────────────────────────────────────
-
-# NOTE: MP.variables is only defined on concrete polynomial types (DynamicPolynomials),
+# MP.variables is only defined on concrete polynomial types (DynamicPolynomials),
 # not on the abstract MP.AbstractPolynomialLike. JET flags calls on abstract types.
 # We call it on individual polynomials (which are always concrete at runtime).
 

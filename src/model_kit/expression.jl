@@ -1,50 +1,38 @@
-## Expression: symbolic frontend for non-polynomial input.
-#
-# `Expression` is a `Number` subtype, so ordinary Julia arithmetic, `sum`,
-# broadcasting and matrix products build expression trees. It covers everything
-# the tape can execute that `MultivariatePolynomials` cannot express: division,
-# powers with a negative or non-integer exponent, and the unary functions
-# (`sqrt`, `exp`, `log`, `sin`, `cos`, `tan`, `asin`, `acos`, `sinh`, `cosh`, `tanh`).
-#
 # The tree is canonicalized on construction (flattening, constant folding, like
 # term collection, power collection) so that structurally equal expressions are
 # `==` and hash equal. Lowering to `SExpr` therefore feeds CSE the same shape it
 # gets from the polynomial frontend.
 
 @data SymExpr <: Number begin
-    """Numeric literal."""
     struct ENum
         val::ComplexF64
     end
 
-    """Named variable or parameter."""
     struct EVar
         name::Symbol
     end
 
-    """Sum of args (n-ary, n >= 2)."""
+    # at least two args
     struct EAdd
         args::Vector{SymExpr}
     end
 
-    """Product of args (n-ary, n >= 2)."""
+    # at least two args
     struct EMul
         args::Vector{SymExpr}
     end
 
-    """Integer power, possibly negative. `exp` is never 0 or 1."""
+    # `exp` is never 0 or 1
     struct EPow
         base::SymExpr
         exp::Int
     end
 
-    """Power with a numeric non-integer exponent."""
     struct ERPow
         base::SymExpr
         exp::ComplexF64
     end
 
-    """Unary function application."""
     struct EFn
         kind::SUnaryKind.T
         arg::SymExpr
@@ -79,8 +67,6 @@ const Expression = typeof(SymExpr.ENum(zero(ComplexF64)))
 @inline emul_owned(args::Vector{Expression})::Expression =
     invoke(SymExpr.EMul, Tuple{Any}, args)
 
-## ── Hashing and ordering ────────────────────────────────────────────────────
-
 function fold_expr_hash(seed, args)::UInt
     h = hash(seed, zero(UInt))
     for a in args
@@ -113,8 +99,6 @@ end
 
 expr_lt(a::Expression, b::Expression)::Bool = hash(a) < hash(b)
 
-## ── Predicates and accessors ────────────────────────────────────────────────
-
 # `found` and not a sentinel value: any `ComplexF64`, `NaN` included, is a legal
 # literal, so there is nothing left over to mean "not a literal".
 struct ExprNumber
@@ -122,7 +106,6 @@ struct ExprNumber
     val::ComplexF64
 end
 
-"""Numeric value of `e`; `found` is `false` when `e` is not a literal."""
 @inline function expr_number(e::Expression)::ExprNumber
     return @match e begin
         SymExpr.ENum(val) => ExprNumber(true, val)
@@ -182,8 +165,6 @@ Expression(x::Number)::Expression = SymExpr.ENum(ComplexF64(x))
 Expression(x::AbstractChar)::Expression = SymExpr.ENum(ComplexF64(x))
 Expression(x::Base.TwicePrecision)::Expression = SymExpr.ENum(ComplexF64(x))
 
-## ── Canonical constructors ──────────────────────────────────────────────────
-
 # Beyond this many distinct keys a linear scan stops beating a hash lookup.
 const LINEAR_SCAN_MAX = 8
 
@@ -207,8 +188,6 @@ function flatten_eadd!(
     return const_sum
 end
 
-# How `tally!` finds a key among the ones seen so far: a linear scan of `bases`,
-# or a hash index beside it.
 struct LinearScan end
 const BaseIndex = Dict{Expression, Int}
 
@@ -219,7 +198,6 @@ find_base(index::BaseIndex, ::Vector{Expression}, base::Expression)::Int =
 index_base!(::LinearScan, ::Expression, ::Int)::Nothing = nothing
 index_base!(index::BaseIndex, base::Expression, k::Int)::Nothing = (index[base] = k; nothing)
 
-# `split` maps a term to the key it is tallied under and the value added to it.
 function tally!(
         split::F, bases::Vector{Expression}, vals::Vector{T},
         terms::Vector{Expression},
@@ -248,7 +226,6 @@ function tally!(
     return nothing
 end
 
-"""Split a product into the rest of it and its leading numeric coefficient."""
 function split_coefficient(e::Expression)::Tuple{Expression, ComplexF64}
     @match e begin
         SymExpr.EMul(args) => begin
@@ -316,7 +293,6 @@ function flatten_emul!(
     return coeff
 end
 
-"""Split a factor into its base and its exponent."""
 @inline function split_power(e::Expression)::Tuple{Expression, ComplexF64}
     return @match e begin
         SymExpr.EPow(base, exp) => (base, ComplexF64(exp))
@@ -402,8 +378,6 @@ function efn(kind::SUnaryKind.T, arg::Expression)::Expression
     return SymExpr.EFn(kind, arg)
 end
 
-## ── Arithmetic ──────────────────────────────────────────────────────────────
-
 Base.:+(a::Expression, b::Expression)::Expression = eadd(Expression[a, b])
 Base.:*(a::Expression, b::Expression)::Expression = emul(Expression[a, b])
 Base.:-(a::Expression)::Expression = emul(Expression[SymExpr.ENum(-one(ComplexF64)), a])
@@ -439,8 +413,6 @@ function Base.:^(a::Expression, b::Expression)::Expression
     return erpow(a, v.val)
 end
 
-## ── Linear algebra ──────────────────────────────────────────────────────────
-
 # Laplace expansion along the first row: the generic `det` needs `abs` to pick a
 # pivot, which a symbolic entry has no method for.
 function LinearAlgebra.det(A::AbstractMatrix{Expression})::Expression
@@ -464,32 +436,17 @@ function LinearAlgebra.det(A::AbstractMatrix{Expression})::Expression
     return eadd(terms)
 end
 
-## ── Variable construction ───────────────────────────────────────────────────
-
 const SUBSCRIPTS = ('₀', '₁', '₂', '₃', '₄', '₅', '₆', '₇', '₈', '₉')
 const SUBSCRIPT_MAP = Dict{Char, Char}(first(string(i)) => SUBSCRIPTS[i + 1] for i in 0:9)
 const SUBSCRIPT_TO_INT = Dict{Char, Int}(SUBSCRIPTS[i + 1] => i for i in 0:9)
 
 map_subscripts(index)::String = join(SUBSCRIPT_MAP[c] for c in string(index))
 
-"""
-    variable(name) -> Expression
-    variable(name, indices...) -> Expression
-
-Create a single variable. Indices are appended as unicode subscripts joined by
-`₋`, so `variable(:y, 1, 2)` is named `y₁₋₂`.
-"""
 variable(name::Union{Symbol, AbstractString})::Expression = SymExpr.EVar(Symbol(name))
 function variable(name::Union{Symbol, AbstractString}, indices::Integer...)::Expression
     return SymExpr.EVar(Symbol(name, join(map_subscripts.(indices), "₋")))
 end
 
-"""
-    variable_array(prefix, indices...) -> Array{Expression}
-
-Create an array of variables with the given `prefix`, one per index tuple.
-`@var x[1:3, 1:2]` is equivalent to `x = variable_array(:x, 1:3, 1:2)`.
-"""
 function variable_array(prefix::Union{Symbol, AbstractString}, indices...)
     return map(i -> variable(prefix, i...), Iterators.product(indices...))
 end
@@ -556,12 +513,6 @@ macro unique_var(args...)
     return Base.Expr(:block, exprs..., Base.Expr(:tuple, esc.(names)...))
 end
 
-"""
-    unique_variable(name, variables, parameters) -> Expression
-
-Create a variable named `name` that clashes with neither `variables` nor
-`parameters`, appending `##k` until the name is free.
-"""
 function unique_variable(
         name::Union{Symbol, AbstractString},
         vars::AbstractVector{Expression},
@@ -575,8 +526,6 @@ function unique_variable(
     end
     return v
 end
-
-## ── Variable ordering and discovery ─────────────────────────────────────────
 
 # Order by base name first, then numerically by index, so `x₂` precedes `x₁₀`.
 function variable_sort_key(e::Expression)::Tuple{String, Vector{Int}}
@@ -658,8 +607,6 @@ default_variables(
     exprs::AbstractVector{Expression}, params::Vector{Expression},
 )::Vector{Expression} = variables(exprs; parameters = params)
 
-## ── Differentiation ─────────────────────────────────────────────────────────
-
 function differentiate_expression(e::Expression, v::Symbol)::Expression
     return @match e begin
         SymExpr.ENum(_) => zero(Expression)
@@ -706,7 +653,6 @@ function differentiate_expression(e::Expression, v::Symbol)::Expression
     end
 end
 
-# The outer factor of the chain rule: d/dx f(a) = f'(a) · a'.
 function unary_derivative(kind::SUnaryKind.T, a::Expression)::Expression
     if kind == SUnaryKind.UNARY_SQRT
         return emul(
@@ -775,8 +721,6 @@ function differentiate(
     return Expression[differentiate_expression(f[i], Symbol(v[j])) for i in eachindex(f), j in eachindex(v)]
 end
 
-## ── Substitution ────────────────────────────────────────────────────────────
-
 function substitute_symbols(e::Expression, map::Dict{Symbol, Expression})::Expression
     return @match e begin
         SymExpr.ENum(_) => e
@@ -838,8 +782,6 @@ function subs(f::AbstractArray{Expression}, pairs::AbstractDict)
     return Base.map(fi -> substitute_symbols(fi, map), f)
 end
 
-## ── Numerator and denominator ───────────────────────────────────────────────
-
 # Numeric coefficient and the powers of a canonical denominator. Denominators
 # built here are products of powers, so every factor splits into `base^k`.
 function den_powers(d::Expression)::Tuple{ComplexF64, Dict{Expression, Int}}
@@ -861,7 +803,6 @@ function den_powers(d::Expression)::Tuple{ComplexF64, Dict{Expression, Int}}
     return coeff, powers
 end
 
-# Put a sum over the common denominator built from each base's highest power.
 function num_den_add(args::Vector{Expression})::Tuple{Expression, Expression}
     nums = Vector{Expression}(undef, length(args))
     dens = Vector{Dict{Expression, Int}}(undef, length(args))
@@ -924,8 +865,6 @@ function num_den(f::Expression)::Tuple{Expression, Expression}
         _ => (f, one(Expression))
     end
 end
-
-## ── Degrees and polynomiality ───────────────────────────────────────────────
 
 # Structural degree bound under `weights`, which gives the degree of each
 # variable and leaves every unlisted symbol at 0. `NOT_POLYNOMIAL` marks an
@@ -1013,7 +952,6 @@ expression_degrees(
     exprs::AbstractVector{Expression}, vars::AbstractVector{Expression},
 )::Tuple{Vector{Int}, Bool} = weighted_degrees(exprs, unit_weights(vars))
 
-# Per-expression degree bound and homogeneity under `weights`, in one pass.
 function weighted_degrees(
         exprs::AbstractVector{Expression}, weights::Dict{Symbol, Int},
     )::Tuple{Vector{Int}, Bool}
@@ -1032,11 +970,6 @@ function weighted_degrees(
     return degs, homogeneous
 end
 
-"""
-    has_real_coefficients(f::Expression) -> Bool
-
-Whether every numeric literal in `f` is real.
-"""
 function has_real_coefficients(e::Expression)::Bool
     return @match e begin
         SymExpr.ENum(val) => iszero(imag(val))
@@ -1050,15 +983,7 @@ function has_real_coefficients(e::Expression)::Bool
     end
 end
 
-"""
-    expression_scale(f::Expression) -> Float64
-
-Magnitude of `f` with every variable set to `1` and every numeric literal replaced by
-its absolute value. This bounds the ℓ1 norm of the coefficients of a polynomial from
-above, exactly when nothing cancels: `(x - 1)^10` scales as `1024` against a largest
-coefficient of `252`. For a rational function it is the ratio of the two bounds. `sin`
-and `cos` contribute `1`, being bounded by it.
-"""
+# Bounds the ℓ1 norm of the coefficients of a polynomial from above, exactly when nothing cancels.
 function expression_scale(e::Expression)::Float64
     return @match e begin
         SymExpr.ENum(val) => abs(val)
@@ -1083,8 +1008,6 @@ function expression_scale(e::Expression)::Float64
             kind == SUnaryKind.UNARY_SQRT ? sqrt(expression_scale(arg)) : 1.0
     end
 end
-
-## ── Display ─────────────────────────────────────────────────────────────────
 
 function show_number(io::IO, val::ComplexF64)::Nothing
     if iszero(imag(val))
@@ -1138,14 +1061,6 @@ end
 Base.show(io::IO, e::Expression) = show_expr(io, e, 0)
 Base.show(io::IO, ::Type{Expression}) = print(io, "Expression")
 
-## ── Lowering to SExpr ───────────────────────────────────────────────────────
-
-"""
-    expression_to_sexpr(g, e, var_to_idx, param_to_idx) -> Int32
-
-Lower an `Expression` to a node of the tape compiler's `SExpr` graph `g`. Every
-free symbol must appear in `var_to_idx` or `param_to_idx`.
-"""
 function expression_to_sexpr(
         g::SGraph,
         e::Expression,
@@ -1176,8 +1091,6 @@ function expression_to_sexpr(
     end
 end
 
-## ── MultivariatePolynomials interoperability ────────────────────────────────
-
 function Expression(poly::MP.AbstractPolynomialLike)::Expression
     Base.@nospecialize poly
     terms = Expression[]
@@ -1197,7 +1110,6 @@ end
 
 Expression(v::MP.AbstractVariable)::Expression = polynomial_variable(v)
 
-# A user variable, such as a MultivariatePolynomials one, becomes the `Expression` variable of its name.
 polynomial_variable(v)::Expression = variable(Symbol(v))
 
 function Expression(r::MP.RationalPoly)::Expression

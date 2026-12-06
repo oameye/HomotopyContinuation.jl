@@ -1,6 +1,3 @@
-## Homotopy — a user-written H(x, t) given as expressions.
-#
-# The equations compile to a system in `x` whose parameters are `[t; parameters]`.
 # Taylor orders come from the interpreter's parameter convolution against the
 # series `(t, 1, 0, …)`, which is exact for arbitrary dependence on `t`.
 
@@ -140,7 +137,6 @@ function fix_parameters(H::Homotopy, p::AbstractVector{<:Number})::Homotopy
     return Homotopy(G.system, H.equation_scales .* G.equation_scales)
 end
 
-# `[t; p]` in the layout the compiled system takes its parameters in.
 function path_parameters(
         H::Homotopy, t::Number, p::AbstractVector{<:Number},
     )::Vector{ComplexF64}
@@ -189,7 +185,6 @@ jacobian(
 
 as_homotopy(H::AbstractHomotopy) = H
 
-# Every route that tracks a homotopy accepts both spellings and converts once.
 const HomotopyLike = Union{AbstractHomotopy, Homotopy}
 
 function as_homotopy(H::Homotopy)::ParameterHomotopy

@@ -1,16 +1,3 @@
-## Affine charts for projective (homogeneous) problems.
-#
-# A SINGLE projective chart only: the chart is one Vector{ComplexF64} and one
-# appended normalization row v'x - 1; there is no PVector/multiprojective
-# machinery.
-
-"""
-    AffineChartSystem(system::SystemEvaluator, chart::Vector{ComplexF64})
-
-Given a homogeneous system ``F(x): ℙ^{n-1} → ℂ^m`` this creates a new affine
-system operating on the affine chart defined by ``v`` and the augmented
-condition ``v'x = 1``.
-"""
 struct AffineChartSystem <: AbstractSystem
     system::SystemEvaluator
     chart::Vector{ComplexF64}
@@ -55,11 +42,6 @@ on_affine_chart(
     chart::Vector{ComplexF64} = randn(ComplexF64, size(H)[2]),
 ) = AffineChartHomotopy(H, chart)
 
-"""
-    on_chart!(x, H::AffineChartHomotopy)
-
-Rescale `x` in place so that the chart row is satisfied: `v'x = 1`.
-"""
 function on_chart!(x::AbstractVector{ComplexF64}, H::AffineChartHomotopy)::Nothing
     on_chart!(x, H.chart)
     return nothing
@@ -92,8 +74,6 @@ end
     end
     return out - 1.0
 end
-
-## AffineChartSystem: AbstractSystem interface (consumed by SystemEvaluator)
 
 function evaluate!(
         u::FSVec{ComplexF64}, F::AffineChartSystem,
@@ -168,8 +148,6 @@ function taylor!(
     return nothing
 end
 
-## AffineChartHomotopy: AbstractHomotopy interface
-
 function evaluate!(
         u::FSVec{ComplexF64}, H::AffineChartHomotopy,
         x::FSVec{ComplexF64}, t::ComplexF64,
@@ -238,8 +216,6 @@ target_parameters!(
     H::AffineChartHomotopy{<:SubspaceHomotopy}, q::LinearSubspace,
 )::Nothing = target_parameters!(H.homotopy, q)
 
-# Retargeting passthroughs for parameter-homotopy wrapping (projective systems
-# with parameters).
 set_parameters!(
     H::AffineChartHomotopy{ParameterHomotopy},
     p::AbstractVector{<:Number}, q::AbstractVector{<:Number},

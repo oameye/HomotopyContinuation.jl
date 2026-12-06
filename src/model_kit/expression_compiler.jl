@@ -1,5 +1,3 @@
-## Expression lowering
-#
 # Front-end glue from `Expression` input to the tape pipeline:
 #   Expression -> SExpr -> CSE -> tape compiler
 #
@@ -15,8 +13,6 @@ function expression_index_map(values::AbstractVector{Expression})::Dict{Symbol, 
     return index_map
 end
 
-## Sums of monomials
-#
 # A polynomial written out as a sum of monomials, which is what
 # MultivariatePolynomials input converts to, lowers term by term: each monomial as a
 # product in variable order, the terms ordered by their monomials. The general
@@ -148,7 +144,6 @@ function monomial_sum_sexpr(g::SGraph, s::MonomialSum, nvars::Int)::Int32
     return wrap_args(g, terms, sconst!(g, zero(ComplexF64)), sadd!)
 end
 
-# The term `t` of a sum without its leading coefficient.
 function monomial_of(g::SGraph, t::Int32)::Int32
     if is_kind(g, t, SKind.S_MUL) && node_nargs(g, t) > 0 &&
             is_kind(g, node_arg(g, t, 1), SKind.S_CONST)
@@ -158,8 +153,6 @@ function monomial_of(g::SGraph, t::Int32)::Int32
     return t
 end
 
-# Derivatives of a sum of monomials in each of the variables `1:nvars`, from one
-# pass over its terms.
 function differentiate_monomials(s::MonomialSum, nvars::Int)::Vector{MonomialSum}
     derivatives = MonomialSum[MonomialSum(true, SparseMonomial[], ComplexF64[]) for _ in 1:nvars]
     for (mono, coeff) in zip(s.monomials, s.coefficients)

@@ -1,8 +1,5 @@
-## LinearSubspace machinery: intrinsic/extrinsic descriptions, Grassmannian geodesics.
-#
 # Cold path: all fields are plain Matrix/Vector (they feed LAPACK svd/qr).
 
-# References
 const LKK19_REFERENCE = """Lim, Lek-Heng, Ken Sze-Wai Wong, and Ke Ye. "Numerical algorithms on the affine Grassmannian." SIAM Journal on Matrix Analysis and Applications 40.2 (2019): 371-393"""
 
 abstract type AbstractSubspace{T} end
@@ -447,7 +444,6 @@ rand_subspace(
     through = Unspecified(),
 ) = rand_subspace_through(rng, n, dim, codim, linear, through)
 
-# The element type follows the point when one is given.
 rand_subspace_through(rng::Random.AbstractRNG, n, dim, codim, linear::Bool, ::Unspecified) =
     rand_subspace(rng, ComplexF64, n; dim = dim, codim = codim, linear = linear)
 rand_subspace_through(
@@ -577,7 +573,6 @@ redraw_subspace!(
     ::Random.AbstractRNG, ::AbstractMatrix, ::AbstractVector, ::Bool, x,
 ) = throw(ArgumentError("`through` takes a point, a vector of numbers, got $(typeof(x))."))
 
-# Coordinate changes
 """
     coord_change(A::LinearSubspace, from::SubspaceCoords.T, to::SubspaceCoords.T, p)
 
@@ -615,16 +610,8 @@ function geodesic_distance(A::IntrinsicDescription, B::IntrinsicDescription)
     return LA.norm(Θ)
 end
 
-# geodesic
-"""
-    grassmannian_svd(A::LinearSubspace, B::LinearSubspace)
-
-Computes the factors ``Q``, ``Θ`` and ``U`` from Corollary 4.3 in [^LKK19].
-These values are necessary to construct the geodesic path from `A` to `B`
-(parameter 0 at `A`, parameter 1 at `B`).
-
-[^LKK19]: $LKK19_REFERENCE
-"""
+# The factors Q, Θ and U of Corollary 4.3 in LKK19 for the geodesic from `A`
+# (parameter 0) to `B` (parameter 1).
 grassmannian_svd(A::LinearSubspace, B::LinearSubspace) =
     grassmannian_svd(extrinsic(A), extrinsic(B))
 grassmannian_svd(A::E1, B::E2) where {E1 <: ExtrinsicDescription, E2 <: ExtrinsicDescription} =
