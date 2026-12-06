@@ -55,7 +55,7 @@ const PUBLIC = [
     "AbstractCertifiedCandidate", "AbstractCertifiedSolutions", "AbstractExecutor",
     "AbstractHomotopy", "AbstractResult", "AbstractSolutionResult", "AddSolutionCode",
     "ComplexDF64", "DEFAULT_REAL_TOL", "DoubleF64", "EndgameCode", "EndpointRtol",
-    "InstructionSequence", "Interpreter", "MatrixWorkspace", "NoProgress", "PathWork",
+    "InstructionSequence", "Interpreter", "MatrixWorkspace", "ModelKit", "NoProgress", "PathWork",
     "TaylorVector", "TrackerCode", "WeightedNorm", "WorkerPool", "apply_row_scaling!",
     "euclidean_distance", "euclidean_norm", "evaluate!", "evaluate_and_jacobian!",
     "execute!", "factorize!", "foreach_path", "inf_distance", "inf_norm",

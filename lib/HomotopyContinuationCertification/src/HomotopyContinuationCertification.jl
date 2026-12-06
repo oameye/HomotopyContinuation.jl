@@ -39,7 +39,7 @@ using HomotopyContinuation:
 
 # The arbitrary-precision interpreter mirrors the tape's operation vocabulary,
 # which is not public.
-using HomotopyContinuation:
+using HomotopyContinuation.ModelKit:
     ExecInstruction, ExecInstructionT, OpType, op_call, generate_execute_arms,
     compile_exec_instructions
 

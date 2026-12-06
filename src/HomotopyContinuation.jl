@@ -15,8 +15,6 @@ using ProgressMeter: ProgressMeter
 using SciMLPublic: @public
 
 using EnumX: @enumx
-using Moshi.Data: @data, isa_variant
-using Moshi.Derive: @derive
 using Moshi.Match: @match
 
 using MultivariatePolynomials: MultivariatePolynomials
@@ -136,6 +134,7 @@ export write_solutions, read_solutions, write_parameters, read_parameters
 @public PathWork, WorkerPool, with_worker_state, map_paths, stops_after
 @public map_queue!, with_loop_trackers
 @public EndpointRtol
+@public ModelKit
 
 const MP = MultivariatePolynomials
 @static if VERSION < v"1.11"
@@ -151,21 +150,28 @@ include("utils.jl")
 include("primitives/norms.jl")
 include("primitives/linear_algebra.jl")
 
-include("model_kit/taylor.jl")
-include("model_kit/operations.jl")
-include("model_kit/instruction_sequence.jl")
-
-include("model_kit/sexpr.jl")
-include("model_kit/expression.jl")
-include("model_kit/symbolic_utils.jl")
-include("model_kit/cse.jl")
-include("model_kit/tape_compiler.jl")
-
-include("model_kit/polynomial_compiler.jl")
-include("model_kit/expression_compiler.jl")
-include("model_kit/interpreter.jl")
-include("model_kit/codegen.jl")
-include("model_kit/polynomial_input.jl")
+include("model_kit/ModelKit.jl")
+using .ModelKit: @var, @unique_var, Expression, subs, to_number,
+    expand, num_den, horner, to_dict, is_polynomial,
+    exponents_coefficients, poly_from_exponents_coefficients,
+    dense_poly, rand_poly, coeffs_as_dense_poly,
+    TaylorVector, InstructionSequence, Interpreter, execute!,
+    SymExpr, is_variable, variable, variable_array, polynomial_variable,
+    unique_variable, map_subscripts,
+    eadd, emul, split_coefficient, expression_scale, has_real_coefficients,
+    expression_degrees, weighted_degrees, default_variables,
+    rational_variables, effective_variables_excluding,
+    TruncatedTaylorSeries, vectors, taylor_op_pow_int,
+    build_instruction_sequence_from_expressions,
+    TapeCompiler, MonomialCache, MonomialKey, initialize_placeholder_slots!,
+    get_constant_slot!, cached_monomial_slot!, coeff_mul_slot!,
+    compile_sum_products!, finalize_compiler,
+    ExecInstructionT, compile_exec_instructions, load_inputs!,
+    execute_eval!, execute_jac!, execute_taylor!,
+    instruction_sequence_to_eval_expr, instruction_sequence_to_jac_expr,
+    instruction_sequence_to_taylor_expr, instruction_sequence_to_taylor_param_expr
+# The systems and homotopies of the core add their own methods.
+import .ModelKit: evaluate, variables
 
 include("core/abstract_types.jl")
 include("core/system_evaluator.jl")
