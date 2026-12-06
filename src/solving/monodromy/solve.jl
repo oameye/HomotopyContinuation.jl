@@ -96,11 +96,11 @@ function admit!(
     # An interrupt lands before or after this block, never between the stored
     # endpoint, its result and its permutation entry.
     got_added = disable_sigint() do
-        id, added, accepted = add_tracked_result!(
+        slot, added, accepted = add_tracked_result!(
             MS, ws, res, length(results) + 1, candidate,
         )
         added && push!(results, accepted)
-        opts.permutations && add_permutation!(stats, r.loop_id, r.id, id)
+        opts.permutations && add_permutation!(stats, r.loop_id, r.id, slot)
         added
     end
     got_added || return nothing
