@@ -221,7 +221,8 @@ struct ParameterRetargetRoute <: PathRoute
     target_parameters::Vector{ComplexF64}
 end
 
-worker_type(::Type{ParameterRetargetRoute}) = AmbientWorkerState{ParameterHomotopy}
+worker_pool(::ParameterRetargetRoute)::WorkerPool{AmbientWorkerState{ParameterHomotopy}} =
+    WorkerPool{AmbientWorkerState{ParameterHomotopy}}()
 
 function path_worker(
         plan::TrackingPlan{ParameterRetargetRoute},
