@@ -1,7 +1,3 @@
-# ---------------------------------------------------------------------------
-# Singular endgame helpers
-# ---------------------------------------------------------------------------
-
 function add_sample!(eg::EndgameTracker, idx::Int)::Nothing
     state = eg.state
     tracker = eg.tracker
@@ -35,7 +31,7 @@ function predict_endpoint!(eg::EndgameTracker)::Float64
     state = eg.state
     state.singular_steps >= 2 || return Inf
 
-    # Bootstrap: first call with 3 samples — compute initial prediction from [1] and [2]
+    # Bootstrap: the first call with 3 samples computes the initial prediction from [1] and [2]
     if state.singular_steps == 2
         cubic_hermite!(
             state.prediction,
@@ -45,10 +41,8 @@ function predict_endpoint!(eg::EndgameTracker)::Float64
         )
     end
 
-    # Save current prediction before overwriting
     copyto!(state.prev_prediction, state.prediction)
 
-    # Compute new prediction from samples[2] and samples[3]
     cubic_hermite!(
         state.prediction,
         state.samples[2], state.sample_times[2], 1.0,
@@ -77,7 +71,6 @@ function predict_and_finalize!(eg::EndgameTracker, max_steps::Bool)::Nothing
 
     κ_sample = state.sample_conds[min(state.singular_steps + 1, 3)]
 
-    # Zero-clamp coordinates with small valuation
     zero_cond = 1.0 / (m + 1)
     clamped = 0.0
     @inbounds for i in 1:n
@@ -93,7 +86,6 @@ function predict_and_finalize!(eg::EndgameTracker, max_steps::Bool)::Nothing
     norm_sol = inf_norm(state.solution)
     acc_clamped = state.accuracy + (norm_sol > 1.0e-8 ? clamped / norm_sol : clamped)
 
-    # Compute condition number at t=0
     ws = tracker.state.jacobian.workspace
     evaluate_and_jacobian!(
         tracker.corrector.r, ws.A, tracker.homotopy,
@@ -103,7 +95,6 @@ function predict_and_finalize!(eg::EndgameTracker, max_steps::Bool)::Nothing
     κ_0 = scaled_cond(ws, state.col_scaling)
     J0_norm = inf_norm_matrix(ws.A, unit_weight)
 
-    # Acceptance criteria for singular endpoint prediction
     accepted = state.accuracy < opts.singular_max_accuracy && (
         (
             m > 1 && κ_sample > opts.min_cond &&
@@ -127,10 +118,6 @@ function predict_and_finalize!(eg::EndgameTracker, max_steps::Bool)::Nothing
     return nothing
 end
 
-# ---------------------------------------------------------------------------
-# singular_endgame_step!
-# ---------------------------------------------------------------------------
-
 function singular_endgame_step!(eg::EndgameTracker)::Nothing
     state = eg.state
     tracker = eg.tracker
@@ -139,8 +126,6 @@ function singular_endgame_step!(eg::EndgameTracker)::Nothing
     t_current = real(tracker.state.segment.t)
     t_new = λ * t_current
 
-    # Track inner tracker to next geometric point via lightweight segment reinit
-    # (preserves x, counters, norm, Jacobian, last_steps_failed)
     resume_from!(tracker, complex(t_current), complex(t_new))
 
     while tracker.state.code == TrackerCode.TRACKING
@@ -166,8 +151,6 @@ function singular_endgame_step!(eg::EndgameTracker)::Nothing
         end
     end
 
-    # Inner tracker failed to reach t_new — attempt finalization with existing
-    # samples if we have enough, otherwise give up.
     if tracker.state.code != TrackerCode.TRACKER_SUCCESS
         if state.singular_steps >= 2
             predict_and_finalize!(eg, true)
@@ -180,10 +163,8 @@ function singular_endgame_step!(eg::EndgameTracker)::Nothing
         return nothing
     end
 
-    # Update valuation at new point
     update!(eg.val, tracker.predictor, t_new)
 
-    # Check winding number consistency
     n = length(state.solution)
     m̂, m̂_err = estimate_winding_number(eg.val, n, opts.max_winding_number)
     if m̂_err > 0.1 || m̂ != state.winding_number
@@ -192,16 +173,14 @@ function singular_endgame_step!(eg::EndgameTracker)::Nothing
         return nothing
     end
 
-    # Add sample in s-plane (offset by 1: slot 1 is the initial sample from switch_to_singular!)
+    # Offset by 1: slot 1 holds the initial sample from switch_to_singular!
     add_sample!(eg, state.singular_steps + 1)
     state.singular_steps += 1
 
-    # Need at least 2 completed geometric steps for prediction
     if state.singular_steps < 2
         return nothing
     end
 
-    # Predict endpoint via cubic Hermite
     acc = predict_endpoint!(eg)
 
     if state.singular_steps == 2
@@ -213,7 +192,6 @@ function singular_endgame_step!(eg::EndgameTracker)::Nothing
     end
 
     if acc < state.accuracy && state.accuracy > 1.0e-12
-        # Accuracy improved — update solution and continue
         state.accuracy = acc
         copyto!(state.solution, state.prediction)
     else

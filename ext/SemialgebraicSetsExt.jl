@@ -16,7 +16,6 @@ function set_equalities(V::SemialgebraicSets.AbstractAlgebraicSet)
     return eqs
 end
 
-# The variables default to every variable of the equalities, in their order.
 function HCN.System(
         V::SemialgebraicSets.AbstractAlgebraicSet;
         variables::AbstractVector = MP.variables(set_equalities(V)),

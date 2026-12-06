@@ -1,7 +1,3 @@
-# ---------------------------------------------------------------------------
-# check_finite! — detect singular endpoint and switch to singular endgame
-# ---------------------------------------------------------------------------
-
 function check_finite!(eg::EndgameTracker)::Bool
     state = eg.state
     val = eg.val
@@ -21,7 +17,6 @@ function check_finite!(eg::EndgameTracker)::Bool
     m, m_err = estimate_winding_number(val, n, opts.max_winding_number)
 
     if m_err < opts.val_finite_tol
-        # Winding number is reliable.
         # For m=1: only enter singular endgame if a previous step attempted to
         # jump directly to t=0. This prevents spurious singular endgame entry
         # for paths that are regular but have slightly noisy winding estimates.
@@ -29,7 +24,6 @@ function check_finite!(eg::EndgameTracker)::Bool
             return false
         end
     else
-        # Winding number not reliable yet
         return false
     end
 
@@ -38,16 +32,11 @@ function check_finite!(eg::EndgameTracker)::Bool
         return true
     end
 
-    # Switch to singular endgame
     state.winding_number = m
     t = real(eg.tracker.state.segment.t)
     switch_to_singular!(eg, t)
     return true
 end
-
-# ---------------------------------------------------------------------------
-# switch_to_singular! / switch_to_regular!
-# ---------------------------------------------------------------------------
 
 function switch_to_singular!(eg::EndgameTracker, t::Float64)::Nothing
     state = eg.state
@@ -63,14 +52,11 @@ function switch_to_singular!(eg::EndgameTracker, t::Float64)::Nothing
         fill!(s.data, zero(ComplexF64))
     end
 
-    # Initialize row/col scaling if not yet done.
     ensure_endgame_scaling!(state, tracker)
 
     add_sample!(eg, 0)
     tracker.predictor.winding_number = state.winding_number
-    # Condition baseline
     state.at_inf_conds[1] = state.sample_conds[1]
-    # Latch extended precision
     tracker.state.keep_extended_prec = true
     return nothing
 end
@@ -97,14 +83,9 @@ function switch_to_regular!(eg::EndgameTracker)::Nothing
     state.in_singular_endgame = false
     state.winding_number = 0
     tracker.predictor.winding_number = 1
-    # Lightweight reinit: preserve x, counters, norm, Jacobian state
     resume_from!(tracker, complex(0.0))
     return nothing
 end
-
-# ---------------------------------------------------------------------------
-# check_at_infinity!
-# ---------------------------------------------------------------------------
 
 function check_at_infinity!(eg::EndgameTracker, relaxed::Bool = false)::Bool
     state = eg.state
@@ -123,7 +104,6 @@ function check_at_infinity!(eg::EndgameTracker, relaxed::Bool = false)::Bool
         ε∞ = at_infinity_tol_gated(vx, vtx, dvx, dvtx, opts.val_finite_tol, opts.zero_is_at_infinity)
 
         if !state.at_inf_active[i]
-            # Stage 1: mark candidates
             if ε∞ < opts.val_at_infinity_tol
                 if all(!, state.at_inf_active)
                     ensure_endgame_scaling!(state, tracker)
@@ -147,14 +127,13 @@ function check_at_infinity!(eg::EndgameTracker, relaxed::Bool = false)::Bool
                 κ = scaled_cond(tracker.state.jacobian.workspace, state.col_scaling)
             end
 
-            # Stage 2: confirm divergence
             v = vx
             x_now = fast_abs(tracker.state.x[i])
 
             coord_growth = if v < 0.0
-                x_now / state.at_inf_abs_coords[i]  # growing → at infinity
+                x_now / state.at_inf_abs_coords[i]
             else
-                state.at_inf_abs_coords[i] / x_now   # shrinking → at zero
+                state.at_inf_abs_coords[i] / x_now
             end
 
             # A coordinate of valuation v scales like t^v, so 0.25^(4v) = 256^(-v) is
@@ -168,7 +147,6 @@ function check_at_infinity!(eg::EndgameTracker, relaxed::Bool = false)::Bool
 
             if coord_growth > min_growth &&
                     (cond_growth > opts.min_cond_growth || κ > max(1.0e8, opts.min_cond))
-                # Copy current tracker state before terminating
                 copyto!(state.solution, tracker.state.x)
                 state.accuracy = tracker.state.accuracy
                 state.cond = κ
@@ -179,7 +157,6 @@ function check_at_infinity!(eg::EndgameTracker, relaxed::Bool = false)::Bool
                 end
                 return true
             elseif coord_growth < 1.0
-                # Growth reversed — deactivate stale candidate
                 clear_at_infinity_candidate!(state, i)
             end
         end

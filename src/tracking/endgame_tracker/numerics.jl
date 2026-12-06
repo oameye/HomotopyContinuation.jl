@@ -1,7 +1,3 @@
-# ---------------------------------------------------------------------------
-# Endgame linear algebra helpers
-# ---------------------------------------------------------------------------
-
 @inline function max_relative_residual(
         r::FSVec{ComplexF64},
         A::FSMat{ComplexF64},
@@ -44,7 +40,6 @@ function scaled_cond(ws::MatrixWorkspace, col_scaling::FSVec{Float64})::Float64
     end
 end
 
-# Raw tolerance: used by is_finite in valuation.jl
 @inline function at_infinity_tol(
         val_x::Float64,
         val_tẋ::Float64,

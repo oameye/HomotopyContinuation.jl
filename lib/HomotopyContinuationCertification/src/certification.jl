@@ -1,5 +1,3 @@
-## Solution certification via the Krawczyk method (interval arithmetic).
-##
 ## `certify` proves that an approximate solution corresponds to a unique true
 ## solution contained in an explicit complex-interval box, following
 ## Breiding, Rose, Timme, "Certifying zeros of polynomial systems using interval
@@ -8,10 +6,6 @@
 ## The Float64 path computes with `IComplex{Float64}` through the generic tape
 ## interpreter. When it fails, the arbitrary-precision Arb fallback retries at
 ## increasing precision (see certification_arb.jl).
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Certificate types
-# ─────────────────────────────────────────────────────────────────────────────
 
 """
     Certification(; max_precision, refine_solution, extended_certificate, show_progress)
@@ -249,10 +243,6 @@ function Base.show(
     return
 end
 
-# ─────────────────────────────────────────────────────────────────────────────
-# CertificationResult
-# ─────────────────────────────────────────────────────────────────────────────
-
 """
     CertificationResult
 
@@ -262,8 +252,6 @@ The result of [`certify`](@ref) for multiple solutions. Holds the individual
 struct CertificationResult{C <: AbstractSolutionCertificate}
     certificates::Vector{C}
     duplicates::Vector{Vector{Int}}
-    # The instruction sequence (straight-line program) of the certified system,
-    # used by `show_straight_line_program`.
     slp::InstructionSequence
 end
 
@@ -289,7 +277,6 @@ function certificates(
     return out
 end
 
-# Marks the certificate of the first candidate of each distinct certified solution.
 function distinct_mask(R::CertificationResult)::BitVector
     keep = BitVector(map(is_certified, R.certificates))
     for group in R.duplicates, k in 2:length(group)
@@ -392,10 +379,6 @@ function write_certificates(filename::AbstractString, R::CertificationResult)
     return filename
 end
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Distinct-solution deduplication (interval tree keyed by squared distance)
-# ─────────────────────────────────────────────────────────────────────────────
-
 function squared_distance_interval(
         cert::AbstractSolutionCertificate,
         reference_point::Vector{ComplexF64},
@@ -456,17 +439,10 @@ DistinctSolutionCertificates(dim::Integer; kwargs...) =
 
 Base.length(d::DistinctSolutionCertificates) = length(d.stored)
 
-# Every stored certificate, in the order they were added.
 all_certificates(d::DistinctSolutionCertificates{S}) where {S} = copy(d.stored)
 Base.show(io::IO, d::DistinctSolutionCertificates) =
     print(io, "DistinctSolutionCertificates with $(length(d)) certificates")
 
-"""
-    add_certificate!(distinct_sols, cert)
-
-Insert `cert` into the interval tree unless an existing certificate's interval
-overlaps it (a duplicate). Returns `(is_distinct, certificate)`.
-"""
 function add_certificate!(
         distinct_sols::DistinctSolutionCertificates{S},
         cert::S,
@@ -491,14 +467,6 @@ function add_certificate!(
     return (true, cert)
 end
 
-"""
-    guaranteed_duplicate_certificate(distinct_sols, s)
-
-Return the stored certificate whose interval provably contains the point `s`, so
-`s` certifies a solution already accounted for, as a one-element vector, which is
-empty when there is none. Used to skip certifying candidates that are guaranteed
-duplicates.
-"""
 function guaranteed_duplicate_certificate(
         distinct_sols::DistinctSolutionCertificates{S},
         s::AbstractVector{ComplexF64},
@@ -521,10 +489,6 @@ function guaranteed_duplicate_certificate(
     return S[]
 end
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Certification parameters
-# ─────────────────────────────────────────────────────────────────────────────
-
 struct CertificationParameters
     params::Vector{ComplexF64}
     interval_params::Vector{IComplexF64}
@@ -543,7 +507,6 @@ function CertificationParameters(p::AbstractVector; prec::Int = 256)
     )
 end
 
-# The parameters `F` is certified at, empty for a parameter-free `F`.
 function certification_parameters(F::System, p::AbstractVector; prec::Int = 256)
     length(p) == nparameters(F) || throw(
         ArgumentError(
@@ -557,19 +520,9 @@ complexF64_params(C::CertificationParameters) = C.params
 complexF64_interval_params(C::CertificationParameters) = C.interval_params
 arb_interval_params(C::CertificationParameters) = C.arb_interval_params
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Arb (arbitrary-precision) certification cache
-# ─────────────────────────────────────────────────────────────────────────────
-
-"""
-    AcbCertCache(F::System; prec = 128)
-
-Pre-allocated Arb state for the extended-precision Krawczyk fallback. The
-working precision grows during certification, so the buffers (and the tape views
-inside the interpreters) are re-created at higher precision via
-[`set_arb_precision!`](@ref); this is why the struct is mutable and the buffers
-are not `const`.
-"""
+# The working precision grows during certification, so the buffers and the tape
+# views inside the interpreters are re-created at higher precision by
+# `set_arb_precision!`; hence the struct is mutable and the buffers are not `const`.
 mutable struct AcbCertCache
     prec::Int
     const eval_interpreter::AcbInterpreter
@@ -615,11 +568,6 @@ end
 # Re-view an `AcbRefMatrix` at a new working precision, sharing the underlying data.
 setprec(A::AcbRefMatrix, p::Int) = Base.setprecision(A, p)
 
-"""
-    set_arb_precision!(cache::AcbCertCache, p::Int)
-
-Raise the working precision of every Arb buffer and interpreter tape to `p`.
-"""
 function set_arb_precision!(cache::AcbCertCache, p::Int)
     cache.prec == p && return cache
     cache.prec = p
@@ -637,10 +585,6 @@ function set_arb_precision!(cache::AcbCertCache, p::Int)
     return cache
 end
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Certification cache
-# ─────────────────────────────────────────────────────────────────────────────
-
 """
     CertificationCache(F::System)
 
@@ -655,7 +599,6 @@ mutable struct CertificationCache
     const jac_interpreter_F64::Interpreter{Vector{IComplexF64}}
     const jac_interpreter_C64::Interpreter{Vector{ComplexF64}}
     const newton_cache::NewtonCache
-    # Krawczyk Float64 buffers
     const J_C64::Matrix{ComplexF64}
     const C_C64::Matrix{ComplexF64}   # in-place approximate inverse of J_C64
     const u_C64::Vector{ComplexF64}
@@ -717,13 +660,8 @@ function CertificationCache(F::System)
     )
 end
 
-"""
-    arb_cert_cache(cache::CertificationCache) -> AcbCertCache
-
-Return the arbitrary-precision fallback state, building it on first use. Each
-`CertificationCache` is used by a single task, so this lazy initialization is
-not shared across threads.
-"""
+# Built on first use. Each `CertificationCache` is used by a single task, so this
+# lazy initialization is not shared across threads.
 function arb_cert_cache(cache::CertificationCache)::AcbCertCache
     isdefined(cache, :arb) || (cache.arb = AcbCertCache(cache.seq_eval, cache.seq_jac, cache.m))
     return cache.arb
@@ -752,10 +690,6 @@ function cache_pool(caches::Vector{CertificationCache})::Channel{CertificationCa
     return pool
 end
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Krawczyk operator (Float64)
-# ─────────────────────────────────────────────────────────────────────────────
-
 # Matrix multiply via muladd; faster than generic `*` for interval elements.
 function sqr_mul!(C::AbstractVecOrMat{<:Number}, A::AbstractMatrix{<:Number}, B::AbstractVecOrMat{<:Number})
     n = size(A, 1)
@@ -778,12 +712,6 @@ function all2(f::F, a::AbstractVector, b::AbstractVector) where {F}
     return true
 end
 
-"""
-    ε_inflation_krawczyk(x̃₀, p, C, cert_cache)
-
-Apply the ε-inflation Krawczyk operator around the refined point `x̃₀` with
-approximate inverse `C`. Returns `(certified, x₁, x₀, is_real)`.
-"""
 function ε_inflation_krawczyk(
         x̃₀::AbstractVector,
         p::CertificationParameters,
@@ -801,9 +729,7 @@ function ε_inflation_krawczyk(
     ip = complexF64_interval_params(p)
 
     ix̃₀ .= IComplexF64.(x̃₀)
-    # r₀ = F(ix̃₀)
     execute!(r₀, cert_cache.eval_interpreter_F64, ix̃₀, ip)
-    # Δx₀ = C * r₀
     sqr_mul!(Δx₀, C, r₀)
 
     # ε-inflation with a per-coordinate εᵢ (matches the weighted-norm strategy).
@@ -842,17 +768,12 @@ function ε_inflation_krawczyk(
     return certified, x₁, x₀, is_real
 end
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Certificate builders
-# ─────────────────────────────────────────────────────────────────────────────
-#
 # The certificate type (`SolutionCertificate` vs `ExtendedSolutionCertificate`)
 # is threaded through the whole pipeline as a type parameter so that every
 # certification function returns a *concrete* type. Dispatching the builders on
-# `::Type{CertT}` replaces the former runtime `extended_certificate::Bool`
-# branch, which forced a `Union` return and broke inference.
+# `::Type{CertT}` rather than on a runtime `Bool`, which would force a `Union`
+# return.
 
-# Build a certified Float64 certificate from Krawczyk data at 53-bit precision.
 function float64_certificate(
         ::Type{SolutionCertificate},
         candidate::Vector{ComplexF64}, is_real::Bool, is_complex_sol::Bool, index::Int,
@@ -901,7 +822,6 @@ function arb_certificate(
     )
 end
 
-# Build an uncertified (failed) certificate with sentinel enclosures.
 uncertified_certificate(::Type{SolutionCertificate}, candidate::Vector{ComplexF64}, index::Int, prec::Int) =
     SolutionCertificate(candidate, false, false, false, index, prec, empty_acb(), ComplexF64[])
 uncertified_certificate(::Type{ExtendedSolutionCertificate}, candidate::Vector{ComplexF64}, index::Int, prec::Int) =
@@ -909,10 +829,6 @@ uncertified_certificate(::Type{ExtendedSolutionCertificate}, candidate::Vector{C
     candidate, false, false, false, index, prec,
     empty_acb(), empty_acb(), empty_acb(), empty_acb(), ComplexF64[],
 )
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Per-solution certification
-# ─────────────────────────────────────────────────────────────────────────────
 
 function certify_solution(
         F::System,
@@ -969,16 +885,11 @@ function certify_solution(
         )
     end
 
-    # Float64 certification failed: retry in extended precision.
     return extended_prec_certify_solution(
         F, candidate, x̃₀, C, cert_params, cert_cache, index, is_real_system, CertT,
         max_precision,
     )
 end
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Driver
-# ─────────────────────────────────────────────────────────────────────────────
 
 # Boundary: resolve the runtime `extended_certificate` flag to a concrete
 # certificate type once, then dispatch to the type-stable implementation.
@@ -1020,7 +931,6 @@ function certify_impl(
         certify_all!(certs, F, solution_candidates, p, cache, alg, exec, NoProgress())
     end
 
-    # Group certificates that certify the same true solution.
     distinct_sols = DistinctSolutionCertificates(
         n; extended_certificate = (CertT === ExtendedSolutionCertificate),
     )
@@ -1080,10 +990,6 @@ function certify_all!(
     end
     return nothing
 end
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Public `certify` entry points
-# ─────────────────────────────────────────────────────────────────────────────
 
 """
     certify(F, X, [p], alg = Certification(), exec = Threaded(); cache)
@@ -1168,10 +1074,6 @@ candidate_solutions(X) = throw(
             "`MonodromyResult`, a `PathResult` or a vector of them, got $(typeof(X)).",
     ),
 )
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Streaming distinct-certified-solution accumulator
-# ─────────────────────────────────────────────────────────────────────────────
 
 struct DistinctCertifiedSolutionsTally
     candidates::Threads.Atomic{Int}

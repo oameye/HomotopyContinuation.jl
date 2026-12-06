@@ -1,5 +1,3 @@
-## The certified duplicate check of `Monodromy`.
-#
 # `duplicate_check = DuplicateCheck.CERTIFIED` accepts a monodromy endpoint only if it
 # certifies as a solution distinct from every one found so far. The accumulator
 # below is what core's `monodromy_certified_solutions` hands back. Core certifies

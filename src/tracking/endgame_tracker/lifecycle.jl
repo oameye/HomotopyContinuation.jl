@@ -1,7 +1,3 @@
-# ---------------------------------------------------------------------------
-# State reset
-# ---------------------------------------------------------------------------
-
 function reset_state!(state::EndgameState)::Nothing
     state.code = EndgameCode.TRACKING
     state.in_endgame = false
@@ -33,10 +29,6 @@ function reset_state!(state::EndgameState)::Nothing
     return nothing
 end
 
-# ---------------------------------------------------------------------------
-# Code mapping
-# ---------------------------------------------------------------------------
-
 function tracker_code_to_endgame_code(code::TrackerCode.T)::EndgameCode.T
     if code == TrackerCode.TRACKER_SUCCESS
         return EndgameCode.SUCCESS
@@ -54,10 +46,6 @@ function tracker_code_to_endgame_code(code::TrackerCode.T)::EndgameCode.T
         return EndgameCode.TERMINATED_MAX_STEPS
     end
 end
-
-# ---------------------------------------------------------------------------
-# init!
-# ---------------------------------------------------------------------------
 
 function init!(
         eg::EndgameTracker,
@@ -87,10 +75,6 @@ function init!(
 
     return eg.state.code
 end
-
-# ---------------------------------------------------------------------------
-# tracking_stopped! — inner tracker reached terminal state
-# ---------------------------------------------------------------------------
 
 function tracking_stopped!(eg::EndgameTracker)::Nothing
     state = eg.state

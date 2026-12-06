@@ -1,14 +1,3 @@
-## Per-step introspection of a single path: `iterator` yields the accepted
-## points, `path_info` records the full step table.
-
-# ── Path iterator ───────────────────────────────────────────────────────────
-
-"""
-    PathIterator{T}
-
-Stateful iterator over the accepted steps of one path, yielding `(x, t)` with
-`t::T`. Returned by [`iterator`](@ref).
-"""
 struct PathIterator{T <: Union{Float64, ComplexF64}}
     tracker::Tracker
 end
@@ -72,8 +61,6 @@ function Base.iterate(iter::PathIterator, i::Int = 0)
     end
     return current_x_t(iter), i + 1
 end
-
-# ── Path info ───────────────────────────────────────────────────────────────
 
 """
     PathStep
@@ -197,8 +184,6 @@ function path_info(
     )
 end
 
-# ── Step table ──────────────────────────────────────────────────────────────
-
 const PATH_INFO_HEADER = (
     "", "s", "Δs", "ω", "|Δx₀|", "h₀", "acc", "μ", "τ", "Δx_t", "Δpred", "cond", "|x|",
 )
@@ -247,7 +232,6 @@ function print_rule(io::IO, widths::Vector{Int}, l::Char, m::Char, r::Char)::Not
     return nothing
 end
 
-# The mark column is left-aligned, the numbers right-aligned.
 function print_row(io::IO, widths::Vector{Int}, row::PathRow)::Nothing
     print(io, "│")
     for j in eachindex(widths)

@@ -1,21 +1,7 @@
 # Interval arithmetic for solution certification following Mayer, "Interval Analysis".
-#
-# Provides `Interval{T}` (a directed-rounding real interval) and `IComplex{T}`
-# (a rectangular complex interval). These back the Float64 Krawczyk operator in
-# `certify`. The Arb/Acb bridge lives with the extended-precision interpreter.
-#
 # The arithmetic follows IntervalArithmetic.jl
 # (https://github.com/JuliaIntervals/IntervalArithmetic.jl), MIT "Expat" licensed.
 
-# ---------------------------------------------------------------------------
-# Interval{T}
-# ---------------------------------------------------------------------------
-
-"""
-    Interval{T<:Real}
-
-A real interval `[lo, hi]` with directed-rounding arithmetic.
-"""
 struct Interval{T <: Real}
     lo::T
     hi::T
@@ -80,14 +66,11 @@ function Base.show(io::IO, a::Interval)
 end
 Base.print(io::IO, a::Interval) = print(io, mid(a), " ± ", rad(a))
 
-# arithmetic
-
 Base.zero(::Interval{T}) where {T} = Interval(zero(T))
 Base.zero(::Type{Interval{T}}) where {T} = Interval(zero(T))
 Base.one(::Interval{T}) where {T} = Interval(one(T))
 Base.one(::Type{Interval{T}}) where {T} = Interval(one(T))
 
-## Addition and subtraction
 Base.:+(a::Interval) = a
 Base.:+(a::Interval, b::Real) = @round(a.lo + b, a.hi + b)
 Base.:+(b::Real, a::Interval) = a + b
@@ -98,7 +81,6 @@ Base.:-(a::Interval, b::Real) = @round(a.lo - b, a.hi - b)
 Base.:-(b::Real, a::Interval) = @round(b - a.hi, b - a.lo)
 Base.:-(a::Interval, b::Interval) = @round(a.lo - b.hi, a.hi - b.lo)
 
-## Multiplication
 function Base.:*(x::Real, a::Interval)
     # Return the zero *interval* [0,0], not the scalar zero: `0 * a` is an
     # `Interval`, so the scalar path would break type stability.
@@ -190,12 +172,12 @@ function Base.:/(a::Interval{T}, b::Interval{T}) where {T <: Real}
     S = typeof(a.lo / b.lo)
     # `0 ∈ b` (including `b == [0,0]`) makes `a / b` indeterminate, so the
     # zero-numerator fast path applies only when `b` is bounded away from zero.
-    if b.lo > zero(T) # b strictly positive
+    if b.lo > zero(T)
         iszero(a) && return zero(Interval{S})
         a.lo >= zero(T) && return @round(a.lo / b.hi, a.hi / b.lo)
         a.hi <= zero(T) && return @round(a.lo / b.lo, a.hi / b.hi)
         return @round(a.lo / b.lo, a.hi / b.lo)  # zero(T) ∈ a
-    elseif b.hi < zero(T) # b strictly negative
+    elseif b.hi < zero(T)
         iszero(a) && return zero(Interval{S})
         a.lo >= zero(T) && return @round(a.hi / b.hi, a.lo / b.lo)
         a.hi <= zero(T) && return @round(a.hi / b.lo, a.lo / b.hi)
@@ -215,7 +197,7 @@ function sqr(a::Interval{T}) where {T <: Real}
 end
 Base.literal_pow(::typeof(^), a::Interval, ::Val{2}) = sqr(a)
 
-function Base.:^(x::Interval, n::Integer)  # fast integer power
+function Base.:^(x::Interval, n::Integer)
     n == 0 && return one(x)   # x^0 ≡ 1 for every x (including 0 ∈ x)
     n < 0 && return inv(x^(-n))
     isempty(x) && return x
@@ -235,15 +217,6 @@ function Base.:^(x::Interval, n::Integer)  # fast integer power
     end
 end
 
-# ---------------------------------------------------------------------------
-# IComplex{T}
-# ---------------------------------------------------------------------------
-
-"""
-    IComplex{T}
-
-A rectangular complex interval `re + im*i` with `re, im :: Interval{T}`.
-"""
 struct IComplex{T} <: Number
     re::Interval{T}
     im::Interval{T}
@@ -345,10 +318,6 @@ function Base.:/(a::IComplex{T}, b::IComplex{T}) where {T}
     return IComplex((are * bre + aim * bim) / denom, (aim * bre - are * bim) / denom)
 end
 
-# ---------------------------------------------------------------------------
-# sqrt, sin and cos
-# ---------------------------------------------------------------------------
-
 # `Float64(π)` rounds down, so `π` lies between it and its successor.
 const PI = Interval(Float64(π), nextfloat(Float64(π)))
 const HALF_PI = PI / 2.0
@@ -360,12 +329,8 @@ enclose(x::Float64) = Interval(prevfloat(x, 2), nextfloat(x, 2))
 
 const EMPTY_ICOMPLEX = IComplex(Interval(NaN), Interval(NaN))
 
-"""
-    sqrt(a::Interval{Float64})
-
-Enclosure of `√` over the nonnegative part of `a`. A wholly negative `a` is
-empty (`NaN`); a straddling `a` is restricted to its nonnegative part.
-"""
+# A wholly negative `a` is empty (`NaN`); a straddling `a` is restricted to its
+# nonnegative part.
 function Base.sqrt(a::Interval{Float64})::Interval{Float64}
     (isempty(a) || a.hi < 0.0) && return Interval(NaN)
     lo = a.lo ≤ 0.0 ? 0.0 : max(enclose(sqrt(a.lo)).lo, 0.0)
@@ -382,13 +347,8 @@ Base.exp(a::Interval{Float64})::Interval{Float64} =
 Base.atan(a::Interval{Float64})::Interval{Float64} =
     Interval(enclose(atan(a.lo)).lo, enclose(atan(a.hi)).hi)
 
-"""
-    log(a::Interval{Float64})
-
-Enclosure of `log` over `a`. An `a` reaching zero or below is returned empty
-(`NaN`): the enclosure there is unbounded below, which no later operation can
-narrow.
-"""
+# An `a` reaching zero or below is empty (`NaN`): the enclosure there is unbounded
+# below, which no later operation can narrow.
 function Base.log(a::Interval{Float64})::Interval{Float64}
     (isempty(a) || a.lo ≤ 0.0) && return Interval(NaN)
     return Interval(enclose(log(a.lo)).lo, enclose(log(a.hi)).hi)
@@ -435,16 +395,10 @@ function Base.cos(a::Interval{Float64})::Interval{Float64}
     return Interval(lo, hi)
 end
 
-"""
-    sqrt(z::IComplex{Float64})
-
-Enclosure of the principal square root `√z = u + i·sign(Im z)·v`, where
-`u = √((|z| + Re z)/2)` and `v = √((|z| - Re z)/2)`. A box meeting the branch cut
-along the negative real axis is returned empty.
-
-Only the well-conditioned one of the two differences is evaluated; the other root
-comes from `2uv = Im z`.
-"""
+# `√z = u + i·sign(Im z)·v` with `u = √((|z| + Re z)/2)` and `v = √((|z| - Re z)/2)`.
+# Only the well-conditioned one of the two differences is evaluated; the other root
+# comes from `2uv = Im z`. A box meeting the branch cut along the negative real
+# axis is empty.
 function Base.sqrt(z::IComplex{Float64})::IComplex{Float64}
     x, y = real(z), imag(z)
     (x.lo < 0.0 && 0.0 ∈ y) && return EMPTY_ICOMPLEX
@@ -501,15 +455,9 @@ function Base.tanh(z::IComplex{Float64})::IComplex{Float64}
     return IComplex(sinh(x2) / d, sin(y2) / d)
 end
 
-"""
-    log(z::IComplex{Float64})
-
-Enclosure of the principal `log z = log|z| + i·arg z`. A box meeting the branch cut
-along the negative real axis, the origin included, is returned empty.
-
-The argument is taken from whichever of `y/x` and `x/y` cannot straddle a pole,
-which is what makes the enclosure tight next to either axis.
-"""
+# A box meeting the branch cut along the negative real axis, the origin included,
+# is empty. The argument is taken from whichever of `y/x` and `x/y` cannot straddle
+# a pole, which is what makes the enclosure tight next to either axis.
 function Base.log(z::IComplex{Float64})::IComplex{Float64}
     x, y = real(z), imag(z)
     (x.lo ≤ 0.0 && 0.0 ∈ y) && return EMPTY_ICOMPLEX
@@ -555,11 +503,6 @@ Base.intersect(a::IComplex, b::IComplex) =
     IComplex(intersect(real(a), real(b)), intersect(imag(a), imag(b)))
 Base.in(x::Number, a::IComplex) = in(real(x), real(a)) && in(imag(x), imag(a))
 
-"""
-    inf_norm_bound(A::AbstractMatrix{<:IComplex})
-
-Upper bound on the infinity operator norm of the interval matrix `A`.
-"""
 function inf_norm_bound(A::AbstractMatrix{IComplex{T}}) where {T}
     # ||A|| = maxᵢ ∑ⱼ|Aᵢⱼ| ≤ √2 * maxᵢ ∑ⱼ max(|real(Aᵢⱼ)|,|imag(Aᵢⱼ)|)
     bound = zero(T)
