@@ -467,16 +467,16 @@ end
     @test nsolutions(mres) == 2
     sols = solutions(mres)
     p123 = [1.0 + 0im, 2.0 + 0im, 3.0 + 0im]
-    @test verify_solution_completeness(sys, sols, p123, Monodromy(; trace_test_tol = 1.0e-14, show_progress = false)) ==
+    @test verify_solution_completeness(sys, sols, p123, TraceTest(; show_progress = false)) ==
         Completeness.COMPLETE
-    @test verify_solution_completeness(sys, sols[1:1], p123, Monodromy(; trace_test_tol = 1.0e-14, show_progress = false)) !=
+    @test verify_solution_completeness(sys, sols[1:1], p123, TraceTest(; show_progress = false)) !=
         Completeness.COMPLETE
     # an impossibly strict trace tolerance rejects even the full set
     @test verify_solution_completeness(
         sys,
         sols,
         p123,
-        Monodromy(; show_progress = false, trace_test_tol = 1.0e-60),
+        TraceTest(; show_progress = false, trace_test_tol = 1.0e-60),
     ) != Completeness.COMPLETE
 end
 

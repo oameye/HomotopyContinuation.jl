@@ -10,6 +10,11 @@ using DynamicPolynomials: @polyvar
         @inferred Witness(Monodromy(; show_progress = false); dim = 1)
     end
 
+    @testset "TraceTest" begin
+        @inferred TraceTest(; show_progress = false)
+        @inferred TraceTest(; trace_test_tol = 1.0e-10, seed = UInt32(1))
+    end
+
     @testset "rand_subspace" begin
         @test @inferred(rand_subspace(3; dim = 1)) isa LinearSubspace{ComplexF64}
         @test @inferred(rand_subspace(ComplexF64, 3; dim = 1)) isa

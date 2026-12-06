@@ -293,10 +293,15 @@ Symmetry:
 
 Stopping:
 * `target_solutions_count = typemax(Int)`: stop once this many solutions are
-  found; the default sets no target. At least `1`.
+  found; the default sets no target. At least `1`. A target above the true
+  number of solutions is never reached, so such a run ends only by
+  `max_loops_no_progress` or `timeout`, and with a target the no-progress bound
+  is off unless set.
 * `timeout = Inf`: stop after this many seconds. Non-negative.
-* `max_loops_no_progress = 5`: without a `target_solutions_count`, stop after this
-  many loop generations in a row found no new solution. Non-negative.
+* `max_loops_no_progress`: stop after this many loop generations in a row found
+  no new solution, with or without a `target_solutions_count`. `5` without a
+  target; with a target the bound is off unless set, so a target above the true
+  number of solutions ends only by this bound or by `timeout`. Non-negative.
 * `min_solutions = 0`: the stop by `max_loops_no_progress` applies only once this
   many solutions are found. Non-negative.
 * `trace_test = true`: for loops of linear subspaces, stop once the trace test
@@ -351,7 +356,7 @@ function Monodromy(;
         equivalence_classes::Bool = true,
         target_solutions_count::Int = typemax(Int),
         timeout::Real = Inf,
-        max_loops_no_progress::Int = 5,
+        max_loops_no_progress::Int = target_solutions_count == typemax(Int) ? 5 : typemax(Int),
         min_solutions::Int = 0,
         trace_test::Bool = true,
         trace_test_tol::Real = 1.0e-6,

@@ -318,21 +318,21 @@ include("../helpers/solution_sets.jl")
             Monodromy(; target_solutions_count = 2, seed = UInt32(21), show_progress = false),
             Serial(),
         )
-        @test verify_solution_completeness(F, result, Monodromy(; trace_test_tol = 1.0e-14, show_progress = false)) ==
+        @test verify_solution_completeness(F, result, TraceTest(; show_progress = false)) ==
             Completeness.COMPLETE
 
         incomplete = verify_solution_completeness(
             F,
             [solutions(result)[1]],
             Vector(base_point(result)),
-            Monodromy(; trace_test_tol = 1.0e-14, seed = UInt32(1), show_progress = false),
+            TraceTest(; seed = UInt32(1), show_progress = false),
         )
         @test incomplete == Completeness.INCOMPLETE
 
         s = solutions(result)
         q0 = Vector(base_point(result))
         verdict(sols) = verify_solution_completeness(
-            F, sols, q0, Monodromy(; trace_test_tol = 1.0e-14, seed = UInt32(1), show_progress = false), Serial(),
+            F, sols, q0, TraceTest(; seed = UInt32(1), show_progress = false), Serial(),
         )
         # A repeated point is one witness, not two.
         @test verdict([s[1], s[1]]) == Completeness.INCOMPLETE
@@ -354,8 +354,14 @@ include("../helpers/solution_sets.jl")
             ComplexF64[-0.6 + 0.8im, -1.2 - 0.4im] .+ 1.0e-10,
         ]
         @test verify_solution_completeness(F, roots, p) == Completeness.INCOMPLETE
-        loose = Monodromy(; trace_test_tol = 1.0e-6, seed = UInt32(1), show_progress = false)
+        # A seed for reproducibility keeps the default tolerance.
+        @test verify_solution_completeness(
+            F, roots, p, TraceTest(; seed = UInt32(1), show_progress = false),
+        ) == Completeness.INCOMPLETE
+        loose = TraceTest(; trace_test_tol = 1.0e-6, seed = UInt32(1), show_progress = false)
         @test verify_solution_completeness(F, roots, p, loose) == Completeness.COMPLETE
+        @test_throws ArgumentError TraceTest(; trace_test_tol = 0)
+        @test_throws ArgumentError TraceTest(; max_loops_no_progress = -1)
     end
 
     @testset "an incomplete witness set is never reported complete" begin

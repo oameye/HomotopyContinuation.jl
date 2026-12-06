@@ -320,7 +320,7 @@ result_iterator(
     CommonSolve.init(H, starts, without_progress(alg), Serial()),
 )
 
-result_iterator(F::PolynomialInput, args...) = result_iterator(as_system(F), args...)
+result_iterator(F::EquationInput, args...) = result_iterator(as_system(F), args...)
 
 # Tracked on the spot. Nonsingular endpoints only, as `start_points(::Result)`
 # takes through `solutions`: a singular endpoint is no regular start point.

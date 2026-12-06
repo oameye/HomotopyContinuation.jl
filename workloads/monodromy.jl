@@ -59,6 +59,8 @@ end
 
 function run(::Val{:verify_completeness})
     F = monodromy_system()
-    alg = monodromy_algorithm(21)
-    return verify_solution_completeness(F, solve(F, alg, Serial()), alg, Serial())
+    R = solve(F, monodromy_algorithm(21), Serial())
+    return verify_solution_completeness(
+        F, R, TraceTest(; seed = UInt32(21), show_progress = false), Serial(),
+    )
 end
