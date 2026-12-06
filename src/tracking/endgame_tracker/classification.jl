@@ -4,9 +4,8 @@ function check_finite!(eg::EndgameTracker)::Bool
     opts = eg.options
     n = length(state.solution)
 
-    # Guard: only consider the singular endgame if all coordinates have finite
-    # valuations. Without this gate, at-infinity paths (val_x ≈ −1) would
-    # erroneously enter the singular endgame before check_at_infinity! runs.
+    # Without this gate at-infinity paths (val_x ≈ −1) enter the singular endgame before
+    # check_at_infinity! runs.
     is_finite(
         val;
         finite_tol = opts.val_finite_tol,
@@ -17,9 +16,7 @@ function check_finite!(eg::EndgameTracker)::Bool
     m, m_err = estimate_winding_number(val, n, opts.max_winding_number)
 
     if m_err < opts.val_finite_tol
-        # For m=1: only enter singular endgame if a previous step attempted to
-        # jump directly to t=0. This prevents spurious singular endgame entry
-        # for paths that are regular but have slightly noisy winding estimates.
+        # Regular paths with noisy winding estimates enter only after a jump to t = 0.
         if m == 1 && !state.jump_to_zero_attempted[1]
             return false
         end
@@ -61,10 +58,8 @@ function switch_to_singular!(eg::EndgameTracker, t::Float64)::Nothing
     return nothing
 end
 
-# `acc` must describe `state.solution` as it stands, not the Hermite prediction it
-# came from: zero-clamping moves the vector away from the point the prediction
-# error was measured on, and `tracking_stopped!` compares the latched accuracy
-# against a regular endpoint's.
+# `acc` describes the zero-clamped `state.solution`, not the Hermite prediction, since
+# `tracking_stopped!` compares it against a regular endpoint's accuracy.
 function latch_best_singular!(
         state::EndgameState, opts::EndgameOptions, acc::Float64,
     )::Nothing
@@ -136,11 +131,8 @@ function check_at_infinity!(eg::EndgameTracker, relaxed::Bool = false)::Bool
                 state.at_inf_abs_coords[i] / x_now
             end
 
-            # A coordinate of valuation v scales like t^v, so 0.25^(4v) = 256^(-v) is
-            # the growth it shows while t shrinks by a factor 256. Diverging
-            # coordinates (v < 0) must show that growth, at least 20; a coordinate
-            # tending to zero (v > 0) gives 0.25^(4v) < 1 and needs the floor of 20.
-            # `max_coord_growth` caps the demand, the floor included.
+            # A valuation-v coordinate grows by 256^(-v) as t shrinks 256-fold; diverging
+            # ones must show that, at least 20, and `max_coord_growth` caps the demand.
             cond_growth = κ / state.at_inf_conds[i]
             min_growth = relaxed ? 1.0 :
                 min(max(0.25^(4.0 * v), 20.0), opts.max_coord_growth)

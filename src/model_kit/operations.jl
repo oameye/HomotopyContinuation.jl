@@ -7,13 +7,8 @@ function nested_ifs(cond_body::Vector{Tuple{Expr, Expr}}, elsebranch::Expr)::Exp
     return expr
 end
 
-# The instruction set of the expression tape, one row `(opcode, arity, immediate)` per
-# operation; `immediate` is the input slot holding a literal integer instead of a tape
-# index, or `0`. Opcode `OP_X` evaluates by the scalar rule `op_x`; an interpreter over
-# another number type supplies `taylor_op_x` or `acb_op_x!`. `OpType`, the
-# `ExecInstruction` variants and every generated dispatch switch follow the row order,
-# and a switch tests its arms in that order, so the rare transcendental operations come
-# after the arithmetic that dominates a polynomial tape.
+# Rows are `(opcode, arity, immediate)`; `immediate` names the literal-integer input or is
+# `0`. `OpType`, `ExecInstruction` and every dispatch switch follow the row order.
 const INSTRUCTION_SET = (
     (:OP_STOP, 0, 0),
     (:OP_CB, 1, 0),
@@ -70,7 +65,6 @@ end
 @inline op_stop() = nothing
 
 @inline op_cb(x) = x * x * x
-# Specialized for Complex: use op_sqr (2 real muls via Karatsuba) + 1 complex mul (4 real muls) = 6 real muls total
 @inline function op_cb(z::Complex)
     x, y = reim(z)
     re_z² = (x + y) * (x - y)
@@ -88,7 +82,6 @@ end
 @inline op_sin(x) = sin(x)
 
 @inline op_sqr(x) = x * x
-# Specialized for Complex: Karatsuba avoids one real mul (2 real muls instead of 4)
 @inline function op_sqr(z::Complex)
     x, y = reim(z)
     return Complex((x + y) * (x - y), (x + x) * y)
@@ -107,7 +100,6 @@ end
 @inline op_add3(x, y, z) = x + y + z
 @inline op_mul3(x, y, z) = x * y * z
 @inline op_muladd(x, y, z) = x * y + z
-# For real floats, use muladd which maps to a hardware FMA instruction when available
 @inline op_muladd(x::T, y::T, z::T) where {T <: AbstractFloat} = muladd(x, y, z)
 @inline op_mulsub(x, y, z) = x * y - z
 @inline op_submul(x, y, z) = z - x * y

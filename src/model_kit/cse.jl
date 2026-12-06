@@ -1,8 +1,5 @@
-# A 1:1 port of SymEngine's cse.cpp two-phase algorithm:
-#   Phase 1 (opt_cse): factor common arguments in Add/Mul nodes
-#   Phase 2 (tree_cse): eliminate repeated subexpressions
-#
-# Reference: https://github.com/symengine/symengine/blob/master/symengine/cse.cpp
+# Port of SymEngine's two-phase CSE (opt_cse, tree_cse):
+# https://github.com/symengine/symengine/blob/master/symengine/cse.cpp
 
 struct FuncArgTracker
     value_numbers::Dict{Int32, Int32}
@@ -64,7 +61,7 @@ pair_arg_count(p::Pair{Int32, Vector{Int32}})::Int = length(p.second)
     return count_a < count_b || (count_a == count_b && a < b)
 end
 
-# C++ std::set iterates in sorted order and Julia's Set does not, so the order is sorted explicitly to match SymEngine.
+# Sorted explicitly, since SymEngine's `std::set` iterates in sorted order.
 function get_args_in_value_order(
         tracker::FuncArgTracker,
         argset::Union{Set{Int32}, Vector{Int32}},
@@ -87,7 +84,6 @@ function get_common_arg_candidates(
     )::Dict{Int32, Int32}
     count_map = Dict{Int32, Int32}()
 
-    # SymEngine sorts funcsets by size for performance.
     funcsets = [tracker.arg_to_funcset[arg] for arg in argset]
     stable_sort_by!(funcsets, length)
 
@@ -160,11 +156,7 @@ function match_common_args!(
     )::Nothing
     isempty(funcs_) && return nothing
 
-    # SymEngine: funcs comes from set_as_vec(muls/adds) which iterates set_basic
-    # in __cmp__ order. Then std::sort by arg count (NOT stable in C++, but the
-    # input is already __cmp__-sorted, so same-size groups preserve __cmp__ order
-    # in practice on most implementations).
-    # We sort by __cmp__ first, then stable-sort by arg count to match.
+    # SymEngine's order: `__cmp__` order, then sorted by argument count.
     sort_by_hash!(g, funcs_)
     funcs = Pair{Int32, Vector{Int32}}[e => get_args(g, e) for e in funcs_]
     stable_sort_by!(funcs, pair_arg_count)
@@ -180,7 +172,7 @@ function match_common_args!(
             tracker, tracker.func_to_argset[i], i,
         )
 
-        # SymEngine: "This makes us try combining smaller matches first."
+        # Smaller matches are combined first, as in SymEngine.
         candidates = stable_sort!(
             collect(keys(candidates_counts)),
             (a, b) -> candidate_lt(a, b, candidates_counts),
@@ -203,7 +195,7 @@ function match_common_args!(
             local com_func_number::Int32
 
             if !isempty(diff_i)
-                # "com_func needs to be unevaluated to allow for recursive matches."
+                # Unevaluated to allow recursive matches.
                 com_func = sfuncsym!(g, func_class, get_args_in_value_order(tracker, com_args))
                 com_func_number = get_or_add_value_number!(
                     tracker.value_numbers, tracker.value_number_to_value,
@@ -213,11 +205,8 @@ function match_common_args!(
                 update_func_argset!(tracker, i, diff_i)
                 push!(changed, i)
             else
-                # SymEngine comment: "The reason this needs to be done is somewhat
-                # subtle. Within tree_cse(), to_eliminate only contains expressions
-                # that are seen more than once. The problem is unevaluated expressions
-                # do not compare equal to the evaluated equivalent. So tree_cse()
-                # won't mark funcs[i] as a CSE if we use an unevaluated version."
+                # Evaluated, since tree_cse only marks repeated expressions and an
+                # unevaluated one does not compare equal to its evaluated equivalent.
                 com_func_number = get_or_add_value_number!(
                     tracker.value_numbers, tracker.value_number_to_value,
                     tracker.arg_to_funcset, funcs[i].first,
@@ -308,7 +297,7 @@ function opts_cse_visit!(
             )
         end
     elseif k == SKind.S_RPOW || k == SKind.S_NEG || k == SKind.S_UNARY
-        # SNeg is our representation for SymEngine's Mul(-1, x) where neg simplifies to atom
+        # `S_NEG` stands for SymEngine's `Mul(-1, x)`.
         opts_cse_visit!(g, node_arg(g, expr, 1), adds, muls, opt_subs, seen)
     elseif k == SKind.S_FUNCSYM
         for a in get_args(g, expr)

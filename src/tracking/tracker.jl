@@ -225,7 +225,6 @@ function update_stepsize!(
     p = pred.order
 
     if result.return_code == NewtonCode.NEWT_CONVERGED
-        # ω extrapolation: predict ω trend to take larger steps
         ω = clamp(state.ω + 2 * (state.ω - state.ω_prev), state.ω, 8 * state.ω)
         e = pred.local_error
         τ = state.τ
@@ -257,8 +256,6 @@ function update_stepsize!(
             Δs = min(Δs, state.Δs_prev)
         end
     else
-        # Convergence-rate-based rejection: use Newton convergence rate θ to
-        # estimate how much to reduce step size
         j = result.iters - 2
         Θ_j = j > 0 ? nthroot(result.θ, 1 << j) : result.θ
         h_Θ_j = newton_convergence_h(Θ_j)
@@ -423,10 +420,8 @@ function step!(tracker::Tracker)::Bool
         state.rejected_steps += 1
         state.ext_rejected_steps += Int(state.extended_prec)
         state.last_steps_failed += 1
-        # `iters > 1`: the correction reached the prediction and stopped contracting,
-        # so it is precision-limited and a smaller step will not help. Escalating
-        # refines `state.x` by about `μ`, leaving the predictor that stale until the
-        # next accepted step.
+        # `iters > 1`: the correction stopped contracting, so it is precision-limited and a
+        # smaller step will not help.
         if state.last_steps_failed >= 3 && !state.extended_prec &&
                 result.return_code == NewtonCode.NEWT_TERMINATED && result.iters > 1
             use_extended_precision!(tracker)
@@ -510,9 +505,6 @@ function init!(
         end
 
         if !valid
-            # Classify the failure: re-evaluate the Jacobian at the original
-            # start point and check its rank. Cold path, so the allocating
-            # rank computation is fine.
             evaluate_and_jacobian!(
                 tracker.corrector.r, state.jacobian.workspace.A,
                 tracker.homotopy, state.x, t₁,

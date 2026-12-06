@@ -3,8 +3,7 @@ mutable struct Valuation
     const val_tẋ::FSVec{Float64}
     const Δval_x::FSVec{Float64}
     const Δval_tẋ::FSVec{Float64}
-    # 2-point history for finite differences (m > 1 path)
-    # Slot 1 = older, slot 2 = newer; rotated each update
+    # Slot 1 is older, slot 2 newer; rotated each update.
     const val_x_1::FSVec{Float64}
     const val_x_2::FSVec{Float64}
     const val_ẋ_1::FSVec{Float64}
@@ -42,7 +41,6 @@ function init!(val::Valuation)::Nothing
     return nothing
 end
 
-# Non-uniform 2-point finite difference for valuation derivative estimates
 @inline function finite_diff(
         f3::Float64, s3::Float64, f2::Float64, s2::Float64, f1::Float64, s1::Float64,
     )::Float64
@@ -56,13 +54,8 @@ end
     return t * (real(x) * real(ẋ) + imag(x) * imag(ẋ)) / abs2(x)
 end
 
-# Direct Taylor path: ν and dν/dt from (x, ẋ, x̃², t)
-# where x̃² = 2*x² (the second-order Taylor coefficient scaled by 2)
-#
-# ν(t) = t * l(t)  where  l = Re(x̄·ẋ) / |x|²
-# dν/dt = l + t * dl/dt
-# dl/dt = [Re(ẋ·ẋ) + Re(x̄·x'') - 2*Re(x̄·ẋ)² / |x|²] / |x|²
-#       = [(|ẋ|² + Re(x̄·x̃²)) - 2*(xẋ)²/r2] / r2
+# ν = t l with l = Re(x̄ẋ)/|x|², dν/dt = l + t dl/dt, x̃2 = 2x₂ and
+# dl/dt = (|ẋ|² + Re(x̄ x̃2) - 2 Re(x̄ẋ)²/|x|²) / |x|².
 @inline function val_dval(
         x::ComplexF64, ẋ::ComplexF64, x̃2::ComplexF64, t::Float64,
     )::Tuple{Float64, Float64}

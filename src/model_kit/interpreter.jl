@@ -45,7 +45,6 @@ end
 Interpreter(::Type{V}, seq::InstructionSequence) where {V <: AbstractVector} =
     Interpreter(V, seq, compile_exec_instructions(seq.instructions))
 
-# A fresh tape around instructions decoded once and shared between interpreters.
 Interpreter(
     ::Type{V}, seq::InstructionSequence, instructions::Vector{ExecInstructionT},
 ) where {V <: AbstractVector} = Interpreter{V}(seq, instructions, create_tape(V, seq))

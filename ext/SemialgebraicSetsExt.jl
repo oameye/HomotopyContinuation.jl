@@ -59,7 +59,6 @@ function Base.show(io::IO, solver::HCSolver)
     return
 end
 
-# Fewer equations than unknowns cannot cut out finitely many points.
 finitely_many(eqs::AbstractVector)::Bool =
     !isempty(eqs) && length(eqs) >= length(MP.variables(eqs))
 
@@ -81,4 +80,4 @@ HCN.solve(
     exec::HCN.AbstractExecutor = HCN.Threaded(),
 )::HCN.Result = HCN.solve(HCN.System(V), alg, exec)
 
-end # module
+end

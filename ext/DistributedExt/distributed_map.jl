@@ -1,8 +1,5 @@
-# Paths are handed out as index batches through a channel, so a process that
-# draws a run of expensive paths does not hold up the others. Each process runs
-# the core loop on its batch with its own worker pool, and each result is stored
-# at its index, so the output is independent of the order in which batches come
-# back.
+# Batches come from a channel so a run of expensive paths does not hold up the others;
+# results are stored by index, so the output is independent of batch arrival order.
 
 transport_workers()::Vector{Int} = Distributed.workers()
 transport_myid()::Int = Distributed.myid()
@@ -70,12 +67,8 @@ function root_cause(e)
     return e
 end
 
-# One long-lived call per process. Only this task touches the channels. The pool
-# is built on the first batch and kept across batches, since a state carries
-# fresh interpreter tapes and, under a compiled mode, freshly generated code. A
-# stop is checked before each take, so a batch once taken is always tracked. A
-# batch whose work throws still sends the results below the failing position,
-# because a stop among them makes the failure one the inline loop never reaches.
+# Only this task touches the channels. A stop is checked before each take, so a taken
+# batch is always tracked; a failing batch still sends the results below the failure.
 function run_batches(
         work::W, jobs::Distributed.RemoteChannel, out::Distributed.RemoteChannel,
         ntasks::Int, stopflag::Distributed.RemoteChannel,
@@ -114,10 +107,8 @@ function results_below_failure(
     return below
 end
 
-# The stop is applied here, so a user callback never crosses to a worker process.
-# Batches are taken in increasing order, so once the stop position is known every
-# batch below it has been taken, and the driver waits for exactly those. The
-# driver's own pool is not used: each process builds one from `work`.
+# The stop is applied on the driver, so a user callback never crosses to a worker;
+# batches are taken in increasing order, so the driver waits for exactly those below it.
 function HCN.map_paths(
         exec::HCN.DistributedExecutor, ::HCN.WorkerPool, work::W, idxs::UnitRange{Int},
         report::P, stop::S,
@@ -202,9 +193,8 @@ function HCN.map_paths(
             e isa InvalidStateException || rethrow()
         end
 
-        # A failure in a needed batch leaves it unreceived; surface it rather
-        # than the gap. A failure above the stop position is one the inline loop
-        # never reaches.
+        # A failure in a needed batch is surfaced rather than the gap; one above the stop
+        # position is one the inline loop never reaches.
         try
             wait(tracking)
         catch e

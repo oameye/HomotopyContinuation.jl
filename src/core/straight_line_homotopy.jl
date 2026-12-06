@@ -1,6 +1,5 @@
-# Every loop writing the caller's `u` runs over the scratch buffers, not over
-# `u`: a wrapper (AffineChartHomotopy) passes a `u` with rows of its own past
-# this homotopy's, and `eachindex(u)` would read the scratch out of bounds.
+# Loops writing `u` run over the scratch buffers: a wrapper such as `AffineChartHomotopy`
+# passes a `u` with extra rows, so `eachindex(u)` would read out of bounds.
 
 const EMPTY_PARAMS = FSVec{ComplexF64}(ComplexF64[])
 

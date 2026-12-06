@@ -81,7 +81,6 @@ fix_parameters(C::CompositionSystem, p::AbstractVector{<:Number})::FixedParamete
 clone_system_evaluator(F::FixedParameterSystem)::SystemEvaluator =
     bound_evaluator(clone_system_evaluator(F.system), F.parameters)
 
-# Parameter values change neither the degrees in the variables nor the shape.
 degrees(F::FixedParameterSystem)::Vector{Int} = degrees(F.system)
 nvariables(F::FixedParameterSystem)::Int = nvariables(F.system)
 nparameters(::FixedParameterSystem)::Int = 0
@@ -114,7 +113,6 @@ clone_system(F::BoundParameterSystem)::BoundParameterSystem =
 Base.size(F::BoundParameterSystem)::Tuple{Int, Int} = size(F.system)
 nparameters(::BoundParameterSystem)::Int = 0
 
-# The ignored argument below is the wrapper's own (empty) parameter vector.
 function evaluate!(
         u::FSVec{T}, F::BoundParameterSystem,
         x::FSVec{S}, ::FSVec{ComplexF64},

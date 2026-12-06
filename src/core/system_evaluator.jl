@@ -8,9 +8,8 @@ const SysEvalDF64FW = FunctionWrapper{
         FSVec{ComplexF64}, FSVec{ComplexDF64}, FSVec{ComplexF64},
     },
 }
-# Consumers that combine several system evaluations (homotopy mixing,
-# randomization fold) need the unrounded residual, since the cancellation
-# between the combined terms is exactly what DF64 is there for.
+# Combining consumers (homotopy mixing, randomization) need the unrounded residual,
+# since the cancellation between their terms is what DF64 is for.
 const SysEvalDF64OutFW = FunctionWrapper{
     Nothing, Tuple{
         FSVec{ComplexDF64}, FSVec{ComplexDF64}, FSVec{ComplexF64},
@@ -53,13 +52,10 @@ const SysTaylor3ParamFW = FunctionWrapper{
     },
 }
 
-# A `FunctionWrapper{SystemEvaluator, Tuple{}}` here would make `SystemEvaluator`
-# hold a `cfunction` returning itself. Julia 1.10 compiles a `cfunction` target
-# by re-entering codegen, so that cycle recurses until the native stack is gone.
-# A type-erased box costs one dynamic call per clone, which is once per task.
+# A `FunctionWrapper{SystemEvaluator, Tuple{}}` would hold a self-returning `cfunction`,
+# whose codegen recurses until the native stack overflows on Julia 1.10.
 const SystemFactory = Base.RefValue{Any}
 
-# Erases the system type so the tracker never dispatches on it at runtime.
 struct SystemEvaluator
     _evaluate!::SysEvalFW
     _evaluate_df64!::SysEvalDF64FW

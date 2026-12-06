@@ -93,9 +93,8 @@ function evaluate_and_jacobian!(
     return nothing
 end
 
-# The order-K coefficient of `A x(t) − b` is `A x_K`, not zero: a straight-line
-# homotopy asks for the order-(K-1) coefficient with a nonzero top row, and
-# dropping the term there costs prediction accuracy.
+# The order-K coefficient of `A x(t) − b` is `A x_K`, not zero; a straight-line
+# homotopy reads it with a nonzero top row.
 @inline function sliced_taylor_rows!(
         u::FSVec{ComplexF64}, S::SlicedSystem, tx::TaylorVector{N, ComplexF64},
         ::Val{K},

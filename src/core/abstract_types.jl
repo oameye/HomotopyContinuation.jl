@@ -93,8 +93,7 @@ function taylor! end
 # Rebuild `F` with its own mutable state; read-only data may be shared.
 function clone_system end
 
-# `deepcopy` gives independent buffers, and the `SystemEvaluator` hook rebuilds
-# tapes rather than copying a pointer into the original ones. A method that
+# `deepcopy` is safe since the `SystemEvaluator` hook rebuilds tapes; a method that
 # shares the read-only data is faster.
 clone_system(F::AbstractSystem) = deepcopy(F)
 

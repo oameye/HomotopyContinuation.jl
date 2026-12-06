@@ -159,9 +159,8 @@ mutable struct EndgameState
     singular::Bool
     steps_eg::Int
     ext_steps_eg_start::Int
-    # Jump-to-zero tracking: (prev_prev, prev) history of whether the tracker
-    # proposed a step reaching t=0. Used to gate singular endgame entry for
-    # m=1 paths, which prevents spurious singular endgame entry for regular paths.
+    # (prev_prev, prev): whether the tracker proposed a step reaching t = 0, which gates
+    # singular endgame entry for m = 1 paths.
     jump_to_zero_attempted::Tuple{Bool, Bool}
     const at_inf_starts::FSVec{Float64}
     const at_inf_abs_coords::FSVec{Float64}
@@ -178,10 +177,8 @@ mutable struct EndgameState
     const best_singular::FSVec{ComplexF64}
     best_singular_accuracy::Float64
     best_singular_winding::Int
-    # Every endgame decision reads the condition number of the Jacobian scaled by
-    # these columns, with unscaled rows: Skeel row scaling normalizes away the
-    # spread between the row norms, which is the divergence signal a path running
-    # to infinity leaves behind.
+    # Endgame condition numbers scale columns only: Skeel row scaling would erase the row
+    # norm spread that a path running to infinity leaves behind.
     const col_scaling::FSVec{Float64}
 end
 

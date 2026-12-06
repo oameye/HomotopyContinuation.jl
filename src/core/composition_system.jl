@@ -1,7 +1,6 @@
 struct ComposedSystem <: AbstractSystem
     g::SystemEvaluator
     f::SystemEvaluator
-    # undoes the inner stage's equation normalization, which changes `F` as a map
     f_scale::FSVec{Float64}
     x0::FSVec{ComplexF64}
     p0::FSVec{ComplexF64}
@@ -97,10 +96,6 @@ function evaluate_and_jacobian!(
     LA.mul!(U, C.g_U, C.f_U)
     return nothing
 end
-
-# The order-K coefficient of `G(F(x(t)))` is that of `G` on the series of `F`
-# truncated at order K, and a `SystemEvaluator` returns one order per call, so a
-# composed order costs K + 1 runs of the inner tape.
 
 @inline function store_taylor_order!(
         tu::TaylorVector{4, ComplexF64}, order::Int, v::FSVec{ComplexF64},
@@ -199,11 +194,10 @@ are upper bounds and homogeneity is structural, and an equation that is not
 polynomial in its variables gives a degree of `-1`.
 """
 struct CompositionSystem
-    # innermost stage first; every worker folds fresh evaluators of the stages
+    # innermost stage first
     stages::Vector{System}
     variables::Vector{Expression}
     parameters::Vector{Expression}
-    # `-1` entries where the composed degree is not determined
     degrees::Vector{Int}
     is_homogeneous::Bool
 end
@@ -224,10 +218,8 @@ function fold_composition(stages::Vector{System})::SystemEvaluator
     return evaluator
 end
 
-# `gⱼ ∘ F` has the degree of `gⱼ` in the weights `deg(fᵢ)`, and is homogeneous
-# when `gⱼ` is homogeneous in those weights and every `fᵢ` is. Uniform `deg(fᵢ)`
-# collapses that to `deg(gⱼ) · d` with `gⱼ` homogeneous, which the stage already
-# records; that branch is kept because it reads no equations.
+# `gⱼ ∘ F` has the degree of `gⱼ` in the weights `deg(fᵢ)`; the uniform-degree branch
+# reads no equations.
 function fold_composition_degrees(stages::Vector{System})::Tuple{Vector{Int}, Bool}
     degs = copy(degrees(stages[1]))
     homogeneous = is_homogeneous(stages[1])
@@ -244,7 +236,6 @@ function fold_composition_degrees(stages::Vector{System})::Tuple{Vector{Int}, Bo
     return degs, homogeneous
 end
 
-# `inner` holds one degree per variable of the stage, `-1` where it is unknown.
 function weighted_stage_degrees(
         stage::System, inner::Vector{Int}, inner_homogeneous::Bool,
     )::Tuple{Vector{Int}, Bool}

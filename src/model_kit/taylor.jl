@@ -183,8 +183,7 @@ end
     end
 end
 
-# c[0] = a[0] / b[0]
-# c[k] = (a[k] - Σ_{j=0}^{k-1} c[j] * b[k-j]) / b[0]
+# c[k] = (a[k] - Σ_{j<k} c[j] b[k-j]) / b[0]
 @generated function taylor_op_div(a::TTS{N, T}, b::TTS{N, T}) where {N, T}
     stmts = Expr[]
     push!(stmts, :(c1 = a.val[1] / b.val[1]))
@@ -204,8 +203,7 @@ end
     end
 end
 
-# c[0] = 1 / a[0]
-# c[k] = -(Σ_{j=0}^{k-1} c[j] * a[k-j]) / a[0]  for k >= 1
+# c[k] = -(Σ_{j<k} c[j] a[k-j]) / a[0] for k ≥ 1
 @generated function taylor_op_inv(a::TTS{N, T}) where {N, T}
     stmts = Expr[]
     push!(stmts, :(c1 = inv(a.val[1])))
@@ -225,8 +223,7 @@ end
     end
 end
 
-# c[k] = Σ_{j=0}^{k} a[j]*a[k-j]
-#       = 2 * Σ_{j=0}^{floor((k-1)/2)} a[j]*a[k-j]  + (iseven(k) ? a[k/2]^2 : 0)
+# c[k] = 2 Σ_{j ≤ (k-1)/2} a[j] a[k-j] + (iseven(k) ? a[k/2]² : 0)
 @generated function taylor_op_sqr(a::TTS{N, T}) where {N, T}
     exprs = Vector{Expr}(undef, N)
     for k in 1:N
@@ -238,8 +235,6 @@ end
             if half == 0
                 exprs[k] = :(2 * a.val[1] * a.val[2])
             else
-                # For odd orders, the symmetric pairs are (0, ord), (1, ord-1), ...
-                # so the 1-indexed loop must include half+1 terms.
                 terms = Expr[]
                 for j in 1:(half + 1)
                     push!(terms, :(a.val[$j] * a.val[$(ord + 2 - j)]))
@@ -276,9 +271,7 @@ end
     return taylor_op_inv(taylor_op_sqr(a))
 end
 
-# c[0] = sqrt(a[0])
-# c[1] = a[1] / (2 * c[0])
-# c[k] = (a[k] - Σ_{j=1}^{k-1} c[j]*c[k-j]) / (2*c[0])  for k >= 2
+# c[k] = (a[k] - Σ_{j=1}^{k-1} c[j] c[k-j]) / (2c[0]) for k ≥ 1
 @generated function taylor_op_sqrt(a::TTS{N, T}) where {N, T}
     stmts = Expr[]
     push!(stmts, :(c1 = sqrt(a.val[1])))
@@ -302,11 +295,8 @@ end
     end
 end
 
-# The recurrence below divides by `a[0]`, so a series with a vanishing constant
-# term goes through division-free repeated squaring instead. Its coefficients are
-# finite (`a[0] = 0` and `r > 0` give `a^r = O(t^r)`), which the recurrence would
-# report as `Inf * 0 = NaN`. A negative `r` at `a[0] = 0` is a genuine pole and
-# keeps the non-finite result.
+# The recurrence divides by `a[0]` and would give `Inf * 0 = NaN` for the finite
+# `a^r = O(t^r)` at `a[0] = 0`, `r > 0`; a negative `r` there is a genuine pole.
 @inline function taylor_op_pow_int(a::TTS{N, T}, r::I) where {N, T, I <: Integer}
     if N > 1 && iszero(a.val[1]) && r > 0
         return taylor_pow_by_squaring(a, r)
@@ -314,8 +304,6 @@ end
     return taylor_op_pow_int_recurrence(a, r)
 end
 
-# `r ≥ 1`, so at most `2 log₂ r` truncated multiplications, each of which is a
-# short unrolled convolution.
 function taylor_pow_by_squaring(a::TTS{N, T}, r::I) where {N, T, I <: Integer}
     n = r
     base = a
@@ -330,11 +318,8 @@ function taylor_pow_by_squaring(a::TTS{N, T}, r::I) where {N, T, I <: Integer}
     return result
 end
 
-# Logarithmic differentiation recurrence:
-# w[0] = a[0]^r
-# w[k] = (1/k) * (1/a[0]) * Σ_{j=1}^{k} (r*j - (k-j)) * a[j] * w[k-j]
-# This is the standard recurrence from Griewank & Walther (Chapter 13). It is
-# generic in `r`; only the order-0 term needs to know whether `r` is an integer.
+# Griewank & Walther, Ch. 13: w[k] = Σ_{j=1}^{k} (r j - (k-j)) a[j] w[k-j] / (k a[0]);
+# only w[0] depends on whether `r` is an integer.
 function taylor_pow_recurrence_expr(N::Int, w0_call::Symbol)::Expr
     stmts = Expr[]
     push!(stmts, :(w1 = $w0_call(a.val[1], r)))
@@ -375,15 +360,12 @@ end
     return taylor_pow_recurrence_expr(N, :op_pow)
 end
 
-# The exponent is a constant slot, so only its order-0 coefficient carries anything.
-# A vanishing `a[0]` is a branch point, and the recurrence reports it as non-finite.
+# Only the order-0 coefficient of the constant exponent matters; a vanishing `a[0]`
+# is a branch point, reported as non-finite.
 @inline taylor_op_pow(a::TTS{N, T}, r::TTS{N, S}) where {N, T, S} =
     taylor_op_pow_recurrence(a, r.val[1])
 
-# Coupled recurrence (0-indexed):
-# s[0] = sin(a[0]),  c[0] = cos(a[0])
-# s[k] = (1/k) * Σ_{j=1}^{k} j * a[j] * c[k-j]
-# c[k] = -(1/k) * Σ_{j=1}^{k} j * a[j] * s[k-j]
+# s[k] = Σ_{j=1}^{k} j a[j] c[k-j] / k,  c[k] = -Σ_{j=1}^{k} j a[j] s[k-j] / k
 @generated function taylor_op_sin(a::TTS{N, T}) where {N, T}
     stmts = Expr[]
     if N == 1
@@ -442,8 +424,7 @@ end
     end
 end
 
-# e[0] = exp(a[0])
-# e[k] = (1/k) * Σ_{j=1}^{k} j * a[j] * e[k-j]
+# e[k] = Σ_{j=1}^{k} j a[j] e[k-j] / k
 @generated function taylor_op_exp(a::TTS{N, T}) where {N, T}
     stmts = Expr[:(e1 = exp(a.val[1]))]
     for k in 2:N
@@ -458,9 +439,7 @@ end
     end
 end
 
-# l[0] = log(a[0]) on the principal branch. For k ≥ 1, use
-# l′ = a′ / a with b = 1/a:
-# l[k] = (1/k) * Σ_{j=1}^{k} j * a[j] * b[k-j].
+# l[k] = Σ_{j=1}^{k} j a[j] b[k-j] / k with b = 1/a, on the principal branch.
 @generated function taylor_op_log(a::TTS{N, T}) where {N, T}
     stmts = Expr[:(l1 = log(a.val[1]))]
     if N >= 2
@@ -480,9 +459,7 @@ end
     end
 end
 
-# Coupled recurrence, as for sin/cos but with no sign flip:
-# s[k] = (1/k) * Σ_{j=1}^{k} j * a[j] * c[k-j]
-# c[k] = (1/k) * Σ_{j=1}^{k} j * a[j] * s[k-j]
+# s[k] = Σ_{j=1}^{k} j a[j] c[k-j] / k,  c[k] = Σ_{j=1}^{k} j a[j] s[k-j] / k
 function taylor_hyperbolic_stmts(N::Int)::Vector{Expr}
     stmts = Expr[:(s1 = sinh(a.val[1])), :(c1 = cosh(a.val[1]))]
     for k in 2:N
@@ -514,8 +491,7 @@ end
     end
 end
 
-# `t' = u·a'` with `u = 1 + t²` for tan and `u = 1 - t²` for tanh, so
-# t[k] = (1/k) * Σ_{j=1}^{k} j * a[j] * u[k-j],  u = ±(t ⋆ t) shifted by 1.
+# t' = u a' with u = 1 ± t² for tan and tanh: t[k] = Σ_{j=1}^{k} j a[j] u[k-j] / k
 function taylor_tangent_stmts(N::Int, t0::Symbol, sign::Int)::Vector{Expr}
     stmts = Expr[:(t1 = $t0(a.val[1]))]
     for k in 1:(N - 1)

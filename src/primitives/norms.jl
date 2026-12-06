@@ -16,14 +16,10 @@ wherever a `distance` is taken (`UniquePoints`, `multiplicities`,
 """
 struct EuclideanNorm end
 
-# Squared moduli overflow above about 1.3e154 and lose precision below about
-# 1.5e-154. A sum of squares outside [floatmin, Inf) therefore triggers a second
-# pass that divides by the largest modulus first, as `LinearAlgebra.norm` does.
-# NaN fails both comparisons and propagates from the first pass.
+# Squared moduli overflow above ~1.3e154 and underflow below ~1.5e-154, so such a
+# sum takes the rescaled second pass. NaN fails both tests and propagates.
 @inline sumsq_out_of_range(s::Real) = s < floatmin(s) || isinf(s)
 
-# The norms and distances reduce the moduli of `entry(i)`, such as `x[i] - y[i]`
-# or `x[i] / wᵢ`, recomputing it on a second pass instead of storing it.
 @inline function euclidean_reduction(entry::F, indices, ::Type{T}) where {F, T}
     s = zero(T)
     @inbounds @simd for i in indices
@@ -89,9 +85,7 @@ WeightedNorm(n::Integer) = WeightedNorm(FSVec{Float64}(ones(n)), WeightedNormOpt
 
 Base.length(w::WeightedNorm) = length(w.weights)
 
-# `abs2` avoids a square root per entry; the `abs` pass runs only when the largest
-# squared modulus overflows or underflows. The IEEE `max` returns NaN once any
-# operand is NaN, so a NaN entry gives a NaN norm; `@fastmath max` would drop it.
+# The IEEE `max` propagates NaN where `@fastmath max` would drop it.
 @inline function inf_reduction(entry::F, n::Int, ::Type{T}) where {F, T}
     n == 0 && return zero(T)
     dmax = abs2(entry(1))

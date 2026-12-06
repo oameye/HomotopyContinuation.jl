@@ -621,10 +621,8 @@ function compile_to_instructions(
         compiler.cse_defs[Int32(node_int(g, tmp))] = definition
     end
 
-    # During compilation, constant slots use temporary 1-based indices.
-    # Var/param slots use negative placeholders. Scratch uses a disjoint
-    # negative range below the var/param block.
-    # After compilation, we remap everything to the final tape layout.
+    # Until the final remap, constant slots are 1-based block indices, var/param slots
+    # negative placeholders and scratch a disjoint negative range below them.
 
     initialize_placeholder_slots!(compiler, nvars, nparams)
 

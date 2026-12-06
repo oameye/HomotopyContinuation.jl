@@ -1,7 +1,5 @@
-# The tree is canonicalized on construction (flattening, constant folding, like
-# term collection, power collection) so that structurally equal expressions are
-# `==` and hash equal. Lowering to `SExpr` therefore feeds CSE the same shape it
-# gets from the polynomial frontend.
+# Trees are canonicalized on construction, so structurally equal expressions are `==`
+# and hash equal.
 
 @data SymExpr <: Number begin
     struct ENum
@@ -59,9 +57,8 @@ them as expressions.
 """
 const Expression = typeof(SymExpr.ENum(zero(ComplexF64)))
 
-# Compound nodes are hashed structurally and used as Dict keys, so they must own their
-# child storage rather than alias a caller vector: these take ownership of `args`, and
-# the caller must not touch it again.
+# Compound nodes are hashed structurally and used as Dict keys, so these take
+# ownership of `args`; the caller must not touch it again.
 @inline eadd_owned(args::Vector{Expression})::Expression =
     invoke(SymExpr.EAdd, Tuple{Any}, args)
 @inline emul_owned(args::Vector{Expression})::Expression =
@@ -75,10 +72,8 @@ function fold_expr_hash(seed, args)::UInt
     return h
 end
 
-# `-0.0 == 0.0` but `hash(-0.0) != hash(0.0)`, and arithmetic on coefficients
-# produces either sign of zero: `-1 * (0.0)` is `-0.0`. Literals are compared
-# with `==`, so both zeros have to hash alike or two equal expressions get two
-# hashes, which breaks every `Dict{Expression}` keyed on them.
+# Arithmetic yields either sign of zero and `hash(-0.0) != hash(0.0)`, so zeros are
+# canonicalized or two `==` expressions would hash apart.
 @inline canonical_zeros(v::ComplexF64)::ComplexF64 =
     complex(canonical_zero(real(v)), canonical_zero(imag(v)))
 @inline canonical_zero(x::Float64)::Float64 = iszero(x) ? zero(Float64) : x
@@ -99,8 +94,6 @@ end
 
 expr_lt(a::Expression, b::Expression)::Bool = hash(a) < hash(b)
 
-# `found` and not a sentinel value: any `ComplexF64`, `NaN` included, is a legal
-# literal, so there is nothing left over to mean "not a literal".
 struct ExprNumber
     found::Bool
     val::ComplexF64
@@ -527,7 +520,6 @@ function unique_variable(
     return v
 end
 
-# Order by base name first, then numerically by index, so `x₂` precedes `x₁₀`.
 function variable_sort_key(e::Expression)::Tuple{String, Vector{Int}}
     name = string(Symbol(e))
     sub_start = findfirst(c -> c in SUBSCRIPTS, name)
@@ -782,8 +774,7 @@ function subs(f::AbstractArray{Expression}, pairs::AbstractDict)
     return Base.map(fi -> substitute_symbols(fi, map), f)
 end
 
-# Numeric coefficient and the powers of a canonical denominator. Denominators
-# built here are products of powers, so every factor splits into `base^k`.
+# Denominators built here are products of powers, so every factor splits into `base^k`.
 function den_powers(d::Expression)::Tuple{ComplexF64, Dict{Expression, Int}}
     coeff = one(ComplexF64)
     powers = Dict{Expression, Int}()
@@ -866,10 +857,8 @@ function num_den(f::Expression)::Tuple{Expression, Expression}
     end
 end
 
-# Structural degree bound under `weights`, which gives the degree of each
-# variable and leaves every unlisted symbol at 0. `NOT_POLYNOMIAL` marks an
-# expression that is not polynomial in those variables, or that uses one of
-# unknown (negative) weight; real bounds are non-negative.
+# `NOT_POLYNOMIAL` marks an expression not polynomial in the weighted variables or using
+# one of unknown (negative) weight; real degree bounds are non-negative.
 const NOT_POLYNOMIAL = (-1, -1)
 
 function degree_bounds(

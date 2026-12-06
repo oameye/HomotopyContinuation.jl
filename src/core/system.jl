@@ -1,5 +1,3 @@
-# MultivariatePolynomials input is converted to `Expression` first, so one concrete
-# `System` serves every front-end.
 abstract type SystemShape end
 struct UnderdeterminedShape <: SystemShape end
 struct SquareShape <: SystemShape end
@@ -323,9 +321,8 @@ end
     return D, homogeneous
 end
 
-# Dividing an equation by a constant leaves `V(F)` unchanged, so one whose scale sits
-# outside this band is brought back towards unity. A scale of `0` (the zero equation) or
-# a non-finite one carries no information and is left alone.
+# Dividing an equation by a constant leaves `V(F)` unchanged, so scales outside this band
+# are brought towards unity; a zero or non-finite scale is left alone.
 const MIN_NORM_SCALE = 1.0e-6
 const MAX_NORM_SCALE = 1.0e8
 
@@ -335,8 +332,6 @@ function normalization_scale(nrm::Float64)::Float64
     return nrm
 end
 
-# Scale measured by `expression_scale` rather than by the largest coefficient, which
-# an expression tree does not carry.
 function normalize_expressions(
         exprs::AbstractVector{Expression},
     )::Tuple{Vector{Expression}, Vector{Float64}}

@@ -108,9 +108,8 @@ function Base.:*(a::Interval, b::Interval)
     end
 end
 
-# Each endpoint is one `fma`, rounded once to nearest, so widening it by one ulp
-# encloses the exact value. `muladd` may round the product and the sum separately,
-# and under cancellation that error is many ulps of the result.
+# Each endpoint is one `fma`, rounded once, so one ulp of widening encloses it; `muladd`
+# may round twice, which under cancellation is many ulps of the result.
 function Base.muladd(a::Interval, b::Interval, c::Interval)
     lo = let
         lo1 = fma(a.lo, b.lo, c.lo)
@@ -395,10 +394,8 @@ function Base.cos(a::Interval{Float64})::Interval{Float64}
     return Interval(lo, hi)
 end
 
-# `√z = u + i·sign(Im z)·v` with `u = √((|z| + Re z)/2)` and `v = √((|z| - Re z)/2)`.
-# Only the well-conditioned one of the two differences is evaluated; the other root
-# comes from `2uv = Im z`. A box meeting the branch cut along the negative real
-# axis is empty.
+# √z = u + i·sign(Im z)·v; only the well-conditioned difference is evaluated and the
+# other root comes from 2uv = Im z. A box meeting the negative real axis is empty.
 function Base.sqrt(z::IComplex{Float64})::IComplex{Float64}
     x, y = real(z), imag(z)
     (x.lo < 0.0 && 0.0 ∈ y) && return EMPTY_ICOMPLEX
@@ -455,9 +452,8 @@ function Base.tanh(z::IComplex{Float64})::IComplex{Float64}
     return IComplex(sinh(x2) / d, sin(y2) / d)
 end
 
-# A box meeting the branch cut along the negative real axis, the origin included,
-# is empty. The argument is taken from whichever of `y/x` and `x/y` cannot straddle
-# a pole, which is what makes the enclosure tight next to either axis.
+# A box meeting the negative real axis, origin included, is empty; the argument uses
+# whichever of y/x and x/y cannot straddle a pole, keeping the enclosure tight.
 function Base.log(z::IComplex{Float64})::IComplex{Float64}
     x, y = real(z), imag(z)
     (x.lo ≤ 0.0 && 0.0 ∈ y) && return EMPTY_ICOMPLEX
@@ -472,9 +468,8 @@ function Base.log(z::IComplex{Float64})::IComplex{Float64}
     return IComplex(lr, arg)
 end
 
-# asin(z) = -i log(iz + √(1 - z²)), acos(z) = -i log(z + i√(1 - z²)). The cut at
-# `|Re z| > 1` is what `sqrt` and `log` reject in turn. The sum also cancels for a
-# wide box far up the imaginary axis, where `log` declines the straddled origin.
+# asin(z) = -i log(iz + √(1 - z²)), acos(z) = -i log(z + i√(1 - z²)); `sqrt` and `log`
+# reject the cut |Re z| > 1 and the origin a wide box far up the imaginary axis straddles.
 function Base.asin(z::IComplex{Float64})::IComplex{Float64}
     r = sqrt(one(IComplex{Float64}) - z * z)
     w = log(IComplex(real(r) - imag(z), imag(r) + real(z)))

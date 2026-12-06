@@ -1,7 +1,3 @@
-# The Float64 Krawczyk path computes with `IComplex{Float64}`; certificates and
-# the arbitrary-precision fallback store enclosures as Arb `Acb` matrices. These
-# conversions move enclosures losslessly between the two representations.
-
 # Endpoints are rounded outward so that the enclosure is preserved.
 function IComplexF64(
         z::Arblib.AcbLike,

@@ -1,7 +1,4 @@
-# Cache invalidation uses complex(NaN), never complex(0.0): a 0.0 sentinel
-# serves a stale γ when the first query after a retarget is exactly t = 0.
-# The Taylor formulas drop the highest-order tx term; that is correct because
-# the predictor zeroes that row before each taylor! call.
+# Caches invalidate with complex(NaN): a 0.0 sentinel serves a stale γ at t = 0.
 
 struct GrassmannianGeodesic
     Q::Matrix{ComplexF64}

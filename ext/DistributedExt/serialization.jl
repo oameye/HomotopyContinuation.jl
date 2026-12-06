@@ -1,12 +1,9 @@
-# A `SystemEvaluator` is a bundle of `FunctionWrapper`s closing over interpreter
-# tapes, whose gensym'd types the generic serializer would have to match across
-# processes. The instruction sequences are plain data and are the source of truth,
-# so each of these ships them and rebuilds the evaluator on the far side.
+# The instruction sequences are plain data and the source of truth, so these ship them
+# and rebuild the evaluator on the far side instead of serializing gensym'd tapes.
 
 const AbstractSer = Serialization.AbstractSerializer
 
-# The kernel wrappers cannot cross a process; the rebuild thunk can, so ship that
-# and call it. This is how a homotopy reaches another process.
+# The kernel wrappers cannot cross a process; the rebuild thunk can.
 function Serialization.serialize(s::AbstractSer, ev::HCN.SystemEvaluator)
     Serialization.serialize_type(s, HCN.SystemEvaluator)
     Serialization.serialize(s, ev._clone[])

@@ -5,10 +5,8 @@ const DEFAULT_REAL_TOL = 1.0e-6
 const DEFAULT_CLUSTER_ATOL = 1.0e-14
 const DEFAULT_CLUSTER_RTOL = 1.0e-8
 
-# The whole slot is stored and loaded as one atomic unit, so a reader sees an empty
-# slot or a complete value. `Base.RefValue{T}` cannot give that for a multi-field
-# `T`: its store writes one pointer at a time while `isassigned` and the null check
-# of its load inspect only the first.
+# Stored and loaded as one atomic unit, so a reader sees an empty slot or a complete
+# value; `Base.RefValue{T}` publishes a multi-field `T` one pointer at a time.
 mutable struct LazyRef{T}
     @atomic value::T
     LazyRef{T}() where {T} = new{T}()
@@ -36,10 +34,8 @@ tagged_rng(seed::UInt32, tag::UInt32)::Random.MersenneTwister =
 nanmin(a, b) = isnan(a) ? b : (isnan(b) ? a : min(a, b))
 nanmax(a, b) = isnan(a) ? b : (isnan(b) ? a : max(a, b))
 
-# A stable sort owned by the package. Base's `sort!` compiles its algorithm
-# selection for every comparator, a cost System construction would pay on first
-# use for each of its orderings. Runs of `STABLE_SORT_RUN` elements are
-# insertion-sorted, then merged bottom-up.
+# Base's `sort!` compiles its algorithm selection for every comparator, a first-use
+# cost System construction would pay for each of its orderings.
 const STABLE_SORT_RUN = 32
 
 function stable_sort!(values::Vector{T}, lt::F)::Vector{T} where {T, F}
@@ -86,8 +82,7 @@ function insertion_sort!(values::Vector, lo::Int, hi::Int, lt::F)::Nothing where
     return nothing
 end
 
-# Merge the sorted runs `src[lo:mid]` and `src[mid+1:hi]` into `dst[lo:hi]`, taking
-# from the left run on ties.
+# Takes from the left run on ties, which keeps the sort stable.
 function merge_runs!(
         dst::Vector{T}, src::Vector{T}, lo::Int, mid::Int, hi::Int, lt::F,
     )::Nothing where {T, F}
@@ -131,10 +126,6 @@ function nthroot(x::Real, N::Integer)
     end
 end
 
-# SegmentStepper: arc-length parametrization of a path segment from start to target.
-# s ∈ [0, abs_Δ] is the current arc-length parameter.
-# forward == true  → s increases from 0 to abs_Δ (abs(start) < abs(target))
-# forward == false → s decreases from abs_Δ to 0
 mutable struct SegmentStepper
     start::ComplexF64
     target::ComplexF64
@@ -253,9 +244,6 @@ function Base.show(io::IO, S::SegmentStepper)
     return
 end
 
-# `x` with the fields named in `updates` replaced, rebuilt through its default
-# constructor. Field order is not part of the call, so a field added to the struct is
-# carried over without a change in any caller.
 with_fields(x::T, updates::NamedTuple) where {T} = T(
     ntuple(
         i -> get(updates, fieldname(T, i), getfield(x, i)), Val(fieldcount(T)),

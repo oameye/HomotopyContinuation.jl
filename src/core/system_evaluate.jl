@@ -1,8 +1,7 @@
 const EvaluableSystem = Union{SystemEvaluator, CloneableSystem, AbstractSystem}
 
-# A system holds no tapes, so each call evaluates on a fresh evaluator. A bare
-# `AbstractSystem` already implements the same interface, and wrapping one in a
-# `SystemEvaluator` per call would cost more than the evaluation it is meant to serve.
+# A bare `AbstractSystem` is evaluated directly: wrapping it in a `SystemEvaluator` per
+# call costs more than the evaluation.
 evaluation_target(S::SystemEvaluator)::SystemEvaluator = S
 evaluation_target(F::CloneableSystem)::SystemEvaluator = clone_system_evaluator(F)
 evaluation_target(F::AbstractSystem) = F
