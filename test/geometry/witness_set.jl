@@ -186,6 +186,21 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test degree(solve(affine, Witness(; dim = 2, show_progress = false))) == 16
         @test degree(solve(affine, Witness(; codim = 4, show_progress = false))) == 16
         @test degree(solve(affine, Witness(; show_progress = false))) == 16
+
+        @test_throws ArgumentError Witness(; dim = 1, codim = 1)
+        @test_throws ArgumentError Witness(; dim = -1)
+        @test_throws ArgumentError Witness(; codim = -1)
+    end
+
+    @testset "tracker options reach the intersection" begin
+        @polyvar x y
+        F = System([x^2 + y^2 - 5]; variables = [x, y])
+        one_step = TrackerOptions(; max_steps = 1)
+        for solver in (TotalDegree(), Polyhedral())
+            @test degree(solve(F, Witness(solver; show_progress = false))) == 2
+            W = solve(F, Witness(solver; tracker_options = one_step, show_progress = false))
+            @test degree(W) == 0
+        end
     end
 
     @polyvar x y z

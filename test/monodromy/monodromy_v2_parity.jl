@@ -392,36 +392,36 @@ end
     @polyvar x[1:4]
     f1 = rand_poly(x, 6)
     F = System([f1]; variables = x)
-    by_monodromy(seed; dim = -1, codim = -1, kwargs...) = Witness(
+    by_monodromy(seed, dimension::NamedTuple; kwargs...) = Witness(
         Monodromy(; show_progress = false, kwargs...);
-        dim, codim, seed = UInt32(seed), show_progress = false,
+        seed = UInt32(seed), show_progress = false, dimension...,
     )
-    W = solve(F, by_monodromy(0x00011e02; dim = 3), Serial())
+    W = solve(F, by_monodromy(0x00011e02, (; dim = 3)), Serial())
     @test degree(W) == 6
     @test trace_residual(trace_test(W)) < 1.0e-6
 
     # Without a passing trace test the loops stop on the heuristic, which warns.
     quiet = (; warning = false)
-    W = solve(F, by_monodromy(0x00011e03; dim = 3, trace_test = false, quiet...), Serial())
+    W = solve(F, by_monodromy(0x00011e03, (; dim = 3); trace_test = false, quiet...), Serial())
     @test degree(W) == 6
     W = solve(
-        F, by_monodromy(0x00011e04; dim = 3, trace_test_tol = 1.0e-50, quiet...), Serial(),
+        F, by_monodromy(0x00011e04, (; dim = 3); trace_test_tol = 1.0e-50, quiet...), Serial(),
     )
     @test degree(W) == 6
     @test_logs (:warn, r"may be incomplete") solve(
-        F, by_monodromy(0x00011e03; dim = 3, trace_test = false), Serial(),
+        F, by_monodromy(0x00011e03, (; dim = 3); trace_test = false), Serial(),
     )
 
     # homogeneous hypersurface in P^3
     f1h = rand_poly(x, 6; homogeneous = true)
     Fh = System([f1h]; variables = x)
-    W = solve(Fh, by_monodromy(0x00011e05; dim = 2), Serial())
+    W = solve(Fh, by_monodromy(0x00011e05, (; dim = 2)), Serial())
     @test degree(W) == 6
     @test trace_residual(trace_test(W)) < 1.0e-6
 
     # curve of degree 6*3*4 = 72 in C^4
     Fc = System([f1, rand_poly(x, 3), rand_poly(x, 4)]; variables = x)
-    W = solve(Fc, by_monodromy(0x00011e06; codim = 3), Serial())
+    W = solve(Fc, by_monodromy(0x00011e06, (; codim = 3)), Serial())
     @test degree(W) == 72
     @test trace_residual(trace_test(W)) < 1.0e-6
 end
