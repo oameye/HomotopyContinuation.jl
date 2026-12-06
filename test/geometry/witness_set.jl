@@ -286,6 +286,22 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test return_code(trace_test(W, Witness(; seed))) == TraceTestCode.CONCLUSIVE
     end
 
+    @testset "two paths ending on one point lose a witness point" begin
+        seed = UInt32(0x5eed)
+        W = solve(
+            System(reducible),
+            Witness(; codim = 2, seed, show_progress = false),
+        )
+        S = solutions(W)
+        doubled = WitnessSet(system(W), linear_subspace(W), [S; [S[1]]])
+        alg = Witness(; seed, show_progress = false)
+        moved = @test_logs (:warn, r"1 of \d+ witness point") solve(
+            doubled, rand_subspace(3; codim = 2), alg,
+        )
+        @test degree(moved) == degree(W)
+        @test return_code(trace_test(doubled, alg)) == TraceTestCode.POINT_LOST
+    end
+
     @testset "a regular point next to a singular one arrives" begin
         @var u v
         F = System([(v - 1 - u^2) * (u - 1.0e-9)]; variables = [u, v])

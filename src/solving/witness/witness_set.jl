@@ -348,12 +348,18 @@ function move_witness_points(
     return Result(prs, length(points), algorithm_seed(alg))
 end
 
-# The endpoints of a move that arrived as witness points, in start order. An
-# endpoint the endgame did not flag singular is a witness point even when it lies
-# within the cluster tolerance of a singular one.
-arrived_points(res::Result)::Vector{Vector{ComplexF64}} = Vector{ComplexF64}[
-    solution(pr) for pr in path_results(res) if is_success(pr) && !pr.singular
-]
+# The distinct endpoints of a move that arrived as witness points, in start
+# order. An endpoint the endgame did not flag singular is a witness point even
+# when it lies within the cluster tolerance of a singular one. Two regular paths
+# ending on one point mean that a path jumped, so one copy is kept and the
+# caller counts the other as lost.
+function arrived_points(res::Result)::Vector{Vector{ComplexF64}}
+    R = Vector{ComplexF64}[
+        solution(pr) for pr in path_results(res) if is_success(pr) && !pr.singular
+    ]
+    isempty(R) && return R
+    return unique_points(R; atol = DEFAULT_CLUSTER_ATOL, rtol = DEFAULT_CLUSTER_RTOL)
+end
 
 # ── Constructing witness sets ────────────────────────────────────────────────
 
@@ -370,7 +376,9 @@ Compute a [`WitnessSet`](@ref) for `F` and the given (affine) linear subspace `L
 
     solve(W::WitnessSet, L::LinearSubspace, alg = Witness())
 
-Move the witness set `W` to the new linear subspace `L`.
+Move the witness set `W` to the new linear subspace `L`. A point whose path
+fails, ends singular or ends on the endpoint of another path is lost; the moved
+set keeps one copy of a shared endpoint and a warning counts the lost points.
 
 `F` may be any system input [`solve`](@ref) takes, and must be parameter-free;
 fix the values first with [`fix_parameters`](@ref): the parameters are
@@ -506,7 +514,8 @@ function solve(
     lost = degree(W) - length(R)
     lost > 0 && @warn(
         "$lost of $(degree(W)) witness point(s) did not arrive at the new " *
-            "subspace as nonsingular solutions: the moved witness set is incomplete."
+            "subspace as distinct nonsingular solutions: the moved witness set is " *
+            "incomplete."
     )
     return WitnessSet(
         W.F, convert(LinearSubspace{ComplexF64}, L), R;
@@ -523,7 +532,8 @@ end
 
 How a [`trace_test`](@ref) ended: `CONCLUSIVE` when every witness point reached
 both translates and the residual was computed, `POINT_LOST` when a witness point
-did not arrive at a translate as a nonsingular solution, so no residual exists.
+did not arrive at a translate as a distinct nonsingular solution, so no residual
+exists.
 """
 @enumx TraceTestCode::Int8 begin
     CONCLUSIVE
@@ -587,7 +597,7 @@ its subspace on `exec`, and compare the three barycenters. The
 deviation from a line, the smallest over the largest singular value of the trace
 matrix. It vanishes for a complete witness set; in floating point it is small but
 nonzero, so compare it against a tolerance. When a witness point does not reach a
-translate, nothing shows the set complete: the return code is
+translate as a distinct nonsingular solution, nothing shows the set complete: the return code is
 `TraceTestCode.POINT_LOST` and there is no residual.
 
 `alg` supplies the `tracker_options`, `endgame_options` and `seed` of the moves;
