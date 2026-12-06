@@ -108,8 +108,8 @@ indices `i`, `j` such that `w[i]` and `w[j]` have `distance` at most
 function multiplicities(
         v;
         distance = InfNorm(),
-        atol::Float64 = 1.0e-14,
-        rtol::Float64 = 1.0e-8,
+        atol::Float64 = DEFAULT_CLUSTER_ATOL,
+        rtol::Float64 = DEFAULT_CLUSTER_RTOL,
         group_actions = (),
         triangle_inequality::Bool = satisfies_triangle_inequality(distance),
     )
@@ -123,8 +123,8 @@ end
 function multiplicities(
         f::F, v;
         distance = InfNorm(),
-        atol::Float64 = 1.0e-14,
-        rtol::Float64 = 1.0e-8,
+        atol::Float64 = DEFAULT_CLUSTER_ATOL,
+        rtol::Float64 = DEFAULT_CLUSTER_RTOL,
         group_actions = (),
         triangle_inequality::Bool = satisfies_triangle_inequality(distance),
     ) where {F <: Function}
@@ -156,23 +156,25 @@ end
 
 Returns all elements of `vectors` whose pairwise `distance` exceeds
 `max(atol, rtol * distance(w, 0))`. The output can depend on the order of the
-elements. The remaining `kwargs` are passed to [`UniquePoints`](@ref).
+elements. The remaining `kwargs` are passed to [`UniquePoints`](@ref). Empty
+input gives an empty output.
 """
 function unique_points(
         V;
         distance = InfNorm(),
-        atol::Float64 = 1.0e-14,
-        rtol::Float64 = 1.0e-8,
+        atol::Float64 = DEFAULT_CLUSTER_ATOL,
+        rtol::Float64 = DEFAULT_CLUSTER_RTOL,
         group_actions = (),
         triangle_inequality::Bool = satisfies_triangle_inequality(distance),
     )
+    out = Vector{eltype(V)}()
+    isempty(V) && return out
     UP = UniquePoints(
         length(first(V));
         distance = distance,
         group_actions = group_actions,
         triangle_inequality = triangle_inequality,
     )
-    out = Vector{eltype(V)}()
     for (i, vᵢ) in enumerate(V)
         _, new_point = add!(UP, vᵢ, i; atol = atol, rtol = rtol)
         if new_point
