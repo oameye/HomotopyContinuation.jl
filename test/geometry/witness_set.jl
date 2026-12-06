@@ -4,6 +4,8 @@ using HomotopyContinuation
 using DynamicPolynomials: @polyvar
 import MultivariatePolynomials as MP
 
+@test Threads.nthreads() > 1
+
 function witness_rand_poly(T, vars, d; homogeneous = false)
     monos = homogeneous ? MP.monomials(vars, d) : MP.monomials(vars, 0:d)
     return sum(randn(T) * m for m in monos)

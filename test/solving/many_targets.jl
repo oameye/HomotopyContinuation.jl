@@ -3,6 +3,8 @@ using HomotopyContinuation
 using LinearAlgebra: norm
 using Random: seed!
 
+@test Threads.nthreads() > 1
+
 @testset "Many targets" begin
 
     @polyvar x y a b c

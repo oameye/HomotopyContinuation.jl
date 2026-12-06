@@ -11,6 +11,8 @@ using HomotopyContinuationCertification:
     nleaves, max_leaf_size, oversized_leaves, unsplittable_leaves, nleaf_splits,
     BSPLeafEntry, build_partition, ensure_leaf!, inside
 
+@test Threads.nthreads() > 1
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Certification of a `ResultIterator`: the solutions are filed into a binary
 # partition of one coordinate's real line and certified one leaf at a time, so
@@ -269,7 +271,7 @@ end
     ri = result_iterator(H, [[1.0, 0.0], [-1.0, 0.0]])
 
     serial = certify(G, ri, alg, Serial())
-    threaded = certify(G, ri, alg, Threaded(4))
+    threaded = certify(G, ri, alg, Threaded())
 
     @test ncertified(serial) == 2
     for f in (ncertified, nsolutions, ntracked, nleaves, max_leaf_size)

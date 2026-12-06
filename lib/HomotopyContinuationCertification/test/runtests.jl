@@ -3,9 +3,11 @@
 using HomotopyContinuationCertification
 using ParallelTestRunner: ParallelTestRunner, find_tests
 
+include(joinpath(@__DIR__, "..", "..", "..", "test", "helpers", "threaded_test_worker.jl"))
+
 testsuite = find_tests(@__DIR__)
 filter!(entry -> !startswith(first(entry), "quality/"), testsuite)
-# Some tests compare serial certification against `Threaded(4)`.
 ParallelTestRunner.runtests(
-    HomotopyContinuationCertification, ARGS; testsuite, exeflags = ["--threads=4"],
+    HomotopyContinuationCertification, ARGS;
+    testsuite, test_worker = threaded_test_worker(@__DIR__),
 )

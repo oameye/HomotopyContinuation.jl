@@ -4,8 +4,12 @@
 using HomotopyContinuation
 using ParallelTestRunner: ParallelTestRunner, find_tests
 
+include("helpers/threaded_test_worker.jl")
+
 testsuite = find_tests(@__DIR__)
 filter!(entry -> !startswith(first(entry), "extensive/"), testsuite)
 filter!(entry -> !startswith(first(entry), "helpers/"), testsuite)
 filter!(entry -> !startswith(first(entry), "quality/"), testsuite)
-ParallelTestRunner.runtests(HomotopyContinuation, ARGS; testsuite = testsuite)
+ParallelTestRunner.runtests(
+    HomotopyContinuation, ARGS; testsuite, test_worker = threaded_test_worker(@__DIR__),
+)

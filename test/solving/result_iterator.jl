@@ -8,6 +8,8 @@ using CommonSolve: CommonSolve
 using DynamicPolynomials: @polyvar
 using LinearAlgebra: norm
 
+@test Threads.nthreads() > 1
+
 @testset "ResultIterator" begin
 
     @polyvar x y
