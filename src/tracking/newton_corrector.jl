@@ -237,7 +237,7 @@ function newton!(
             else
                 μ = norm_Δx_next
             end
-            if isnan(μ)
+            if !isfinite(μ)
                 return NewtonCorrectorResult(
                     NewtonCode.NEWT_SINGULARITY, μ, k + 2, ω, θ, μ_low, norm_Δx₀,
                 )

@@ -66,6 +66,108 @@ function taylor!(u, ::Val{K}, ::NearSingularJacobianOnce, tx, t) where {K}
     return nothing
 end
 
+# Tracks x³ = 1 + 7t cleanly for t > 0, but returns `val` at t = 0 with a finite Jacobian.
+struct EndpointResidualFault <: AbstractHomotopy
+    val::ComplexF64
+end
+Base.size(::EndpointResidualFault) = (1, 1)
+function evaluate!(u, H::EndpointResidualFault, x, t)
+    u[1] = iszero(t) ? H.val : x[1]^3 - (1 + 7t)
+    return nothing
+end
+function evaluate_and_jacobian!(u, U, H::EndpointResidualFault, x, t)
+    u[1] = iszero(t) ? H.val : x[1]^3 - (1 + 7t)
+    U[1, 1] = 3x[1]^2
+    return nothing
+end
+function taylor!(u, ::Val{K}, ::EndpointResidualFault, tx, t) where {K}
+    u[1] = K == 1 ? -7 : cube_taylor(tx, K)
+    return nothing
+end
+
+# Two-variable counterpart so the n == 1 singular acceptance clause does not fire
+# and the path returns to regular tracking before hitting the endgame step budget.
+struct EndpointResidualFault2D <: AbstractHomotopy
+    val::ComplexF64
+end
+Base.size(::EndpointResidualFault2D) = (2, 2)
+function evaluate!(u, H::EndpointResidualFault2D, x, t)
+    u[1] = iszero(t) ? H.val : x[1]^3 - (1 + 7t)
+    u[2] = x[2] - 1
+    return nothing
+end
+function evaluate_and_jacobian!(u, U, H::EndpointResidualFault2D, x, t)
+    u[1] = iszero(t) ? H.val : x[1]^3 - (1 + 7t)
+    u[2] = x[2] - 1
+    U[1, 1] = 3x[1]^2
+    U[1, 2] = 0
+    U[2, 1] = 0
+    U[2, 2] = 1
+    return nothing
+end
+function taylor!(u, ::Val{K}, ::EndpointResidualFault2D, tx, t) where {K}
+    u[1] = K == 1 ? -7 : cube_taylor(tx, K)
+    u[2] = 0
+    return nothing
+end
+
+# Counts double-double evaluations while tracking `noisy_cube`, whose endpoint
+# accuracy exceeds 1e-14 so endpoint refinement runs unless disabled.
+mutable struct CountExtendedPrecisionCalls <: AbstractHomotopy
+    dd_calls::Int
+end
+Base.size(::CountExtendedPrecisionCalls) = (1, 1)
+function evaluate!(u, H::CountExtendedPrecisionCalls, x, t)
+    if eltype(x) != ComplexF64
+        H.dd_calls += 1
+    end
+    u[1] = noisy_cube(x[1], t)
+    return nothing
+end
+function evaluate_and_jacobian!(u, U, ::CountExtendedPrecisionCalls, x, t)
+    u[1] = noisy_cube(x[1], t)
+    U[1, 1] = 3x[1]^2
+    return nothing
+end
+function taylor!(u, ::Val{K}, ::CountExtendedPrecisionCalls, tx, t) where {K}
+    u[1] = K == 1 ? -7 : cube_taylor(tx, K)
+    return nothing
+end
+
+# Near-double root (x - 1)² = t + 1e-22(1 - t) whose first double-double residual
+# returns NaN during precision escalation.
+mutable struct EscalationDDNaNOnce <: AbstractHomotopy
+    dd_calls::Int
+end
+Base.size(::EscalationDDNaNOnce) = (1, 1)
+function evaluate!(u, H::EscalationDDNaNOnce, x, t)
+    if eltype(x) != ComplexF64
+        H.dd_calls += 1
+        if H.dd_calls == 1
+            u[1] = complex(NaN)
+            return nothing
+        end
+    end
+    u[1] = (x[1] - 1)^2 - t - 1.0e-22 * (1 - t)
+    return nothing
+end
+function evaluate_and_jacobian!(u, U, ::EscalationDDNaNOnce, x, t)
+    u[1] = (x[1] - 1)^2 - t - 1.0e-22 * (1 - t)
+    U[1, 1] = 2 * (x[1] - 1)
+    return nothing
+end
+function taylor!(u, ::Val{K}, ::EscalationDDNaNOnce, tx, t) where {K}
+    if K == 1
+        u[1] = -1 + 1.0e-22
+    else
+        u[1] = sum(
+            (i == 0 ? tx[1][0] - 1 : tx[1][i]) * (K - i == 0 ? tx[1][0] - 1 : tx[1][K - i])
+                for i in 0:K
+        )
+    end
+    return nothing
+end
+
 track_cube(H, tracker_options = TrackerOptions()) = only(
     path_results(
         solve(
@@ -92,5 +194,42 @@ track_cube(H, tracker_options = TrackerOptions()) = only(
         @test is_success(path)
         @test rejected_steps(path) >= 1
         @test only(solution(path)) ≈ 1 atol = 1.0e-12
+    end
+
+    @testset "a NaN, Inf, or large residual at t = 0 is never accepted as singular success" begin
+        for val in (complex(NaN), complex(Inf), complex(1.0))
+            path = track(EndgameTracker(EndpointResidualFault(val)), [2.0])
+            @test is_failed(path)
+            @test !is_success(path)
+            @test !is_singular(path)
+        end
+
+        eg = EndgameTracker(
+            EndpointResidualFault2D(complex(NaN));
+            options = EndgameOptions(; max_endgame_steps = 25),
+        )
+        path = track(eg, [2.0, 1.0])
+        @test is_failed(path)
+        @test !is_success(path)
+        @test !is_singular(path)
+        @test return_code(path) == PathResultCode.PATH_TERMINATED_MAX_STEPS
+    end
+
+    @testset "a NaN double-double residual during precision escalation does not corrupt the state" begin
+        H = EscalationDDNaNOnce(0)
+        path = track(Tracker(H), [2.0], 1.0, 0.0)
+        @test H.dd_calls >= 2
+        @test is_success(path)
+        @test only(solution(path)) ≈ 1.0 + 1.0e-11 atol = 1.0e-10
+    end
+
+    @testset "extended_precision = false skips extended-precision endpoint refinement" begin
+        H = CountExtendedPrecisionCalls(0)
+        path = track(
+            EndgameTracker(H; tracker_options = TrackerOptions(; extended_precision = false)),
+            [2.0],
+        )
+        @test is_success(path)
+        @test H.dd_calls == 0
     end
 end

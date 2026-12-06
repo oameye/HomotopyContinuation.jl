@@ -11,7 +11,8 @@
             scale += fast_abs(A[i, j]) * col_scaling[j]
         end
         rᵢ = fast_abs(r[i])
-        worst = max(worst, rᵢ / max(scale, 1.0))
+        row_res = isfinite(scale) ? rᵢ / max(scale, 1.0) : NaN
+        worst = max(worst, row_res)
     end
     return worst
 end
@@ -102,4 +103,18 @@ function ensure_endgame_scaling!(state::EndgameState, tracker::Tracker)::Nothing
         end
     end
     return nothing
+end
+
+function verify_endpoint_residual!(eg::EndgameTracker)::Float64
+    state = eg.state
+    tracker = eg.tracker
+    ensure_endgame_scaling!(state, tracker)
+    ws = tracker.state.jacobian.workspace
+    evaluate_and_jacobian!(
+        tracker.corrector.r, ws.A, tracker.homotopy,
+        state.solution, complex(0.0),
+    )
+    updated!(ws)
+    isfinite(inf_norm(state.solution)) || return NaN
+    return max_relative_residual(tracker.corrector.r, ws.A, state.col_scaling)
 end

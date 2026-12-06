@@ -221,6 +221,66 @@ include("../helpers/test_systems.jl")
         @test nnonsingular(result) == 1
     end
 
+    @testset "at_infinity_check governs at-infinity labelling of a large endpoint residual" begin
+        @var x
+        F = System([x^2 - 2])
+        run_with(at_infinity_check) = path_results(
+            solve(
+                F,
+                TotalDegree(;
+                    seed = UInt32(1),
+                    tracker_options = TrackerOptions(; extended_precision = false),
+                    endgame_options = EndgameOptions(;
+                        max_residual = 1.0e-17, at_infinity_check,
+                    ),
+                    show_progress = false,
+                ),
+                Serial(),
+            ),
+        )
+
+        labelled = run_with(true)
+        @test all(is_at_infinity, labelled)
+
+        unlabelled = run_with(false)
+        @test all(is_failed, unlabelled)
+        @test !any(is_at_infinity, unlabelled)
+        @test all(p -> return_code(p) == PathResultCode.PATH_TERMINATED_ACCURACY, unlabelled)
+    end
+
+    @testset "only_nonsingular is respected on rejected steps" begin
+        @polyvar z
+        result = solve(
+            System([(z - 2)^3]),
+            TotalDegree(;
+                seed = UInt32(1),
+                endgame_options = EndgameOptions(; only_nonsingular = true),
+                show_progress = false,
+            ),
+            Serial(),
+        )
+        @test all(path -> winding_number(path) == 0, path_results(result))
+    end
+
+    @testset "singular endgame preserves inner accuracy-limit failure codes" begin
+        @polyvar x
+        # Tight singular_max_accuracy forces give-up on the 6-fold root; paths whose
+        # inner tracker hit the accuracy limit must keep PATH_TERMINATED_ACCURACY
+        # instead of being reported as PATH_TERMINATED_MAX_STEPS.
+        result = solve(
+            System([(x - 10)^6]),
+            TotalDegree(;
+                seed = UInt32(0x6006),
+                endgame_options = EndgameOptions(; singular_max_accuracy = 1.0e-9),
+                show_progress = false,
+            ),
+            Serial(),
+        )
+        paths = path_results(result)
+        @test count(p -> return_code(p) == PathResultCode.PATH_TERMINATED_ACCURACY, paths) >= 4
+        @test all(p -> winding_number(p) == 6, paths)
+    end
+
     @testset "cyclic 7 has 924 solutions" begin
         polys, vars, _ = cyclic_system(7)
         F = System(polys; variables = vars)
