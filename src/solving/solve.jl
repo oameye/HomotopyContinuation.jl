@@ -167,7 +167,10 @@ end
 # A vector of polynomials, or a single one, stands for the `System` it spells on
 # every route, so no route declares a method of its own for it.
 solve(F::PolynomialInput, args...) = solve(as_system(F), args...)
-CommonSolve.init(F::PolynomialInput, args...) = CommonSolve.init(as_system(F), args...)
+# `init` belongs to CommonSolve and polynomials to their own packages, so this
+# method is the package's only through its algorithm.
+CommonSolve.init(F::PolynomialInput, alg::AbstractAlgorithm, args...) =
+    CommonSolve.init(as_system(F), alg, args...)
 
 # ── CommonSolve.init: System + TotalDegree ────────────────────────────────
 
