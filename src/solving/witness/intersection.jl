@@ -173,14 +173,7 @@ function Base.intersect(
 end
 
 hypersurface_witness(alg::Intersection, seed::UInt32)::Witness{TotalDegree} =
-    Witness(
-    with_seed(alg.common, seed), -1, -1,
-    TotalDegree(;
-        tracker_options = algorithm_tracker_options(alg),
-        endgame_options = algorithm_endgame_options(alg),
-        seed = seed, show_progress = algorithm_show_progress(alg),
-    ),
-)
+    Witness(with_seed(alg.common, seed), DimensionSpec.RANK, 0, TotalDegree(; seed))
 
 # Matches the flag the regeneration step builds.
 hypersurface_slice(rng::Random.MersenneTwister, n::Int, geometry::Geometry.T) =

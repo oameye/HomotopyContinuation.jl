@@ -82,10 +82,7 @@ function initialize_hypersurfaces(
         tracker_options::TrackerOptions, endgame_options::EndgameOptions,
     )::Vector{WitnessSet{System}}
     fs = expressions(F)
-    hyper_alg = Witness(
-        TotalDegree(; tracker_options = tracker_options, endgame_options = endgame_options);
-        show_progress = false,
-    )
+    hyper_alg = Witness(; tracker_options, endgame_options, show_progress = false)
     out = Vector{WitnessSet{System}}(undef, length(fs))
     for i in eachindex(fs)
         h = System([fs[i]]; parameters = empty(vars), variables = vars)
@@ -164,8 +161,8 @@ the equation are dropped.
 * `sorted = EquationSorting.BY_DEGREE`: the [`EquationSorting`](@ref) choosing how
   the equations are ordered; `EquationSorting.RANDOMIZED` is not available for
   homogeneous input.
-* `max_codim = -1`: the largest codimension computed; `-1` means no bound. At
-  least `-1`.
+* `max_codim = typemax(Int)`: the largest codimension computed; the default sets
+  no bound. Non-negative.
 * `monodromy`: the [`Monodromy`](@ref) that fills up every witness superset. Its
   loops track with its `tracker_options` in its `coords`, and its
   `show_progress`, `catch_interrupt` and `warning` apply to every fill-up. This
@@ -194,7 +191,7 @@ end
 
 function Regeneration(;
         sorted::EquationSorting.T = EquationSorting.BY_DEGREE,
-        max_codim::Int = -1,
+        max_codim::Int = typemax(Int),
         atol::Real = 1.0e-14,
         rtol::Real = sqrt(eps()),
         tracker_options::TrackerOptions = TrackerOptions(),
@@ -203,7 +200,7 @@ function Regeneration(;
         seed::UInt32 = rand(Random.RandomDevice(), UInt32),
         show_progress::Bool = true,
     )
-    check_option(max_codim >= -1, :max_codim, max_codim, "at least -1")
+    check_option(max_codim >= 0, :max_codim, max_codim, "non-negative")
     check_point_tolerances(atol, rtol)
     return Regeneration(
         CommonOptions(tracker_options, endgame_options, seed, show_progress),
@@ -265,7 +262,8 @@ function solve(
     geometry = is_homogeneous(F) ? Geometry.PROJECTIVE : Geometry.AFFINE
     check_regeneration_sorted(sorted, geometry)
     expected_max_codim = min(neqs, n - (geometry == Geometry.PROJECTIVE))
-    codim = if max_codim >= 0 && max_codim < expected_max_codim
+    bounded = max_codim < expected_max_codim
+    codim = if bounded
         # One extra codimension, so spurious points can be removed.
         max_codim + 1
     else
@@ -330,7 +328,7 @@ function solve(
     end
     pop!(vars)
 
-    if max_codim >= 0 && max_codim < expected_max_codim
+    if bounded
         pop!(out)
     end
 
@@ -427,6 +425,7 @@ regeneration_monodromy_options(
         permutations = false, trace_test = true,
         target_solutions_count = Int(floor(1.5 * degree(W))),
         unique_points_atol = atol,
+        endpoint_rtol = false,
         unique_points_rtol = rtol,
         # A witness set, not a symmetry quotient.
         equivalence_classes = false,

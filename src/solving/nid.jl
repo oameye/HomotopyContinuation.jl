@@ -391,6 +391,7 @@ decompose_monodromy_options(
         single_loop_per_start_solution = true,
         # Decomposition owns point identity: its tolerances, no symmetry quotient.
         unique_points_atol = atol,
+        endpoint_rtol = false,
         unique_points_rtol = rtol,
         equivalence_classes = false,
     ),

@@ -121,6 +121,7 @@ export write_solutions, read_solutions, write_parameters, read_parameters
 @public AbstractExecutor, DEFAULT_REAL_TOL
 @public PathWork, WorkerPool, with_worker_state, map_paths, stops_after
 @public map_queue!, with_loop_trackers
+@public EndpointRtol
 
 const MP = MultivariatePolynomials
 @static if VERSION < v"1.11"

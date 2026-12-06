@@ -1,6 +1,5 @@
 function dedup_tolerances(opts::MonodromyOptions, res::PathResult)::Tuple{Float64, Float64}
-    rtol = isnan(opts.unique_points_rtol) ? uniqueness_rtol(res) :
-        opts.unique_points_rtol
+    rtol = opts.endpoint_rtol ? uniqueness_rtol(res) : opts.unique_points_rtol
     return opts.unique_points_atol, rtol
 end
 

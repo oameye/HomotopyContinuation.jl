@@ -23,7 +23,7 @@ Whether `pair` carries parameters; `false` for a parameter-free system.
 is_parameterized(pair::StartPair)::Bool = !isempty(pair.p)
 
 """
-    find_start_pair(F::SystemLike; max_tries = 1_000, atol = 0.0, rtol = 1e-12,
+    find_start_pair(F::SystemLike; max_tries = 1_000, atol = 1e-12, rtol = 1e-12,
                     rng = Random.default_rng())
 
 Try to find a pair `(x, p)` for the system `F` such that `F(x, p) = 0` by
@@ -32,32 +32,34 @@ sampling a random `x` from `rng` and solving the linear system in the parameters
 in `(x, p)` otherwise. Returns a [`StartPair`](@ref); `pair.found` is `false` if
 no pair could be found in `max_tries` tries. For a parameter-free system the
 returned pair has an empty `p`, so [`is_parameterized`](@ref) is `false`.
+`atol` and `rtol` are the tolerances of the Newton refinement of a found pair;
+`atol` is positive.
 """
 function find_start_pair(
         F::System;
         max_tries::Int = 1_000,
-        atol::Float64 = 0.0,
+        atol::Float64 = 1.0e-12,
         rtol::Float64 = 1.0e-12,
         rng::Random.AbstractRNG = Random.default_rng(),
     )::StartPair
-    refine_atol = atol > 0 ? atol : 1.0e-12
+    check_option(atol > 0, :atol, atol, "positive")
     nparameters(F) == 0 &&
-        return parameter_free_start_pair(F, rng, max_tries, refine_atol, rtol)
-    return parameterized_start_pair(F, rng, max_tries, refine_atol, rtol)
+        return parameter_free_start_pair(F, rng, max_tries, atol, rtol)
+    return parameterized_start_pair(F, rng, max_tries, atol, rtol)
 end
 
 # A composition keeps no equations, so Newton runs on the joint system.
 function find_start_pair(
         C::CompositionSystem;
         max_tries::Int = 1_000,
-        atol::Float64 = 0.0,
+        atol::Float64 = 1.0e-12,
         rtol::Float64 = 1.0e-12,
         rng::Random.AbstractRNG = Random.default_rng(),
     )::StartPair
-    refine_atol = atol > 0 ? atol : 1.0e-12
+    check_option(atol > 0, :atol, atol, "positive")
     nparameters(C) == 0 &&
-        return parameter_free_start_pair(C, rng, max_tries, refine_atol, rtol)
-    return composition_start_pair(C, rng, max_tries, refine_atol, rtol)
+        return parameter_free_start_pair(C, rng, max_tries, atol, rtol)
+    return composition_start_pair(C, rng, max_tries, atol, rtol)
 end
 
 @noinline function composition_start_pair(
