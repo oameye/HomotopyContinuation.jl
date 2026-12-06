@@ -155,8 +155,12 @@ end
 
 # A vector of polynomials or expressions, or a single one, stands for the `System`
 # it spells on every route, so no route declares a method of its own for it.
+# `init` names the package algorithm it takes: `CommonSolve.init` is owned by
+# CommonSolve and the input types by MultivariatePolynomials, so a method on the
+# input alone would be type piracy.
 solve(F::EquationInput, args...) = solve(as_system(F), args...)
-CommonSolve.init(F::EquationInput, args...) = CommonSolve.init(as_system(F), args...)
+CommonSolve.init(F::EquationInput, alg::AbstractAlgorithm, args...) =
+    CommonSolve.init(as_system(F), alg, args...)
 
 # ── CommonSolve.init: System + TotalDegree ────────────────────────────────
 

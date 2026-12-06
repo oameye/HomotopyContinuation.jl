@@ -513,35 +513,35 @@ did not arrive at a translate as a nonsingular solution, so no residual exists.
 end
 
 """
-    TraceTest
+    TraceTestResult
 
 The outcome of [`trace_test`](@ref): its [`return_code`](@ref), a
 [`TraceTestCode`](@ref), and, when [`has_trace_test`](@ref) holds, the
 [`trace_residual`](@ref).
 """
-struct TraceTest
+struct TraceTestResult
     code::TraceTestCode.T
     # Read only when `code` is `CONCLUSIVE`.
     residual::Float64
 end
 
-return_code(t::TraceTest)::TraceTestCode.T = t.code
+return_code(t::TraceTestResult)::TraceTestCode.T = t.code
 
 """
-    has_trace_test(t::TraceTest) -> Bool
+    has_trace_test(t::TraceTestResult) -> Bool
 
 Whether the trace test is conclusive, so that [`trace_residual`](@ref) exists.
 """
-has_trace_test(t::TraceTest)::Bool = t.code == TraceTestCode.CONCLUSIVE
+has_trace_test(t::TraceTestResult)::Bool = t.code == TraceTestCode.CONCLUSIVE
 
 """
-    trace_residual(t::TraceTest) -> Float64
+    trace_residual(t::TraceTestResult) -> Float64
 
 The relative deviation of the three barycenters from a line: the smallest over
 the largest singular value of the trace matrix, which vanishes for a complete
 witness set. Throws an `ArgumentError` unless [`has_trace_test`](@ref) holds.
 """
-function trace_residual(t::TraceTest)::Float64
+function trace_residual(t::TraceTestResult)::Float64
     has_trace_test(t) || throw(
         ArgumentError(
             "a witness point did not arrive at a translate, so the trace test has " *
@@ -551,21 +551,21 @@ function trace_residual(t::TraceTest)::Float64
     return t.residual
 end
 
-function Base.show(io::IO, t::TraceTest)
+function Base.show(io::IO, t::TraceTestResult)
     if has_trace_test(t)
-        print(io, "TraceTest: residual ", t.residual)
+        print(io, "TraceTestResult: residual ", t.residual)
     else
-        print(io, "TraceTest: ", t.code)
+        print(io, "TraceTestResult: ", t.code)
     end
     return
 end
 
 """
-    trace_test(W::WitnessSet, alg::Witness = Witness(), exec = Threaded()) -> TraceTest
+    trace_test(W::WitnessSet, alg::Witness = Witness(), exec = Threaded()) -> TraceTestResult
 
 Trace test of the witness set `W`: move its points to two parallel translates of
 its subspace on `exec`, and compare the three barycenters. The
-[`trace_residual`](@ref) of the returned [`TraceTest`](@ref) is their relative
+[`trace_residual`](@ref) of the returned [`TraceTestResult`](@ref) is their relative
 deviation from a line, the smallest over the largest singular value of the trace
 matrix. It vanishes for a complete witness set; in floating point it is small but
 nonzero, so compare it against a tolerance. When a witness point does not reach a
@@ -581,7 +581,7 @@ points.
 """
 function trace_test(
         W::WitnessSet, alg::Witness = Witness(), exec::AbstractExecutor = Threaded(),
-    )::TraceTest
+    )::TraceTestResult
     L₀ = W.L
     F = W.F
     S₀ = W.R
@@ -609,7 +609,7 @@ function trace_test(
     L₁ = translate(L₀, v)
     L₋₁ = translate(L₀, -v)
 
-    lost = TraceTest(TraceTestCode.POINT_LOST, NaN)
+    lost = TraceTestResult(TraceTestCode.POINT_LOST, NaN)
     R₁ = arrived_points(move_witness_points(F, S₀, L₀, L₁, rng, W.geometry, chart, alg, exec))
     length(R₁) == degree(W) || return lost
     R₋₁ = arrived_points(move_witness_points(F, S₀, L₀, L₋₁, rng, W.geometry, chart, alg, exec))
@@ -622,5 +622,5 @@ function trace_test(
     # collinear (constant "velocity"), so the smallest singular value vanishes.
     M = [reshape(s₋₁, :, 1) reshape(s₀, :, 1) reshape(s₁, :, 1); ones(ComplexF64, 1, 3)]
     singvals = LA.svdvals(M)
-    return TraceTest(TraceTestCode.CONCLUSIVE, singvals[3] / singvals[1])
+    return TraceTestResult(TraceTestCode.CONCLUSIVE, singvals[3] / singvals[1])
 end
