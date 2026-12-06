@@ -30,11 +30,14 @@ function scaled_cond(ws::MatrixWorkspace, col_scaling::FSVec{Float64})::Float64
             rmax = max(rmax, ri)
             rmin = min(rmin, ri)
         end
-        return rmax / rmin
+        (isnan(rmax) || isnan(rmin)) && return NaN
+        return iszero(rmin) ? Inf : rmax / rmin
     else
+        norm_A = inf_norm_matrix(ws.A, j -> @inbounds(col_scaling[j]))
+        isnan(norm_A) && return NaN
+        iszero(norm_A) && return Inf
         ws.factorized || factorize!(ws)
-        return inf_norm_matrix(ws.A, j -> @inbounds(col_scaling[j])) *
-            scaled_inverse_inf_norm_est(
+        return norm_A * scaled_inverse_inf_norm_est(
             ws.lu, col_scaling, ws.row_scaling, ws.scaled,
             ws.inf_norm_est_work, ws.inf_norm_est_rwork,
         )
@@ -81,13 +84,6 @@ end
     end
 end
 
-# A standing at-infinity candidate is what stopped a path out of steps; without this the
-# same divergent path is at-infinity on one seed and out-of-steps on another.
-function check_at_infinity_at_giveup!(eg::EndgameTracker)::Bool
-    (eg.options.at_infinity_check && eg.val.samples >= 2) || return false
-    return check_at_infinity!(eg, true)
-end
-
 @inline function clear_at_infinity_candidate!(state::EndgameState, i::Int)::Nothing
     state.at_inf_active[i] = false
     state.at_inf_starts[i] = NaN
@@ -108,6 +104,7 @@ end
 function verify_endpoint_residual!(eg::EndgameTracker)::Float64
     state = eg.state
     tracker = eg.tracker
+    isfinite(inf_norm(state.solution)) || return NaN
     ensure_endgame_scaling!(state, tracker)
     ws = tracker.state.jacobian.workspace
     evaluate_and_jacobian!(
@@ -115,6 +112,5 @@ function verify_endpoint_residual!(eg::EndgameTracker)::Float64
         state.solution, complex(0.0),
     )
     updated!(ws)
-    isfinite(inf_norm(state.solution)) || return NaN
     return max_relative_residual(tracker.corrector.r, ws.A, state.col_scaling)
 end
