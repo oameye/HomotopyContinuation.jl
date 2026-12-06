@@ -1,5 +1,6 @@
 using Test
 using HomotopyContinuation
+using HomotopyContinuation: AbstractHomotopy
 import HomotopyContinuation:
     evaluate!, evaluate_and_jacobian!, taylor!, parameters, variables, variable_groups
 

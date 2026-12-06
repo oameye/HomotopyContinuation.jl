@@ -1067,7 +1067,7 @@ which a parameter-free `F` omits. Unlike [`certify`](@ref), which keeps a
 certificate per candidate, this keeps only the distinct certified ones, which is
 useful when merging several large solution sets into a single deduplicated set.
 
-Every option of `alg` applies to every candidate offered through [`add!`](@ref),
+Every option of `alg` applies to every candidate offered through [`add_solution!`](@ref),
 [`add_solutions!`](@ref) and `merge!`. `reference_point`, a random point unless
 given, only decides how the stored certificates are bucketed by distance.
 
@@ -1147,7 +1147,7 @@ function record_add!(d::DistinctCertifiedSolutions, status::AddSolutionCode.T)
 end
 
 """
-    add!(d::DistinctCertifiedSolutions, s, k = 0, cache = d.cache)
+    add_solution!(d::DistinctCertifiedSolutions, s, k = 0, cache = d.cache)
 
 Certify the candidate `s` with the options of `d` and store it under the index
 `k` if it is a new distinct certified solution. Returns `(status,
@@ -1156,7 +1156,7 @@ is the index of the stored solution `s` certified, `k` itself when `s` was
 stored, or `0` when `s` was not certified. Concurrent callers certify outside
 the accumulator's lock, so each passes a [`CertificationCache`](@ref) of its own.
 """
-function add!(
+function add_solution!(
         d::DistinctCertifiedSolutions,
         s::AbstractVector{<:Number},
         k::Integer = 0,
@@ -1170,7 +1170,7 @@ function add!(
     return (status, representative)
 end
 
-# Split from `add!` so a caller holding its own lock can certify outside it and file
+# Split from `add_solution!` so a caller holding its own lock can certify outside it and file
 # inside it; such a caller certifies under index `0` and learns the index at filing.
 function certify_candidate!(
         d::DistinctCertifiedSolutions{S, C},
@@ -1253,7 +1253,7 @@ end
 """
     add_solutions!(d::DistinctCertifiedSolutions, S, exec = Threaded())
 
-Offer every candidate in `S` to `d` through [`add!`](@ref), under its position in
+Offer every candidate in `S` to `d` through [`add_solution!`](@ref), under its position in
 `S`, and return `d`. Progress is shown when the algorithm of `d` asks for it.
 """
 function add_solutions!(
@@ -1279,12 +1279,12 @@ function add_all!(
         plock = ReentrantLock()
         @tasks for i in eachindex(S)
             @local cache = CertificationCache(d.system)
-            add!(d, S[i], i, cache)
+            add_solution!(d, S[i], i, cache)
             next_progress!(progress, plock)
         end
     else
         for (i, s) in enumerate(S)
-            add!(d, s, i)
+            add_solution!(d, s, i)
             next_progress!(progress)
         end
     end

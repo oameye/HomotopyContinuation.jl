@@ -1,3 +1,10 @@
+"""
+    HomotopyContinuation
+
+Numerical homotopy continuation for systems of polynomial and analytic equations.
+Build a [`System`](@ref) from [`@var`](@ref) or [`@polyvar`](@ref) variables and
+compute its isolated solutions with [`solve`](@ref).
+"""
 module HomotopyContinuation
 
 using LinearAlgebra: LinearAlgebra
@@ -24,6 +31,15 @@ using CommonSolve: CommonSolve
 using PrecompileTools: @compile_workload
 using RuntimeGeneratedFunctions: RuntimeGeneratedFunctions, @RuntimeGeneratedFunction
 RuntimeGeneratedFunctions.init(@__MODULE__)
+
+"""
+    @polyvar x y z[1:3]
+
+Create the DynamicPolynomials variables `x`, `y` and the vector `z`, re-exported
+from DynamicPolynomials. [`System`](@ref) accepts polynomials in these variables
+as well as [`Expression`](@ref)s in [`@var`](@ref) variables.
+"""
+:(@polyvar)
 
 """
     CompileMode.INTERPRETED
@@ -59,7 +75,6 @@ export nresults, results, multiplicity, Singularity
 export is_success, is_singular, is_nonsingular, is_at_infinity, is_real, is_excess_solution
 export return_code, PathResultCode
 export is_failed
-export AbstractResult
 export TotalDegree, Polyhedral, Result, PathResult, mixed_volume
 export Continuation, Sweep, Monodromy, Witness, Membership
 export Regeneration, Intersection, Decomposition, EquationSorting
@@ -71,13 +86,12 @@ export solution, accuracy, residual, steps, accepted_steps, rejected_steps
 export winding_number, condition_jacobian, last_path_point
 export path_number, start_solution, valuation
 export TrackerOptions, EndgameOptions, Tracker, EndgameTracker, track, track!
-export iterator, path_info, PathInfo, PathStep, path_table
-export AbstractHomotopy
+export path_iterator, path_info, PathInfo, PathStep, path_table
 export ParameterHomotopy, Homotopy, expressions, equation_scales
 export nvariables, nparameters, variables, parameters, variable_groups
 export set_solution!, get_solution!
 export GroupActions, SymmetricGroup
-export UniquePoints, search_in_radius, add!, multiplicities, unique_points
+export UniquePoints, search_in_radius, add_point!, multiplicities, unique_points
 export satisfies_triangle_inequality, InfNorm, EuclideanNorm
 export LinearSubspace, ExtrinsicDescription, IntrinsicDescription
 export intrinsic, extrinsic, is_linear, dim, codim, ambient_dim, SubspaceCoords
@@ -117,7 +131,7 @@ export write_solutions, read_solutions, write_parameters, read_parameters
 @public monodromy_certified_solutions, monodromy_certify_candidate
 @public monodromy_file_certified!, monodromy_certified_endpoint
 @public TrackerCode, EndgameCode, start_parameters!, target_parameters!
-@public AbstractSolutionResult
+@public AbstractSolutionResult, AbstractResult, AbstractHomotopy
 @public AbstractExecutor, DEFAULT_REAL_TOL
 @public PathWork, WorkerPool, with_worker_state, map_paths, stops_after
 @public map_queue!, with_loop_trackers

@@ -30,8 +30,8 @@ end
     sign_flip(s) = ([-s[1], -s[2]],)
     UP = UniquePoints(2; group_actions = sign_flip)
     a = [1.0 + 0im, 2.0 + 0im]
-    @test add!(UP, a, 1; atol = 1.0e-10) |> last
-    id, fresh = add!(UP, -a, 2; atol = 1.0e-10)
+    @test add_point!(UP, a, 1; atol = 1.0e-10) |> last
+    id, fresh = add_point!(UP, -a, 2; atol = 1.0e-10)
     @test !fresh && id == 1
     @test length(UP) == 1
 end

@@ -67,15 +67,15 @@ function search_in_radius(
 end
 
 """
-    add!(unique_points, v, id; atol = 1e-14, rtol = sqrt(eps()))
-    add!(unique_points, v, id, tol)
+    add_point!(unique_points, v, id; atol = 1e-14, rtol = sqrt(eps()))
+    add_point!(unique_points, v, id, tol)
 
 Search whether `unique_points` contains a point with distance at most
 `max(atol, rtol * distance(v, 0))` (resp. `tol`) from `v` or any of its orbit
 images. If so, the identifier of that point and `false` is returned. Otherwise
 `v` is inserted and `(id, true)` is returned.
 """
-function add!(UP::UniquePoints{T, M, GA}, v::AbstractVector, id::Int, tol::Real) where {T, M, GA}
+function add_point!(UP::UniquePoints{T, M, GA}, v::AbstractVector, id::Int, tol::Real) where {T, M, GA}
     found_id = search_in_radius(UP, v, tol)
     if iszero(found_id)
         insert!(UP.tree, v, id)
@@ -89,12 +89,12 @@ tolerance_radius(
     UP::UniquePoints, v::AbstractVector, atol::Float64, rtol::Float64,
 )::Float64 = max(atol, rtol * vt_distance(UP.tree.distance, v, UP.zero_vec))
 
-function add!(
+function add_point!(
         UP::UniquePoints{T, M, GA}, v::AbstractVector, id::Int;
         atol::Float64 = 1.0e-14,
         rtol::Float64 = sqrt(eps()),
     ) where {T, M, GA}
-    return add!(UP, v, id, tolerance_radius(UP, v, atol, rtol))
+    return add_point!(UP, v, id, tolerance_radius(UP, v, atol, rtol))
 end
 
 """
@@ -138,7 +138,7 @@ function multiplicities(
     mults = Dict{Int, Vector{Int}}()
     for (i, vᵢ) in enumerate(v)
         wᵢ = f(vᵢ)
-        k, new_point = add!(UP, wᵢ, i; atol = atol, rtol = rtol)
+        k, new_point = add_point!(UP, wᵢ, i; atol = atol, rtol = rtol)
         if !new_point
             if haskey(mults, k)
                 push!(mults[k], i)
@@ -174,7 +174,7 @@ function unique_points(
     )
     out = Vector{eltype(V)}()
     for (i, vᵢ) in enumerate(V)
-        _, new_point = add!(UP, vᵢ, i; atol = atol, rtol = rtol)
+        _, new_point = add_point!(UP, vᵢ, i; atol = atol, rtol = rtol)
         if new_point
             push!(out, vᵢ)
         end

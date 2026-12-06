@@ -114,14 +114,18 @@ function check_polynomial(C::CompositionSystem, route::String)::Nothing
     )
 end
 
-# `init` names the algorithm, because a method on the input alone would be type
-# piracy.
 solve(F::EquationInput, args...) = solve(as_system(F), args...)
-CommonSolve.init(F::EquationInput, alg::AbstractAlgorithm, args...) =
-    CommonSolve.init(as_system(F), alg, args...)
+CommonSolve.init(F::Union{AbstractVector{Expression}, Expression}, args...) =
+    CommonSolve.init(as_system(F), args...)
+# `CommonSolve.init` and the polynomial types are both foreign, so a package type
+# must follow the input, or the method would be type piracy.
+CommonSolve.init(
+    F::Union{AbstractVector{<:MP.AbstractPolynomialLike}, MP.AbstractPolynomialLike},
+    x::Union{AbstractAlgorithm, AbstractExecutor, LinearSubspace}, args...,
+) = CommonSolve.init(as_system(F), x, args...)
 
 function CommonSolve.init(
-        F::CloneableSystem, alg::TotalDegree,
+        F::CloneableSystem, alg::TotalDegree = TotalDegree(),
         exec::E = Threaded(),
     )::SolveCache{E} where {E <: AbstractExecutor}
     check_parameter_free(F, "`TotalDegree`")
@@ -225,6 +229,12 @@ end
 
 function solve(F::CloneableSystem, exec::E)::Result where {E <: AbstractExecutor}
     return solve(F, TotalDegree(), exec)
+end
+
+function CommonSolve.init(
+        F::CloneableSystem, exec::E,
+    )::SolveCache{E} where {E <: AbstractExecutor}
+    return CommonSolve.init(F, TotalDegree(), exec)
 end
 
 """

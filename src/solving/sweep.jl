@@ -3,7 +3,7 @@
 
 # `target_parameters!` copies into a fixed-length buffer, so a short target would
 # silently leave stale values behind.
-function retarget!(
+function check_target(
         ws::AmbientWorkerState{ParameterHomotopy}, q::AbstractVector{<:Number},
     )::Nothing
     np = length(ws.homotopy.target_p)
@@ -13,24 +13,35 @@ function retarget!(
                 "$(length(q)).",
         ),
     )
-    target_parameters!(ws.homotopy, q)
     return nothing
 end
-function retarget_subspace!(H::SubspaceHomotopy, q::LinearSubspace)::Nothing
-    V = H.start
+
+function check_target(ws::SubspaceWorkerState, q::LinearSubspace)::Nothing
+    V = ws.coords == SubspaceCoords.INTRINSIC ? ws.intrinsic.start : ws.extrinsic.start
     dim(V) == dim(q) && ambient_dim(V) == ambient_dim(q) || throw(
         ArgumentError(
             "The target subspace has dimension $(dim(q)) in ambient dimension " *
                 "$(ambient_dim(q)); expected $(dim(V)) in $(ambient_dim(V)).",
         ),
     )
-    target_parameters!(H, q)
     return nothing
 end
 
-retarget!(ws::SubspaceWorkerState, q::LinearSubspace)::Nothing =
-    ws.coords == SubspaceCoords.INTRINSIC ? retarget_subspace!(ws.intrinsic, q) :
-    retarget_subspace!(ws.extrinsic, q)
+function retarget!(
+        ws::AmbientWorkerState{ParameterHomotopy}, q::AbstractVector{<:Number},
+    )::Nothing
+    target_parameters!(ws.homotopy, q)
+    return nothing
+end
+
+function retarget!(ws::SubspaceWorkerState, q::LinearSubspace)::Nothing
+    if ws.coords == SubspaceCoords.INTRINSIC
+        target_parameters!(ws.intrinsic, q)
+    else
+        target_parameters!(ws.extrinsic, q)
+    end
+    return nothing
+end
 
 # Target-major order, so a sweep with fewer targets than tasks still fills them.
 mutable struct SweepState{W}
@@ -97,6 +108,10 @@ function track_targets(
         transform_parameters::TP, report::P,
     )::Vector{Result} where {TP, P}
     qs = [k == 1 ? first_q : transform_parameters(targets[idxs[k]]) for k in ks]
+    # Checked here, on the calling task, so that every executor throws the same error.
+    for q in qs
+        check_target(first(pool.states).worker, q)
+    end
     np = length(cache.plan.starts)
     work = SweepWork(cache.plan, qs, np, first(ks))
     prs = map_paths(
