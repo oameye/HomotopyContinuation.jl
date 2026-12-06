@@ -398,7 +398,7 @@ end
     )
     W = solve(F, by_monodromy(0x00011e02; dim = 3), Serial())
     @test degree(W) == 6
-    @test trace_test(W) < 1.0e-6
+    @test trace_residual(trace_test(W)) < 1.0e-6
 
     # Without a passing trace test the loops stop on the heuristic, which warns.
     quiet = (; warning = false)
@@ -417,13 +417,13 @@ end
     Fh = System([f1h]; variables = x)
     W = solve(Fh, by_monodromy(0x00011e05; dim = 2), Serial())
     @test degree(W) == 6
-    @test trace_test(W) < 1.0e-6
+    @test trace_residual(trace_test(W)) < 1.0e-6
 
     # curve of degree 6*3*4 = 72 in C^4
     Fc = System([f1, rand_poly(x, 3), rand_poly(x, 4)]; variables = x)
     W = solve(Fc, by_monodromy(0x00011e06; codim = 3), Serial())
     @test degree(W) == 72
-    @test trace_test(W) < 1.0e-6
+    @test trace_residual(trace_test(W)) < 1.0e-6
 end
 
 @testset "parameter homotopy from a monodromy result" begin

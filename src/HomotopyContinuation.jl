@@ -20,7 +20,6 @@ using FixedSizeArrays: FixedSizeArrays
 import FunctionWrappers: FunctionWrapper
 using CommonSolve: CommonSolve
 
-using OhMyThreads: @tasks, @set, @local
 using PrecompileTools: @compile_workload
 using RuntimeGeneratedFunctions: RuntimeGeneratedFunctions, @RuntimeGeneratedFunction
 RuntimeGeneratedFunctions.init(@__MODULE__)
@@ -94,7 +93,8 @@ export independent_normal, weighted_normal
 export slice
 export ResultIterator, result_iterator, selection, select_paths, restrict, start_solutions
 export total_degree_start_solutions
-export WitnessSet, trace_test, membership
+export WitnessSet, trace_test, TraceTestResult, TraceTestCode, membership, MembershipCode
+export undecided_points, undecided_queries
 export system, linear_subspace, irreducibility, Irreducibility, degree
 export NumericalIrreducibleDecomposition
 export ncomponents, witness_sets, degrees
@@ -204,8 +204,11 @@ include("solving/track_paths.jl")
 include("solving/sweep.jl")
 include("solving/result_iterator.jl")
 include("solving/monodromy.jl")
-include("solving/witness_set.jl")
-include("solving/regeneration.jl")
+include("solving/witness/witness_set.jl")
+include("solving/witness/regeneration.jl")
+include("solving/witness/u_homotopy.jl")
+include("solving/witness/membership.jl")
+include("solving/witness/intersection.jl")
 include("solving/nid.jl")
 
 include("precompile.jl")

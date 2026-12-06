@@ -155,7 +155,7 @@ include("../helpers/solution_sets.jl")
         @test W isa WitnessSet
         @test degree(W) == 2
         @test dim(W) == 2
-        @test trace_test(W) < 1.0e-8
+        @test trace_residual(trace_test(W)) < 1.0e-8
         for x in solutions(W)
             @test abs(x[1]^2 + 2x[2]^2 + 3x[3]^2 + x[1] * x[2] - 1) < 1.0e-8
         end
@@ -373,9 +373,9 @@ include("../helpers/solution_sets.jl")
         @test degree(W) == length(P) == 4
 
         # The trace of the complete set is rounding noise; a strict subset's is not.
-        @test trace_test(W, Witness(; seed = UInt32(1))) < 1.0e-10
+        @test trace_residual(trace_test(W, Witness(; seed = UInt32(1)))) < 1.0e-10
         for k in 1:3
-            @test trace_test(WitnessSet(Q, L, P[1:k]), Witness(; seed = UInt32(1))) > 1.0e-6
+            @test trace_residual(trace_test(WitnessSet(Q, L, P[1:k]), Witness(; seed = UInt32(1)))) > 1.0e-6
         end
 
         incomplete_runs = 0
@@ -442,7 +442,7 @@ include("../helpers/solution_sets.jl")
             Serial(),
         )
         @test degree(W) == 2
-        @test trace_test(W) < 1.0e-6
+        @test trace_residual(trace_test(W)) < 1.0e-6
     end
 
     @testset "loop reuse policies and heuristic stopping" begin

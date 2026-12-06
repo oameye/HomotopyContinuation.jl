@@ -58,6 +58,8 @@ const QUALIFIED_ACCESS_IGNORE = (
         HomotopyContinuation.SubspaceCoords,
         HomotopyContinuation.Singularity,
         HomotopyContinuation.Geometry,
+        HomotopyContinuation.MembershipCode,
+        HomotopyContinuation.TraceTestCode,
     )
 
     @test check_no_implicit_imports(HomotopyContinuation; allow_unanalyzable) == nothing

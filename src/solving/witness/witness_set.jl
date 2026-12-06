@@ -45,11 +45,15 @@ witness_geometry(F::System, L::LinearSubspace)::Geometry.T =
     is_linear(L) && is_homogeneous(F) ? Geometry.PROJECTIVE : Geometry.AFFINE
 
 """
-    WitnessSet(F, L, points)
+    WitnessSet(F, L, points; undecided = [], undecided_queries = 0)
 
 Store the points `points` of `V(F) ∩ L` as a witness set. `F` is the system,
 `L` the (affine) linear subspace, and `points` the witness points (only the
-nonsingular solutions are kept).
+nonsingular solutions are kept). `undecided` holds points of `V(F) ∩ L` whose
+place a membership query could not decide, see [`undecided_points`](@ref); they
+are not witness points and do not count towards the degree. `undecided_queries`
+counts the points of this slice that a hypersurface query could not place, see
+[`undecided_queries`](@ref).
 """
 struct WitnessSet{S <: System} <: AbstractResult
     F::S
@@ -59,6 +63,8 @@ struct WitnessSet{S <: System} <: AbstractResult
     geometry::Geometry.T
     # set by `decompose`; UNKNOWN until decided
     irreducibility::Irreducibility.T
+    undecided::Vector{Vector{ComplexF64}}
+    undecided_queries::Int
 end
 
 function WitnessSet(
@@ -67,6 +73,8 @@ function WitnessSet(
         R::Vector{Vector{ComplexF64}};
         geometry::Geometry.T = witness_geometry(F, L),
         irreducibility::Irreducibility.T = Irreducibility.UNKNOWN,
+        undecided::Vector{Vector{ComplexF64}} = Vector{ComplexF64}[],
+        undecided_queries::Int = 0,
     )
     # A parametric system would fail deep inside membership/moves (the
     # evaluator is called with an empty parameter vector); fail fast here.
@@ -79,6 +87,7 @@ function WitnessSet(
     )
     return WitnessSet(
         F, convert(LinearSubspace{ComplexF64}, L), R, geometry, irreducibility,
+        undecided, undecided_queries,
     )
 end
 
@@ -136,8 +145,34 @@ codim(W::WitnessSet)::Int = dim(W.L)
 """
 irreducibility(W::WitnessSet)::Irreducibility.T = W.irreducibility
 
+"""
+    undecided_points(W::WitnessSet)
+
+The points of `V(F) ∩ L` that [`Regeneration`](@ref) or
+[`Intersection`](@ref) could not place: the membership query that decides whether
+the point is junk failed on every attempt (`MembershipCode.UNDECIDED`). They are
+kept here rather than dropped or counted as witness points;
+[`Decomposition`](@ref) reports them as an unresolved witness set.
+"""
+undecided_points(W::WitnessSet)::Vector{Vector{ComplexF64}} = W.undecided
+
+"""
+    undecided_queries(W::WitnessSet) -> Int
+
+How many points of this slice [`Regeneration`](@ref) or [`Intersection`](@ref)
+could not test against a later hypersurface: the membership query failed on every
+attempt (`MembershipCode.UNDECIDED`). Such a point is regenerated into the next
+codimension as a point off the hypersurface, so a positive count means `W` may
+miss up to that many witness points.
+"""
+undecided_queries(W::WitnessSet)::Int = W.undecided_queries
+
 function Base.show(io::IO, W::WitnessSet)
     print(io, "Witness set for dimension $(dim(W)) of degree $(degree(W))")
+    u = length(W.undecided)
+    u > 0 && print(io, " and $u undecided point(s)")
+    q = W.undecided_queries
+    q > 0 && print(io, ", $q undecided hypersurface quer$(q == 1 ? "y" : "ies")")
     return
 end
 
@@ -232,49 +267,6 @@ end
 reseed(alg::Witness, seed::UInt32) =
     Witness(with_seed(alg.common, seed), alg.dim, alg.codim, alg.solver)
 
-"""
-    Membership(; atol, rtol, options...)
-
-Decide whether a point lies on the variety a [`WitnessSet`](@ref) describes, by
-moving the witness points to a subspace through the query point.
-
-## Options
-
-* `atol = 1e-14`, `rtol = sqrt(eps())`: a moved witness point `y` equals the query
-  point `x` when their infinity-norm distance is below
-  `max(atol, rtol * norm(x, Inf))`. For a projective witness set `x` and `y` are
-  representatives on one fixed affine chart, so the test does not depend on the
-  scaling of the query. Non-negative.
-* `options...`: the [`CommonOptions`](@ref) keywords. The default
-  `endgame_options` differ from `EndgameOptions()`: `max_endgame_steps = 100`,
-  `max_endgame_extended_steps = 100` and `singular_cond = 1e12`, so a witness move
-  that degenerates (the query point is not on the component) fails fast instead
-  of grinding through the full endgame.
-"""
-struct Membership <: AbstractAlgorithm
-    common::CommonOptions
-    atol::Float64
-    rtol::Float64
-end
-
-function Membership(;
-        atol::Real = 1.0e-14,
-        rtol::Real = sqrt(eps()),
-        tracker_options::TrackerOptions = TrackerOptions(),
-        endgame_options::EndgameOptions = EndgameOptions(;
-            max_endgame_steps = 100, max_endgame_extended_steps = 100,
-            singular_cond = 1.0e12,
-        ),
-        seed::UInt32 = rand(Random.RandomDevice(), UInt32),
-        show_progress::Bool = true,
-    )
-    check_point_tolerances(atol, rtol)
-    return Membership(
-        CommonOptions(tracker_options, endgame_options, seed, show_progress),
-        Float64(atol), Float64(rtol),
-    )
-end
-
 # ── Internal primitives ──────────────────────────────────────────────────────
 
 @noinline solve_witness_cache(cache::SolveCache)::Result = CommonSolve.solve!(cache)
@@ -312,45 +304,15 @@ init_witness_slice(
     solver::Polyhedral, exec::AbstractExecutor,
 ) = CommonSolve.init(F, L, solver, exec)
 
-# A witness move: `ExtrinsicSubspaceHomotopy` from `L_start` to `L_target`, on the
+# Move a set of witness points from the subspace `L_start` to `L_target` on the
+# subspace route, in the coordinates every subspace route picks
+# (`SubspaceCoords.AUTO`: intrinsic when `dim(L_start) <= codim(L_start)`), on the
 # affine chart `c·x = 1` in the projective setting, where the ambient system is
-# positive-dimensional. The `HomotopyEvaluator` type firewall erases the homotopy
-# type, so both branches build the same concrete `EndgameTracker`. Projective
-# start points are representatives, rescaled onto the chart before tracking.
-struct MoveWork{A, B} <: PathWork{PathResult}
-    F::System
-    L_start::LinearSubspace{A}
-    L_target::LinearSubspace{B}
-    gamma::ComplexF64
-    chart::Vector{ComplexF64}
-    geometry::Geometry.T
-    tracker_options::TrackerOptions
-    endgame_options::EndgameOptions
-    starts::Vector{Vector{ComplexF64}}
-end
-
-function path_worker(w::MoveWork)::EndgameTracker
-    base = ExtrinsicSubspaceHomotopy(w.F, w.L_start, w.L_target; gamma = w.gamma)
-    w.geometry == Geometry.PROJECTIVE || return endgame_tracker(
-        base, w.tracker_options, w.endgame_options,
-    )
-    return endgame_tracker(
-        AffineChartHomotopy(base, w.chart), w.tracker_options, w.endgame_options,
-    )
-end
-
-function (w::MoveWork)(eg::EndgameTracker, i::Int)::PathResult
-    x₀ = FSVec{ComplexF64}(w.starts[i])
-    w.geometry == Geometry.PROJECTIVE && on_chart!(x₀, w.chart)
-    track!(eg, x₀)
-    return PathResult(eg; path_number = 0, start_solution = Vector{ComplexF64}(x₀))
-end
-
-
-# Move a set of witness points from the subspace `L_start` to `L_target`, in
-# ambient coordinates. Returns the nonsingular endpoints in start order. The gamma
-# perturbation only rescales the linear equations by a unit complex, which
-# preserves the start solution set (the start points stay exact).
+# positive-dimensional. Projective start points are representatives, rescaled
+# onto the chart before tracking. Returns one path result per start, in start
+# order, so a point that does not arrive is counted. The gamma perturbation only
+# rescales the linear equations by a unit complex, which preserves the start
+# solution set (the start points stay exact).
 function move_witness_points(
         F::System,
         starts::AbstractVector{<:AbstractVector},
@@ -359,22 +321,44 @@ function move_witness_points(
         rng::Random.MersenneTwister,
         geometry::Geometry.T,
         chart::Vector{ComplexF64},
-        tracker_options::TrackerOptions,
-        endgame_options::EndgameOptions,
+        alg::Witness,
         exec::AbstractExecutor,
-    )::Vector{Vector{ComplexF64}}
+    )::Result
     gamma = random_gamma(rng)
     c = geometry == Geometry.PROJECTIVE ?
         (isempty(chart) ? randn(rng, ComplexF64, nvariables(F)) : chart) :
         ComplexF64[]
-    work = MoveWork(
-        F, L_start, L_target, gamma, c, geometry, tracker_options, endgame_options,
-        [ComplexF64.(s) for s in starts],
+    points = Vector{ComplexF64}[ComplexF64.(s) for s in starts]
+    if geometry == Geometry.PROJECTIVE
+        for x in points
+            on_chart!(x, c)
+        end
+    end
+    coords = use_intrinsic(SubspaceCoords.AUTO, L_start) ? SubspaceCoords.INTRINSIC :
+        SubspaceCoords.EXTRINSIC
+    route = SubspaceRoute(
+        F, convert(LinearSubspace{ComplexF64}, L_start),
+        convert(LinearSubspace{ComplexF64}, L_target), c, gamma, coords,
     )
+    plan = TrackingPlan(route, points, alg)
     prs = map_paths(
-        exec, WorkerPool{EndgameTracker}(), work, 1:length(starts), NoReport(), NoStop(),
+        exec, WorkerPool{SubspaceWorkerState}(), plan, 1:length(points), NoReport(),
+        NoStop(),
     )
-    return [solution(pr) for pr in prs if is_success(pr) && is_nonsingular(pr)]
+    return Result(prs, length(points), algorithm_seed(alg))
+end
+
+# The distinct endpoints of a move that arrived as witness points, in start
+# order. An endpoint the endgame did not flag singular is a witness point even
+# when it lies within the cluster tolerance of a singular one. Two regular paths
+# ending on one point mean that a path jumped, so one copy is kept and the
+# caller counts the other as lost.
+function arrived_points(res::Result)::Vector{Vector{ComplexF64}}
+    R = Vector{ComplexF64}[
+        solution(pr) for pr in path_results(res) if is_success(pr) && !pr.singular
+    ]
+    isempty(R) && return R
+    return unique_points(R; atol = DEFAULT_CLUSTER_ATOL, rtol = DEFAULT_CLUSTER_RTOL)
 end
 
 # ── Constructing witness sets ────────────────────────────────────────────────
@@ -392,7 +376,10 @@ Compute a [`WitnessSet`](@ref) for `F` and the given (affine) linear subspace `L
 
     solve(W::WitnessSet, L::LinearSubspace, alg = Witness())
 
-Move the witness set `W` to the new linear subspace `L`.
+Move the witness set `W` to the new linear subspace `L`. A point whose path
+fails, ends singular or ends on the endpoint of another path is lost; the moved
+set keeps one copy of a shared endpoint and a warning counts the lost points.
+The [`undecided_points`](@ref) move along, and a second warning counts those lost.
 
 `F` may be any system input [`solve`](@ref) takes, and must be parameter-free;
 fix the values first with [`fix_parameters`](@ref): the parameters are
@@ -515,29 +502,110 @@ function solve(
                 "linear subspace since the given witness set is projective.",
         )
     end
-    R = move_witness_points(
-        W.F, W.R, W.L, L, Random.MersenneTwister(algorithm_seed(alg)), W.geometry,
-        ComplexF64[], algorithm_tracker_options(alg), algorithm_endgame_options(alg),
-        exec,
+    rng = Random.MersenneTwister(algorithm_seed(alg))
+    R = arrived_points(
+        move_witness_points(W.F, W.R, W.L, L, rng, W.geometry, ComplexF64[], alg, exec),
+    )
+    # The undecided points are points of `V(F) ∩ L` too, so they move along.
+    U = isempty(W.undecided) ? W.undecided : arrived_points(
+            move_witness_points(
+                W.F, W.undecided, W.L, L, rng, W.geometry, ComplexF64[], alg, exec,
+            ),
+        )
+    lost = degree(W) - length(R)
+    lost > 0 && @warn(
+        "$lost of $(degree(W)) witness point(s) did not arrive at the new " *
+            "subspace as distinct nonsingular solutions: the moved witness set is " *
+            "incomplete."
+    )
+    lost_undecided = length(W.undecided) - length(U)
+    lost_undecided > 0 && @warn(
+        "$lost_undecided of $(length(W.undecided)) undecided point(s) did not " *
+            "arrive at the new subspace as distinct nonsingular solutions and were " *
+            "dropped."
     )
     return WitnessSet(
         W.F, convert(LinearSubspace{ComplexF64}, L), R;
-        geometry = is_linear(L) ? W.geometry : Geometry.AFFINE,
+        geometry = is_linear(L) ? W.geometry : Geometry.AFFINE, undecided = U,
+        undecided_queries = W.undecided_queries,
     )
 end
 
 # ── Trace test ───────────────────────────────────────────────────────────────
 
 """
-    trace_test(W::WitnessSet, alg::Witness = Witness(), exec = Threaded()) -> Float64
+    TraceTestCode.CONCLUSIVE
+    TraceTestCode.POINT_LOST
+
+How a [`trace_test`](@ref) ended: `CONCLUSIVE` when every witness point reached
+both translates and the residual was computed, `POINT_LOST` when a witness point
+did not arrive at a translate as a distinct nonsingular solution, so no residual
+exists.
+"""
+@enumx TraceTestCode::Int8 begin
+    CONCLUSIVE
+    POINT_LOST
+end
+
+"""
+    TraceTestResult
+
+The outcome of [`trace_test`](@ref): its [`return_code`](@ref), a
+[`TraceTestCode`](@ref), and, when [`has_trace_test`](@ref) holds, the
+[`trace_residual`](@ref).
+"""
+struct TraceTestResult
+    code::TraceTestCode.T
+    # Read only when `code` is `CONCLUSIVE`.
+    residual::Float64
+end
+
+return_code(t::TraceTestResult)::TraceTestCode.T = t.code
+
+"""
+    has_trace_test(t::TraceTestResult) -> Bool
+
+Whether the trace test is conclusive, so that [`trace_residual`](@ref) exists.
+"""
+has_trace_test(t::TraceTestResult)::Bool = t.code == TraceTestCode.CONCLUSIVE
+
+"""
+    trace_residual(t::TraceTestResult) -> Float64
+
+The relative deviation of the three barycenters from a line: the smallest over
+the largest singular value of the trace matrix, which vanishes for a complete
+witness set. Throws an `ArgumentError` unless [`has_trace_test`](@ref) holds.
+"""
+function trace_residual(t::TraceTestResult)::Float64
+    has_trace_test(t) || throw(
+        ArgumentError(
+            "a witness point did not arrive at a translate, so the trace test has " *
+                "no residual; check `has_trace_test(t)` first.",
+        ),
+    )
+    return t.residual
+end
+
+function Base.show(io::IO, t::TraceTestResult)
+    if has_trace_test(t)
+        print(io, "TraceTestResult: residual ", t.residual)
+    else
+        print(io, "TraceTestResult: ", t.code)
+    end
+    return
+end
+
+"""
+    trace_test(W::WitnessSet, alg::Witness = Witness(), exec = Threaded()) -> TraceTestResult
 
 Trace test of the witness set `W`: move its points to two parallel translates of
-its subspace on `exec`, and return the relative deviation of the three
-barycenters from a line, the smallest over the largest singular value of the
-trace matrix. It vanishes for a complete witness set; in floating point it is
-small but nonzero, so compare it against a tolerance. When a witness point does
-not reach a translate, nothing shows the set complete and `Inf` is returned, so a
-test that accepts on a small value rejects it.
+its subspace on `exec`, and compare the three barycenters. The
+[`trace_residual`](@ref) of the returned [`TraceTestResult`](@ref) is their relative
+deviation from a line, the smallest over the largest singular value of the trace
+matrix. It vanishes for a complete witness set; in floating point it is small but
+nonzero, so compare it against a tolerance. When a witness point does not reach a
+translate as a distinct nonsingular solution, nothing shows the set complete: the return code is
+`TraceTestCode.POINT_LOST` and there is no residual.
 
 `alg` supplies the `tracker_options`, `endgame_options` and `seed` of the moves;
 the same seed reproduces the same trace regardless of the state of the global
@@ -548,13 +616,11 @@ points.
 """
 function trace_test(
         W::WitnessSet, alg::Witness = Witness(), exec::AbstractExecutor = Threaded(),
-    )::Float64
+    )::TraceTestResult
     L₀ = W.L
     F = W.F
     S₀ = W.R
     isempty(S₀) && throw(ArgumentError("the trace test needs a witness set with points."))
-    tracker_options = algorithm_tracker_options(alg)
-    endgame_options = algorithm_endgame_options(alg)
     rng = Random.MersenneTwister(algorithm_seed(alg))
 
     # In the projective setting we fix a single affine chart `c` and place all
@@ -578,15 +644,11 @@ function trace_test(
     L₁ = translate(L₀, v)
     L₋₁ = translate(L₀, -v)
 
-    R₁ = move_witness_points(
-        F, S₀, L₀, L₁, rng, W.geometry, chart, tracker_options, endgame_options, exec,
-    )
-    length(R₁) == degree(W) || return Inf
-    R₋₁ = move_witness_points(
-        F, S₀, L₀, L₋₁, rng, W.geometry, chart, tracker_options, endgame_options,
-        exec,
-    )
-    length(R₋₁) == degree(W) || return Inf
+    lost = TraceTestResult(TraceTestCode.POINT_LOST, NaN)
+    R₁ = arrived_points(move_witness_points(F, S₀, L₀, L₁, rng, W.geometry, chart, alg, exec))
+    length(R₁) == degree(W) || return lost
+    R₋₁ = arrived_points(move_witness_points(F, S₀, L₀, L₋₁, rng, W.geometry, chart, alg, exec))
+    length(R₋₁) == degree(W) || return lost
 
     s₁ = sum(R₁)
     s₋₁ = sum(R₋₁)
@@ -595,232 +657,5 @@ function trace_test(
     # collinear (constant "velocity"), so the smallest singular value vanishes.
     M = [reshape(s₋₁, :, 1) reshape(s₀, :, 1) reshape(s₁, :, 1); ones(ComplexF64, 1, 3)]
     singvals = LA.svdvals(M)
-    return singvals[3] / singvals[1]
-end
-
-# ── Membership ───────────────────────────────────────────────────────────────
-
-"""
-    membership(p, W::WitnessSet, alg = Membership(), exec = Threaded())
-    membership(P::AbstractVector{<:AbstractVector}, W::WitnessSet, alg = Membership(),
-               exec = Threaded())
-
-Test whether the point `p` (resp. each point in `P`) lies on the algebraic set
-encoded by the witness set `W`. Returns a `Bool` (resp. a `Vector{Bool}`).
-For a projective witness set the query points are projective representatives
-(any scaling). `alg` carries every setting, the point tolerances included; see
-[`Membership`](@ref).
-"""
-function membership(
-        p::AbstractVector{<:Number}, W::WitnessSet,
-        alg::Membership = Membership(), exec::AbstractExecutor = Threaded(),
-    )::Bool
-    return first(membership([Vector{ComplexF64}(p)], W, alg, exec))
-end
-
-# Per-task membership state: a cloned evaluator for the cheap residual reject
-# plus an IntrinsicSubspaceHomotopy/EndgameTracker pair for the witness-point
-# moves. Intrinsic unconditionally (one concrete type, no runtime dispatch):
-# the extrinsic system `[F; A x − b]` is singular at the start points when
-# `dim(W.L) <= codim(W.L)` (the junk-removal regime), so its tracks die at the
-# start and report false negatives. The intrinsic form `x = A(t) v + a(t)` is
-# well conditioned in every dim/codim regime. For a projective witness set the
-# homotopy runs the system on the affine chart `chart` (the sliced projective
-# system is square only on a chart).
-struct MembershipState
-    evaluator::SystemEvaluator
-    homotopy::IntrinsicSubspaceHomotopy
-    tracker::EndgameTracker
-    y0::FSVec{ComplexF64}
-    y::FSVec{ComplexF64}
-    u_buf::FSVec{ComplexF64}
-    amb_buf::FSVec{ComplexF64}
-    # per-query scratch: the query point, its FSVec view for the evaluator,
-    # the scale-gauge point, an empty parameter vector, and (projective only)
-    # a witness-point chart-representative buffer
-    xc::Vector{ComplexF64}
-    xc_fs::FSVec{ComplexF64}
-    gauge::FSVec{ComplexF64}
-    p_empty::FSVec{ComplexF64}
-    q_chart::Vector{ComplexF64}
-end
-
-function MembershipState(
-        F::System, L::LinearSubspace{ComplexF64}, geometry::Geometry.T,
-        chart::Vector{ComplexF64}, gamma::ComplexF64,
-        tracker_options::TrackerOptions, endgame_options::EndgameOptions,
-    )
-    m, n = size(F)
-    ev = clone_system_evaluator(F)
-    hom_ev = geometry == Geometry.PROJECTIVE ?
-        SystemEvaluator(AffineChartSystem(ev, chart)) : ev
-    homotopy = IntrinsicSubspaceHomotopy(hom_ev, L, L; gamma = gamma)
-    tracker = endgame_tracker(homotopy, tracker_options, endgame_options)
-    return MembershipState(
-        ev, homotopy, tracker,
-        FSVec{ComplexF64}(zeros(ComplexF64, m)),
-        FSVec{ComplexF64}(zeros(ComplexF64, m)),
-        FSVec{ComplexF64}(zeros(ComplexF64, size(homotopy)[2])),
-        FSVec{ComplexF64}(zeros(ComplexF64, n)),
-        zeros(ComplexF64, n),
-        FSVec{ComplexF64}(zeros(ComplexF64, n)),
-        FSVec{ComplexF64}(zeros(ComplexF64, n)),
-        FSVec{ComplexF64}(ComplexF64[]),
-        zeros(ComplexF64, n),
-    )
-end
-
-# One membership query: cheap residual reject, then build a generic subspace
-# L_x through x with the same dimension as W.L, move the witness points there,
-# and check whether x is among the endpoints. In the projective case L_x is
-# linear through the ray of x, and all comparisons happen on the chart.
-# `R` carries this query's pre-drawn randomness (drawn in the driver off the
-# seeded rng, so serial and threaded runs are bit-identical); it is consumed
-# (mutated) here. `A`/`b` are allocated fresh per query on purpose:
-# `LinearSubspace` keeps them by reference and the homotopy reads the stored
-# subspace during tracking, so they must not be buffer-reused.
-function membership_query(
-        st::MembershipState, W::WitnessSet, chart::Vector{ComplexF64},
-        x0::Vector{ComplexF64}, x::AbstractVector{<:Number},
-        R::Matrix{ComplexF64}, atol::Float64, rtol::Float64,
-    )::Bool
-    n = length(st.xc)
-    length(x) == n || throw(
-        DimensionMismatch("query point has length $(length(x)), expected $n"),
-    )
-    copyto!(st.xc, x)
-    # A projective query is replaced by its chart representative up front, so
-    # every rescaling of x runs the same query below up to rounding.
-    W.geometry == Geometry.PROJECTIVE && on_chart!(st.xc, chart)
-    k = codim(W.L)
-
-    # First check: is x approximately on V(F)? (`x0` gauges the scale of F.)
-    scale = LA.norm(st.xc, Inf)
-    @. st.gauge = scale * x0
-    evaluate!(st.y0, st.evaluator, st.gauge, st.p_empty)
-    copyto!(st.xc_fs, st.xc)
-    evaluate!(st.y, st.evaluator, st.xc_fs, st.p_empty)
-    LA.norm(st.y, Inf) > 1.0e-2 * LA.norm(st.y0, Inf) && return false
-
-    if W.geometry == Geometry.PROJECTIVE
-        A = orthonormal_rows_through!(R, st.xc)
-        b = zeros(ComplexF64, k)
-    else
-        A = orthonormal_rows(R)
-        b = A * st.xc
-    end
-    L_x = LinearSubspace(ExtrinsicDescription(A, b; orthonormal = true))
-    set_subspaces!(st.homotopy, W.L, L_x)
-
-    rad = max(atol, LA.norm(st.xc, Inf) * rtol)
-    for q0 in W.R
-        # Affine: q0 is used read-only, no copy. Projective: rescale a copy
-        # onto the chart. `q` may alias `st.q_chart`; the PathResult below
-        # only stores it as start_solution and is discarded before the next
-        # iteration mutates the buffer.
-        q = if W.geometry == Geometry.PROJECTIVE
-            copyto!(st.q_chart, q0)
-            on_chart!(st.q_chart, chart)
-            st.q_chart
-        else
-            q0
-        end
-        intrinsic_coordinates!(st.u_buf, st.homotopy, q, complex(1.0))
-        track!(st.tracker, st.u_buf)
-        pr = PathResult(st.tracker; path_number = 0, start_solution = q)
-        is_success(pr) || continue
-        ambient_coordinates!(st.amb_buf, st.homotopy, solution(pr), complex(0.0))
-        vt_distance(InfNorm(), st.amb_buf, st.xc) < rad && return true
-    end
-    return false
-end
-
-function membership(
-        P::AbstractVector{<:AbstractVector},
-        W::WitnessSet{S},
-        alg::Membership = Membership(),
-        exec::AbstractExecutor = Threaded(),
-    )::Vector{Bool} where {S <: System}
-    tracker_options = algorithm_tracker_options(alg)
-    endgame_options = algorithm_endgame_options(alg)
-    show_progress = algorithm_show_progress(alg)
-    rng = Random.MersenneTwister(algorithm_seed(alg))
-    F = W.F
-    n = size(F)[2]
-    # A single chart shared by all queries so the compared representatives are
-    # consistent (only used when W is projective).
-    chart = W.geometry == Geometry.PROJECTIVE ? randn(rng, ComplexF64, n) : ComplexF64[]
-    # Random point used to gauge the scale of F for the cheap first reject.
-    x0 = LA.normalize!(randn(rng, ComplexF64, n))
-    # One genericity perturbation shared by all queries and tasks, and one
-    # pre-drawn random matrix per query (the only per-query randomness). Both
-    # are drawn here in the driver, off `rng`, so threaded and serial runs
-    # consume the same stream and produce bit-identical results.
-    gamma = random_gamma(rng)
-    k = codim(W.L)
-    Rs = [randn(rng, ComplexF64, k, n) for _ in eachindex(P)]
-
-    work = MembershipWork(
-        W, collect(P), chart, x0, Rs, gamma, tracker_options, endgame_options, alg.atol,
-        alg.rtol,
-    )
-    pool = WorkerPool{MembershipState}()
-    # The progress branch is taken once, so each call compiles against one
-    # concrete report type instead of a union.
-    return if show_progress
-        progress = make_progress(length(P), "Testing membership: ")
-        map_paths(exec, pool, work, 1:length(P), StepReport(progress), NoStop())
-    else
-        map_paths(exec, pool, work, 1:length(P), NoReport(), NoStop())
-    end
-end
-
-# Query `i` tests `points[i]` with the pre-drawn matrix `Rs[i]`.
-struct MembershipWork{S <: System, V} <: PathWork{Bool}
-    W::WitnessSet{S}
-    points::Vector{V}
-    chart::Vector{ComplexF64}
-    x0::Vector{ComplexF64}
-    Rs::Vector{Matrix{ComplexF64}}
-    gamma::ComplexF64
-    tracker_options::TrackerOptions
-    endgame_options::EndgameOptions
-    atol::Float64
-    rtol::Float64
-end
-
-path_worker(w::MembershipWork)::MembershipState = MembershipState(
-    w.W.F, w.W.L, w.W.geometry, w.chart, w.gamma, w.tracker_options, w.endgame_options,
-)
-
-(w::MembershipWork)(st::MembershipState, i::Int)::Bool = membership_query(
-    st, w.W, w.chart, w.x0, w.points[i], w.Rs[i], w.atol, w.rtol,
-)
-
-
-# Orthonormalize the rows of `R` in place of a fresh matrix (the rowspace is
-# preserved by the SVD).
-function orthonormal_rows(R::Matrix{ComplexF64})::Matrix{ComplexF64}
-    size(R, 1) == 0 && return R
-    return Matrix(LA.svd(R).Vt)
-end
-
-# Project the rows of `R` off `x` (mutating `R`) and orthonormalize, giving
-# `k` orthonormal rows annihilating `x` (`A x = 0`), so the linear subspace
-# `{y | A y = 0}` passes through the ray of `x`. Requires `k < n`: the
-# complement of `x` has dimension `n - 1`, so `k = n` rows would be rank
-# deficient and the orthonormalized rows would no longer annihilate `x`.
-function orthonormal_rows_through!(
-        R::Matrix{ComplexF64}, x::Vector{ComplexF64},
-    )::Matrix{ComplexF64}
-    k, n = size(R)
-    k == 0 && return R
-    k < n || throw(
-        ArgumentError(
-            "cannot build $k orthonormal rows orthogonal to a point in dimension $n",
-        ),
-    )
-    x̂ = x ./ LA.norm(x)
-    R .-= (R * x̂) * x̂'
-    return Matrix(LA.svd(R).Vt)
+    return TraceTestResult(TraceTestCode.CONCLUSIVE, singvals[3] / singvals[1])
 end

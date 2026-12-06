@@ -19,7 +19,7 @@ struct Serial <: AbstractExecutor end
 """
     Threaded(ntasks = Threads.nthreads())
 
-Execute path tracking in parallel using `ntasks` tasks via OhMyThreads.jl.
+Execute path tracking in parallel on `ntasks` tasks.
 Each task gets its own worker state, built from the work unit.
 
 `ntasks` is between `1` and `Threads.nthreads()`. Path tracking is CPU-bound, so
@@ -36,12 +36,6 @@ struct Threaded <: AbstractExecutor
         return new(ntasks)
     end
 end
-
-# Whether an executor asks for more than one task. Used where a route chooses
-# between a task fan-out and a plain loop, so `Threaded(1)` takes the plain one.
-wants_tasks(::Serial)::Bool = false
-wants_tasks(exec::Threaded)::Bool = exec.ntasks > 1
-wants_tasks(::AbstractExecutor)::Bool = true
 
 # Tasks a fan-out inside the calling process should use. Only `Threaded` states a
 # count; any other executor distributes elsewhere and leaves the local pool.

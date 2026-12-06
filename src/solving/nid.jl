@@ -24,7 +24,10 @@ decomposition_regeneration() = Regeneration(; endgame_options = DECOMPOSITION_EN
 
 Compute the numerical irreducible decomposition of a variety: run the
 equation-by-equation stage `regeneration` to obtain witness supersets, then split
-each into irreducible components.
+each into irreducible components. The [`undecided_points`](@ref) of a witness
+superset are not split: each set of them is returned as one unresolved witness
+set, counted by [`unresolved_degree`](@ref), which also carries the superset's
+[`undecided_queries`](@ref).
 
 Applied to a [`WitnessSet`](@ref) it runs only the splitting stage.
 
@@ -119,6 +122,17 @@ function decompose(
             )
             append!(out, dec)
         end
+        # Points no membership query could place are not split into components:
+        # they stay visible as one unresolved set, which also carries the count
+        # of the hypersurface queries of this slice that could not be decided.
+        (isempty(witness.undecided) && witness.undecided_queries == 0) || push!(
+            out,
+            WitnessSet(
+                witness.F, witness.L, copy(witness.undecided);
+                geometry = witness.geometry, irreducibility = Irreducibility.UNKNOWN,
+                undecided_queries = witness.undecided_queries,
+            ),
+        )
     end
     return out
 end
@@ -532,6 +546,17 @@ function degrees(
     return Dict(k => [degree(W) for W in Ws] for (k, Ws) in D)
 end
 
+"""
+    undecided_queries(N::NumericalIrreducibleDecomposition) -> Int
+
+The [`undecided_queries`](@ref) of the witness supersets `N` was split from:
+points the equation-by-equation stage could not test against a hypersurface. A
+positive count means a component may be missing points.
+"""
+undecided_queries(N::NumericalIrreducibleDecomposition)::Int = sum(
+    W -> W.undecided_queries, Iterators.flatten(values(N.Witness_Sets)); init = 0,
+)
+
 function max_dim(N::NumericalIrreducibleDecomposition)::Int
     ks = keys(irreducible_components(N))
     return isempty(ks) ? -1 : maximum(ks)
@@ -550,6 +575,8 @@ function Base.show(io::IO, N::NumericalIrreducibleDecomposition)
     if unresolved_sets > 0
         println(io, "• $unresolved_sets unresolved witness set(s), total degree $unresolved_deg.")
     end
+    q = undecided_queries(N)
+    q > 0 && println(io, "• $q undecided hypersurface membership quer$(q == 1 ? "y" : "ies"): components may be missing points.")
     mdim = max_dim(N)
     if mdim >= 0
         for d in mdim:-1:0

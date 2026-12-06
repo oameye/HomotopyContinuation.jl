@@ -21,7 +21,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test codim(W) == 1
         @test degree(W) == 2
         @test solutions(W) isa Vector{Vector{ComplexF64}}
-        @test trace_test(W) < 1.0e-8
+        @test trace_residual(trace_test(W)) < 1.0e-8
         @test_throws ArgumentError trace_test(
             WitnessSet(F, linear_subspace(W), Vector{Vector{ComplexF64}}()),
         )
@@ -67,7 +67,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test dim(W) == 1
         @test codim(W) == 2
         @test degree(W) == 2
-        @test trace_test(W) < 1.0e-8
+        @test trace_residual(trace_test(W)) < 1.0e-8
 
         for L in (
                 LinearSubspace([1 1 1]),
@@ -99,11 +99,14 @@ witness_rand_poly(vars, d; homogeneous = false) =
         witness = solutions(W)[1]
         alg = Membership(; show_progress = false)
 
-        @test membership(pt, W, alg, Serial())
-        @test membership(scaled, W, alg, Serial())
-        @test !membership(off, W, alg, Serial())
-        @test membership([scaled, off, witness], W, alg, Serial()) == [true, false, true]
-        @test membership([scaled, off, witness], W, alg, Threaded()) == [true, false, true]
+        MEMBER, NOT_MEMBER = MembershipCode.MEMBER, MembershipCode.NOT_MEMBER
+        @test membership(pt, W, alg, Serial()) == MEMBER
+        @test membership(scaled, W, alg, Serial()) == MEMBER
+        @test membership(off, W, alg, Serial()) == NOT_MEMBER
+        @test membership([scaled, off, witness], W, alg, Serial()) ==
+            [MEMBER, NOT_MEMBER, MEMBER]
+        @test membership([scaled, off, witness], W, alg, Threaded()) ==
+            [MEMBER, NOT_MEMBER, MEMBER]
     end
 
     @testset "zero-dimensional witness sets" begin
@@ -114,7 +117,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
         )
         @test degree(projective) == 2
         @test dim(projective) == 0
-        @test trace_test(projective) < 1.0e-8
+        @test trace_residual(trace_test(projective)) < 1.0e-8
 
         @polyvar a b
         F = System([a^2 - 1, b^2 - 4]; variables = [a, b])
@@ -126,7 +129,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
             affine,
             Membership(; show_progress = false),
             Serial(),
-        ) == [true, false]
+        ) == [MembershipCode.MEMBER, MembershipCode.NOT_MEMBER]
         @test degree(solve(F, Witness(; dim = 0, show_progress = false))) == 4
     end
 
@@ -139,7 +142,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test degree(W) == 2
         @test dim(W) == 1
         @test nparameters(system(W)) == 0
-        @test trace_test(W) < 1.0e-8
+        @test trace_residual(trace_test(W)) < 1.0e-8
         @test degree(solve(W, LinearSubspace([1 1], [-1]), Witness())) == 2
         @test degree(
             solve(
@@ -204,14 +207,131 @@ witness_rand_poly(vars, d; homogeneous = false) =
         on = solutions(W)[1]
         alg = Membership(; seed, show_progress = false)
 
-        @test !membership(off, W, alg)
-        @test membership(on, W, alg)
-        @test membership([off, on], W, alg) == [false, true]
+        MEMBER, NOT_MEMBER = MembershipCode.MEMBER, MembershipCode.NOT_MEMBER
+        @test membership(off, W, alg) == NOT_MEMBER
+        @test membership(on, W, alg) == MEMBER
+        @test membership([off, on], W, alg) == [NOT_MEMBER, MEMBER]
         @test membership(
             [off, on],
             W,
             Membership(; seed, show_progress = true),
-        ) == [false, true]
+        ) == [NOT_MEMBER, MEMBER]
+    end
+
+    # A query whose moves fail cannot rule the point out: a point on the variety
+    # must not come back as a non-member.
+    @testset "a failed membership query is undecided" begin
+        seed = UInt32(0x5eed)
+        W = solve(
+            System(reducible),
+            Witness(; codim = 2, seed, show_progress = false),
+        )
+        on = solutions(solve(W, rand_subspace(3; codim = 2), Witness(; seed)))[1]
+        starved = Membership(;
+            seed, show_progress = false, tracker_options = TrackerOptions(; max_steps = 1),
+        )
+        @test membership(on, W, starved) == MembershipCode.UNDECIDED
+        @test membership(randn(3), W, starved) == MembershipCode.NOT_MEMBER
+        @test membership(on, W, Membership(; seed, show_progress = false)) ==
+            MembershipCode.MEMBER
+    end
+
+    # A hypersurface query that cannot be decided must not take a start path away
+    # from the next codimension, nor leave a point off V(F) on a witness set. The
+    # hypersurface witness set below has no valid witness points, so every point
+    # that passes the residual reject gets an undecided query; one of them lies
+    # 1e-6 off the twisted cubic, which is found only if that point is regenerated.
+    @testset "an undecided hypersurface query still regenerates its point" begin
+        @polyvar x y z
+        sphere = x^2 + y^2 + z^2 - 1
+        f1 = sphere * (x * z - y^2)
+        f2 = sphere * (y - z^2)
+        rng = Random.MersenneTwister(1)
+        near_cubic = ComplexF64[0.7^3, 0.7^2, 0.7] .+ 1.0e-6 .* randn(rng, ComplexF64, 3)
+        L = rand_subspace(rng, 3; dim = 1, through = near_cubic)
+        W = solve(
+            System([f1]; variables = [x, y, z]), L,
+            Witness(; seed = UInt32(3), show_progress = false),
+        )
+        H = WitnessSet(
+            System([f2]; variables = [x, y, z]), rand_subspace(rng, 3; dim = 1),
+            [randn(rng, ComplexF64, 3) for _ in 1:4],
+        )
+        out = intersect(W, H, Intersection(; seed = UInt32(3)))
+        curves = filter(V -> dim(V) == 1, out)
+        @test sum(degree, curves; init = 0) == 4
+        @test sum(undecided_queries, out) == 3
+        @test all(V -> isempty(undecided_points(V)), out)
+    end
+
+    # A move whose paths fail must say so: the moved set warns, and the trace
+    # test has no residual instead of reporting one.
+    @testset "a witness point that does not arrive is reported" begin
+        seed = UInt32(0x5eed)
+        W = solve(
+            System(reducible),
+            Witness(; codim = 2, seed, show_progress = false),
+        )
+        starved = Witness(;
+            seed, show_progress = false, tracker_options = TrackerOptions(; max_steps = 1),
+        )
+        t = trace_test(W, starved)
+        @test return_code(t) == TraceTestCode.POINT_LOST
+        @test !has_trace_test(t)
+        @test_throws ArgumentError trace_residual(t)
+        moved = @test_logs (:warn, r"did not arrive") solve(
+            W, rand_subspace(3; codim = 2), starved,
+        )
+        @test degree(moved) < degree(W)
+        @test return_code(trace_test(W, Witness(; seed))) == TraceTestCode.CONCLUSIVE
+    end
+
+    @testset "two paths ending on one point lose a witness point" begin
+        seed = UInt32(0x5eed)
+        W = solve(
+            System(reducible),
+            Witness(; codim = 2, seed, show_progress = false),
+        )
+        S = solutions(W)
+        doubled = WitnessSet(system(W), linear_subspace(W), [S; [S[1]]])
+        alg = Witness(; seed, show_progress = false)
+        moved = @test_logs (:warn, r"1 of \d+ witness point") solve(
+            doubled, rand_subspace(3; codim = 2), alg,
+        )
+        @test degree(moved) == degree(W)
+        @test return_code(trace_test(doubled, alg)) == TraceTestCode.POINT_LOST
+    end
+
+    @testset "an undecided point that does not arrive is reported" begin
+        seed = UInt32(0x5eed)
+        W = solve(
+            System(reducible),
+            Witness(; codim = 2, seed, show_progress = false),
+        )
+        off = randn(MersenneTwister(7), ComplexF64, 3)
+        V = WitnessSet(
+            system(W), linear_subspace(W), solutions(W); undecided = [off],
+        )
+        moved = @test_logs (:warn, r"1 of 1 undecided point") solve(
+            V, rand_subspace(3; codim = 2), Witness(; seed, show_progress = false),
+        )
+        @test degree(moved) == degree(W)
+        @test isempty(undecided_points(moved))
+    end
+
+    @testset "a regular point next to a singular one arrives" begin
+        @var u v
+        F = System([(v - 1 - u^2) * (u - 1.0e-9)]; variables = [u, v])
+        alg = Witness(;
+            seed = UInt32(2), show_progress = false,
+            endgame_options = EndgameOptions(; singular_cond = 1.0e40),
+        )
+        W = solve(F, alg)
+        @test degree(W) == 3
+        tangent = LinearSubspace(ComplexF64[0 1], ComplexF64[1])
+        moved = @test_logs (:warn, r"2 of 3") solve(W, tangent, alg)
+        @test degree(moved) == 1
+        @test solutions(moved)[1] ≈ [1.0e-9, 1] atol = 1.0e-12
     end
 
     @testset "executors agree on membership and witness moves" begin
@@ -223,7 +343,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
         P = [solutions(W); [randn(3) for _ in 1:3]]
         alg = Membership(; seed, show_progress = false)
         expected = membership(P, W, alg, Serial())
-        @test count(expected) == degree(W)
+        @test count(==(MembershipCode.MEMBER), expected) == degree(W)
         L = rand_subspace(3; codim = 2)
         moved = solutions(solve(W, L, Witness(; seed, show_progress = false), Serial()))
         trace = trace_test(W, Witness(; seed), Serial())
@@ -364,7 +484,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
 
         trace_route = () -> trace_test(W, Witness(; seed))
         t1, t2 = from_two_states(trace_route)
-        @test t1 ≈ t2
+        @test trace_residual(t1) ≈ trace_residual(t2)
         @test !advances_ambient(trace_route)
 
         on = solutions(W)[1]
@@ -374,7 +494,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
             Membership(; seed, show_progress = false),
         )
         m1, m2 = from_two_states(membership_route)
-        @test m1 == m2 == true
+        @test m1 == m2 == MembershipCode.MEMBER
         @test !advances_ambient(membership_route)
     end
 end

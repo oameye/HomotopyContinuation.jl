@@ -53,7 +53,7 @@ function run(::Val{:trace_test})
     @polyvar z[1:3]
     Q = System([z[1]^4 + 2z[2]^4 + 3z[3]^4 + z[1] * z[2] - 1]; variables = z)
     W = solve(Q, Witness(; seed = UInt32(5), show_progress = false), Serial())
-    return trace_test(W, Witness(; seed = UInt32(1)))
+    return trace_residual(trace_test(W, Witness(; seed = UInt32(1))))
 end
 
 function sphere_and_plane()
@@ -61,8 +61,10 @@ function sphere_and_plane()
     return System([(x^2 + y^2 + z^2 - 1) * (x - 0.5), (x^2 + y^2 + z^2 - 1) * (y - 0.5)]; variables = [x, y, z])
 end
 
-run(::Val{:regeneration}) =
-    solve(sphere_and_plane(), Regeneration(; seed = SEED, show_progress = false), Serial())
+run(::Val{:regeneration}) = map(
+    W -> (undecided_points(W), undecided_queries(W)),
+    solve(sphere_and_plane(), Regeneration(; seed = SEED, show_progress = false), Serial()),
+)
 run(::Val{:regeneration_unsorted}) = solve(
     sphere_and_plane(),
     Regeneration(; sorted = EquationSorting.UNSORTED, seed = SEED, show_progress = false),

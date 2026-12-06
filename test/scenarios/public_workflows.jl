@@ -103,7 +103,7 @@ end
     @test dim(W) == 1
     @test degree(W) == 2
     @test length(solutions(W)) == 2
-    @test trace_test(W) < 1.0e-7
+    @test trace_residual(trace_test(W)) < 1.0e-7
 end
 
 @testset "public monodromy and completeness routes" begin
