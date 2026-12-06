@@ -30,7 +30,7 @@ function generation_stop(
     opts = MS.options
     n = length(results)
     opts.loop_finished_callback(results) && return MonodromyCode.TERMINATED_CALLBACK
-    opts.trace_test && trace_conclusive(MS) &&
+    opts.trace_test && trace_conclusive(MS, n) &&
         trace_colinearity(MS) < opts.trace_test_tol && return MonodromyCode.SUCCESS
     n >= opts.target_solutions_count && return MonodromyCode.SUCCESS
     n >= opts.min_solutions &&
@@ -287,7 +287,7 @@ function monodromy_solve_body!(
         end
     end
 
-    traced = p isa LinearSubspace && trace_conclusive(MS)
+    traced = p isa LinearSubspace && trace_conclusive(MS, length(results))
     return MonodromyResult(
         retcode,
         results,

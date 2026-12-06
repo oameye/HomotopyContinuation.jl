@@ -217,8 +217,8 @@ end
 
 # `Inf` unless the test ran over every path of the loop, so missing evidence fails a
 # gate that accepts on a small value.
-function trace_gate(MS::MonodromySolver, res::MonodromyResult)::Float64
-    (trace_conclusive(MS) && has_trace_test(res)) || return Inf
+function trace_gate(res::MonodromyResult)::Float64
+    has_trace_test(res) || return Inf
     return trace_residual(res)
 end
 
@@ -259,8 +259,8 @@ function decompose_with_solver(
     )::Vector{WT} where {WT <: WitnessSet}
     res = monodromy_solve!(MS, P, cp, monodromy, rand(rng, UInt32), exec)
 
-    if warning && trace_gate(MS, res) > options.trace_test_tol
-        if trace_conclusive(MS)
+    if warning && trace_gate(res) > options.trace_test_tol
+        if has_trace_test(res)
             @warn "Trying to decompose a non-complete set of witness points for " *
                 "codimension $(dim(L)) (trace test failed). Output contains all " *
                 "components for which the trace test succeeded."
@@ -271,9 +271,9 @@ function decompose_with_solver(
                 "succeeded."
         else
             @warn "The trace test for codimension $(dim(L)) is inconclusive: " *
-                "$(MS.trace_dropped) of $(MS.trace_dropped + MS.trace_paths) paths " *
-                "failed to track around the trace loop, so the trace is summed over " *
-                "fewer points than the witness set holds. Output contains all " *
+                "the trace sums $(MS.trace_paths) of $(nsolutions(res)) points " *
+                "($(MS.trace_dropped) paths failed around the trace loop), fewer " *
+                "than the witness set holds. Output contains all " *
                 "components for which the trace test succeeded."
         end
     end
@@ -330,8 +330,8 @@ function decompose_with_solver(
                     if !done[k] && identity_root!(identity, k) == root
             ]
 
-            if trace_gate(MS, res_orbit) >= options.trace_test_tol
-                trace_conclusive(MS) || (inconclusive += 1)
+            if trace_gate(res_orbit) >= options.trace_test_tol
+                has_trace_test(res_orbit) || (inconclusive += 1)
                 continue
             end
 
