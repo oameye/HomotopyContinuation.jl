@@ -269,17 +269,17 @@ using LinearAlgebra: norm
         end
     end
 
-    @testset "a Result and a ResultIterator start the same paths" begin
-        @polyvar x
-        G = System([(x - 1)^2 * (x + 2)])
-        F = System([(x - 2)^2 * (x + 3) + 0.1 * x])
-        alg = TotalDegree(; seed = UInt32(7), show_progress = false)
-        r = solve(G, alg, Serial())
-        @test nresults(r) == 2 && nsolutions(r) == 1
-        moved = Continuation(; seed = UInt32(8), show_progress = false)
-        from_result = result_iterator(G, F, r, moved)
-        from_iterator = result_iterator(G, F, result_iterator(G, alg), moved)
-        @test length(from_result) == length(from_iterator) == 1
-        @test start_solutions(from_iterator) == start_solutions(from_result)
+    @testset "two paths ending on one regular root start two paths from either" begin
+        @polyvar x a
+        F = System([x^2 - a]; variables = [x], parameters = [a])
+        alg = Continuation(; seed = UInt32(1), show_progress = false)
+        s = [1.0 + 0im]
+        r = solve(F, [s, s], [1.0], [4.0], alg, Serial())
+        @test nsolutions(r) == 2
+        ri = result_iterator(F, [s, s], [1.0], [4.0], alg)
+        from_result = solve(F, r, [4.0], [9.0], alg, Serial())
+        from_iterator = solve(F, ri, [4.0], [9.0], alg, Serial())
+        @test npaths(from_result) == npaths(from_iterator) == 2
+        @test solutions(from_result) ≈ solutions(from_iterator)
     end
 end

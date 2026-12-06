@@ -36,10 +36,14 @@ ResultIterator(cache::C) where {C} =
     StartsLike
 
 The start-solution inputs every route accepts: a vector of solution vectors, a
-[`Result`](@ref), or a [`ResultIterator`](@ref). A `Result` and a
-`ResultIterator` select the same set, their nonsingular endpoints, as
-[`solutions`](@ref) returns them; a `ResultIterator` tracks its paths to find
-them. A singular endpoint is not a regular start point, so neither passes one on.
+[`Result`](@ref), or a [`ResultIterator`](@ref). Both pass on their nonsingular endpoints, one start
+per path: two regular endpoints are never merged, however close, so two paths
+ending on one regular root give two starts and track two paths. A singular
+endpoint is not a regular start point, so neither passes one on. They differ in
+one case only. A `Result` passes on what [`solutions`](@ref) returns, so a regular
+endpoint that its clustering merges with an endpoint the endgame flagged singular
+counts as part of a multiple root and is dropped. A `ResultIterator` tracks its
+paths to find them and never clusters, so it keeps such an endpoint.
 """
 const StartsLike = Union{
     AbstractVector{<:AbstractVector{<:Number}}, Result, ResultIterator,
