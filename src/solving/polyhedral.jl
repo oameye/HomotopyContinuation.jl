@@ -139,7 +139,10 @@ function path_worker(plan::TrackingPlan{PolyhedralRoute})::PolyhedralWorkerState
     )
 end
 
-function (plan::TrackingPlan{PolyhedralRoute})(
+# A polyhedral plan pairs every start point with the mixed cell it belongs to.
+const PolyhedralStart = Tuple{MixedSubdivisions.MixedCell, Vector{ComplexF64}}
+
+function (plan::TrackingPlan{PolyhedralRoute, PolyhedralStart})(
         ws::PolyhedralWorkerState, i::Int,
     )::PathResult
     cell, x₀ = plan.starts[i]
@@ -148,9 +151,7 @@ function (plan::TrackingPlan{PolyhedralRoute})(
 end
 
 # A polyhedral plan pairs every start point with the mixed cell it belongs to.
-start_points(
-    starts::Vector{Tuple{MixedSubdivisions.MixedCell, Vector{ComplexF64}}},
-)::Vector{Vector{ComplexF64}} = [copy(x) for (_, x) in starts]
+start_points(starts::Vector{PolyhedralStart})::Vector{Vector{ComplexF64}} = [copy(x) for (_, x) in starts]
 
 # ── Helper: randomize support/coefficients for overdetermined systems ───────
 
@@ -580,7 +581,7 @@ function init_polyhedral(
     BSS = BinomialSystemSolver(n; max_d_hat = max_d_hat)
     X = Matrix{ComplexF64}(undef, n, max_d_hat)
 
-    all_starts = Tuple{MixedSubdivisions.MixedCell, Vector{ComplexF64}}[]
+    all_starts = PolyhedralStart[]
     for cell in mixed_cells
         d_hat = solve_binomial!(X, BSS, support, start_coeffs, cell)
         for j in 1:d_hat
