@@ -21,7 +21,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test codim(W) == 1
         @test degree(W) == 2
         @test solutions(W) isa Vector{Vector{ComplexF64}}
-        @test trace_test(W) < 1.0e-8
+        @test trace_residual(trace_test(W)) < 1.0e-8
         @test_throws ArgumentError trace_test(
             WitnessSet(F, linear_subspace(W), Vector{Vector{ComplexF64}}()),
         )
@@ -67,7 +67,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test dim(W) == 1
         @test codim(W) == 2
         @test degree(W) == 2
-        @test trace_test(W) < 1.0e-8
+        @test trace_residual(trace_test(W)) < 1.0e-8
 
         for L in (
                 LinearSubspace([1 1 1]),
@@ -117,7 +117,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
         )
         @test degree(projective) == 2
         @test dim(projective) == 0
-        @test trace_test(projective) < 1.0e-8
+        @test trace_residual(trace_test(projective)) < 1.0e-8
 
         @polyvar a b
         F = System([a^2 - 1, b^2 - 4]; variables = [a, b])
@@ -142,7 +142,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test degree(W) == 2
         @test dim(W) == 1
         @test nparameters(system(W)) == 0
-        @test trace_test(W) < 1.0e-8
+        @test trace_residual(trace_test(W)) < 1.0e-8
         @test degree(solve(W, LinearSubspace([1 1], [-1]), Witness())) == 2
         @test degree(
             solve(
@@ -234,6 +234,28 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test membership(randn(3), W, starved) == MembershipCode.NOT_MEMBER
         @test membership(on, W, Membership(; seed, show_progress = false)) ==
             MembershipCode.MEMBER
+    end
+
+    # A move whose paths fail must say so: the moved set warns, and the trace
+    # test has no residual instead of reporting one.
+    @testset "a witness point that does not arrive is reported" begin
+        seed = UInt32(0x5eed)
+        W = solve(
+            System(reducible),
+            Witness(; codim = 2, seed, show_progress = false),
+        )
+        starved = Witness(;
+            seed, show_progress = false, tracker_options = TrackerOptions(; max_steps = 1),
+        )
+        t = trace_test(W, starved)
+        @test return_code(t) == TraceTestCode.POINT_LOST
+        @test !has_trace_test(t)
+        @test_throws ArgumentError trace_residual(t)
+        moved = @test_logs (:warn, r"did not arrive") solve(
+            W, rand_subspace(3; codim = 2), starved,
+        )
+        @test degree(moved) < degree(W)
+        @test return_code(trace_test(W, Witness(; seed))) == TraceTestCode.CONCLUSIVE
     end
 
     @testset "executors agree on membership and witness moves" begin
@@ -386,7 +408,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
 
         trace_route = () -> trace_test(W, Witness(; seed))
         t1, t2 = from_two_states(trace_route)
-        @test t1 ≈ t2
+        @test trace_residual(t1) ≈ trace_residual(t2)
         @test !advances_ambient(trace_route)
 
         on = solutions(W)[1]

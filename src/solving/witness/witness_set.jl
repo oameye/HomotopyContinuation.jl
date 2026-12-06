@@ -289,12 +289,14 @@ init_witness_slice(
 ) = CommonSolve.init(F, L, solver, exec)
 
 # Move a set of witness points from the subspace `L_start` to `L_target` on the
-# subspace route, in ambient coordinates (`[F; A(t) x − a(t)]`), on the affine
-# chart `c·x = 1` in the projective setting, where the ambient system is
+# subspace route, in the coordinates every subspace route picks
+# (`SubspaceCoords.AUTO`: intrinsic when `dim(L_start) <= codim(L_start)`), on the
+# affine chart `c·x = 1` in the projective setting, where the ambient system is
 # positive-dimensional. Projective start points are representatives, rescaled
-# onto the chart before tracking. Returns the nonsingular endpoints in start
-# order. The gamma perturbation only rescales the linear equations by a unit
-# complex, which preserves the start solution set (the start points stay exact).
+# onto the chart before tracking. Returns one path result per start, in start
+# order, so a point that does not arrive is counted. The gamma perturbation only
+# rescales the linear equations by a unit complex, which preserves the start
+# solution set (the start points stay exact).
 function move_witness_points(
         F::System,
         starts::AbstractVector{<:AbstractVector},
@@ -305,7 +307,7 @@ function move_witness_points(
         chart::Vector{ComplexF64},
         alg::Witness,
         exec::AbstractExecutor,
-    )::Vector{Vector{ComplexF64}}
+    )::Result
     gamma = random_gamma(rng)
     c = geometry == Geometry.PROJECTIVE ?
         (isempty(chart) ? randn(rng, ComplexF64, nvariables(F)) : chart) :
@@ -316,17 +318,25 @@ function move_witness_points(
             on_chart!(x, c)
         end
     end
+    coords = use_intrinsic(SubspaceCoords.AUTO, L_start) ? SubspaceCoords.INTRINSIC :
+        SubspaceCoords.EXTRINSIC
     route = SubspaceRoute(
         F, convert(LinearSubspace{ComplexF64}, L_start),
-        convert(LinearSubspace{ComplexF64}, L_target), c, gamma, SubspaceCoords.EXTRINSIC,
+        convert(LinearSubspace{ComplexF64}, L_target), c, gamma, coords,
     )
     plan = TrackingPlan(route, points, alg)
     prs = map_paths(
         exec, WorkerPool{SubspaceWorkerState}(), plan, 1:length(points), NoReport(),
         NoStop(),
     )
-    return [solution(pr) for pr in prs if is_success(pr) && is_nonsingular(pr)]
+    return Result(prs, length(points), algorithm_seed(alg))
 end
+
+# The endpoints of a move that arrived as witness points: nonsingular, in start
+# order.
+arrived_points(res::Result)::Vector{Vector{ComplexF64}} = Vector{ComplexF64}[
+    solution(pr) for pr in path_results(res) if is_success(pr) && is_nonsingular(pr)
+]
 
 # ── Constructing witness sets ────────────────────────────────────────────────
 
@@ -467,10 +477,20 @@ function solve(
         )
     end
     rng = Random.MersenneTwister(algorithm_seed(alg))
-    R = move_witness_points(W.F, W.R, W.L, L, rng, W.geometry, ComplexF64[], alg, exec)
+    R = arrived_points(
+        move_witness_points(W.F, W.R, W.L, L, rng, W.geometry, ComplexF64[], alg, exec),
+    )
     # The undecided points are points of `V(F) ∩ L` too, so they move along.
-    U = isempty(W.undecided) ? W.undecided :
-        move_witness_points(W.F, W.undecided, W.L, L, rng, W.geometry, ComplexF64[], alg, exec)
+    U = isempty(W.undecided) ? W.undecided : arrived_points(
+            move_witness_points(
+                W.F, W.undecided, W.L, L, rng, W.geometry, ComplexF64[], alg, exec,
+            ),
+        )
+    lost = degree(W) - length(R)
+    lost > 0 && @warn(
+        "$lost of $(degree(W)) witness point(s) did not arrive at the new " *
+            "subspace as nonsingular solutions: the moved witness set is incomplete."
+    )
     return WitnessSet(
         W.F, convert(LinearSubspace{ComplexF64}, L), R;
         geometry = is_linear(L) ? W.geometry : Geometry.AFFINE, undecided = U,
@@ -480,15 +500,77 @@ end
 # ── Trace test ───────────────────────────────────────────────────────────────
 
 """
-    trace_test(W::WitnessSet, alg::Witness = Witness(), exec = Threaded()) -> Float64
+    TraceTestCode.CONCLUSIVE
+    TraceTestCode.POINT_LOST
+
+How a [`trace_test`](@ref) ended: `CONCLUSIVE` when every witness point reached
+both translates and the residual was computed, `POINT_LOST` when a witness point
+did not arrive at a translate as a nonsingular solution, so no residual exists.
+"""
+@enumx TraceTestCode::Int8 begin
+    CONCLUSIVE
+    POINT_LOST
+end
+
+"""
+    TraceTest
+
+The outcome of [`trace_test`](@ref): its [`return_code`](@ref), a
+[`TraceTestCode`](@ref), and, when [`has_trace_test`](@ref) holds, the
+[`trace_residual`](@ref).
+"""
+struct TraceTest
+    code::TraceTestCode.T
+    # Read only when `code` is `CONCLUSIVE`.
+    residual::Float64
+end
+
+return_code(t::TraceTest)::TraceTestCode.T = t.code
+
+"""
+    has_trace_test(t::TraceTest) -> Bool
+
+Whether the trace test is conclusive, so that [`trace_residual`](@ref) exists.
+"""
+has_trace_test(t::TraceTest)::Bool = t.code == TraceTestCode.CONCLUSIVE
+
+"""
+    trace_residual(t::TraceTest) -> Float64
+
+The relative deviation of the three barycenters from a line: the smallest over
+the largest singular value of the trace matrix, which vanishes for a complete
+witness set. Throws an `ArgumentError` unless [`has_trace_test`](@ref) holds.
+"""
+function trace_residual(t::TraceTest)::Float64
+    has_trace_test(t) || throw(
+        ArgumentError(
+            "a witness point did not arrive at a translate, so the trace test has " *
+                "no residual; check `has_trace_test(t)` first.",
+        ),
+    )
+    return t.residual
+end
+
+function Base.show(io::IO, t::TraceTest)
+    if has_trace_test(t)
+        print(io, "TraceTest: residual ", t.residual)
+    else
+        print(io, "TraceTest: ", t.code)
+    end
+    return
+end
+
+"""
+    trace_test(W::WitnessSet, alg::Witness = Witness(), exec = Threaded()) -> TraceTest
 
 Trace test of the witness set `W`: move its points to two parallel translates of
-its subspace on `exec`, and return the relative deviation of the three
-barycenters from a line, the smallest over the largest singular value of the
-trace matrix. It vanishes for a complete witness set; in floating point it is
-small but nonzero, so compare it against a tolerance. When a witness point does
-not reach a translate, nothing shows the set complete and `Inf` is returned, so a
-test that accepts on a small value rejects it.
+its subspace on `exec`, and compare the three barycenters. The
+[`trace_residual`](@ref) of the returned [`TraceTest`](@ref) is their relative
+deviation from a line, the smallest over the largest singular value of the trace
+matrix. It vanishes for a complete witness set; in floating point it is small but
+nonzero, so compare it against a tolerance. When a witness point does not reach a
+translate, nothing shows the set complete: the return code is
+`TraceTestCode.POINT_LOST` and there is no residual.
 
 `alg` supplies the `tracker_options`, `endgame_options` and `seed` of the moves;
 the same seed reproduces the same trace regardless of the state of the global
@@ -499,7 +581,7 @@ points.
 """
 function trace_test(
         W::WitnessSet, alg::Witness = Witness(), exec::AbstractExecutor = Threaded(),
-    )::Float64
+    )::TraceTest
     L₀ = W.L
     F = W.F
     S₀ = W.R
@@ -527,10 +609,11 @@ function trace_test(
     L₁ = translate(L₀, v)
     L₋₁ = translate(L₀, -v)
 
-    R₁ = move_witness_points(F, S₀, L₀, L₁, rng, W.geometry, chart, alg, exec)
-    length(R₁) == degree(W) || return Inf
-    R₋₁ = move_witness_points(F, S₀, L₀, L₋₁, rng, W.geometry, chart, alg, exec)
-    length(R₋₁) == degree(W) || return Inf
+    lost = TraceTest(TraceTestCode.POINT_LOST, NaN)
+    R₁ = arrived_points(move_witness_points(F, S₀, L₀, L₁, rng, W.geometry, chart, alg, exec))
+    length(R₁) == degree(W) || return lost
+    R₋₁ = arrived_points(move_witness_points(F, S₀, L₀, L₋₁, rng, W.geometry, chart, alg, exec))
+    length(R₋₁) == degree(W) || return lost
 
     s₁ = sum(R₁)
     s₋₁ = sum(R₋₁)
@@ -539,5 +622,5 @@ function trace_test(
     # collinear (constant "velocity"), so the smallest singular value vanishes.
     M = [reshape(s₋₁, :, 1) reshape(s₀, :, 1) reshape(s₁, :, 1); ones(ComplexF64, 1, 3)]
     singvals = LA.svdvals(M)
-    return singvals[3] / singvals[1]
+    return TraceTest(TraceTestCode.CONCLUSIVE, singvals[3] / singvals[1])
 end
