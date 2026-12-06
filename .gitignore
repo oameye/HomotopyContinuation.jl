@@ -10,6 +10,11 @@ docs/build/
 **/**/tmp_sols.txt
 **/**/tmp_cert.txt
 benchmarks_output.json
+solve_benchmarks_output.json
+compare_output.json
+compare_output.md
+v2_comparison_output.json
+v2_comparison_output.md
 ttfx_output.json
 .DS_Store
 .claude/*
