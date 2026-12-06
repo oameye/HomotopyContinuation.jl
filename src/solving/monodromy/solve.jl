@@ -31,7 +31,7 @@ function generation_stop(
     n = length(results)
     opts.loop_finished_callback(results) && return MonodromyCode.TERMINATED_CALLBACK
     opts.trace_test && trace_conclusive(MS, n) &&
-        trace_colinearity(MS) < opts.trace_test_tol && return MonodromyCode.SUCCESS
+        trace_colinearity(MS.trace) < opts.trace_test_tol && return MonodromyCode.SUCCESS
     n >= opts.target_solutions_count && return MonodromyCode.SUCCESS
     n >= opts.min_solutions &&
         loops_no_change(MS.statistics, n) >= opts.max_loops_no_progress &&
@@ -298,7 +298,7 @@ function monodromy_solve_body!(
         MS.options.duplicate_check,
         seed,
         traced,
-        traced ? trace_colinearity(MS) : 0.0,
+        traced ? trace_colinearity(MS.trace) : 0.0,
     )
 end
 

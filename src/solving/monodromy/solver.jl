@@ -465,8 +465,11 @@ trace_complete(MS::MonodromySolver)::Bool = MS.trace_dropped == 0
 trace_conclusive(MS::MonodromySolver, nsolutions::Int)::Bool =
     nsolutions > 0 && MS.trace_paths == nsolutions && trace_complete(MS)
 
-function trace_colinearity(MS::MonodromySolver)::Float64
-    σ = LA.svdvals(MS.trace)
+# The trace matrix is `[s₋₁ s₀ s₁; 1 1 1]` for the sums `s` over three parallel
+# slices; its smallest over largest singular value measures how far they are from a
+# line.
+function trace_colinearity(M::Matrix{ComplexF64})::Float64
+    σ = LA.svdvals(M)
     return σ[3] / σ[1]
 end
 

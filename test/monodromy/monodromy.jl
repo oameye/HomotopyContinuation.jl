@@ -341,6 +341,13 @@ include("../helpers/solution_sets.jl")
         # A non-solution cannot be continued, so the trace is short a summand
         # and no verdict is possible.
         @test verdict([s[1], s[1] .+ 0.3]) == Completeness.INCONCLUSIVE
+        # Paths that cannot reach the auxiliary fiber leave no witnesses to test.
+        starved = TraceTest(;
+            seed = UInt32(1), show_progress = false,
+            tracker_options = TrackerOptions(; max_steps = 1),
+        )
+        @test verify_solution_completeness(F, s, q0, starved, Serial()) ==
+            Completeness.INCONCLUSIVE
     end
 
     @testset "the default completeness verdict holds the trace to 1e-14" begin

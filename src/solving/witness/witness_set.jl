@@ -634,6 +634,5 @@ function trace_test(
     s₋₁ = sum(R₋₁)
 
     M = [reshape(s₋₁, :, 1) reshape(s₀, :, 1) reshape(s₁, :, 1); ones(ComplexF64, 1, 3)]
-    singvals = LA.svdvals(M)
-    return TraceTestResult(TraceTestCode.CONCLUSIVE, singvals[3] / singvals[1])
+    return TraceTestResult(TraceTestCode.CONCLUSIVE, trace_colinearity(M))
 end
