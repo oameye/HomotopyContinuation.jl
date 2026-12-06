@@ -93,6 +93,11 @@ struct DistributedExecutor <: AbstractExecutor
     end
 end
 
+Base.show(io::IO, exec::Serial) = show_call(io, exec, Serial())
+Base.show(io::IO, exec::Threaded) = show_call(io, exec, Threaded(), 1)
+Base.show(io::IO, exec::DistributedExecutor) =
+    show_call(io, exec, DistributedExecutor(), 1)
+
 # An extension method that overwrites a method cannot be precompiled, so these
 # untyped fallbacks are strictly less specific than the extension's.
 @noinline function distributed_ext_missing()

@@ -23,6 +23,26 @@ end
 check_option(ok::Bool, name::Symbol, value, requirement::String)::Nothing =
     ok ? nothing : invalid_option(name, value, requirement)
 
+# The constructor call that rebuilds `x`, listing only the fields that differ from
+# `default`. It is valid input when the field names are the keyword names; the first
+# `npositional` fields are positional arguments.
+function show_call(io::IO, x::T, default::T, npositional::Int = 0)::Nothing where {T}
+    print(io, nameof(T), "(")
+    sep = ""
+    for (i, name) in enumerate(fieldnames(T))
+        v = getfield(x, i)
+        isequal(v, getfield(default, i)) && continue
+        print(io, sep)
+        i > npositional && print(io, name, " = ")
+        show(io, v)
+        sep = ", "
+    end
+    print(io, ")")
+    return nothing
+end
+
+pluralize(n::Int, word::String)::String = n == 1 ? "$n $word" : "$n $(word)s"
+
 random_gamma(rng::Random.AbstractRNG)::ComplexF64 = cis(2π * rand(rng))
 random_gamma(seed::UInt32)::ComplexF64 = random_gamma(Random.MersenneTwister(seed))
 

@@ -89,6 +89,8 @@ function TrackerOptions(;
     )
 end
 
+Base.show(io::IO, o::TrackerOptions) = show_call(io, o, TrackerOptions())
+
 # Preset option sets; strict_β_τ = min(0.75 β_τ, 0.4).
 
 const DEFAULT_TRACKER_OPTIONS = TrackerOptions()

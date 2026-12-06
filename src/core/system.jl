@@ -234,6 +234,30 @@ variables(F::System) = F.variables
 parameters(F::System) = F.parameters
 variable_groups(F::System) = F.variable_groups
 
+function Base.show(io::IO, F::System)
+    print(
+        io, "System of length ", length(F.polys), " in ",
+        pluralize(nvariables(F), "variable"),
+    )
+    nparameters(F) > 0 && print(io, " with ", pluralize(nparameters(F), "parameter"))
+    return nothing
+end
+
+function Base.show(io::IO, ::MIME"text/plain", F::System)
+    println(io, "System of length ", length(F.polys))
+    print(io, " ", pluralize(nvariables(F), "variable"), ": ")
+    join(io, F.variables, ", ")
+    if nparameters(F) > 0
+        print(io, "\n ", pluralize(nparameters(F), "parameter"), ": ")
+        join(io, F.parameters, ", ")
+    end
+    print(io, "\n")
+    for e in F.polys
+        print(io, "\n ", e)
+    end
+    return nothing
+end
+
 """
     instruction_sequences(F::System) -> (; evaluate, jacobian)
 

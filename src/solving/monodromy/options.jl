@@ -204,6 +204,8 @@ struct MonodromyOptions{D, GA <: GroupActions, CB, PS}
     single_loop_per_start_solution::Bool
 end
 
+show_field(io::IO, ::Symbol, x::MonodromyOptions)::Nothing = show_fields(io, x)
+
 # A loop returns to the base parameters, where the solutions are regular, so no
 # endgame runs.
 const MONODROMY_ENDGAME = EndgameOptions(; endgame_start = 0.0)
