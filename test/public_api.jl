@@ -49,18 +49,20 @@ const EXPORTED = [
 
 # Not exported, declared `@public`: the extension interface.
 const PUBLIC = [
-    "AbstractCertifiedCandidate", "AbstractCertifiedSolutions", "AbstractHomotopy",
-    "AbstractResult", "AbstractSolutionResult", "AddSolutionCode", "ComplexDF64",
-    "DoubleF64", "EndgameCode", "InstructionSequence", "Interpreter", "MatrixWorkspace",
-    "NoProgress", "TaylorVector", "TrackerCode", "WeightedNorm", "apply_row_scaling!",
+    "AbstractCertifiedCandidate", "AbstractCertifiedSolutions", "AbstractExecutor",
+    "AbstractHomotopy", "AbstractResult", "AbstractSolutionResult", "AddSolutionCode",
+    "ComplexDF64", "DEFAULT_REAL_TOL", "DoubleF64", "EndgameCode", "EndpointRtol",
+    "InstructionSequence", "Interpreter", "MatrixWorkspace", "NoProgress", "PathWork",
+    "TaylorVector", "TrackerCode", "WeightedNorm", "WorkerPool", "apply_row_scaling!",
     "euclidean_distance", "euclidean_norm", "evaluate!", "evaluate_and_jacobian!",
     "execute!", "factorize!", "foreach_path", "inf_distance", "inf_norm",
     "instruction_sequences", "iterative_refinement!", "make_progress",
-    "make_progress_spinner", "monodromy_certified_endpoint",
+    "make_progress_spinner", "map_paths", "map_queue!", "monodromy_certified_endpoint",
     "monodromy_certified_solutions", "monodromy_certify_candidate",
-    "monodromy_file_certified!", "next_progress!", "replay_ntasks", "skeel_row_scaling!",
-    "start_parameters!", "target_parameters!", "taylor!", "updated!", "weighted_distance",
-    "weighted_norm",
+    "monodromy_file_certified!", "next_progress!", "replay_ntasks",
+    "skeel_row_scaling!", "start_parameters!", "stops_after", "target_parameters!",
+    "taylor!", "updated!", "weighted_distance", "weighted_norm", "with_loop_trackers",
+    "with_worker_state",
 ]
 
 # The docstring lookup of `Docs.hasdoc`, which Julia 1.10 lacks.
