@@ -21,27 +21,24 @@ using IntervalTrees: IntervalTrees
 using OhMyThreads: @tasks, @set, @local
 using Moshi.Match: @match
 
-# Core HomotopyContinuation internals the certification code builds on.
-# These are accessed via qualified imports; certification is intimately coupled
-# to the tape interpreter, so it reaches non-exported names by design.
+# Certification uses the exported and `@public` interface of HomotopyContinuation.
 using HomotopyContinuation:
     HomotopyContinuation,
-    System, SystemEvaluator, FSVec,
-    nparameters, parameters, is_real,
-    Interpreter, InstructionSequence, ExecInstruction, ExecInstructionT,
-    OpType, op_call, arity, should_use_index_not_reference,
-    instruction_op, instruction_output,
-    EXEC_INSTRUCTION_SPECS,
-    compile_exec_instructions, execute!,
-    NewtonCache, newton_iterate, clone_system_evaluator, solution,
-    with_fields,
-    Result, PathResult, MonodromyResult, CertifiedEndpoint, results,
-    AbstractCertifiedSolutions, AbstractCertifiedCandidate,
+    System, nparameters, parameters, is_real,
+    InstructionSequence, Interpreter, execute!, instruction_sequences,
+    newton, NewtonCache, solution, accuracy, residual,
+    Result, PathResult, MonodromyResult, results,
+    AbstractCertifiedSolutions, AbstractCertifiedCandidate, AddSolutionCode,
     ResultIterator, selection, restrict, is_success,
     foreach_path, replay_ntasks, path_workers,
-    make_progress, make_progress_spinner, ProgressSpinner, NoProgress, next_progress!,
-    AddSolutionCode,
+    make_progress, make_progress_spinner, NoProgress, next_progress!,
     Serial, Threaded
+
+# The arbitrary-precision interpreter mirrors the tape's operation vocabulary,
+# which is not public.
+using HomotopyContinuation:
+    ExecInstruction, ExecInstructionT, OpType, op_call, generate_execute_arms,
+    compile_exec_instructions
 
 import HomotopyContinuation: is_real, solutions, nstart_solutions, ntracked,
     ncertified_distinct

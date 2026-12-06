@@ -98,21 +98,11 @@ function emit_instruction_body!(
 
         sym = Symbol(:τ, out)
         tape_sym[out] = sym
-        fn = globalref_fn(op)
-
-        ref(k::Int32) = tape_sym[k]
-        rhs = if op == OpType.OP_POW_INT
-            Expr(:call, fn, ref(inp[1]), Int(inp[2]))
-        elseif arity(op) == 1
-            Expr(:call, fn, ref(inp[1]))
-        elseif arity(op) == 2
-            Expr(:call, fn, ref(inp[1]), ref(inp[2]))
-        elseif arity(op) == 3
-            Expr(:call, fn, ref(inp[1]), ref(inp[2]), ref(inp[3]))
-        else
-            Expr(:call, fn, ref(inp[1]), ref(inp[2]), ref(inp[3]), ref(inp[4]))
-        end
-        push!(body, :($sym = $rhs))
+        operands = Any[
+            should_use_index_not_reference(op, k) ? Int(inp[k]) : tape_sym[inp[k]]
+                for k in 1:arity(op)
+        ]
+        push!(body, :($sym = $(Expr(:call, globalref_fn(op), operands...))))
     end
     return nothing
 end

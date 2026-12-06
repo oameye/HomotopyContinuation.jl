@@ -47,6 +47,20 @@ The last iterate stored in `r` (the approximate zero on success).
 """
 solution(r::NewtonResult)::Vector{ComplexF64} = r.x
 
+"""
+    accuracy(r::NewtonResult) -> Float64
+
+Norm of the final Newton update, an estimate of the distance to a zero.
+"""
+accuracy(r::NewtonResult)::Float64 = r.accuracy
+
+"""
+    residual(r::NewtonResult) -> Float64
+
+Infinity norm of `F(x)` at the last point where [`newton`](@ref) evaluated it.
+"""
+residual(r::NewtonResult)::Float64 = r.residual
+
 function Base.show(io::IO, r::NewtonResult)
     print(io, "NewtonResult: ", r.return_code)
     print(io, " (iters = ", r.iters)
@@ -79,6 +93,16 @@ function NewtonCache(F::SystemLike)::NewtonCache
     m, n = size(F)
     return newton_cache(m, n)
 end
+
+"""
+    LinearAlgebra.cond(cache::NewtonCache) -> Float64
+
+Condition estimate, in the infinity norm, of the Jacobian that the last
+[`newton`](@ref) call with `cache` factorized: the Jacobian at the iterate before the
+final update. NaN for an underdetermined system, whose steps factorize no workspace.
+"""
+LA.cond(cache::NewtonCache)::Float64 =
+    isempty(cache.J_wide) ? LA.cond(cache.workspace) : NaN
 
 function newton_cache(m::Int, n::Int)::NewtonCache
     workspace = m >= n ? MatrixWorkspace(m, n) : MatrixWorkspace(1, 1)

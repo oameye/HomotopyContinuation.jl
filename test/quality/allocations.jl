@@ -346,8 +346,8 @@ end
             _real_allocs(
                 HC.cubic_hermite!,
                 (
-                    FSVec{ComplexF64}, TaylorVector{2, ComplexF64}, Float64,
-                    TaylorVector{2, ComplexF64}, Float64, Float64,
+                    FSVec{ComplexF64}, TaylorVector{2, ComplexF64}, Float64, Float64,
+                    TaylorVector{2, ComplexF64}, Float64, Float64, Float64,
                 ),
             )
         )

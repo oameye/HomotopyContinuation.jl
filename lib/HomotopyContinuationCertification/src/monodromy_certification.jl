@@ -15,8 +15,6 @@ mutable struct MonodromyCertifiedSolutions{D <: DistinctCertifiedSolutions} <:
     const max_precision::Int
     const refine_solution::Bool
     distinct::D
-    # The parameter values in the shape the diagnostics' Newton step takes them.
-    const newton_params::FSVec{ComplexF64}
     # One cache per task index, unassigned until that task certifies its first
     # candidate. Sized to the task count before a threaded solve hands them out, so a
     # task only ever reads and writes its own slot and needs no lock for it;
@@ -33,7 +31,7 @@ function HomotopyContinuation.monodromy_certified_solutions(
     )
     distinct = distinct_accumulator(F, p, max_precision)
     return MonodromyCertifiedSolutions(
-        p, max_precision, refine_solution, distinct, FSVec{ComplexF64}(p),
+        p, max_precision, refine_solution, distinct,
         # The accumulator's own cache serves the first task, so a serial run
         # allocates none of its own. A cache is scratch for a fixed system, so
         # the caches survive `empty!`.
@@ -83,16 +81,17 @@ end
 # update is discarded, so the point stays the midpoint of the proven enclosure.
 function certified_diagnostics(
         d::MonodromyCertifiedSolutions, x::Vector{ComplexF64}, cache::CertificationCache,
-    )::CertifiedEndpoint
-    step = newton_iterate(
-        cache.system_evaluator, cache.newton_cache, x, d.newton_params,
-        0.0, 0.0, 1, false, 1.0, typemax(Int), Inf, Inf,
+    )
+    step = newton(
+        cache.system, x;
+        p = d.parameters, atol = 0.0, rtol = 0.0, max_iters = 1,
+        cache = cache.newton_cache,
     )
     return (
         solution = x,
-        accuracy = step.accuracy,
-        residual = step.residual,
-        condition = LinearAlgebra.cond(cache.newton_cache.workspace),
+        accuracy = accuracy(step),
+        residual = residual(step),
+        condition = LinearAlgebra.cond(cache.newton_cache),
     )
 end
 

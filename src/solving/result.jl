@@ -287,13 +287,27 @@ path_results(r::Result)::Vector{PathResult} = r.path_results
 # fixed path set afterwards, so several paths share one entry.
 solution_indices(r::Result) = (first(c) for c in r.clusters)
 
+"""
+    Singularity.ANY
+    Singularity.NONSINGULAR
+    Singularity.SINGULAR
+
+Which solutions [`results`](@ref) and [`nresults`](@ref) keep: all of them, only
+the non-singular ones, or only the singular ones.
+"""
+@enumx Singularity::Int8 begin
+    ANY
+    NONSINGULAR
+    SINGULAR
+end
+
 # One filter, so the four accessors above cannot drift apart.
 @inline function passes_filter(
-        pr::PathResult, only_real::Bool, only_nonsingular::Bool,
-        only_singular::Bool, real_tol::Float64,
+        pr::PathResult, only_real::Bool, singularity::Singularity.T,
+        real_tol::Float64,
     )::Bool
-    only_nonsingular && counts_as_singular(pr) && return false
-    only_singular && !counts_as_singular(pr) && return false
+    singularity == Singularity.NONSINGULAR && counts_as_singular(pr) && return false
+    singularity == Singularity.SINGULAR && !counts_as_singular(pr) && return false
     only_real && !is_real(pr; tol = real_tol) && return false
     return true
 end
@@ -332,7 +346,7 @@ at_infinity(r::Result)::Vector{PathResult} = filter(is_at_infinity, r.path_resul
 The unique non-singular solutions as [`PathResult`](@ref)s.
 """
 nonsingular(r::Result; only_real::Bool = false, real_tol::Float64 = DEFAULT_REAL_TOL)::Vector{PathResult} =
-    results(r; only_nonsingular = true, only_real = only_real, real_tol = real_tol)
+    results(r; singularity = Singularity.NONSINGULAR, only_real = only_real, real_tol = real_tol)
 
 """
     singular(r::Result; only_real = false)
@@ -340,7 +354,7 @@ nonsingular(r::Result; only_real::Bool = false, real_tol::Float64 = DEFAULT_REAL
 The unique singular solutions as [`PathResult`](@ref)s.
 """
 singular(r::Result; only_real::Bool = false, real_tol::Float64 = DEFAULT_REAL_TOL)::Vector{PathResult} =
-    results(r; only_singular = true, only_real = only_real, real_tol = real_tol)
+    results(r; singularity = Singularity.SINGULAR, only_real = only_real, real_tol = real_tol)
 
 """
     nfailed(r::Result) -> Int
@@ -377,7 +391,7 @@ function statistics(r::Result; real_tol::Float64 = DEFAULT_REAL_TOL)::ResultStat
     n_nonsingular = nnonsingular(r)
     n_singular = nsingular(r)
     n_real_nonsingular = nreal(r; tol = real_tol)
-    n_real_singular = nresults(r; only_real = true, only_singular = true, real_tol = real_tol)
+    n_real_singular = nresults(r; only_real = true, singularity = Singularity.SINGULAR, real_tol = real_tol)
     return ResultStatistics(
         n_nonsingular + n_singular,
         n_nonsingular,
@@ -431,24 +445,21 @@ function Base.show(io::IO, r::Result)
 end
 
 """
-    nresults(r; only_real, only_nonsingular, only_singular)
+    nresults(r; only_real, singularity)
 
 Number of unique solutions (deduplicated by proximity). This is the primary
-solution count.
+solution count. `singularity` is a [`Singularity`](@ref) value.
 """
 function nresults(
         r::AbstractSolutionResult;
         only_real::Bool = false,
-        only_nonsingular::Bool = false,
-        only_singular::Bool = false,
+        singularity::Singularity.T = Singularity.ANY,
         real_tol::Float64 = DEFAULT_REAL_TOL,
     )::Int
     prs = path_results(r)
     n = 0
     for i in solution_indices(r)
-        passes_filter(
-            prs[i], only_real, only_nonsingular, only_singular, real_tol,
-        ) && (n += 1)
+        passes_filter(prs[i], only_real, singularity, real_tol) && (n += 1)
     end
     return n
 end
@@ -511,16 +522,16 @@ function cluster_of(r::Result, i::Int)::Vector{PathResult}
 end
 
 """
-    results(r; only_real, only_nonsingular, only_singular, multiple_results)
+    results(r; only_real, singularity, multiple_results)
 
-Return path results, optionally filtered. By default returns one representative per
-unique solution cluster (`multiple_results=false`).
+Return path results, optionally filtered by `only_real` and by `singularity`, a
+[`Singularity`](@ref) value. By default returns one representative per unique
+solution cluster (`multiple_results=false`).
 """
 function results(
         r::AbstractSolutionResult;
         only_real::Bool = false,
-        only_nonsingular::Bool = false,
-        only_singular::Bool = false,
+        singularity::Singularity.T = Singularity.ANY,
         multiple_results::Bool = false,
         real_tol::Float64 = DEFAULT_REAL_TOL,
     )::Vector{PathResult}
@@ -530,7 +541,7 @@ function results(
     for i in idxs
         pr = prs[i]
         multiple_results && !is_success(pr) && continue
-        passes_filter(pr, only_real, only_nonsingular, only_singular, real_tol) &&
+        passes_filter(pr, only_real, singularity, real_tol) &&
             push!(out, pr)
     end
     return out
@@ -540,7 +551,7 @@ end
     solutions(r; only_real)
 
 Return nonsingular solutions (deduplicated). Singular solutions are excluded by
-default — use `results(r; only_singular=true)` to access them.
+default — use `results(r; singularity = Singularity.SINGULAR)` to access them.
 """
 function solutions(
         r::AbstractSolutionResult;
@@ -579,8 +590,8 @@ end
 # nsolutions: nonsingular only. Use nresults for all (singular + nonsingular).
 nsolutions(r::AbstractSolutionResult)::Int = nnonsingular(r)
 
-nsingular(r::AbstractSolutionResult)::Int = nresults(r; only_singular = true)
-nnonsingular(r::AbstractSolutionResult)::Int = nresults(r; only_nonsingular = true)
+nsingular(r::AbstractSolutionResult)::Int = nresults(r; singularity = Singularity.SINGULAR)
+nnonsingular(r::AbstractSolutionResult)::Int = nresults(r; singularity = Singularity.NONSINGULAR)
 
 nat_infinity(r::Result)::Int = count(is_at_infinity, r.path_results)
 
@@ -594,7 +605,7 @@ nexcess_solutions(r::Result)::Int = count(is_excess_solution, r.path_results)
 
 # nreal: nonsingular real solutions only
 nreal(r::AbstractSolutionResult; tol::Float64 = DEFAULT_REAL_TOL)::Int =
-    nresults(r; only_real = true, only_nonsingular = true, real_tol = tol)
+    nresults(r; only_real = true, singularity = Singularity.NONSINGULAR, real_tol = tol)
 
 # Points are owned copies, never aliases.
 start_points(

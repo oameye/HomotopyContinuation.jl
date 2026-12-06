@@ -90,10 +90,11 @@ function get_flag(
 end
 
 function initialize_witness_sets(
-        codim::Int, n::Int, rng::Random.MersenneTwister, affine::Bool,
+        codim::Int, n::Int, rng::Random.MersenneTwister, geometry::Geometry.T,
     )::Vector{WitnessPoints}
     # A projective slice needs one more ambient dimension than an affine one to
     # cut out the same projective dimension.
+    affine = geometry == Geometry.AFFINE
     d = affine ? 1 : 2
     L₀ = d == n ? LinearSubspace(zeros(ComplexF64, 0, n)) :
         rand_subspace(rng, n; dim = d, affine = affine)
@@ -147,7 +148,7 @@ struct RegenerationState{P, V, S <: System}
     # Homogeneous input is regenerated projectively: the flag stays linear, the
     # deformation equation is `u^d − ℓ^d` for the linear form `ℓ` (so it is
     # homogeneous too), and every homotopy runs on an affine chart.
-    projective::Bool
+    geometry::Geometry.T
     ℓ::P
     ℓ_coeffs::Vector{Float64}
     tracker_options::TrackerOptions
@@ -161,13 +162,13 @@ end
         out::Vector{WitnessPoints}, H::Vector{W},
         eqs::Vector{P}, vars::Vector{V}, u::V,
         i::Int, codim::Int, F_prev::S,
-        projective::Bool, ℓ::P, ℓ_coeffs::Vector{Float64},
+        geometry::Geometry.T, ℓ::P, ℓ_coeffs::Vector{Float64},
         tracker_options::TrackerOptions, endgame_options::EndgameOptions,
         rng::Random.MersenneTwister,
         exec::AbstractExecutor, atol::Float64, rtol::Float64,
     )::Nothing where {W <: WitnessSet, P, V, S <: System}
     state = RegenerationState(
-        eqs, vars, u, i, codim, F_prev, projective, ℓ, ℓ_coeffs,
+        eqs, vars, u, i, codim, F_prev, geometry, ℓ, ℓ_coeffs,
         tracker_options, endgame_options, rng,
     )
     intersect_all!(out, H, state, exec, atol, rtol)
@@ -178,14 +179,14 @@ end
         out::Vector{WitnessPoints}, monodromy_options::MonodromyOptions,
         eqs::Vector{P}, vars::Vector{V}, u::V,
         i::Int, codim::Int, Fᵢ::S,
-        projective::Bool, ℓ::P, ℓ_coeffs::Vector{Float64},
+        geometry::Geometry.T, ℓ::P, ℓ_coeffs::Vector{Float64},
         tracker_options::TrackerOptions, endgame_options::EndgameOptions,
         rng::Random.MersenneTwister,
         show_monodromy_progress::Bool, exec::AbstractExecutor,
         atol::Float64, rtol::Float64,
     )::Nothing where {P, V, S <: System}
     state = RegenerationState(
-        eqs, vars, u, i, codim, Fᵢ, projective, ℓ, ℓ_coeffs,
+        eqs, vars, u, i, codim, Fᵢ, geometry, ℓ, ℓ_coeffs,
         tracker_options, endgame_options, rng,
     )
     fill_up!(out, monodromy_options, state, show_monodromy_progress, exec, atol, rtol)
@@ -360,11 +361,11 @@ function solve(
     vars = copy(xvars)
     n = nvariables(F)         # ambient dimension
     c = size(F)[1]            # number of equations
-    projective = is_homogeneous(F)
-    check_regeneration_sorted(sorted, projective)
+    geometry = is_homogeneous(F) ? Geometry.PROJECTIVE : Geometry.AFFINE
+    check_regeneration_sorted(sorted, geometry)
     # A projective variety of codimension k lives in the ambient space with one
     # dimension spent on the cone direction.
-    expected_max_codim = min(c, n - projective)
+    expected_max_codim = min(c, n - (geometry == Geometry.PROJECTIVE))
     codim = if max_codim >= 0 && max_codim < expected_max_codim
         # compute one extra codim so spurious points can be removed
         max_codim + 1
@@ -377,7 +378,7 @@ function solve(
     push!(vars, u)
 
     # witness supersets, out[k] for codimension k
-    out = initialize_witness_sets(codim, n, rng, !projective)
+    out = initialize_witness_sets(codim, n, rng, geometry)
 
     # witness sets for each hypersurface f_i = 0 on the seed subspace
     H = initialize_hypersurfaces(
@@ -405,7 +406,7 @@ function solve(
 
     # The deformation equation `u^d − ℓ^d` must be homogeneous in the projective
     # case, so `1` is replaced by a generic linear form.
-    ℓ_coeffs = projective ? randn(rng, n) : Float64[]
+    ℓ_coeffs = geometry == Geometry.PROJECTIVE ? randn(rng, n) : Float64[]
     ℓ = linear_form(eqs, xvars, ℓ_coeffs)
 
     # core loop: intersect all current witness sets with each hypersurface
@@ -422,13 +423,13 @@ function solve(
             )
             intersect_regeneration_phase!(
                 out, H, eqs, vars, u, i, codim, F_prev,
-                projective, ℓ, ℓ_coeffs,
+                geometry, ℓ, ℓ_coeffs,
                 tracker_options, endgame_options, rng, exec, atol, rtol,
             )
             Fᵢ = System(eqs[1:i]; parameters = empty(vars), variables = vars)
             fill_regeneration_phase!(
                 out, monodromy_options, eqs, vars, u, i, codim, Fᵢ,
-                projective, ℓ, ℓ_coeffs,
+                geometry, ℓ, ℓ_coeffs,
                 tracker_options, endgame_options, rng,
                 show_monodromy_progress, exec, atol, rtol,
             )
@@ -448,7 +449,7 @@ function solve(
     for i in eachindex(out)
         W = out[i]
         P, L = u_transform(W)
-        result[i] = WitnessSet(F, L, P; projective = projective)
+        result[i] = WitnessSet(F, L, P; geometry = geometry)
     end
     # Junk removal: a codim-k witness superset can pick up points where its
     # slice crosses a higher-dimensional component; those points lie on that
@@ -542,9 +543,9 @@ function randomize_equations(
 end
 
 function check_regeneration_sorted(
-        sorted::EquationSorting.T, projective::Bool,
+        sorted::EquationSorting.T, geometry::Geometry.T,
     )::Nothing
-    (sorted === EquationSorting.RANDOMIZED && projective) && throw(
+    (sorted === EquationSorting.RANDOMIZED && geometry == Geometry.PROJECTIVE) && throw(
         ArgumentError(
             "`EquationSorting.RANDOMIZED` is not available for a homogeneous " *
                 "system: a random combination of the equations is not homogeneous " *
@@ -662,7 +663,7 @@ function points_off_hypersurface!(
     )
     m = .!(
         is_contained(
-            W, H, system(H), state.rng, state.projective, atol, rtol,
+            W, H, system(H), state.rng, state.geometry, atol, rtol,
             state.tracker_options, state.endgame_options,
         )
     )
@@ -696,17 +697,17 @@ function intersect_with_hypersurface!(
     roots = ComplexF64[cis(2π * k / d) for k in 0:(d - 1)]
     # One chart for both endpoint systems and every task, so all the tracked
     # representatives are comparable. Empty means the route is affine.
-    chart = state.projective ?
+    chart = state.geometry == Geometry.PROJECTIVE ?
         randn(state.rng, ComplexF64, size(F₀)[2]) : ComplexF64[]
     ntasks = wants_tasks(exec) && length(P_next) * d > 1 ? local_ntasks(exec) : 0
-    if state.projective
+    if state.geometry == Geometry.PROJECTIVE
         run_intersection!(
-            X, P_next, roots, F₀, G₀, γ, chart, state.ℓ_coeffs, Val(true),
+            X, P_next, roots, F₀, G₀, γ, chart, state.ℓ_coeffs, Val(Geometry.PROJECTIVE),
             state.tracker_options, state.endgame_options, ntasks,
         )
     else
         run_intersection!(
-            X, P_next, roots, F₀, G₀, γ, chart, state.ℓ_coeffs, Val(false),
+            X, P_next, roots, F₀, G₀, γ, chart, state.ℓ_coeffs, Val(Geometry.AFFINE),
             state.tracker_options, state.endgame_options, ntasks,
         )
     end
@@ -717,18 +718,18 @@ end
 function run_intersection!(
         X::WitnessPoints, P::Vector{Vector{ComplexF64}}, roots::Vector{ComplexF64},
         F₀::S1, G₀::S2, γ::ComplexF64, chart::Vector{ComplexF64},
-        ℓ_coeffs::Vector{Float64}, projective::Val,
+        ℓ_coeffs::Vector{Float64}, geometry::Val,
         tracker_options::TrackerOptions, endgame_options::EndgameOptions,
         ntasks::Int,
     )::Nothing where {S1 <: System, S2 <: System}
     if ntasks > 0
         threaded_intersection!(
-            X, P, roots, F₀, G₀, γ, chart, ℓ_coeffs, projective,
+            X, P, roots, F₀, G₀, γ, chart, ℓ_coeffs, geometry,
             tracker_options, endgame_options, ntasks,
         )
     else
         eg = endgame_tracker(
-            u_homotopy(F₀.evaluator, G₀.evaluator, γ, chart, projective),
+            u_homotopy(F₀.evaluator, G₀.evaluator, γ, chart, geometry),
             tracker_options, endgame_options,
         )
         serial_intersection!(X, P, roots, eg, chart, ℓ_coeffs)
@@ -794,7 +795,7 @@ end
 function threaded_intersection!(
         X::WitnessPoints, P::Vector{Vector{ComplexF64}}, roots::Vector{ComplexF64},
         F₀::S1, G₀::S2, γ::ComplexF64, chart::Vector{ComplexF64},
-        ℓ_coeffs::Vector{Float64}, projective::Val,
+        ℓ_coeffs::Vector{Float64}, geometry::Val,
         tracker_options::TrackerOptions, endgame_options::EndgameOptions,
         nt::Int,
     )::Nothing where {S1 <: System, S2 <: System}
@@ -806,7 +807,7 @@ function threaded_intersection!(
         @local eg = endgame_tracker(
             u_homotopy(
                 clone_system_evaluator(F₀), clone_system_evaluator(G₀),
-                γ, chart, projective,
+                γ, chart, geometry,
             ),
             tracker_options, endgame_options,
         )
@@ -842,12 +843,12 @@ end
 # branch's homotopy type concrete instead of returning a union.
 u_homotopy(
     F₀::SystemEvaluator, G₀::SystemEvaluator, γ::ComplexF64,
-    ::Vector{ComplexF64}, ::Val{false},
+    ::Vector{ComplexF64}, ::Val{Geometry.AFFINE},
 ) = StraightLineHomotopy(F₀, G₀; γ = γ)
 
 u_homotopy(
     F₀::SystemEvaluator, G₀::SystemEvaluator, γ::ComplexF64,
-    chart::Vector{ComplexF64}, ::Val{true},
+    chart::Vector{ComplexF64}, ::Val{Geometry.PROJECTIVE},
 ) = on_affine_chart(StraightLineHomotopy(F₀, G₀; γ = γ), copy(chart))
 
 # ── Membership within regeneration (structured subspace) ─────────────────────
@@ -857,7 +858,7 @@ u_homotopy(
 # moves Y's witness points there and checks proximity.
 function is_contained(
         X::WitnessPoints, Y::WitnessSet, F::System, rng::Random.MersenneTwister,
-        projective::Bool, atol::Float64, rtol::Float64,
+        geometry::Geometry.T, atol::Float64, rtol::Float64,
         tracker_options::TrackerOptions, endgame_options::EndgameOptions,
     )::BitVector
     LX = linear_subspace(X)
@@ -869,10 +870,10 @@ function is_contained(
     # Affinely the query rows reuse X's, which keeps `L_x` structured and well
     # conditioned. Projectively they must annihilate `x` instead, so they are
     # drawn fresh per point and projected off it.
-    A = projective ? zeros(ComplexF64, 0, 0) : membership_matrix(LX, LY, rng)
-    Rs = projective ? [randn(rng, ComplexF64, cY, n) for _ in points(X)] :
+    A = geometry == Geometry.PROJECTIVE ? zeros(ComplexF64, 0, 0) : membership_matrix(LX, LY, rng)
+    Rs = geometry == Geometry.PROJECTIVE ? [randn(rng, ComplexF64, cY, n) for _ in points(X)] :
         Matrix{ComplexF64}[]
-    chart = projective ? randn(rng, ComplexF64, n) : ComplexF64[]
+    chart = geometry == Geometry.PROJECTIVE ? randn(rng, ComplexF64, n) : ComplexF64[]
     x0 = LA.normalize!(randn(rng, ComplexF64, n))
     y0 = FSVec{ComplexF64}(zeros(ComplexF64, m))
     y = FSVec{ComplexF64}(zeros(ComplexF64, m))
@@ -885,7 +886,7 @@ function is_contained(
     # The intrinsic form `x = A(t) v + a(t)` is well conditioned in every
     # dim/codim regime and tracks in only `dim(LY) <= n` coordinates. Projectively
     # the sliced system is square only on a chart, so the chart row joins it.
-    hom_ev = projective ?
+    hom_ev = geometry == Geometry.PROJECTIVE ?
         SystemEvaluator(AffineChartSystem(F.evaluator, chart)) : F.evaluator
     Hom = IntrinsicSubspaceHomotopy(hom_ev, LY, LY; gamma = random_gamma(rng))
     eg = endgame_tracker(Hom, tracker_options, endgame_options)
@@ -900,7 +901,7 @@ function is_contained(
         evaluate!(y, F.evaluator, FSVec{ComplexF64}(xc), p_empty)
         LA.norm(y, Inf) > 1.0e-2 * LA.norm(y0, Inf) && continue
 
-        if projective
+        if geometry == Geometry.PROJECTIVE
             on_chart!(xc, chart)      # compare chart representatives
             Ax = orthonormal_rows_through!(Rs[idx], xc)
             L_x = LinearSubspace(
@@ -914,7 +915,7 @@ function is_contained(
         set_subspaces!(Hom, LY, L_x)
         rad = max(atol, LA.norm(xc, Inf) * rtol)
         for q0 in points(Y)
-            q = if projective
+            q = if geometry == Geometry.PROJECTIVE
                 copyto!(q_chart, q0)
                 on_chart!(q_chart, chart)
                 q_chart
@@ -972,7 +973,8 @@ function monodromy_with_options(
     # `monodromy_solve!` seeds its loops from `seed`; the solver's chart takes a
     # tagged stream off the same seed so the two do not share draws.
     return with_monodromy_solver(
-        F, cp, opts, tracker_options, default_intrinsic(cp), tagged_rng(seed, 0x0000_0001), X,
+        F, cp, opts, tracker_options, SubspaceCoords.AUTO,
+        tagged_rng(seed, 0x0000_0001), X,
     ) do MS
         monodromy_solve!(MS, X, cp, seed, show_progress, exec)
     end
@@ -1050,19 +1052,19 @@ function Base.intersect(
     vars_u = [vars; u]
     # Both inputs must agree: a projective step keeps the whole flag linear, and
     # mixing the two would slice one of the varieties in the wrong ambient space.
-    W.projective == H.projective || throw(
+    W.geometry == H.geometry || throw(
         ArgumentError(
             "cannot intersect a projective witness set with an affine one; both " *
                 "must be projective or both affine.",
         ),
     )
-    projective = W.projective
+    geometry = W.geometry
 
     # The ambient-variable guard above makes positional renaming unnecessary.
     eqs = regeneration_equations(system(W))
     heqs = regeneration_equations(system(H))
     h = heqs[1]
-    ℓ_coeffs = projective ? randn(rng, length(vars)) : Float64[]
+    ℓ_coeffs = geometry == Geometry.PROJECTIVE ? randn(rng, length(vars)) : Float64[]
     ℓ = linear_form([eqs; h], vars, ℓ_coeffs)
 
     # Flags in (n+1)-space; the u-value fixes the appended coordinate.
@@ -1086,7 +1088,7 @@ function Base.intersect(
     intersect_state = RegenerationState(
         [eqs; h], vars_u, u, length(eqs) + 1, 2,
         System(eqs; parameters = empty(vars_u), variables = vars_u),
-        projective, ℓ, ℓ_coeffs,
+        geometry, ℓ, ℓ_coeffs,
         tracker_options, endgame_options, rng,
     )
 
@@ -1098,7 +1100,7 @@ function Base.intersect(
     fill_state = RegenerationState(
         [eqs; h], vars_u, u, length(eqs) + 1, 2,
         System([eqs; h]; parameters = empty(vars_u), variables = vars_u),
-        projective, ℓ, ℓ_coeffs,
+        geometry, ℓ, ℓ_coeffs,
         tracker_options, endgame_options, rng,
     )
     # The d-th-root tracking can reach the same solution more than once; dedupe
@@ -1114,7 +1116,7 @@ function Base.intersect(
     out = WitnessSet{typeof(G)}[]
     for Wi in Ws
         P, L = u_transform(Wi)
-        push!(out, WitnessSet(G, L, P; projective = projective))
+        push!(out, WitnessSet(G, L, P; geometry = geometry))
     end
     # Remove spurious witness points of a lower-dimensional set that actually
     # lie on a higher-dimensional component (they are junk from the u-homotopy).
@@ -1146,7 +1148,7 @@ function remove_contained_points!(
             end
         end
         out[i] = WitnessSet(
-            Wi.F, Wi.L, Wi.R[keep]; projective = Wi.projective,
+            Wi.F, Wi.L, Wi.R[keep]; geometry = Wi.geometry,
         )
     end
     return nothing
@@ -1165,7 +1167,7 @@ function Base.intersect(
     )
     rng = Random.MersenneTwister(algorithm_seed(alg))
     H = hypersurface_witness_set(
-        f, as_variables(collect(variables(system(W)))), rng, alg, exec, W.projective,
+        f, as_variables(collect(variables(system(W)))), rng, alg, exec, W.geometry,
     )
     return intersect(W, H, reseed(alg, rand(rng, UInt32)), exec)
 end
@@ -1183,14 +1185,14 @@ hypersurface_witness(alg::Intersection, seed::UInt32)::Witness{TotalDegree} =
     ),
 )
 
-hypersurface_slice(rng::Random.MersenneTwister, n::Int, projective::Bool) =
-    projective ? rand_subspace(rng, n; dim = 2, affine = false) :
+hypersurface_slice(rng::Random.MersenneTwister, n::Int, geometry::Geometry.T) =
+    geometry == Geometry.PROJECTIVE ? rand_subspace(rng, n; dim = 2, affine = false) :
     rand_subspace(rng, n; dim = 1)
 
 # A rational `f` is solved through its numerator, with its poles dropped.
 function hypersurface_witness_set(
         f::Expression, vars::Vector{Expression}, rng::Random.MersenneTwister,
-        alg::Intersection, exec::AbstractExecutor, projective::Bool,
+        alg::Intersection, exec::AbstractExecutor, geometry::Geometry.T,
     )::WitnessSet
     extra = variables(f; parameters = vars)
     isempty(extra) || throw(
@@ -1209,11 +1211,11 @@ function hypersurface_witness_set(
     h = System([f]; parameters = Expression[], variables = vars)
     return with_numerator_system(f, h, vars) do G, Q
         Wp = solve(
-            G, hypersurface_slice(rng, length(vars), projective),
+            G, hypersurface_slice(rng, length(vars), geometry),
             hypersurface_witness(alg, rand(rng, UInt32)), exec,
         )
         R = drop_poles(Q, solutions(Wp))
-        WitnessSet(h, linear_subspace(Wp), R; projective = projective)
+        WitnessSet(h, linear_subspace(Wp), R; geometry = geometry)
     end
 end
 

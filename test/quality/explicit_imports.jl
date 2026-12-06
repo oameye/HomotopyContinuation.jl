@@ -56,6 +56,8 @@ const QUALIFIED_ACCESS_IGNORE = (
         HomotopyContinuation.EquationSorting,
         HomotopyContinuation.Completeness,
         HomotopyContinuation.SubspaceCoords,
+        HomotopyContinuation.Singularity,
+        HomotopyContinuation.Geometry,
     )
 
     @test check_no_implicit_imports(HomotopyContinuation; allow_unanalyzable) == nothing

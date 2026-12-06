@@ -15,89 +15,56 @@ function nested_ifs(cond_body::Vector{Tuple{Expr, Expr}}, elsebranch::Expr)::Exp
     return expr
 end
 
-@enumx OpType::Int8 begin
-    # Arity 0
-    OP_STOP
+# The instruction set of the expression tape, one row `(opcode, arity, immediate)` per
+# operation; `immediate` is the input slot holding a literal integer instead of a tape
+# index, or `0`. Opcode `OP_X` evaluates by the scalar rule `op_x`; an interpreter over
+# another number type supplies `taylor_op_x` or `acb_op_x!`. `OpType`, the
+# `ExecInstruction` variants and every generated dispatch switch follow the row order,
+# and a switch tests its arms in that order, so the rare transcendental operations come
+# after the arithmetic that dominates a polynomial tape.
+const INSTRUCTION_SET = (
+    (:OP_STOP, 0, 0),
+    (:OP_CB, 1, 0), # a ^ 3
+    (:OP_COS, 1, 0), # cos(a)
+    (:OP_INV, 1, 0), # 1 / a
+    (:OP_INVSQR, 1, 0), # 1 / a^2
+    (:OP_NEG, 1, 0), # -a
+    (:OP_SIN, 1, 0), # sin(a)
+    (:OP_SQR, 1, 0), # a ^ 2
+    (:OP_SQRT, 1, 0), # √(a)
+    (:OP_IDENTITY, 1, 0), # a
+    (:OP_ADD, 2, 0), # a + b
+    (:OP_DIV, 2, 0), # a / b
+    (:OP_MUL, 2, 0), # a * b
+    (:OP_SUB, 2, 0), # a - b
+    (:OP_POW_INT, 2, 2), # a ^ p where p isa Integer
+    (:OP_ADD3, 3, 0), # a + b + c
+    (:OP_MUL3, 3, 0), # a * b * c
+    (:OP_MULADD, 3, 0), # a * b + c
+    (:OP_MULSUB, 3, 0), # a * b - c
+    (:OP_SUBMUL, 3, 0), # c - a * b
+    (:OP_ADD4, 4, 0), # a + b + c + d
+    (:OP_MUL4, 4, 0), # a * b * c * d
+    (:OP_MULMULADD, 4, 0), # a * b + c * d
+    (:OP_MULMULSUB, 4, 0), # a * b - c * d
+    (:OP_ACOS, 1, 0), # cos⁻¹(a)
+    (:OP_ASIN, 1, 0), # sin⁻¹(a)
+    (:OP_COSH, 1, 0), # cosh(a)
+    (:OP_EXP, 1, 0), # e^a
+    (:OP_LOG, 1, 0), # log(a), principal branch
+    (:OP_SINH, 1, 0), # sinh(a)
+    (:OP_TAN, 1, 0), # tan(a)
+    (:OP_TANH, 1, 0), # tanh(a)
+    (:OP_POW, 2, 0), # a ^ b where b is a non-integer number, read from the tape
+)
 
-    # Arity 1
-    OP_CB # a ^ 3
-    OP_COS # cos(a)
-    OP_INV # 1 / a
-    OP_INVSQR # 1 / a^2
-    OP_NEG # -a
-    OP_SIN # sin(a)
-    OP_SQR # a ^ 2
-    OP_SQRT # √(a)
-    OP_IDENTITY # a
-
-    # Arity 2
-    OP_ADD # a + b
-    OP_DIV # a / b
-    OP_MUL # a * b
-    OP_SUB # a - b
-    OP_POW_INT # a ^ p where p isa Integer
-
-    # Arity 3
-    OP_ADD3 # a + b + c
-    OP_MUL3 # a * b * c
-    OP_MULADD # a * b + c
-    OP_MULSUB # a * b - c
-    OP_SUBMUL # c - a * b
-
-    # Arity 4
-    OP_ADD4 # a + b + c + d
-    OP_MUL4 # a * b * c * d
-    OP_MULMULADD # a * b + c * d
-    OP_MULMULSUB # a * b - c * d
-
-    # Out of arity order: `execute_instructions!` emits its switch in declaration
-    # order, and a rare op ahead of `OP_ADD`/`OP_MUL` lengthens every hot tape walk.
-    # Arity 1
-    OP_ACOS # cos⁻¹(a)
-    OP_ASIN # sin⁻¹(a)
-    OP_COSH # cosh(a)
-    OP_EXP # e^a
-    OP_LOG # log(a), principal branch
-    OP_SINH # sinh(a)
-    OP_TAN # tan(a)
-    OP_TANH # tanh(a)
-
-    # Arity 2
-    OP_POW # a ^ b where b is a non-integer number
+@eval @enumx OpType::Int8 begin
+    $(map(first, INSTRUCTION_SET)...)
 end
 
-const OP_ARITY = (
-    0,
-    1, 1, 1, 1, 1, 1, 1, 1, 1,
-    2, 2, 2, 2, 2,
-    3, 3, 3, 3, 3,
-    4, 4, 4, 4,
-    1, 1, 1, 1, 1, 1, 1, 1,
-    2,
-)
-
-const OP_CALL = (
-    :op_stop,
-    :op_cb, :op_cos, :op_inv, :op_invsqr, :op_neg, :op_sin, :op_sqr,
-    :op_sqrt, :op_identity,
-    :op_add, :op_div, :op_mul, :op_sub, :op_pow_int,
-    :op_add3, :op_mul3, :op_muladd, :op_mulsub, :op_submul,
-    :op_add4, :op_mul4, :op_mulmuladd, :op_mulmulsub,
-    :op_acos, :op_asin, :op_cosh, :op_exp, :op_log, :op_sinh, :op_tan, :op_tanh,
-    :op_pow,
-)
-
-# `OP_POW` takes its exponent from the tape rather than the instruction, since an
-# `Instruction` input is an `Int32` slot and a real exponent does not fit one.
-const OP_IMMEDIATE_INPUT = (
-    0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 2,
-    0, 0, 0, 0, 0,
-    0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0,
-    0,
-)
+const OP_ARITY = map(row -> row[2], INSTRUCTION_SET)
+const OP_IMMEDIATE_INPUT = map(row -> row[3], INSTRUCTION_SET)
+const OP_CALL = map(row -> Symbol(lowercase(String(row[1]))), INSTRUCTION_SET)
 
 @inline op_index(op::OpType.T) = Int(op) + 1
 

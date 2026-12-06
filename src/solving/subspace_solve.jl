@@ -198,9 +198,10 @@ end
 Track the solutions `starts` of `V(F) ∩ L_start` to `V(F) ∩ L_target`. The start
 points and the returned solutions are ambient, i.e. in the coordinates of `F`.
 
-The algorithm's `intrinsic` option chooses the tracking coordinates: `true` tracks
-inside the subspace (`F(A(t)v + a(t))`), `false` in ambient space
-(`[F(x); A(t)x - a(t)]`). It defaults to `dim(L_start) <= codim(L_start)`.
+The algorithm's `coords` option chooses the tracking coordinates:
+`SubspaceCoords.INTRINSIC` tracks inside the subspace (`F(A(t)v + a(t))`),
+`SubspaceCoords.EXTRINSIC` in ambient space (`[F(x); A(t)x - a(t)]`). The default
+`SubspaceCoords.AUTO` picks intrinsic when `dim(L_start) <= codim(L_start)`.
 
 `F` must be parameter-free; fix the values first with [`fix_parameters`](@ref).
 

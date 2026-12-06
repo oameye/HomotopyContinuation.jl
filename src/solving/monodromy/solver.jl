@@ -288,7 +288,8 @@ end
 
 Data-only recipe for a monodromy worker: the system, the base parameters or
 subspace, the chart (empty unless the solutions are projective), and for a
-subspace whether to track in intrinsic coordinates. Every worker tracks the same
+subspace the resolved [`SubspaceCoords`](@ref) to track in, `INTRINSIC` or
+`EXTRINSIC`. Every worker tracks the same
 homotopy, so the perturbation `gamma` is drawn once here rather than per worker.
 """
 struct MonodromyBuilder{S <: SystemLike, P} <: AbstractPathBuilder
@@ -298,7 +299,7 @@ struct MonodromyBuilder{S <: SystemLike, P} <: AbstractPathBuilder
     nvariables::Int
     tracker_options::TrackerOptions
     gamma::ComplexF64
-    intrinsic::Bool
+    coords::SubspaceCoords.T
 end
 
 (builder::MonodromyBuilder)() =
@@ -323,7 +324,7 @@ function monodromy_worker(
     )::MonodromyWorkerState{LinearSubspace{ComplexF64}} where {S}
     L = b.base
     parameter = ParameterHomotopy[]
-    if b.intrinsic
+    if b.coords == SubspaceCoords.INTRINSIC
         base_eval = isempty(b.chart) ? sys_eval :
             SystemEvaluator(AffineChartSystem(sys_eval, b.chart))
         Hi = IntrinsicSubspaceHomotopy(base_eval, L, L; gamma = b.gamma)
@@ -458,11 +459,12 @@ end
 
 """
     with_monodromy_solver(f, F, p, options, tracker_options, rng, start_solutions)
-    with_monodromy_solver(f, F, L, options, tracker_options, intrinsic, rng,
+    with_monodromy_solver(f, F, L, options, tracker_options, coords, rng,
                           start_solutions)
 
 Run `f` on the monodromy solver for `F` at the parameters `p`, or for the
-parameter-free `F` intersected with the linear subspace `L`.
+parameter-free `F` intersected with the linear subspace `L`, tracked in the
+[`SubspaceCoords`](@ref) `coords` with `AUTO` resolved against `L`.
 
 The solver is handed to `f` rather than returned: its deduplication structure
 and duplicate-check accumulator are chosen from the options, so each branch
@@ -479,7 +481,8 @@ function with_monodromy_solver(
     projective = is_homogeneous(F)
     chart = projective ? conditioned_chart(rng, n, start_solutions) : ComplexF64[]
     builder = MonodromyBuilder(
-        F, copy(p), chart, n, tracker_options, complex(1.0), false,
+        F, copy(p), chart, n, tracker_options, complex(1.0),
+        SubspaceCoords.EXTRINSIC,
     )
     worker = monodromy_worker(F.evaluator, builder)
     return with_certified_accumulator(F, options, copy(p), chart) do cs
@@ -491,7 +494,8 @@ end
 
 function with_monodromy_solver(
         f::Fn, F::SystemLike, L::LinearSubspace{ComplexF64}, options::MonodromyOptions,
-        tracker_options::TrackerOptions, intrinsic::Bool, rng::Random.AbstractRNG,
+        tracker_options::TrackerOptions, coords::SubspaceCoords.T,
+        rng::Random.AbstractRNG,
         start_solutions::AbstractVector{<:AbstractVector},
     ) where {Fn}
     n = nvariables(F)
@@ -502,7 +506,8 @@ function with_monodromy_solver(
     chart = projective ? drawn : ComplexF64[]
     gamma = random_gamma(rng)
     builder = MonodromyBuilder(
-        F, copy(L), chart, n, tracker_options, gamma, intrinsic,
+        F, copy(L), chart, n, tracker_options, gamma,
+        use_intrinsic(coords, L) ? SubspaceCoords.INTRINSIC : SubspaceCoords.EXTRINSIC,
     )
     return with_certified_accumulator(F, options, L, chart) do cs
         with_monodromy_solver_from_builder(

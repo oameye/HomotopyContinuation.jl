@@ -389,21 +389,16 @@ Base.inv(a::DoubleF64) = 1.0 / a
 # Remainder, mod, divrem
 # ---------------------------------------------------------------------------
 
-Base.rem(
-    a::DoubleF64,
-    b::Union{Float64, DoubleF64},
-    r::RoundingMode{:ToZero} = RoundToZero,
-) = a - round(a / b, r) * b
-Base.rem(a::DoubleF64, b::Union{Float64, DoubleF64}, r::RoundingMode{:Nearest}) =
-    a - round(a / b, r) * b
-Base.rem(a::DoubleF64, b::Union{Float64, DoubleF64}, r::RoundingMode{:Up}) =
-    a - round(a / b, r) * b
-Base.rem(a::DoubleF64, b::Union{Float64, DoubleF64}, r::RoundingMode{:Down}) =
-    a - round(a / b, r) * b
-Base.rem(a::DoubleF64, b::Union{Float64, DoubleF64}, r::RoundingMode{:FromZero}) =
-    a - round(a / b, r) * b
-Base.rem(a::DoubleF64, b::Union{Float64, DoubleF64}, r::RoundingMode) =
-    a - round(a / b, r) * b
+# Base defines `rem(x, y, ::RoundingMode{M})` for each mode `M` listed, so each
+# needs its own method here to stay unambiguous.
+for R in (
+        :RoundingMode, :(RoundingMode{:ToZero}), :(RoundingMode{:Nearest}),
+        :(RoundingMode{:Up}), :(RoundingMode{:Down}), :(RoundingMode{:FromZero}),
+    )
+    @eval Base.rem(a::DoubleF64, b::Union{Float64, DoubleF64}, r::$R) =
+        a - round(a / b, r) * b
+end
+Base.rem(a::DoubleF64, b::Union{Float64, DoubleF64}) = rem(a, b, RoundToZero)
 
 @inline function Base.divrem(a::DoubleF64, b::DoubleF64)
     n = round(a / b)

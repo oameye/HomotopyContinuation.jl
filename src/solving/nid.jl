@@ -267,7 +267,7 @@ function decompose_with_monodromy(
 
     cp = convert(LinearSubspace{ComplexF64}, L)
     return with_monodromy_solver(
-        G, cp, options, tracker_options, default_intrinsic(cp), rng, P,
+        G, cp, options, tracker_options, SubspaceCoords.AUTO, rng, P,
     ) do MS
         decompose_with_solver(
             MS, decomposition, G, L, cp, P, n, options, max_iters, warning, rng,
