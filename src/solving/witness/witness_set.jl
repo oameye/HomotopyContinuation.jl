@@ -228,8 +228,9 @@ intersection. With a [`Monodromy`](@ref) solver the witness points are found by
 tracking loops of subspaces from one point of the component, which avoids the
 paths of a full solve. This needs `dim` or `codim`, since the rank only bounds the
 dimension. The loops stop on a trace test, and a run that ends without passing it
-warns that the witness set may be incomplete; [`trace_test`](@ref) checks a
-witness set afterwards.
+warns that the witness set may be incomplete and returns it with
+[`return_code`](@ref) `WitnessSetCode.MONODROMY_STOPPED`; [`trace_test`](@ref)
+checks a witness set afterwards.
 
 ## Options
 
@@ -439,7 +440,10 @@ function solve(
         "Monodromy stopped with $(return_code(result)) before the trace test " *
             "passed: the witness set may be incomplete."
     )
-    return WitnessSet(as_system(G), L, solutions(result))
+    return WitnessSet(
+        as_system(G), L, solutions(result);
+        monodromy_stopped = return_code(result) != MonodromyCode.SUCCESS,
+    )
 end
 
 function solve(

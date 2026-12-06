@@ -155,6 +155,7 @@ include("../helpers/solution_sets.jl")
         @test W isa WitnessSet
         @test degree(W) == 2
         @test dim(W) == 2
+        @test return_code(W) == WitnessSetCode.SUCCESS
         @test trace_residual(trace_test(W)) < 1.0e-8
         for x in solutions(W)
             @test abs(x[1]^2 + 2x[2]^2 + 3x[3]^2 + x[1] * x[2] - 1) < 1.0e-8
@@ -184,6 +185,7 @@ include("../helpers/solution_sets.jl")
         for exec in (Serial(), Threaded())
             W = @test_logs (:warn, r"HEURISTIC_STOP") solve(Q, algorithm, exec)
             @test degree(W) == 1
+            @test return_code(W) == WitnessSetCode.MONODROMY_STOPPED
         end
     end
 
