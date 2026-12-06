@@ -1,21 +1,6 @@
 const LA = LinearAlgebra
 
 const QRFact = LA.QR{ComplexF64, Matrix{ComplexF64}, Vector{ComplexF64}}
-const QRFactorizeFW = FunctionWrapper{Nothing, Tuple{QRFact}}
-const QRSolveFW =
-    FunctionWrapper{Nothing, Tuple{FSVec{ComplexF64}, QRFact, FSVec{ComplexF64}}}
-
-# The tall pair is built through a dynamic call so a square-only session never
-# compiles `qr!`.
-unreachable_qr_factorize(::QRFact)::Nothing = nothing
-unreachable_qr_solve(
-    ::FSVec{ComplexF64}, ::QRFact, ::FSVec{ComplexF64},
-)::Nothing = nothing
-
-square_qr_ops()::Tuple{QRFactorizeFW, QRSolveFW} =
-    (QRFactorizeFW(unreachable_qr_factorize), QRSolveFW(unreachable_qr_solve))
-tall_qr_ops()::Tuple{QRFactorizeFW, QRSolveFW} =
-    (QRFactorizeFW(qr!), QRSolveFW(qr_ldiv!))
 
 """
     MatrixWorkspace(m::Integer, n::Integer)
@@ -38,8 +23,6 @@ mutable struct MatrixWorkspace <: AbstractMatrix{ComplexF64}
     factorized::Bool
     lu::LA.LU{ComplexF64, FSMat{ComplexF64}, Vector{Int64}}
     qr::QRFact
-    const qr_factorize::QRFactorizeFW
-    const qr_solve::QRSolveFW
     const qr_x::FSVec{ComplexF64}
     const row_scaling::FSVec{Float64}
     scaled::Bool
@@ -71,7 +54,6 @@ function make_matrix_workspace(
         copyto!(Matrix{ComplexF64}(undef, m, n), A)
     qr = LA.QR(qr_factors, Vector{ComplexF64}(undef, size(qr_factors, 2)))
     qr_x = FSVec{ComplexF64}(Vector{ComplexF64}(undef, m == n ? 0 : n))
-    qr_factorize, qr_solve = m == n ? square_qr_ops() : tall_qr_ops()
 
     r = FSVec{ComplexF64}(zeros(ComplexF64, m))
     r̄ = FSVec{ComplexDF64}(zeros(ComplexDF64, m))
@@ -81,7 +63,7 @@ function make_matrix_workspace(
     inf_norm_est_rwork = FSVec{Float64}(Vector{Float64}(undef, n))
 
     return MatrixWorkspace(
-        A, false, lu, qr, qr_factorize, qr_solve, qr_x, row_scaling, false,
+        A, false, lu, qr, qr_x, row_scaling, false,
         x̄, r, r̄, δx, inf_norm_est_work, inf_norm_est_rwork,
     )
 end
@@ -130,7 +112,7 @@ function factorize!(WS::MatrixWorkspace)
     if m == n
         lu!(WS.lu.factors, WS.lu.ipiv)
     else
-        WS.qr_factorize(WS.qr)
+        qr!(WS.qr)
     end
     WS.factorized = true
     return WS
@@ -227,7 +209,7 @@ end
     return A
 end
 
-function qr!(qr::LA.QR{ComplexF64})
+@noinline function qr!(qr::LA.QR{ComplexF64})
     A = qr.factors
     τ = qr.τ
     m, n = size(A)
@@ -315,7 +297,7 @@ function lmul_Q_adj!(A::LA.QR{ComplexF64}, b::AbstractVector{ComplexF64})
     return b
 end
 
-function qr_ldiv!(
+@noinline function qr_ldiv!(
         x::AbstractVector{ComplexF64}, QR::LA.QR{ComplexF64}, b::AbstractVector{ComplexF64},
     )
     # overwrites b; assumes QR is a tall matrix
@@ -347,7 +329,7 @@ function LA.ldiv!(
         end
     else
         copyto!(WS.r, b)
-        WS.qr_solve(WS.qr_x, WS.qr, WS.r)
+        qr_ldiv!(WS.qr_x, WS.qr, WS.r)
         @inbounds for i in eachindex(x, WS.qr_x)
             x[i] = WS.qr_x[i]
         end

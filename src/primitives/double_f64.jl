@@ -750,6 +750,17 @@ end
 # Base's versions of the complex methods below route through `log1p`, `asinh` and
 # `typemax`, whose thresholds are tuned to `Float64`.
 
+function Base.hypot(x::DoubleF64, y::DoubleF64)::DoubleF64
+    ax = abs(x)
+    ay = abs(y)
+    (isinf(ax) || isinf(ay)) && return double_inf
+    (isnan(ax) || isnan(ay)) && return double_nan
+    hi, lo = ax >= ay ? (ax, ay) : (ay, ax)
+    iszero(hi) && return zero(DoubleF64)
+    r = lo / hi
+    return hi * sqrt(one(DoubleF64) + square(r))
+end
+
 Base.log(z::ComplexDF64)::ComplexDF64 =
     ComplexDF64(log(abs(z)), atan(imag(z), real(z)))
 

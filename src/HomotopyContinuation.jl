@@ -15,6 +15,8 @@ using ProgressMeter: ProgressMeter
 using SciMLPublic: @public
 
 using EnumX: @enumx
+using Moshi.Data: @data
+using Moshi.Match: @match
 
 using MultivariatePolynomials: MultivariatePolynomials
 import MultivariatePolynomials: coefficients, degree, differentiate, monomials
@@ -173,26 +175,30 @@ using .ModelKit: @var, @unique_var, Expression, subs, to_number,
 import .ModelKit: evaluate, variables
 
 include("core/abstract_types.jl")
-include("core/system_evaluator.jl")
 include("core/lowering.jl")
 include("solving/support.jl")
+include("core/linear_subspace.jl")
+include("core/total_degree_start_system.jl")
+include("core/affine_chart_system.jl")
+include("core/sliced_system.jl")
+include("core/randomized_system.jl")
+include("core/composed_system.jl")
+include("core/bound_parameter_system.jl")
+include("core/start_pair_system.jl")
+include("core/system_evaluator.jl")
 include("core/system.jl")
 include("core/serialization.jl")
-include("core/linear_subspace.jl")
-include("core/randomized_system.jl")
 include("core/composition_system.jl")
-include("core/start_pair_system.jl")
-include("core/homotopy_evaluator.jl")
+include("core/fixed_parameter_system.jl")
 include("core/straight_line_homotopy.jl")
 include("core/linear_parameter_homotopy.jl")
 include("core/subspace_homotopies.jl")
+include("core/toric_homotopy.jl")
 include("core/affine_chart.jl")
-include("core/sliced_system.jl")
-include("core/fixed_parameter_system.jl")
 include("core/fixed_parameter_homotopy.jl")
+include("core/homotopy_evaluator.jl")
 include("core/system_evaluate.jl")
 include("core/symbolic_homotopy.jl")
-include("core/toric_homotopy.jl")
 
 include("tracking/newton_corrector.jl")
 include("tracking/newton.jl")
