@@ -1,8 +1,6 @@
 # Loops writing `u` run over the scratch buffers: a wrapper such as `AffineChartHomotopy`
 # passes a `u` with extra rows, so `eachindex(u)` would read out of bounds.
 
-const EMPTY_PARAMS = FSVec{ComplexF64}(ComplexF64[])
-
 struct StraightLineHomotopy <: AbstractHomotopy
     start::SystemEvaluator
     target::SystemEvaluator

@@ -1,8 +1,8 @@
 # G = [I A]·(F∘perm) with perm sorting equations by descending degree; A is constant
 # in t, so each Taylor coefficient of G randomizes that of F.
 
-struct RandomizedSystem <: AbstractSystem
-    system::SystemEvaluator
+struct RandomizedSystem{S} <: AbstractSystem
+    system::S
     A::FSMat{ComplexF64}
     perm::Vector{Int}
     u_full::FSVec{ComplexF64}
@@ -11,8 +11,8 @@ struct RandomizedSystem <: AbstractSystem
 end
 
 function RandomizedSystem(
-        system::SystemEvaluator, A::FSMat{ComplexF64}, perm::Vector{Int},
-    )::RandomizedSystem
+        system::S, A::FSMat{ComplexF64}, perm::Vector{Int},
+    )::RandomizedSystem{S} where {S}
     m, n = size(system)
     m > n || throw(ArgumentError("RandomizedSystem requires an overdetermined system, got size ($m, $n)"))
     size(A) == (n, m - n) ||
@@ -33,10 +33,6 @@ end
 
 Base.size(R::RandomizedSystem)::Tuple{Int, Int} = (size(R.system)[2], size(R.system)[2])
 nparameters(R::RandomizedSystem)::Int = nparameters(R.system)
-
-randomized_evaluator(
-    inner::SystemEvaluator, A::FSMat{ComplexF64}, perm::Vector{Int},
-)::SystemEvaluator = SystemEvaluator(RandomizedSystem(inner, A, perm))
 
 clone_system(R::RandomizedSystem)::RandomizedSystem =
     RandomizedSystem(clone_system_evaluator(R.system), R.A, R.perm)

@@ -1,5 +1,5 @@
-struct StartPairSystem <: AbstractSystem
-    F::SystemEvaluator
+struct StartPairSystem{S} <: AbstractSystem
+    F::S
     nvars::Int
     nparams::Int
     x::FSVec{ComplexF64}
@@ -11,7 +11,7 @@ struct StartPairSystem <: AbstractSystem
     tp::TaylorVector{4, ComplexF64}
 end
 
-function StartPairSystem(F::SystemEvaluator)::StartPairSystem
+function StartPairSystem(F::S)::StartPairSystem{S} where {S}
     m, n = size(F)
     np = nparameters(F)
     np > 0 || throw(

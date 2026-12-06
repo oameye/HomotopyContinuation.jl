@@ -15,18 +15,15 @@ const MESSAGE = "formats an error or warning message"
 const VARIABLE_NAME = "names a user variable through its own `string`/`Symbol`"
 
 const EXEMPTIONS = Dict(
-    (:evaluate!, "src/core/homotopy_evaluator.jl") => FUNCTION_WRAPPER,
-    (:clone_system_evaluator, "src/core/system_evaluator.jl") => BOX,
-    (:evaluate_and_jacobian!, "src/core/homotopy_evaluator.jl") => FUNCTION_WRAPPER,
-    (:taylor!, "src/core/homotopy_evaluator.jl") => FUNCTION_WRAPPER,
-    (:evaluate!, "src/core/system_evaluator.jl") => FUNCTION_WRAPPER,
-    (:evaluate_and_jacobian!, "src/core/system_evaluator.jl") => FUNCTION_WRAPPER,
-    (:taylor!, "src/core/system_evaluator.jl") => FUNCTION_WRAPPER,
-    (:build_zero_parameter_taylor_fws, "src/core/lowering.jl") => FUNCTION_WRAPPER,
+    (:custom_evaluate!, "src/core/homotopy_evaluator.jl") => FUNCTION_WRAPPER,
+    (:custom_evaluate_and_jacobian!, "src/core/homotopy_evaluator.jl") => FUNCTION_WRAPPER,
+    (:custom_taylor!, "src/core/homotopy_evaluator.jl") => FUNCTION_WRAPPER,
+    (:eval_compiled!, "src/core/lowering.jl") => FUNCTION_WRAPPER,
+    (:eval_jac_compiled!, "src/core/lowering.jl") => FUNCTION_WRAPPER,
+    (:taylor_compiled!, "src/core/lowering.jl") => FUNCTION_WRAPPER,
     (:evaluate_once!, "src/core/lowering.jl") => FUNCTION_WRAPPER,
     (:evaluate_and_jacobian_once!, "src/core/lowering.jl") => FUNCTION_WRAPPER,
-    (:factorize!, "src/primitives/linear_algebra.jl") => FUNCTION_WRAPPER,
-    (:ldiv!, "src/primitives/linear_algebra.jl") => FUNCTION_WRAPPER,
+    (:route_tracker, "src/solving/tracking_plan.jl") => BOX,
     (:stops_after, "src/solving/map_paths.jl") => FUNCTION_WRAPPER,
     (:compiled_evaluation_kernels, "src/core/lowering.jl") => CODEGEN,
     (:compiled_taylor_kernels, "src/core/lowering.jl") => CODEGEN,
@@ -40,7 +37,6 @@ const EXEMPTIONS = Dict(
     (:polynomial_variable, "src/model_kit/expression.jl") => VARIABLE_NAME,
     (:variable_group_indices, "src/core/system.jl") => VARIABLE_NAME,
     (:compute_angular_part!, "src/solving/binomial_system.jl") => "`setprecision` stores the precision in a ScopedValue",
-    (:log, "src/primitives/double_f64.jl") => "Base's generic `hypot` reaches a mixed-type `fma` error path",
 )
 
 # Functions in the allocation-free kernel files of
