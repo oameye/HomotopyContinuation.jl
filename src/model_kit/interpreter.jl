@@ -181,19 +181,45 @@ Base.@propagate_inbounds function execute_jac!(
     return u
 end
 
+@noinline throw_execute_size(what::String, got::Int, expected::Int) =
+    throw(DimensionMismatch(lazy"`$what` has length $got, the program expects $expected"))
+
+function check_execute_inputs(
+        u::AbstractVector, I::Interpreter, x::AbstractVector, np::Int,
+    )::Nothing
+    seq = I.sequence
+    nx = length(seq.variables_range)
+    length(x) == nx || throw_execute_size("x", length(x), nx)
+    np == length(seq.parameters_range) ||
+        throw_execute_size("p", np, length(seq.parameters_range))
+    length(u) >= seq.output_dim || throw_execute_size("u", length(u), seq.output_dim)
+    return nothing
+end
+
+function check_execute_inputs(
+        u::AbstractVector, U::AbstractMatrix, I::Interpreter, x::AbstractVector, np::Int,
+    )::Nothing
+    check_execute_inputs(u, I, x, np)
+    seq = I.sequence
+    size(U, 1) >= seq.output_dim || throw_execute_size("U rows", size(U, 1), seq.output_dim)
+    nx = length(seq.variables_range)
+    size(U, 2) >= nx || throw_execute_size("U columns", size(U, 2), nx)
+    return nothing
+end
+
 """
     execute!(u, I::Interpreter, x, p)
     execute!(u, U, I::Interpreter, x, p)
 
 Evaluate the program of `I` at the variables `x` and parameters `p` into `u`, and
 with a program that computes a Jacobian also the Jacobian in `x` into `U`. A
-parameter-free program takes an empty `p`, or `p` may be omitted.
+parameter-free program takes an empty `p`, or `p` may be omitted. Argument sizes are
+checked unless the call is marked `@inbounds`.
 """
 Base.@propagate_inbounds function execute!(
         u::AbstractVector, I::Interpreter, x::AbstractVector,
     )
-    isempty(I.sequence.parameters_range) ||
-        error("Interpreter expects parameters; call execute!(u, I, x, p)")
+    @boundscheck check_execute_inputs(u, I, x, 0)
     load_inputs!(I, x)
     return execute_eval!(u, I)
 end
@@ -201,6 +227,7 @@ end
 Base.@propagate_inbounds function execute!(
         u::AbstractVector, I::Interpreter, x::AbstractVector, p::AbstractVector,
     )
+    @boundscheck check_execute_inputs(u, I, x, length(p))
     load_inputs!(I, x, p)
     return execute_eval!(u, I)
 end
@@ -208,8 +235,7 @@ end
 Base.@propagate_inbounds function execute!(
         u::AbstractVector, U::AbstractMatrix, I::Interpreter, x::AbstractVector,
     )
-    isempty(I.sequence.parameters_range) ||
-        error("Interpreter expects parameters; call execute!(u, U, I, x, p)")
+    @boundscheck check_execute_inputs(u, U, I, x, 0)
     load_inputs!(I, x)
     return execute_jac!(u, U, I)
 end
@@ -218,6 +244,7 @@ Base.@propagate_inbounds function execute!(
         u::AbstractVector, U::AbstractMatrix, I::Interpreter,
         x::AbstractVector, p::AbstractVector,
     )
+    @boundscheck check_execute_inputs(u, U, I, x, length(p))
     load_inputs!(I, x, p)
     return execute_jac!(u, U, I)
 end
