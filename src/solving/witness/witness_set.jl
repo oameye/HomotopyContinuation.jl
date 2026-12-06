@@ -457,7 +457,7 @@ function solve(
         "Monodromy stopped with $(return_code(result)) before the trace test " *
             "passed: the witness set may be incomplete."
     )
-    return WitnessSet(G, L, solutions(result))
+    return WitnessSet(as_system(G), L, solutions(result))
 end
 
 function solve(
