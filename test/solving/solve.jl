@@ -92,6 +92,24 @@ include("../helpers/solution_sets.jl")
         @test nsolutions(CommonSolve.solve!(parameter_cache)) == 2
     end
 
+    @testset "init takes an equation vector in every form solve does" begin
+        @polyvar x y
+        polys = [x^2 - 1, y - 2]
+        @test nsolutions(CommonSolve.solve!(CommonSolve.init(polys))) == 2
+        @test nsolutions(CommonSolve.solve!(CommonSolve.init(polys, Serial()))) == 2
+        @test nsolutions(CommonSolve.solve!(CommonSolve.init(polys[1]))) == 2
+
+        @var u v
+        circle = [u^2 + v^2 - 1]
+        L₁ = rand_subspace(2; codim = 1)
+        L₂ = rand_subspace(2; codim = 1)
+        @test nsolutions(CommonSolve.solve!(CommonSolve.init(circle, L₁))) == 2
+        @test nsolutions(CommonSolve.solve!(CommonSolve.init(circle, L₁, Serial()))) == 2
+        starts = solutions(solve(circle, L₁, TotalDegree(; show_progress = false)))
+        moved = CommonSolve.solve!(CommonSolve.init(circle, starts, L₁, L₂))
+        @test nsolutions(moved) == 2
+    end
+
     @testset "Result display" begin
         @polyvar x y
         result = solve(System([x - 1, y - 2]), TotalDegree(; show_progress = false))

@@ -114,14 +114,14 @@ function check_polynomial(C::CompositionSystem, route::String)::Nothing
     )
 end
 
-# `init` names the algorithm, because a method on the input alone would be type
-# piracy.
+# `init` accepts the input `solve` accepts, in every form. For a vector of
+# polynomials with no package type among `args`, this extends `CommonSolve.init`
+# on types the package does not own; the input stands for the `System` it spells.
 solve(F::EquationInput, args...) = solve(as_system(F), args...)
-CommonSolve.init(F::EquationInput, alg::AbstractAlgorithm, args...) =
-    CommonSolve.init(as_system(F), alg, args...)
+CommonSolve.init(F::EquationInput, args...) = CommonSolve.init(as_system(F), args...)
 
 function CommonSolve.init(
-        F::CloneableSystem, alg::TotalDegree,
+        F::CloneableSystem, alg::TotalDegree = TotalDegree(),
         exec::E = Threaded(),
     )::SolveCache{E} where {E <: AbstractExecutor}
     check_parameter_free(F, "`TotalDegree`")
@@ -225,6 +225,12 @@ end
 
 function solve(F::CloneableSystem, exec::E)::Result where {E <: AbstractExecutor}
     return solve(F, TotalDegree(), exec)
+end
+
+function CommonSolve.init(
+        F::CloneableSystem, exec::E,
+    )::SolveCache{E} where {E <: AbstractExecutor}
+    return CommonSolve.init(F, TotalDegree(), exec)
 end
 
 """
