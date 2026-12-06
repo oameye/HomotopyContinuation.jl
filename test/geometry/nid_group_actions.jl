@@ -120,8 +120,10 @@ end
     F = System([x^2 + y^2 - 5]; variables = [x, y])
     W = solve(F, Witness(; seed = UInt32(0x92), show_progress = false), Serial())
     half = WitnessSet(F, linear_subspace(W), solutions(W)[1:1])
-    N = solve(half, Decomposition(; warning = false, seed = UInt32(0x92)), Serial())
-    @test return_code(N) == DecompositionCode.TRACE_TEST_FAILED
+    for seed in (UInt32(0x92), UInt32.(1:20)...)
+        N = solve(half, Decomposition(; warning = false, seed), Serial())
+        @test return_code(N) == DecompositionCode.TRACE_TEST_FAILED
+    end
     @test return_code(solve(W, Decomposition(; seed = UInt32(0x92)), Serial())) ==
         DecompositionCode.TRACE_TEST_PASSED
 end
