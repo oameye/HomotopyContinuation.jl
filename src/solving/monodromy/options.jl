@@ -1,3 +1,18 @@
+"""
+    MonodromyCode
+
+Why a monodromy run stopped, as [`return_code`](@ref) reports it:
+
+* `SUCCESS`: the run reached `target_solutions_count`, the trace test passed, or
+  the single loop of `single_loop_per_start_solution` is exhausted.
+* `HEURISTIC_STOP`: `max_loops_no_progress` generations in a row found no new
+  solution, see [`is_heuristic_stop`](@ref). The solutions may be incomplete.
+* `TIMEOUT`: the run exceeded `timeout` seconds.
+* `TERMINATED_CALLBACK`: `loop_finished_callback` returned `true`.
+* `INVALID_STARTVALUE`: no given start solution was valid at the base parameters.
+* `INTERRUPTED`: the run caught an interrupt and returned its partial result.
+* `IN_PROGRESS`: the run has not stopped; a returned result never carries it.
+"""
 @enumx MonodromyCode::Int8 begin
     IN_PROGRESS
     SUCCESS
@@ -8,12 +23,33 @@
     INTERRUPTED
 end
 
+"""
+    ReuseLoops
+
+Which existing loops a newly found solution is tracked along, the `reuse_loops`
+option of [`Monodromy`](@ref):
+
+* `ALL`: every loop.
+* `RANDOM`: one loop drawn from the seeded generator, besides the loop that found
+  the solution.
+* `NONE`: only the loop that found the solution.
+"""
 @enumx ReuseLoops::Int8 begin
     ALL
     RANDOM
     NONE
 end
 
+"""
+    DuplicateCheck
+
+How a monodromy run recognizes a solution it has already found, the
+`duplicate_check` option of [`Monodromy`](@ref):
+
+* `HEURISTIC`: by distance through [`UniquePoints`](@ref).
+* `CERTIFIED`: a solution is accepted only if it certifies as distinct from every
+  solution found so far; requires the HomotopyContinuationCertification package.
+"""
 @enumx DuplicateCheck::Int8 begin
     HEURISTIC
     CERTIFIED

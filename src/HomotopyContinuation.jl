@@ -1,3 +1,10 @@
+"""
+    HomotopyContinuation
+
+Numerical homotopy continuation for systems of polynomial and analytic equations.
+Build a [`System`](@ref) from [`@var`](@ref) or [`@polyvar`](@ref) variables and
+compute its isolated solutions with [`solve`](@ref).
+"""
 module HomotopyContinuation
 
 using LinearAlgebra: LinearAlgebra
@@ -23,6 +30,15 @@ using CommonSolve: CommonSolve
 using PrecompileTools: @compile_workload
 using RuntimeGeneratedFunctions: RuntimeGeneratedFunctions, @RuntimeGeneratedFunction
 RuntimeGeneratedFunctions.init(@__MODULE__)
+
+"""
+    @polyvar x y z[1:3]
+
+Create the DynamicPolynomials variables `x`, `y` and the vector `z`, re-exported
+from DynamicPolynomials. [`System`](@ref) accepts polynomials in these variables
+as well as [`Expression`](@ref)s in [`@var`](@ref) variables.
+"""
+:(@polyvar)
 
 """
     CompileMode.INTERPRETED

@@ -1,3 +1,11 @@
+"""
+    HomotopyContinuationCertification
+
+A posteriori certification of the solutions HomotopyContinuation computes:
+[`certify`](@ref) proves with interval arithmetic that a candidate approximates a
+unique true solution, and decides whether that solution is real and whether two
+candidates approximate the same one.
+"""
 module HomotopyContinuationCertification
 
 # A separate package, so that the Arblib binary dependency stays out of the core
