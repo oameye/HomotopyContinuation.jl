@@ -13,7 +13,7 @@ abstract type PathRoute end
     HomotopyRoute
 
 A [`PathRoute`](@ref) whose worker is the endgame tracker of one homotopy, built
-by `route_homotopy(route)`.
+by `route_tracker(route, tracker_options, endgame_options)`.
 """
 abstract type HomotopyRoute <: PathRoute end
 
@@ -59,11 +59,14 @@ TrackingPlan(
 builds_independent_workers(plan::TrackingPlan)::Bool =
     builds_independent_workers(plan.route)
 
-path_worker(plan::TrackingPlan{<:HomotopyRoute})::EndgameTracker = endgame_tracker(
-    route_homotopy(plan.route), plan.tracker_options, plan.endgame_options,
-)
+path_worker(plan::TrackingPlan{<:HomotopyRoute})::EndgameTracker =
+    route_tracker(plan.route, plan.tracker_options, plan.endgame_options)
 
-worker_type(::Type{<:HomotopyRoute}) = EndgameTracker
+route_tracker(r::HomotopyRoute, topts::TrackerOptions, eopts::EndgameOptions)::EndgameTracker =
+    endgame_tracker(route_homotopy(r), topts, eopts)
+
+# The pool a route's workers live in, empty until a run first needs one.
+worker_pool(::HomotopyRoute)::WorkerPool{EndgameTracker} = WorkerPool{EndgameTracker}()
 
 (plan::TrackingPlan{<:PathRoute, Vector{ComplexF64}})(worker, i::Int)::PathResult =
     track_path!(worker, plan.starts[i], i)
@@ -85,7 +88,7 @@ end
 
 SolveCache(
     exec::E, plan::TrackingPlan{R}, alg::AbstractAlgorithm,
-    workers::WorkerPool = WorkerPool{worker_type(R)}(),
+    workers::WorkerPool = worker_pool(plan.route),
 ) where {E <: AbstractExecutor, R <: PathRoute} = SolveCache(
     exec, plan, workers, algorithm_show_progress(alg), early_stop_callback(alg),
 )
@@ -143,11 +146,15 @@ struct StartTargetRoute{G <: CloneableSystem, S <: CloneableSystem} <: HomotopyR
     γ::ComplexF64
 end
 
-function route_homotopy(r::StartTargetRoute)
+# The chart decides the homotopy type, so the tracker is built on either side of it.
+function route_tracker(
+        r::StartTargetRoute, topts::TrackerOptions, eopts::EndgameOptions,
+    )::EndgameTracker
     H = StraightLineHomotopy(
         clone_system_evaluator(r.start), clone_system_evaluator(r.target); γ = r.γ,
     )
-    return isempty(r.chart) ? H : AffineChartHomotopy(H, r.chart)
+    isempty(r.chart) && return endgame_tracker(H, topts, eopts)
+    return endgame_tracker(AffineChartHomotopy(H, r.chart), topts, eopts)
 end
 
 """
