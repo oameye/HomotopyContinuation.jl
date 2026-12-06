@@ -5,10 +5,12 @@ mutable struct WitnessPoints
     Lᵤ::LinearSubspace{ComplexF64}
     R::Vector{Vector{ComplexF64}}
     undecided_queries::Int
+    lost_paths::Int
+    monodromy_stopped::Bool
 end
 
 WitnessPoints(L::LinearSubspace{ComplexF64}, Lᵤ::LinearSubspace{ComplexF64}, R::Vector{Vector{ComplexF64}}) =
-    WitnessPoints(L, Lᵤ, R, 0)
+    WitnessPoints(L, Lᵤ, R, 0, 0, false)
 
 linear_subspace(W::WitnessPoints) = W.L
 linear_subspace_u(W::WitnessPoints) = W.Lᵤ
@@ -18,10 +20,11 @@ dim(W::WitnessPoints)::Int = codim(W.L)
 degree(W::WitnessPoints)::Int = length(W.R)
 Base.push!(W::WitnessPoints, p::Vector{ComplexF64}) = push!(W.R, p)
 
-# Kept while it reports an undecided query, so the report survives losing every point.
-has_points(W::WitnessPoints)::Bool = degree(W) > 0 || W.undecided_queries > 0
+# Kept while it reports a possible loss, so the report survives losing every point.
+has_points(W::WitnessPoints)::Bool =
+    degree(W) > 0 || W.undecided_queries > 0 || W.lost_paths > 0 || W.monodromy_stopped
 has_points(W::WitnessSet)::Bool =
-    degree(W) > 0 || !isempty(W.undecided) || W.undecided_queries > 0
+    degree(W) > 0 || !isempty(W.undecided) || return_code(W) != WitnessSetCode.SUCCESS
 
 function u_transform(W::WitnessPoints, F::System, geometry::Geometry.T)::WitnessSet
     E = extrinsic(W.Lᵤ)
@@ -29,6 +32,7 @@ function u_transform(W::WitnessPoints, F::System, geometry::Geometry.T)::Witness
     strip(P) = Vector{ComplexF64}[p[1:(end - 1)] for p in P]
     return WitnessSet(
         F, LinearSubspace(E2), strip(W.R); geometry, undecided_queries = W.undecided_queries,
+        lost_paths = W.lost_paths, monodromy_stopped = W.monodromy_stopped,
     )
 end
 
@@ -233,6 +237,10 @@ are poles of the equation are dropped.
 See [`Regeneration`](@ref) for the options. Every random choice descends from its
 `seed`, so the same `seed` gives the same witness supersets regardless of the
 state of the global random number generator.
+
+A witness superset that may miss points says so in its [`return_code`](@ref), and
+[`nlost_paths`](@ref) counts its failed paths. Such a set is returned even when it
+has no points left.
 """
 function solve(
         F::S,
@@ -406,6 +414,7 @@ function fill_up!(
                 Fᵢ, W.R, linear_subspace(W), monodromy, opts, exec,
                 rand(state.rng, UInt32),
             )
+            W.monodromy_stopped = return_code(res) != MonodromyCode.SUCCESS
             W.R = nsolutions(res) == 0 ? Vector{Vector{ComplexF64}}() :
                 unique_points(
                     solutions(res); distance = opts.distance,
