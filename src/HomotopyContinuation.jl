@@ -2,6 +2,7 @@ module HomotopyContinuation
 
 using LinearAlgebra: LinearAlgebra
 using Random: Random
+using Serialization: Serialization
 using Printf: Printf
 using ProgressMeter: ProgressMeter
 using SciMLPublic: @public
@@ -153,6 +154,7 @@ include("core/system_evaluator.jl")
 include("core/lowering.jl")
 include("solving/support.jl")
 include("core/system.jl")
+include("core/serialization.jl")
 include("core/linear_subspace.jl")
 include("core/randomized_system.jl")
 include("core/composition_system.jl")
