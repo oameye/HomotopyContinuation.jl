@@ -1,7 +1,3 @@
-############
-## Result ##
-############
-
 """
     MonodromyResult
 
@@ -21,14 +17,6 @@ struct MonodromyResult{P, LP} <: AbstractSolutionResult
     trace_residual::Float64
 end
 
-"""
-    ParameterMonodromyResult
-    SubspaceMonodromyResult
-
-The two shapes a [`MonodromyResult`](@ref) comes in: loops based at a parameter
-vector, and loops based at the linear subspace a parameter-free system was
-intersected with.
-"""
 const ParameterMonodromyResult =
     MonodromyResult{Vector{ComplexF64}, Vector{ComplexF64}}
 

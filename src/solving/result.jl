@@ -1,39 +1,7 @@
-## Result — aggregate result from solve().
-
-# ---------------------------------------------------------------------------
-# Solution clustering — group successful paths converging to the same endpoint
-# ---------------------------------------------------------------------------
-
-"""
-    cluster_solutions(path_results, atol, rtol, group_actions) -> (clusters, multiplicity)
-
-Group successful path results by solution proximity. Returns:
-- `clusters::Vector{Vector{Int}}` — groups of indices into `path_results`
-- `multiplicity::Vector{Int}` — per-path multiplicity (group size, 0 for non-success)
-
-Two solutions are considered identical if their infinity-norm distance is
-≤ `max(atol, rtol * max(norm(s1), norm(s2)))`. Uses union-find to compute
-connected components over the tolerance graph, so the result is transitive
-and order-independent: if A≈B and B≈C then A, B, C are always in one cluster.
-
-Only endpoints the endgame flagged singular are eligible to merge. Two regular
-roots resolved to machine precision are distinct solutions however close they
-lie, and `rtol` is far coarser than that resolution; merging them would drop
-roots and relabel the survivor as multiple.
-
-Candidate pairs are found with a sort-and-window sweep instead of a full O(k²)
-scan: paths are sorted by the 1-Lipschitz-bounded projection
-`Re(x₁) + Im(x₁)`, and a pair at inf-distance `d` differs by at most `2d` in
-that key, so only pairs within a `2W` key window (`W` = the largest possible
-pair tolerance) need the exact distance check. Typical cost is O(k log k);
-the worst case (all keys within one window) degrades gracefully to an
-O(k²) pairwise scan.
-
-With `group_actions`, `orbit_merge!` additionally merges clusters sharing an orbit,
-so `clusters` holds one entry per orbit. `multiplicity` is read off the proximity
-clusters before that merge, so it reports the multiplicity of the root rather than
-the size of its orbit.
-"""
+# Connected components of the tolerance graph keep the clustering transitive and
+# order-independent. Only endpoints the endgame flagged singular may merge: two regular
+# roots resolved to machine precision are distinct however close they lie, and `rtol`
+# is far coarser than that resolution.
 function cluster_solutions(
         path_results::Vector{PathResult}, atol::Float64, rtol::Float64, group_actions::GA,
     )::Tuple{Vector{Vector{Int}}, Vector{Int}} where {GA}
@@ -41,19 +9,17 @@ function cluster_solutions(
     multiplicity = zeros(Int, n)
     clusters = Vector{Int}[]
 
-    # Collect successful indices
     success_idx = Int[i for i in 1:n if is_success(path_results[i])]
     isempty(success_idx) && return (clusters, multiplicity)
 
     k = length(success_idx)
 
-    # Union-find over successful paths (indexed 1:k, mapping to success_idx)
     parent = collect(1:k)
     rank = zeros(Int, k)
 
     function find_root(x::Int)::Int
         while parent[x] != x
-            parent[x] = parent[parent[x]]  # path halving
+            parent[x] = parent[parent[x]]
             x = parent[x]
         end
         return x
@@ -90,7 +56,6 @@ function cluster_solutions(
     window = 2.0 * max(atol, rtol * max_norm)
     order = stable_sortperm(keys, isless)
 
-    # Build edges: sorted sweep, comparing only pairs within the key window
     mergeable = BitVector(path_results[i].singular for i in success_idx)
     for a in 1:k
         j = order[a]
@@ -128,7 +93,6 @@ function cluster_solutions(
         )
     end
 
-    # Extract connected components
     comp = Dict{Int, Vector{Int}}()
     for j in 1:k
         root = find_root(j)
@@ -147,17 +111,9 @@ function cluster_solutions(
     return (clusters, multiplicity)
 end
 
-"""
-    orbit_merge!(do_union!, path_results, success_idx, prox_root, norms, atol, rtol, actions)
-
-Merge proximity clusters that lie in a common orbit of `actions`, by calling
-`do_union!(a, b)` for every pair of distinct cluster representatives found
-equivalent. Only representatives are indexed.
-
-Every representative is indexed before any is queried, and each is unioned with
-every representative its images land on, so `actions` need only be a generating
-set of the symmetry group rather than an enumeration of whole orbits.
-"""
+# Every representative is indexed before any is queried, and each is unioned with
+# every representative its images land on, so `actions` need only generate the
+# symmetry group rather than enumerate whole orbits.
 function orbit_merge!(
         do_union!::F, path_results::Vector{PathResult}, success_idx::Vector{Int},
         prox_root::Vector{Int}, norms::Vector{Float64},
@@ -184,10 +140,6 @@ function orbit_merge!(
     end
     return nothing
 end
-
-# ---------------------------------------------------------------------------
-# Result
-# ---------------------------------------------------------------------------
 
 """
     AbstractResult
@@ -400,13 +352,6 @@ function statistics(r::Result; real_tol::Float64 = DEFAULT_REAL_TOL)::ResultStat
     )
 end
 
-"""
-    finalize_result(path_results, tracked_paths, seed, excess_checkers) -> Result
-
-Shared tail of every `solve!` method: reclassify excess solutions of an
-overdetermined solve (a no-op when `excess_checkers` is empty, which is what a
-square solve carries), then assemble the `Result`.
-"""
 function finalize_result(
         path_results::Vector{PathResult}, tracked_paths::Int, seed::UInt32,
         excess_checkers::ExcessCheckers,

@@ -1,5 +1,3 @@
-## Excess-solution filtering for overdetermined solves.
-#
 # The squared-up system G = [I A]·F has solutions that need not solve the
 # original overdetermined F. Every successful path is re-checked against F:
 # - nonsingular endpoints: Newton on F (least-squares via QR, extended-precision
@@ -9,16 +7,16 @@
 #   F-residual against the G-residual; an excess solution solves G but not F.
 
 struct ExcessSolutionChecker
-    system::SystemEvaluator          # original m×n system
+    system::SystemEvaluator
     A::FSMat{ComplexF64}             # randomization block of G = [I A]·(F∘perm)
     perm::Vector{Int}
-    workspace::MatrixWorkspace       # m×n QR workspace
+    workspace::MatrixWorkspace
     x::FSVec{ComplexF64}
     x_ext::FSVec{ComplexDF64}
     r::FSVec{ComplexF64}             # m-dim residual of F
     r_rand::FSVec{ComplexF64}        # n-dim residual of G
     Δx::FSVec{ComplexF64}
-    p::FSVec{ComplexF64}             # empty parameter vector
+    p::FSVec{ComplexF64}
     residual_tol::Float64            # readmission bound on ‖F(x)‖, on the normalized equations
 end
 
@@ -45,16 +43,8 @@ end
 randomization_permutation(degrees::Vector{Int})::Vector{Int} =
     stable_sortperm(degrees, isgreater_than)
 
-"""
-    square_up(rng, F, residual_tol) -> (A, perm, checker)
-    square_up(rng, evaluator, degrees, residual_tol) -> (A, perm, checker)
-
-Randomization data for squaring up an overdetermined system: the random fold
-block `A`, the descending-degree equation permutation, and the excess-solution
-checker for the post-tracking filter. Total-degree and polyhedral init both go
-through this single helper so the RNG draw and the square-up construction
-cannot drift apart.
-"""
+# Total-degree and polyhedral init both go through this single helper so the RNG
+# draw and the square-up construction cannot drift apart.
 square_up(
     rng::Random.MersenneTwister, F::CloneableSystem, residual_tol::Float64,
 )::Tuple{FSMat{ComplexF64}, Vector{Int}, ExcessSolutionChecker} =
@@ -72,13 +62,6 @@ end
 
 const EXCESS_NEWTON_MAX_ITERS = 10
 
-"""
-    newton_refines(c, solution, accuracy) -> Bool
-
-Newton's method on the original overdetermined system, starting from a path
-endpoint. Returns `true` if it converges within tolerances scaled to the path
-accuracy (`atol = rtol = 1e3·accuracy`, first update ≤ `100·√accuracy`).
-"""
 function newton_refines(
         c::ExcessSolutionChecker, solution::Vector{ComplexF64}, accuracy::Float64,
     )::Bool
@@ -117,14 +100,8 @@ function newton_refines(
     return false
 end
 
-"""
-    residual_comparable(c, solution) -> Bool
-
-For singular endpoints: `true` if the residual of the original system is within
-a factor 100 of the residual of the squared-up system at the endpoint. The
-G-residual is the randomization fold of the F-residual, so one evaluation of F
-suffices.
-"""
+# The G-residual is the randomization fold of the F-residual, so one evaluation
+# of F suffices.
 function residual_comparable(
         c::ExcessSolutionChecker, solution::Vector{ComplexF64},
     )::Bool
@@ -136,14 +113,9 @@ function residual_comparable(
     return res_F <= 100.0 * max(res_G, eps())
 end
 
-"""
-    residual_within_tol(c, solution) -> Bool
-
-`true` if `‖F(x)‖∞` at the endpoint is at most `c.residual_tol`, both on the
-normalized equations of the original system, not on the squared-up system
-`residual(::PathResult)` reports. Both branches of the strict test clobber the
-scratch buffers, so the residual is recomputed here rather than read back.
-"""
+# Read on the normalized equations of the original system, not on the squared-up
+# system `residual(::PathResult)` reports. Both branches of the strict test clobber
+# the scratch buffers, so the residual is recomputed here rather than read back.
 function residual_within_tol(
         c::ExcessSolutionChecker, solution::Vector{ComplexF64},
     )::Bool
@@ -153,12 +125,6 @@ function residual_within_tol(
     return inf_norm(c.r) <= c.residual_tol
 end
 
-"""
-    check_excess_solution(c, r::PathResult) -> PathResult
-
-Reclassify a successful path result as `PATH_EXCESS_SOLUTION` if its endpoint
-does not solve the original overdetermined system.
-"""
 function check_excess_solution(c::ExcessSolutionChecker, r::PathResult)::PathResult
     is_success(r) || return r
     genuine = if counts_as_singular(r)
@@ -170,16 +136,9 @@ function check_excess_solution(c::ExcessSolutionChecker, r::PathResult)::PathRes
     return with_return_code(r, PathResultCode.PATH_EXCESS_SOLUTION)
 end
 
-"""
-    ExcessCheckers
-
-The excess-solution post-pass a solve carries: one checker when the system was
-squared up, and empty when it was already square, as with an empty `chart` or
-`perm` elsewhere here.
-"""
+# Empty when the system was already square.
 const ExcessCheckers = Vector{ExcessSolutionChecker}
 
-# Post-pass over all path results. Empty (square systems) is a no-op.
 function check_excess_solutions!(
         results::Vector{PathResult}, cs::ExcessCheckers,
     )::Nothing

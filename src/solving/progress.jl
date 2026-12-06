@@ -7,7 +7,6 @@ end
 
 ProgressStats() = ProgressStats(0, 0, 0, 0)
 
-# Fold a finished path into the running tallies.
 function record!(stats::ProgressStats, r::PathResult)::Nothing
     if is_success(r)
         rl = is_real(r)

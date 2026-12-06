@@ -1,9 +1,3 @@
-## Numerical irreducible decomposition (NID).
-#
-# `Decomposition` splits each witness superset of the `Regeneration` stage into
-# irreducible components using monodromy permutations plus the trace test, and
-# collects them in a `NumericalIrreducibleDecomposition`.
-
 # A tighter singular-accuracy threshold than `REGENERATION_ENDGAME`, so the
 # regeneration u-homotopy rejects points on higher-dimensional components as
 # singular rather than over-collecting them.
@@ -93,10 +87,6 @@ reseed(alg::Decomposition, seed::UInt32) = Decomposition(
     alg.rtol,
 )
 
-# ── decompose ────────────────────────────────────────────────────────────────
-
-# The splitting stage: every witness superset of `Ws` split into irreducible
-# components and unresolved remainders.
 function decompose(
         Ws::Vector{WT},
         alg::Decomposition,
@@ -252,7 +242,6 @@ function decompose_with_monodromy(
     n = ambient_dim(L)
     decomposition = WT[]
 
-    # zero-dimensional: every point is its own irreducible component
     if dim(L) >= n
         for p in P
             push!(decomposition, WitnessSet(G, L, [p]; irreducibility = Irreducibility.IRREDUCIBLE))
@@ -307,7 +296,7 @@ function decompose_with_solver(
     absorb_monodromy_result!(identity, res, atol, rtol)
     master = identity.master
     done = identity.done
-    d = length(master)                            # running total degree
+    running_degree = length(master)
 
     iter = 0
     inconclusive = 0
@@ -324,10 +313,9 @@ function decompose_with_solver(
                 MS, active, cp, monodromy, rand(rng, UInt32), exec,
             )
             absorb_monodromy_result!(identity, res, atol, rtol)
-            d += length(master) - n_before      # new points grow the total degree
+            running_degree += length(master) - n_before
         end
 
-        # Group the not-yet-emitted master points into orbits (union-find roots).
         orbit_of = Dict{Int, Vector{Int}}()
         for k in eachindex(master)
             done[k] && continue
@@ -350,7 +338,7 @@ function decompose_with_solver(
             # connections. Fold those into the persistent identity before deciding
             # what the certified orbit actually contains.
             absorb_monodromy_result!(identity, res_orbit, atol, rtol)
-            d += length(master) - n_before
+            running_degree += length(master) - n_before
             root = identity_root!(identity, first(live_orbit))
             grown_orbit = [
                 k for k in eachindex(master)
@@ -377,8 +365,7 @@ function decompose_with_solver(
                 done[k] = true
             end
         end
-        # done?
-        if sum(degree, decomposition; init = 0) == d
+        if sum(degree, decomposition; init = 0) == running_degree
             break
         end
     end
@@ -403,7 +390,7 @@ function decompose_with_solver(
             "; $inconclusive orbit trace test(s) were inconclusive because paths failed to track" :
             ""
         @warn "Decomposition stopped after $max_iters iteration(s) with " *
-            "$unresolved_degree of $d witness point(s) still unresolved$detail. " *
+            "$unresolved_degree of $running_degree witness point(s) still unresolved$detail. " *
             "They are returned with irreducibility UNKNOWN."
     end
 
@@ -428,8 +415,6 @@ decompose_monodromy_options(
     ),
 )
 
-# ── NumericalIrreducibleDecomposition ────────────────────────────────────────
-
 """
     NumericalIrreducibleDecomposition
 
@@ -451,12 +436,8 @@ function NumericalIrreducibleDecomposition(
     return NumericalIrreducibleDecomposition(D, seed)
 end
 
-# The dimensions in which `N` stores at least one witness set, the default
-# selection of every query below.
 witness_dims(N::NumericalIrreducibleDecomposition) = collect(Int, keys(N.Witness_Sets))
 
-# The witness sets of `N` in the dimensions `dims` whose irreducibility `keep`
-# accepts, keyed by dimension; a dimension with none is left out.
 function select_witness_sets(
         keep::K, N::NumericalIrreducibleDecomposition, dims::Vector{Int},
     ) where {K}
@@ -651,8 +632,6 @@ solve(
     W::WitnessSet, alg::Decomposition = Decomposition(),
     exec::AbstractExecutor = Threaded(),
 ) = solve([W], alg, exec)
-
-# ── Top-level entry points ───────────────────────────────────────────────────
 
 """
     solve(F, alg::Decomposition, exec = Threaded())

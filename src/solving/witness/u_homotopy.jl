@@ -1,15 +1,5 @@
-## The u-homotopy of one regeneration step: the equations it rebuilds, and the
-## tracking of the points off a hypersurface into the next codimension.
-
-# ── Front-end plumbing ───────────────────────────────────────────────────────
-#
-# Regeneration rebuilds its equations instead of only evaluating them, so each
-# front-end supplies the equations, the degree that sets the number of roots of
-# unity, the deformation start equation and the hypersurface to seed from.
-
 regeneration_equations(F::System)::Vector{Expression} = collect(expressions(F))
 
-# Every equation must be a polynomial or a ratio of polynomials in the variables.
 function check_regeneration_input(F::System, route::String)::Nothing
     vars = collect(variables(F))
     for f in expressions(F)
@@ -56,15 +46,13 @@ u_scaling(p::Vector{ComplexF64}, ℓ_coeffs::Vector{Float64})::ComplexF64 =
     isempty(ℓ_coeffs) ? one(ComplexF64) :
     sum(ℓ_coeffs[j] * p[j] for j in eachindex(ℓ_coeffs))
 
-# What `_numerator_system` yields when the equation is already polynomial: there is
+# What `with_numerator_system` yields when the equation is already polynomial: there is
 # no pole variety to drop points from.
 struct NoDenominator end
 
 drop_poles(::NoDenominator, R::Vector{Vector{ComplexF64}})::Vector{Vector{ComplexF64}} = R
 
-# Runs `fn(numerator, denominator)` on the hypersurface whose witness set gives the
-# witness set of `f = 0`. Whether there is a denominator is a property of `f`, not of
-# its type.
+# Whether there is a denominator is a property of `f`, not of its type.
 function with_numerator_system(
         fn::F, f::Expression, h::System, vars::Vector{Expression},
     ) where {F}
@@ -109,7 +97,6 @@ function drop_poles(
     return out
 end
 
-# Mint a fresh variable not colliding with any name in `vars`.
 function fresh_variable_name(vars::AbstractVector)::String
     names = Set(string(v) for v in vars)
     base = "u"
@@ -126,8 +113,6 @@ fresh_variable(vars::Vector{V}) where {V} = V(fresh_variable_name(vars))
 # An `Expression` is a tagged union, so its constructor does not take a name.
 fresh_variable(vars::Vector{Expression})::Expression =
     variable(fresh_variable_name(vars))
-
-# ── Intersection with a hypersurface ─────────────────────────────────────────
 
 function intersect_all!(
         out, H, state::RegenerationState, exec::AbstractExecutor,
@@ -192,7 +177,6 @@ function intersect_with_hypersurface!(
     P_next = points_off_hypersurface!(W, H, state, exec, atol, rtol)
     isempty(P_next) && return nothing
 
-    # Track P_next × (d-th roots of unity) through the u-homotopy.
     F₀, G₀, d = u_homotopy_systems(W, F, X, h, vars, u, state.ℓ)
     γ = random_gamma(state.rng)
     roots = ComplexF64[cis(2π * k / d) for k in 0:(d - 1)]
@@ -233,8 +217,7 @@ path_worker(w::UWork)::EndgameTracker =
 (w::UWork)(eg::EndgameTracker, i::Int)::Vector{ComplexF64} =
     track_u_root(eg, w.starts[i])
 
-# Track one (point, root-of-unity) start through the u-homotopy. Returns the
-# endpoint when it is a valid isolated intersection point, else an empty vector.
+# An empty vector means the endpoint is not a valid isolated intersection point.
 function track_u_root(
         eg::EndgameTracker, q0::Vector{ComplexF64},
     )::Vector{ComplexF64}
@@ -264,8 +247,7 @@ function u_start_point(
     return q0
 end
 
-# Deform the start equation into `h`, moving from W's type-1 subspace to X's
-# type-2. Returns the two sliced ambient endpoint systems and the degree `d`.
+# Moves from W's type-1 subspace to X's type-2.
 function u_homotopy_systems(
         W::WitnessPoints, F::System, X::WitnessPoints, h, vars, u, ℓ,
     )

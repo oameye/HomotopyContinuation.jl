@@ -1,5 +1,3 @@
-## GroupActions and SymmetricGroup: composed symmetry-group actions for dedup.
-#
 # Cold path over user closures: no FSVec, no EnumX. The recursion in
 # apply_action_tuple passes only the REMAINING actions (Base.tail) to each produced
 # image; re-applying the full tuple would recurse forever.
@@ -84,8 +82,6 @@ as_group_actions(actions) =
 # The empty `GroupActions()` is the absence of group actions.
 has_actions(::GroupActions{Tuple{}})::Bool = false
 has_actions(::Any)::Bool = true
-
-# Implemented group actions
 
 """
     SymmetricGroup(n)

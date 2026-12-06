@@ -26,13 +26,7 @@ function update_progress!(
     return nothing
 end
 
-"""
-    generation_stop(MS, results)
-
-Why the run stops before drawing another loop generation, or
-`MonodromyCode.IN_PROGRESS` to continue. The checks run in one order on every
-executor: callback, conclusive trace, target count, heuristic, single loop.
-"""
+# The checks run in one order on every executor.
 function generation_stop(
         MS::MonodromySolver, results::Vector{PathResult},
     )::MonodromyCode.T
@@ -49,8 +43,6 @@ function generation_stop(
     return MonodromyCode.IN_PROGRESS
 end
 
-# Whether a job around loop `loop_id` sums trace columns: only on the newest loop
-# of a subspace run.
 collects_trace(::MonodromySolver{Vector{ComplexF64}}, ::Int)::Bool = false
 collects_trace(MS::MonodromySolver{LinearSubspace{ComplexF64}}, loop_id::Int)::Bool =
     MS.options.trace_test && nloops(MS) == loop_id
@@ -61,14 +53,8 @@ monodromy_job(
     id, loop_id, loop(MS, loop_id), results[id], collects_trace(MS, loop_id),
 )
 
-"""
-    admit!(MS, ws, results, jobs, r::MonodromyJobResult, rng)
-
-File one tracked loop: fold its trace columns, deduplicate and store its
-endpoint, record the permutation, and queue the new solution on its loop and on
-the loops `reuse_loops` selects. `ws` is an idle worker state that validates a
-new endpoint. Every executor admits in job order.
-"""
+# `ws` is an idle worker state that validates a new endpoint. Every executor
+# admits in job order.
 function admit!(
         MS::MonodromySolver{P}, ws::MonodromyWorkerState{P}, results::Vector{PathResult},
         jobs::Vector{MonodromyJob{P}}, r::MonodromyJobResult,
@@ -150,13 +136,6 @@ function (::LoopWork)(
     return MonodromyJobResult(job.id, job.loop_id, res, sink.columns)
 end
 
-"""
-    LoopAdmission
-
-The `admit` of a monodromy generation's [`map_queue!`](@ref): it runs
-[`admit!`](@ref) on each tracked loop in job order and stops the generation at
-the target count or the timeout, recording which in `code`.
-"""
 mutable struct LoopAdmission{P, S <: MonodromySolver{P}, PR}
     const MS::S
     const results::Vector{PathResult}
@@ -186,14 +165,8 @@ function (a::LoopAdmission{P})(
     return a.code != MonodromyCode.IN_PROGRESS
 end
 
-"""
-    with_loop_trackers(f, exec, work::LoopWork)
-
-Run `f(trackers)` on what tracks the loops of one monodromy run: the executor
-itself for `Serial` and `Threaded`, which track on the solver's pool. The
-Distributed extension builds one pool per process from `work` for the run
-instead, so that no generation rebuilds a worker state.
-"""
+# The Distributed extension builds one pool per process from `work` for the run,
+# so that no generation rebuilds a worker state.
 with_loop_trackers(f::F, exec::Union{Serial, Threaded}, ::LoopWork) where {F} = f(exec)
 
 # The Distributed extension adds the method for its executor.
@@ -202,15 +175,8 @@ function with_loop_trackers(f, exec::DistributedExecutor, work)
     return distributed_ext_missing()
 end
 
-"""
-    run_generations!(trackers, MS, results, seed, progress)
-
-The monodromy loop: draw a loop generation, queue every known solution on it,
-and run the growing queue through [`map_queue!`](@ref) until
-[`generation_stop`](@ref) ends the run. Results are admitted in job order on one
-random stream, so the draws, the filing order and the stop do not depend on the
-executor.
-"""
+# Results are admitted in job order on one random stream, so the draws, the
+# filing order and the stop do not depend on the executor.
 function run_generations!(
         trackers::T, MS::MonodromySolver{P}, results::Vector{PathResult}, seed::UInt32,
         # `NoProgress()` when quiet; `update_progress!` dispatches, so specializing
@@ -242,12 +208,8 @@ function run_generations!(
     return retcode
 end
 
-################
-## Entrypoint ##
-################
-
-# One run of `alg` from `X` at `p`. `seed` is passed apart from `alg` because a
-# stage that nests `alg` draws a fresh seed for every run.
+# `seed` is passed apart from `alg` because a stage that nests `alg` draws a
+# fresh seed for every run.
 function monodromy_solve!(
         MS::MonodromySolver{P},
         X::AbstractVector{<:AbstractVector},
@@ -497,5 +459,3 @@ function monodromy_subspace(
         monodromy_solve!(MS, S, cp, alg, algorithm_seed(alg), exec)
     end
 end
-
-## ── verify_solution_completeness ─────────────────────────────────────────────

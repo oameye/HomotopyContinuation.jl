@@ -1,37 +1,10 @@
-## Algorithm structs: what to compute and how, one per route family.
-#
 # Two rules split the option surface. The executor carries where the work runs
 # (`ntasks`, `pids`, `tasks_per_process`, `batch_size`) and nothing else. The
 # algorithm carries everything else, reporting included, so `solve` takes no
 # keyword arguments and no keyword list is re-declared per route.
 
-"""
-    AbstractAlgorithm
-
-Supertype of the algorithms [`solve`](@ref) dispatches on, and of
-[`TraceTest`](@ref), which [`verify_solution_completeness`](@ref) runs. Every subtype accepts
-the keywords `tracker_options`, `seed` and `show_progress` alongside its own, and
-every subtype except [`Monodromy`](@ref), which fixes its endgame, accepts
-`endgame_options`. They are stored as its [`CommonOptions`](@ref).
-"""
 abstract type AbstractAlgorithm end
 
-"""
-    CommonOptions(tracker_options, endgame_options, seed, show_progress)
-
-The settings every algorithm carries, each set through the keyword of the same
-name on the algorithm's constructor:
-
-* `tracker_options = TrackerOptions()`: the [`TrackerOptions`](@ref) of every
-  path the algorithm tracks.
-* `endgame_options = EndgameOptions()`: the [`EndgameOptions`](@ref) of every
-  path the algorithm tracks. An algorithm with a different default states it.
-* `seed = rand(RandomDevice(), UInt32)`: the `UInt32` every random choice of the
-  algorithm descends from, so the same seed reproduces the same run regardless of
-  the state of the global random number generator.
-* `show_progress = true`: whether to draw a progress bar. An algorithm with a
-  different default states it.
-"""
 struct CommonOptions
     tracker_options::TrackerOptions
     endgame_options::EndgameOptions
@@ -39,12 +12,6 @@ struct CommonOptions
     show_progress::Bool
 end
 
-"""
-    EquationInput
-
-Equations a route accepts in place of a [`System`](@ref): a vector of
-polynomials or of [`Expression`](@ref)s, or a single one.
-"""
 const EquationInput = Union{
     AbstractVector{<:MP.AbstractPolynomialLike}, MP.AbstractPolynomialLike,
     AbstractVector{Expression}, Expression,
@@ -86,14 +53,8 @@ with_seed(o::CommonOptions, seed::UInt32)::CommonOptions =
 without_progress(o::CommonOptions)::CommonOptions =
     CommonOptions(o.tracker_options, o.endgame_options, o.seed, false)
 
-# ── Early stop ──────────────────────────────────────────────────────────────
-
-"""
-    EarlyStop
-
-A callback deciding whether to stop a solve once a path has succeeded. Wrapped so
-the algorithm carrying it stays a single concrete type whatever the callback is.
-"""
+# Wrapped so the algorithm carrying the callback stays a single concrete type
+# whatever the callback is.
 const EarlyStop = FunctionWrapper{Bool, Tuple{PathResult}}
 
 never_stop(::PathResult)::Bool = false
@@ -101,21 +62,11 @@ never_stop(::PathResult)::Bool = false
 to_early_stop(f::EarlyStop)::EarlyStop = f
 to_early_stop(f)::EarlyStop = EarlyStop(f)
 
-# `false` for every path, so a solve with no callback runs every start solution.
 const NEVER_STOP = EarlyStop(never_stop)
 
-"""
-    early_stop_callback(alg) -> EarlyStop
-
-The early-stop callback of a tracking algorithm, set by its `early_stop_callback`
-keyword. It is called with each successful [`PathResult`](@ref) and returns `true`
-to stop. Paths already running still finish, so which extra results appear is not
-reproducible under [`Threaded`](@ref) or [`DistributedExecutor`](@ref).
-Algorithms that track no paths of their own report a callback that stops nothing.
-"""
+# Paths already running still finish, so which extra results appear is not
+# reproducible under `Threaded` or `DistributedExecutor`.
 early_stop_callback(alg::AbstractAlgorithm)::EarlyStop = NEVER_STOP
-
-# ── Excess-solution tolerance ───────────────────────────────────────────────
 
 """
     excess_residual_tol(alg) -> Float64
@@ -139,8 +90,6 @@ function checked_excess_residual_tol(tol::Real)::Float64
     return tol
 end
 
-# ── Continuation: the homotopy is already determined by the arguments ────────
-
 """
     Continuation(; coords, early_stop_callback, options...)
 
@@ -154,9 +103,9 @@ and [`Polyhedral`](@ref).
 * `coords = SubspaceCoords.AUTO`: the [`SubspaceCoords`](@ref) to track subspace
   endpoints in; `AUTO` picks intrinsic when `dim(L_start) <= codim(L_start)`. A
   route without a subspace throws an `ArgumentError` for any other value.
-* `early_stop_callback`: see [`early_stop_callback`](@ref). Stops nothing by
+* `early_stop_callback`: see `early_stop_callback`. Stops nothing by
   default.
-* `options...`: the [`CommonOptions`](@ref) keywords.
+* `options...`: the `CommonOptions` keywords.
 """
 struct Continuation <: AbstractAlgorithm
     common::CommonOptions
@@ -194,8 +143,6 @@ function check_no_subspace_coords(coords::SubspaceCoords.T, route::String)::Noth
     return nothing
 end
 
-# ── Sweep: one homotopy retargeted over many targets ────────────────────────
-
 """
     Sweep(; transform_result, transform_parameters, coords, options...)
 
@@ -210,7 +157,7 @@ single homotopy per target, and return one entry per target.
   indices or other metadata.
 * `coords = SubspaceCoords.AUTO`: as for [`Continuation`](@ref); a parameter
   sweep throws an `ArgumentError` for any other value.
-* `options...`: the [`CommonOptions`](@ref) keywords.
+* `options...`: the `CommonOptions` keywords.
 
 The transforms exist so a long sweep need not retain every [`Result`](@ref).
 

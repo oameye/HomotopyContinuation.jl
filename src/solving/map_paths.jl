@@ -2,37 +2,17 @@
 ## runs. Every executor runs the same claim loops, and the Distributed extension
 ## ships batches to them on other processes.
 
-"""
-    PathWork{R}
-
-A work unit of [`map_paths`](@ref) and [`map_queue!`](@ref): `path_worker(work)`
-makes the worker state one task runs on, and `work(state, i)` returns an `R` for
-index `i` of `map_paths`, or `work(state, job)` for a job of `map_queue!`. A unit whose
-workers share mutable data says so by returning `false` from
-`builds_independent_workers(work)`, and is run on one task.
-"""
 abstract type PathWork{R} end
 
-"""
-    path_worker(work::PathWork)
-
-A fresh worker state for `work`, sharing nothing mutable with any other worker
-unless `builds_independent_workers(work)` is `false`.
-"""
+# A worker state shares nothing mutable with any other worker. A unit whose
+# workers do share mutable data returns `false` from `builds_independent_workers`
+# and is run on one task.
 function path_worker end
 
 builds_independent_workers(::PathWork)::Bool = true
 
-"""
-    WorkerPool{S}
-
-The worker states of one process. Task `t` of a [`map_paths`](@ref) call borrows
-`states[t]` for that call. States are built from the work unit when a call first
-needs that many tasks and kept for later calls.
-
-A state is a set of tracking buffers with one user at a time: every use of
-`states` holds `lock`, so concurrent calls on one pool run one after the other.
-"""
+# A state is a set of tracking buffers with one user at a time: every use of
+# `states` holds `lock`, so concurrent calls on one pool run one after the other.
 struct WorkerPool{S}
     states::Vector{S}
     lock::ReentrantLock
@@ -98,26 +78,13 @@ function wait_tasks(tasks::Vector{Task})::Nothing
     return nothing
 end
 
-# ── Reports and stops ───────────────────────────────────────────────────────
-#
 # `report(i, r)` sees each admitted result once, never concurrently. `stop(r)` is
 # a pure predicate on one result.
 
-"""
-    NoReport()
-
-The report of a quiet [`map_paths`](@ref) call: it does nothing and takes no lock.
-"""
 struct NoReport end
 
 (::NoReport)(::Int, _)::Nothing = nothing
 
-"""
-    PathReport(progress)
-
-Advances `progress` by one tracked path per reported [`PathResult`](@ref) and
-shows the running solution counts.
-"""
 mutable struct PathReport{P}
     const progress::P
     const stats::ProgressStats
@@ -132,11 +99,6 @@ function (r::PathReport)(::Int, pr::PathResult)::Nothing
     return nothing
 end
 
-"""
-    StepReport(progress)
-
-Advances `progress` by one item per reported result.
-"""
 struct StepReport{P}
     progress::P
 end
@@ -197,11 +159,6 @@ function record_failure!(ledger::PathLedger, k::Int)::Nothing
     return nothing
 end
 
-"""
-    NoStop()
-
-The stop of a [`map_paths`](@ref) call that runs every index.
-"""
 struct NoStop end
 
 (::NoStop)(_)::Bool = false
@@ -210,25 +167,9 @@ stops_after(::NoStop, _)::Bool = false
 stops_after(::NoStop, ::PathResult)::Bool = false
 stops_after(stop::S, r::PathResult) where {S} = is_success(r) && stop(r)::Bool
 
-# ── The loop ────────────────────────────────────────────────────────────────
-
-"""
-    map_paths(exec, pool::WorkerPool, work, idxs::UnitRange{Int}, report, stop)
-    map_paths(ntasks::Int, pool::WorkerPool, work, idxs::UnitRange{Int}, report, stop)
-
-Run `work(state, i)` for every `i` in `idxs` and return the results in index
-order, a `Vector{R}` for a `work::PathWork{R}`. `state` is a worker state of `pool`, one per
-task. `report(i, r)` sees each admitted result once, never concurrently.
-
-A run stops early at the smallest position `k` whose result `r` satisfies
-`is_success(r) && stop(r)`: the results are those of `idxs[1:k]`, and every one of
-them is computed. Indices are claimed in increasing order, so this prefix is the
-same for every executor and task count.
-
-`Serial()` and `Threaded(1)` run the loop inline. Otherwise the task count is
-`min(ntasks, length(idxs))`, and one when `work` cannot hand out independent
-states.
-"""
+# A run stops at the smallest position `k` whose result stops, and every result
+# of `idxs[1:k]` is computed. Indices are claimed in increasing order, so this
+# prefix is the same for every executor and task count.
 map_paths(::Serial, pool::WorkerPool, work::W, idxs::UnitRange{Int}, report::P, stop::S) where {W, P, S} =
     map_paths(1, pool, work, idxs, report, stop)
 map_paths(exec::Threaded, pool::WorkerPool, work::W, idxs::UnitRange{Int}, report::P, stop::S) where {W, P, S} =
@@ -311,25 +252,11 @@ function claim_paths!(
     return nothing
 end
 
-# ── The growing queue ───────────────────────────────────────────────────────
-
-"""
-    map_queue!(exec, pool::WorkerPool, work, jobs::Vector, admit)
-    map_queue!(ntasks::Int, pool::WorkerPool, work, jobs::Vector, admit)
-
-Run `work(state, jobs[k])` for `k = 1, 2, …` while `jobs` grows. `admit(state, k, r)`
-sees the result `r` of position `k` once every position below it is admitted,
-never concurrently, with `state` the worker state of the task delivering it. It
-may `push!` new jobs onto `jobs`, and returning `true` stops the run at `k`.
-
-Positions are claimed in increasing order, and a task waits rather than stop
-while an admission below the end of `jobs` may still append to it. So the job
-sequence, every admission and the stop position are the same for every executor
-and task count; a result above the stop is computed at most and never admitted.
-
-`Serial()` and `Threaded(1)` run the loop inline, as does a `work` that cannot hand
-out independent states.
-"""
+# `admit(state, k, r)` sees position `k` once every position below it is
+# admitted, never concurrently, and may `push!` new jobs. Positions are claimed in
+# increasing order, and a task waits rather than stop while an admission below the
+# end of `jobs` may still append to it. So the job sequence, every admission and
+# the stop position are the same for every executor and task count.
 map_queue!(::Serial, pool::WorkerPool, work::W, jobs::Vector{J}, admit::A) where {W, J, A} =
     map_queue!(1, pool, work, jobs, admit)
 map_queue!(exec::Threaded, pool::WorkerPool, work::W, jobs::Vector{J}, admit::A) where {W, J, A} =

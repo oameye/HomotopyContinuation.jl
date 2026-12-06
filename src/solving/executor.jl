@@ -1,11 +1,3 @@
-## Executor types — control how paths are distributed across threads/workers.
-
-"""
-    AbstractExecutor
-
-Abstract supertype for path-tracking execution strategies.
-Subtypes dispatch `CommonSolve.solve!` to different implementations.
-"""
 abstract type AbstractExecutor end
 
 """
