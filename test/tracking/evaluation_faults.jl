@@ -168,6 +168,61 @@ function taylor!(u, ::Val{K}, ::EscalationDDNaNOnce, tx, t) where {K}
     return nothing
 end
 
+# Tracks x₁(t) = 1 + 0.01t + 1e-10/t, x₂(t) = 1 + √t. Near t = 0.05 the path looks
+# finite and latches `best_singular` on its first t = 0 check (r = 0, J = I); later
+# it diverges along the 1/t pole and hits `give_up!`, where the rejected salvage check
+# evaluates J(x, 0) = I (κ = 1) while the tracker Jacobian at (x, t) has κ >> 1.
+mutable struct RejectedSalvageThenAtInfinity <: AbstractHomotopy
+    endpoint_evals::Int
+end
+Base.size(::RejectedSalvageThenAtInfinity) = (2, 2)
+function evaluate!(u, ::RejectedSalvageThenAtInfinity, x, t)
+    if iszero(t)
+        u[1] = complex(1.0)
+        u[2] = zero(ComplexF64)
+    else
+        u[1] = t * (x[1] - 1 - 0.01 * t) - 1.0e-10
+        u[2] = (x[2] - 1)^2 - t
+    end
+    return nothing
+end
+function evaluate_and_jacobian!(u, U, H::RejectedSalvageThenAtInfinity, x, t)
+    if iszero(t)
+        H.endpoint_evals += 1
+        u[1] = H.endpoint_evals == 1 ? zero(ComplexF64) : complex(1.0)
+        u[2] = zero(ComplexF64)
+        U[1, 1] = 1.0
+        U[1, 2] = 0.0
+        U[2, 1] = 0.0
+        U[2, 2] = 1.0
+    else
+        u[1] = t * (x[1] - 1 - 0.01 * t) - 1.0e-10
+        u[2] = (x[2] - 1)^2 - t
+        U[1, 1] = t
+        U[1, 2] = 0.0
+        U[2, 1] = 0.0
+        U[2, 2] = 2 * (x[2] - 1)
+    end
+    return nothing
+end
+function taylor!(u, ::Val{K}, ::RejectedSalvageThenAtInfinity, tx, t) where {K}
+    if K == 1
+        u[1] = (tx[1] - 1 - 0.01 * t) - 0.01 * t
+        u[2] = -1
+    else
+        c1 = t * tx[1][K] + tx[1][K - 1]
+        if K == 2
+            c1 -= 0.01
+        end
+        u[1] = c1
+        u[2] = sum(
+            (i == 0 ? tx[2][0] - 1 : tx[2][i]) * (K - i == 0 ? tx[2][0] - 1 : tx[2][K - i])
+                for i in 0:K
+        )
+    end
+    return nothing
+end
+
 track_cube(H, tracker_options = TrackerOptions()) = only(
     path_results(
         solve(
@@ -231,5 +286,21 @@ track_cube(H, tracker_options = TrackerOptions()) = only(
         )
         @test is_success(path)
         @test H.dd_calls == 0
+    end
+
+    @testset "rejected singular salvage at give-up does not clobber the at-infinity check" begin
+        H = RejectedSalvageThenAtInfinity(0)
+        eg = EndgameTracker(
+            H;
+            options = EndgameOptions(;
+                max_endgame_steps = 55,
+                max_coord_growth = 1.0e12,
+                min_cond_growth = 2.0,
+            ),
+        )
+        path = track(eg, [1.01 + 1.0e-10, 2.0])
+        @test H.endpoint_evals == 3
+        @test is_at_infinity(path)
+        @test condition_jacobian(path) > 1.0e6
     end
 end

@@ -281,6 +281,32 @@ include("../helpers/test_systems.jl")
         @test all(p -> winding_number(p) == 6, paths)
     end
 
+    @testset "a zero or underflowing endpoint Jacobian is singular with infinite condition" begin
+        @var x y t
+        H_sq = Homotopy(
+            [(x - 1)^2 + (t + 1.0e-200) * (x - 1), (y - 1)^2 + (t + 1.0e-200) * (y - 1)],
+            t,
+        )
+        H_tall = Homotopy(
+            [
+                (x - 1)^2 + (t + 1.0e-200) * (x - 1),
+                (y - 1)^2 + (t + 1.0e-200) * (y - 1),
+                (x - 1) * (y - 1),
+            ],
+            t,
+        )
+        for H in (H_sq, H_tall)
+            path = track(
+                EndgameTracker(H; options = EndgameOptions(; only_nonsingular = true)),
+                [1.0, 1.0],
+            )
+            @test is_success(path)
+            @test is_singular(path)
+            @test !isnan(condition_jacobian(path))
+            @test isinf(condition_jacobian(path))
+        end
+    end
+
     @testset "cyclic 7 has 924 solutions" begin
         polys, vars, _ = cyclic_system(7)
         F = System(polys; variables = vars)

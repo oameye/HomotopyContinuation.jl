@@ -90,6 +90,7 @@ function accept_singular_from_workspace!(eg::EndgameTracker, strict::Bool)::Bool
     κ_0 = scaled_cond(ws, state.col_scaling)
     J0_norm = inf_norm_matrix(ws.A, unit_weight)
     κ_end = nanmax(κ_0, inv(J0_norm))
+    isnan(κ_end) && return false
 
     if strict
         κ_sample = state.sample_conds[min(state.singular_steps + 1, 3)]
@@ -134,11 +135,13 @@ function give_up!(eg::EndgameTracker, failure_code::EndgameCode.T)::Nothing
     state = eg.state
     opts = eg.options
     ts = eg.tracker.state
+    ws_clobbered = false
 
     if state.in_singular_endgame && state.singular_steps >= 2
         clamp_singular_solution!(eg)
-        if try_accept_singular!(eg, false)
-            return nothing
+        if state.accuracy < opts.singular_max_accuracy
+            try_accept_singular!(eg, false) && return nothing
+            ws_clobbered = true
         end
     end
 
@@ -147,14 +150,23 @@ function give_up!(eg::EndgameTracker, failure_code::EndgameCode.T)::Nothing
         copyto!(state.solution, state.best_singular)
         state.accuracy = state.best_singular_accuracy
         state.winding_number = state.best_singular_winding
-        if try_accept_singular!(eg, false)
-            return nothing
-        end
+        try_accept_singular!(eg, false) && return nothing
         state.winding_number = prev_winding
+        ws_clobbered = true
     end
 
-    if check_at_infinity_at_giveup!(eg)
-        return nothing
+    # A standing at-infinity candidate is what stopped a path out of steps; without this the
+    # same divergent path is at-infinity on one seed and out-of-steps on another.
+    if opts.at_infinity_check && eg.val.samples >= 2
+        if ws_clobbered
+            ws = ts.jacobian.workspace
+            evaluate_and_jacobian!(
+                eg.tracker.corrector.r, ws.A, eg.tracker.homotopy,
+                ts.x, ts.segment.t,
+            )
+            updated!(ws)
+        end
+        check_at_infinity!(eg, true) && return nothing
     end
 
     copyto!(state.solution, ts.x)

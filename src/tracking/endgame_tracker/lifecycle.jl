@@ -86,13 +86,13 @@ function tracking_stopped!(eg::EndgameTracker)::Nothing
         return nothing
     end
 
-    state.accuracy = ts.accuracy
-
-    if state.accuracy > 1.0e-14
-        state.accuracy = refine_current_solution!(
+    regular_accuracy = ts.accuracy
+    if regular_accuracy > 1.0e-14
+        regular_accuracy = refine_current_solution!(
             eg.tracker, 1.0e-14, opts.refine_steps,
         )
     end
+    state.accuracy = regular_accuracy
 
     copyto!(state.solution, ts.x)
 
@@ -111,11 +111,13 @@ function tracking_stopped!(eg::EndgameTracker)::Nothing
     # The tracker's Jacobian is at its last t > 0; classification needs it at t = 0.
     res = verify_endpoint_residual!(eg)
     if !isfinite(state.accuracy) || !isfinite(res)
+        state.accuracy = regular_accuracy
         state.singular = false
         state.winding_number = 0
         state.code = EndgameCode.TERMINATED_ACCURACY_LIMIT
         return nothing
     elseif res > opts.max_residual
+        state.accuracy = regular_accuracy
         state.singular = false
         state.winding_number = 0
         state.code = opts.at_infinity_check ? EndgameCode.AT_INFINITY :
@@ -124,6 +126,13 @@ function tracking_stopped!(eg::EndgameTracker)::Nothing
     end
 
     state.cond = scaled_cond(ts.jacobian.workspace, state.col_scaling)
+    if isnan(state.cond)
+        state.accuracy = regular_accuracy
+        state.singular = false
+        state.winding_number = 0
+        state.code = EndgameCode.TERMINATED_ACCURACY_LIMIT
+        return nothing
+    end
     if state.cond > opts.singular_cond || state.accuracy > opts.singular_accuracy
         state.singular = true
     end
