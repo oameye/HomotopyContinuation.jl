@@ -34,9 +34,8 @@ function certified_diagnostics(
         d::MonodromyCertifiedSolutions, x::Vector{ComplexF64}, cache::CertificationCache,
     )
     step = newton(
-        cache.system, x, d.parameters;
+        cache.newton_cache, x, d.parameters;
         atol = 0.0, rtol = 0.0, max_iters = 1,
-        cache = cache.newton_cache,
     )
     return (
         solution = x,

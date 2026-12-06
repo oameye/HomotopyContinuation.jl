@@ -76,7 +76,7 @@ end
     NewtonCache(F)
 
 Pre-allocate the evaluator of `F`, the scratch buffers and the matrix workspace used
-by [`newton`](@ref). Pass the same cache to repeated `newton` calls on `F` to avoid
+by [`newton`](@ref). Call `newton(cache, x₀, p)` for repeated solves of `F` without
 re-allocating; a cache belongs to one task at a time.
 Square and overdetermined systems (`m ≥ n`) use the LU-based `MatrixWorkspace`;
 underdetermined systems (`m < n`) store the Jacobian in `J_wide` and solve each
@@ -137,11 +137,13 @@ end
 
 """
     newton(F, x₀::AbstractVector, p = ComplexF64[]; options...) -> NewtonResult
+    newton(cache::NewtonCache, x₀::AbstractVector, p = ComplexF64[]; options...)
 
 Run Newton's method on the system `F` with parameter values `p` starting from
 `x₀`. `F` is a [`System`](@ref), a [`CompositionSystem`](@ref) or a
 [`FixedParameterSystem`](@ref); `p` has `nparameters(F)` entries and is left
-empty for a parameter-free system, as in [`evaluate`](@ref). For an
+empty for a parameter-free system, as in [`evaluate`](@ref). The second form runs
+on the system `cache` was built from and allocates no workspace. For an
 overdetermined `F` (m > n) the Newton step solves the linear least-squares
 problem, so the method converges to a common zero when one exists. For an
 underdetermined `F` (m < n) each step solves the rank-revealing least-squares
@@ -161,10 +163,12 @@ computed at.
 - `min_contraction_iters::Int = typemax(Int)`: accept anyway after this many iterations.
 - `max_abs_norm_first_update::Float64 = Inf`: reject `x₀` if `‖Δx₁‖ > this`.
 - `max_rel_norm_first_update::Float64 = max_abs_norm_first_update`: reject `x₀` if `‖Δx₁‖ > this · ‖x₀‖`.
-- `cache::NewtonCache = NewtonCache(F)`: pre-allocated workspace for repeated calls.
 """
+newton(F::CloneableSystem, x₀::AbstractVector, p::AbstractVector = ComplexF64[]; options...)::NewtonResult =
+    newton(NewtonCache(F), x₀, p; options...)
+
 function newton(
-        F::CloneableSystem, x₀::AbstractVector,
+        cache::NewtonCache, x₀::AbstractVector,
         p::AbstractVector = ComplexF64[];
         atol::Float64 = 1.0e-8,
         rtol::Float64 = atol,
@@ -174,13 +178,12 @@ function newton(
         min_contraction_iters::Int = typemax(Int),
         max_abs_norm_first_update::Float64 = Inf,
         max_rel_norm_first_update::Float64 = max_abs_norm_first_update,
-        cache::NewtonCache = NewtonCache(F),
     )::NewtonResult
-    _, n = size(F)
+    _, n = size(cache.evaluator)
     length(x₀) == n || throw(
         DimensionMismatch("x₀ has length $(length(x₀)), expected $n"),
     )
-    np = nparameters(F)
+    np = nparameters(cache.evaluator)
     params = if isempty(p)
         np == 0 || throw(ArgumentError("system has $np parameters, pass `p`"))
         FSVec{ComplexF64}(ComplexF64[])
