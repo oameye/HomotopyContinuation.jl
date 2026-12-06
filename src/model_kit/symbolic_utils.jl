@@ -574,10 +574,28 @@ function to_number(e::Expression)::ComplexF64
     return v.val
 end
 
-# `Expression <: Number`, so `convert(Number, e)` must stay the identity `Base.convert`
-# guarantees; only a target `e` does not satisfy asks for the numeric value.
-Base.convert(::Type{T}, e::Expression) where {T <: Number} =
-    e isa T ? e : convert(T, to_number(e))
+# A broad `convert(::Type{T}, ::Expression) where T <: Number` invalidates
+# `Base.convert(::Type{T}, ::Number)`, so conversions go through concrete constructors.
+Base.Float64(e::Expression) = Float64(to_number(e))
+Base.Float32(e::Expression) = Float32(to_number(e))
+Base.Float16(e::Expression) = Float16(to_number(e))
+Base.BigFloat(e::Expression) = BigFloat(to_number(e))
+Base.Int8(e::Expression) = Int8(to_number(e))
+Base.Int16(e::Expression) = Int16(to_number(e))
+Base.Int32(e::Expression) = Int32(to_number(e))
+Base.Int64(e::Expression) = Int64(to_number(e))
+Base.Int128(e::Expression) = Int128(to_number(e))
+Base.UInt8(e::Expression) = UInt8(to_number(e))
+Base.UInt16(e::Expression) = UInt16(to_number(e))
+Base.UInt32(e::Expression) = UInt32(to_number(e))
+Base.UInt64(e::Expression) = UInt64(to_number(e))
+Base.UInt128(e::Expression) = UInt128(to_number(e))
+Base.BigInt(e::Expression) = BigInt(to_number(e))
+Base.Integer(e::Expression) = Int64(e)
+Base.Signed(e::Expression) = Int64(e)
+Base.Unsigned(e::Expression) = UInt64(e)
+Base.Complex{T}(e::Expression) where {T <: Real} = Complex{T}(to_number(e))
+Base.Complex(e::Expression) = to_number(e)
 
 """
     evaluate(f, subs...)
