@@ -5,20 +5,10 @@ const DEFAULT_REAL_TOL = 1.0e-6
 const DEFAULT_CLUSTER_ATOL = 1.0e-14
 const DEFAULT_CLUSTER_RTOL = 1.0e-8
 
-"""
-    LazyRef{T}
-
-Single-slot cache for a value built on first use. `is_installed` reports whether
-the slot holds a value, `install!` fills it, `Base.getindex` reads it.
-
-Mutable because the slot is written after construction; the `@atomic` field is
-what makes concurrent use safe. `T` may span several pointers, and the whole
-slot is stored and loaded as one atomic unit, so a reader observes either an
-empty slot or a complete value. `Base.RefValue{T}` cannot give that: for a
-multi-field `T` its store writes one slot at a time while `isassigned` and its
-load's null check both inspect only the first, so a reader can observe a value
-whose remaining slots are still null.
-"""
+# The whole slot is stored and loaded as one atomic unit, so a reader sees an empty
+# slot or a complete value. `Base.RefValue{T}` cannot give that for a multi-field
+# `T`: its store writes one pointer at a time while `isassigned` and the null check
+# of its load inspect only the first.
 mutable struct LazyRef{T}
     @atomic value::T
     LazyRef{T}() where {T} = new{T}()
