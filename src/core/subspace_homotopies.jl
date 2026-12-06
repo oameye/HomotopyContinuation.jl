@@ -113,7 +113,7 @@ end
 
 """
     IntrinsicSubspaceHomotopy(F::System, V::LinearSubspace, W::LinearSubspace;
-                              gamma = cis(2π * rand()))
+                              gamma)
 
 The homotopy ``H(v, t) = F(A(t)v + a(t))`` in intrinsic coordinates `v` that
 moves the subspace `V` (at `t = 1`) to `W` (at `t = 0`). At ``t = 1``,
@@ -124,7 +124,8 @@ interpolates linearly.
 `gamma`, any nonzero number, is the genericity constant of the γ-trick: the
 extrinsic equations of `V` are multiplied by `gamma / abs(gamma)` before the
 geodesic is formed, and again on every [`set_subspaces!`](@ref). `gamma = 1`
-disables it.
+disables it. The default is a fixed unit complex number, the same for every
+homotopy built without `gamma`.
 """
 mutable struct IntrinsicSubspaceHomotopy <: AbstractHomotopy
     const system::SystemEvaluator
@@ -172,7 +173,7 @@ function IntrinsicSubspaceHomotopy(
         system::SystemEvaluator,
         start::LinearSubspace,
         target::LinearSubspace;
-        gamma::Number = cis(2 * pi * rand()),
+        gamma::Number = DEFAULT_GAMMA,
     )
     g = normalize_gamma(gamma)
     start_c = apply_gamma(g, convert(LinearSubspace{ComplexF64}, start))
@@ -209,7 +210,7 @@ end
 
 function IntrinsicSubspaceHomotopy(
         F::System, start::LinearSubspace, target::LinearSubspace;
-        gamma::Number = cis(2 * pi * rand()),
+        gamma::Number = DEFAULT_GAMMA,
     )
     return IntrinsicSubspaceHomotopy(
         clone_system_evaluator(F), start, target; gamma = gamma,
@@ -220,7 +221,7 @@ Base.size(H::IntrinsicSubspaceHomotopy) = (size(H.system)[1], dim(H.start))
 
 """
     ExtrinsicSubspaceHomotopy(F::System, V::LinearSubspace, W::LinearSubspace;
-                              gamma = cis(2π * rand()))
+                              gamma)
 
 The homotopy ``H(x, t) = [F(x); A(t)x - a(t)]`` in the ambient coordinates `x`
 that moves the subspace `V` (at `t = 1`) to `W` (at `t = 0`). At ``t = 1``,
@@ -261,7 +262,7 @@ function ExtrinsicSubspaceHomotopy(
         system::SystemEvaluator,
         start::LinearSubspace,
         target::LinearSubspace;
-        gamma::Number = cis(2 * pi * rand()),
+        gamma::Number = DEFAULT_GAMMA,
     )
     g = normalize_gamma(gamma)
     start_c = apply_gamma(g, convert(LinearSubspace{ComplexF64}, start))
@@ -296,7 +297,7 @@ end
 
 function ExtrinsicSubspaceHomotopy(
         F::System, start::LinearSubspace, target::LinearSubspace;
-        gamma::Number = cis(2 * pi * rand()),
+        gamma::Number = DEFAULT_GAMMA,
     )
     return ExtrinsicSubspaceHomotopy(
         clone_system_evaluator(F), start, target; gamma = gamma,
