@@ -23,21 +23,21 @@ function certify_candidate(MS::CertifiedMonodromySolver, res::PathResult)
     return monodromy_certify_candidate(MS.certified_solutions, solution(res))
 end
 
-add!(MS::HeuristicMonodromySolver, res::PathResult, id::Int) =
-    add!(MS, res, id, NoCandidate())
-add!(MS::CertifiedMonodromySolver, res::PathResult, id::Int) =
-    add!(MS, res, id, certify_candidate(MS, res))
+add_endpoint!(MS::HeuristicMonodromySolver, res::PathResult, id::Int) =
+    add_endpoint!(MS, res, id, NoCandidate())
+add_endpoint!(MS::CertifiedMonodromySolver, res::PathResult, id::Int) =
+    add_endpoint!(MS, res, id, certify_candidate(MS, res))
 
-function add!(
+function add_endpoint!(
         MS::HeuristicMonodromySolver, res::PathResult, id::Int, ::NoCandidate,
     )
     atol, rtol = dedup_tolerances(MS.options, res)
-    found, added = add!(MS.unique_points, solution(res), id; atol = atol, rtol = rtol)
+    found, added = add_point!(MS.unique_points, solution(res), id; atol = atol, rtol = rtol)
     return (found, added, res)
 end
 
 # Stores the midpoint of the certified interval, not the tracked endpoint.
-function add!(
+function add_endpoint!(
         MS::CertifiedMonodromySolver, res::PathResult, id::Int,
         candidate::AbstractCertifiedCandidate,
     )
@@ -59,7 +59,7 @@ function add!(
         res, monodromy_certified_endpoint(MS.certified_solutions, candidate),
     )
     atol, rtol = dedup_tolerances(MS.options, res)
-    add!(MS.unique_points, solution(accepted), id; atol = atol, rtol = rtol)
+    add_point!(MS.unique_points, solution(accepted), id; atol = atol, rtol = rtol)
     return (id, true, accepted)
 end
 
@@ -78,14 +78,14 @@ function add_tracked_result!(
     if !is_success(validated) || validated.singular
         return (0, false, res)
     end
-    return add!(MS, validated, id, NoCandidate())
+    return add_endpoint!(MS, validated, id, NoCandidate())
 end
 
 function add_tracked_result!(
         MS::CertifiedMonodromySolver, ::MonodromyWorkerState, res::PathResult, id::Int,
         candidate::AbstractCertifiedCandidate,
     )
-    return add!(MS, res, id, candidate)
+    return add_endpoint!(MS, res, id, candidate)
 end
 
 function check_start_solutions!(
@@ -97,7 +97,7 @@ function check_start_solutions!(
     for x in X
         res = track_start!(ws, ComplexF64.(x))
         check && !is_success(res) && continue
-        _, added, accepted = add!(MS, res, length(results) + 1)
+        _, added, accepted = add_endpoint!(MS, res, length(results) + 1)
         if added
             push!(results, accepted)
         end

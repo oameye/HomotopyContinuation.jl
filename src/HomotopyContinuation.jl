@@ -69,12 +69,12 @@ export solution, accuracy, residual, steps, accepted_steps, rejected_steps
 export winding_number, condition_jacobian, last_path_point
 export path_number, start_solution, valuation
 export TrackerOptions, EndgameOptions, Tracker, EndgameTracker, track, track!
-export iterator, path_info, PathInfo, PathStep, path_table
+export path_iterator, path_info, PathInfo, PathStep, path_table
 export ParameterHomotopy, Homotopy, expressions, equation_scales
 export nvariables, nparameters, variables, parameters, variable_groups
 export set_solution!, get_solution!
 export GroupActions, SymmetricGroup
-export UniquePoints, search_in_radius, add!, multiplicities, unique_points
+export UniquePoints, search_in_radius, add_point!, multiplicities, unique_points
 export satisfies_triangle_inequality, InfNorm, EuclideanNorm
 export LinearSubspace, ExtrinsicDescription, IntrinsicDescription
 export intrinsic, extrinsic, is_linear, dim, codim, ambient_dim, SubspaceCoords

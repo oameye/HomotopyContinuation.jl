@@ -36,7 +36,7 @@ using HomotopyContinuation:
     compile_exec_instructions
 
 import HomotopyContinuation: is_real, solution, solutions, real_solutions, nsolutions,
-    nreal, statistics, add!, ncertified
+    nreal, statistics, ncertified
 
 include("interval_arithmetic.jl")
 include("interval_arblib.jl")
@@ -54,7 +54,7 @@ export certify, Certification, IteratorCertification,
     is_certified, is_real, is_complex, is_positive, solution,
     solutions, real_solutions, nsolutions, nreal, statistics,
     ncandidates, ncertified, nuncertified, nduplicates,
-    add!, add_solutions!, AddSolutionCode, write_certificates,
+    add_solution!, add_solutions!, AddSolutionCode, write_certificates,
     nstart_solutions, ntracked, nleaves, max_leaf_size,
     oversized_leaves, unsplittable_leaves, nleaf_splits
 

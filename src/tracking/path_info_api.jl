@@ -1,6 +1,6 @@
 """
-    iterator(H::AbstractHomotopy, x₀, t₁ = 1.0, t₀ = 0.0;
-             tracker_options = TrackerOptions()) -> PathIterator
+    path_iterator(H::AbstractHomotopy, x₀, t₁ = 1.0, t₀ = 0.0;
+                  tracker_options = TrackerOptions()) -> PathIterator
 
 Iterate over the accepted steps of the path of `H` starting at `x₀` from `t₁` to
 `t₀`, yielding the tuple `(x, t)` in each iteration. `t` is a `Float64` when `t₁`
@@ -8,7 +8,7 @@ and `t₀` are both real and a `ComplexF64` otherwise. The first iteration yield
 the start point; iteration ends at the target or as soon as the path fails.
 `tracker_options` configures the predictor-corrector path tracker.
 """
-function iterator(
+function path_iterator(
         H::AbstractHomotopy, x₀::AbstractVector{<:Number},
         t₁::Real = 1.0, t₀::Real = 0.0;
         tracker_options::TrackerOptions = TrackerOptions(),
@@ -19,7 +19,7 @@ function iterator(
     )
 end
 
-function iterator(
+function path_iterator(
         H::AbstractHomotopy, x₀::AbstractVector{<:Number},
         t₁::Number, t₀::Number = 0.0;
         tracker_options::TrackerOptions = TrackerOptions(),

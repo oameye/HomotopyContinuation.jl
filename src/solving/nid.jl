@@ -178,7 +178,7 @@ function point_identity!(
         rtol::Float64,
     )::Int
     candidate = length(identity.master) + 1
-    id, is_new = add!(
+    id, is_new = add_point!(
         identity.unique_points, point, candidate;
         atol = atol, rtol = rtol,
     )
