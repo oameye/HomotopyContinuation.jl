@@ -68,13 +68,15 @@ include("../helpers/solution_sets.jl")
         end
         @test err isa ArgumentError
         @test occursin("found no processes to track on", err.msg)
+        @test_throws ArgumentError DistributedExecutor(; ntasks = 0)
+        @test_throws ArgumentError DistributedExecutor(; batch_size = 0)
     end
 
     pids = addprocs(2; exeflags = ["--project=$(Base.active_project())", "-t2"])
     remotecall_eval(Main, pids, :(using HomotopyContinuation))
 
     try
-        lockstep = DistributedExecutor([pids[1]]; tasks_per_process = 1)
+        lockstep = DistributedExecutor([pids[1]]; ntasks = 1)
 
         @testset "TotalDegree parity" begin
             alg = TotalDegree(; seed = UInt32(99), show_progress = false)
@@ -83,7 +85,7 @@ include("../helpers/solution_sets.jl")
             for exec in (
                     DistributedExecutor(),
                     DistributedExecutor(; batch_size = 1),
-                    DistributedExecutor(; tasks_per_process = 1),
+                    DistributedExecutor(; ntasks = 1),
                     lockstep,
                 )
                 @test same_path_semantics(serial, solve(F, alg, exec))

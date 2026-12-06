@@ -35,7 +35,7 @@ local_ntasks(exec::Threaded)::Int = exec.ntasks
 local_ntasks(::AbstractExecutor)::Int = Threads.nthreads()
 
 """
-    DistributedExecutor(pids = Int[]; tasks_per_process = 0, batch_size = 0)
+    DistributedExecutor(pids = Int[]; ntasks = typemax(Int), batch_size = typemax(Int))
 
 Execute path tracking across several Julia processes, each process internally
 threaded. Requires `Distributed`:
@@ -50,9 +50,9 @@ solve(F, TotalDegree(), DistributedExecutor())
 Every process must have `HomotopyContinuation` loaded, hence the
 `@everywhere`.
 
-Paths are handed out in batches through a channel, so a process that draws a
-run of expensive paths does not hold up the others. Each result is stored at its
-global path index, so the returned [`Result`](@ref) is identical to the one
+Work items are handed out in batches through a channel, so a process that draws
+a run of expensive items does not hold up the others. Each result is stored at
+its global index, so the returned [`Result`](@ref) is identical to the one
 [`Serial`](@ref) produces.
 
 `pids` are the processes to track on. Empty means `Distributed.workers()`,
@@ -62,34 +62,36 @@ Naming the driver in `pids` is allowed.
 
 ## Options
 
-* `tasks_per_process = 0`: tasks each process runs. `0` means that process's
-  `Threads.nthreads()`, which the driver cannot know in advance. Non-negative.
-* `batch_size = 0`: work items per message to a process, on every route: paths
-  for a solve, queries for [`membership`](@ref), loops for [`Monodromy`](@ref).
-  `0` picks a size from the item count, the process count and the task count;
-  monodromy generates its loops as solutions are found, so there the count is
-  unknown and `0` means 8. Non-negative.
+* `ntasks = typemax(Int)`: the most tasks each process runs, as for
+  [`Threaded`](@ref); each process runs `min(ntasks, Threads.nthreads())` with
+  its own thread count, which only that process knows. The default runs one task
+  per thread. At least `1`.
+* `batch_size = typemax(Int)`: the most work items per message to a process, on
+  every route: paths for a solve, queries for [`membership`](@ref), loops for
+  [`Monodromy`](@ref). A batch holds
+  `min(batch_size, max(cld(n, 8p), min(t, cld(n, p))))` items, for `n` items,
+  `p` processes and at most `t` tasks on a process: at least eight batches per
+  process, but never fewer items than a process has tasks. The default sets no
+  further bound. At least `1`.
 
 [`Monodromy`](@ref) is scheduled differently: the calling process keeps the job
-queue, the deduplication and the trace test, and keeps two batches per task in
-flight, which also bounds how many loops still run after a stopping criterion is
-met.
+queue, the deduplication and the trace test, and hands out the loops in rounds
+of four per task, each round in batches as above. A round is admitted in job
+order before the next is sent, which also bounds how many loops still run after
+a stopping criterion is met.
 """
 struct DistributedExecutor <: AbstractExecutor
     pids::Vector{Int}
-    tasks_per_process::Int
+    ntasks::Int
     batch_size::Int
     function DistributedExecutor(
             pids::AbstractVector{<:Integer} = Int[];
-            tasks_per_process::Int = 0,
-            batch_size::Int = 0,
+            ntasks::Int = typemax(Int),
+            batch_size::Int = typemax(Int),
         )
-        check_option(
-            tasks_per_process >= 0, :tasks_per_process, tasks_per_process,
-            "non-negative",
-        )
-        check_option(batch_size >= 0, :batch_size, batch_size, "non-negative")
-        return new(Vector{Int}(pids), tasks_per_process, batch_size)
+        check_option(ntasks >= 1, :ntasks, ntasks, "at least 1")
+        check_option(batch_size >= 1, :batch_size, batch_size, "at least 1")
+        return new(Vector{Int}(pids), ntasks, batch_size)
     end
 end
 
