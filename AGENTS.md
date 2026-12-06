@@ -77,7 +77,8 @@ Do not over-abstract, move code without value, trade readability for line count,
 - A new public feature is added to the shared workloads in `workloads/` (and `lib/HomotopyContinuationCertification/workloads.jl` for certification), so that first-use latency, inference, allocation and JET checks cover it without further work.
 - The static contracts live in `test/quality/`, one file per kind of check, outside the ordinary suite: `aqua`, `jet`, `explicit_imports`, `concrete_types`, `inference`, `allocations` and `instruction_count`, plus the StrictMode proof in `test/quality/strict_mode/`. Do not weaken one analyzer because another covers a nearby property.
 - **A gate exists only where a maintained package performs the check**, and only when no other gate proves the same property. A rule that no package checks is a review rule, not a hand-written source walk.
-- Run the affected test files while iterating. The complete suites and the gates run in continuous integration; diagnose a failure from its log before rerunning a long suite.
+- **Continuous integration is the final gate, not the feedback loop.** Locally, run only the affected test files and a quick benchmark of the code that changed, never the complete suites or the gates. After a push, do not wait for the remote run to report back: carry on with the next piece of work, and diagnose a failure from its log when one appears.
+- **A test or a benchmark exists because an issue or a feature requires it.** Do not add one for its own sake. A fix carries the test that fails before it, a feature the test of its contract, and a benchmark is added only when a performance claim or a budget needs it.
 - Live comparisons between versions 2 and 3 run in isolated environments and processes, because both have the same package name and UUID.
 
 ## Development workflow
