@@ -407,6 +407,9 @@ function canonical_mixed_cell_iterator(
     return MixedSubdivisions.MixedCellIterator(
         start_traverser,
         target_traverser,
+        # Fresh traversers, so no earlier iteration has to be rebuilt from keywords.
+        false,
+        (;),
         support,
         lifting,
         MixedSubdivisions.MixedCell(n),
@@ -429,12 +432,18 @@ function fine_mixed_cells_canonical(
         cells = MixedSubdivisions.MixedCell[]
         all_valid = true
         try
-            for cell in canonical_mixed_cell_iterator(support, lifting)
+            # The traversers are fresh, so iteration starts on the start traverser.
+            # `iterate(iter)` would first consider rebuilding them from its keywords.
+            iter = canonical_mixed_cell_iterator(support, lifting)
+            next = iterate(iter, true)
+            while next !== nothing
+                cell, state = next
                 if !MixedSubdivisions.is_fine(cell)
                     all_valid = false
                     break
                 end
-                push!(cells, copy(cell))
+                push!(cells, cell)
+                next = iterate(iter, state)
             end
         catch err
             err isa InexactError || err isa LinearAlgebra.SingularException ||
