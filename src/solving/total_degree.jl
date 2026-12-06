@@ -6,10 +6,10 @@ The number of paths tracked is prod(degrees), the Bezout bound.
 
 ## Options
 
-* `early_stop_callback`: see `early_stop_callback`. Stops nothing by
-  default.
+* `early_stop_callback`: called with each successful [`PathResult`](@ref); returning
+  `true` stops the run. Stops nothing by default.
 * `excess_residual_tol = 0.0`: see [`excess_residual_tol`](@ref). Non-negative.
-* `options...`: the `CommonOptions` keywords.
+* `options...`: the keywords `tracker_options`, `endgame_options`, `seed` and `show_progress`.
 
 # Examples
 ```julia

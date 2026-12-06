@@ -200,7 +200,7 @@ the equation are dropped.
   warning = false)` with this algorithm's `tracker_options`.
 * `atol = 1e-14`, `rtol = sqrt(eps())`: two points closer than
   `max(atol, rtol * ‖x‖∞)` in the infinity norm are the same point. Non-negative.
-* `options...`: the `CommonOptions` keywords of the regeneration
+* `options...`: the keywords `tracker_options`, `endgame_options`, `seed` and `show_progress` of the regeneration
   homotopies; `show_progress` draws the codimension bar. The default `endgame_options` are `EndgameOptions(;
   max_endgame_steps = 100, max_endgame_extended_steps = 100, singular_cond =
   1e12)`, which reject points on a higher-dimensional component as singular.

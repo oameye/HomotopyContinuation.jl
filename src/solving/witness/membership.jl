@@ -26,7 +26,7 @@ moving the witness points to a subspace through the query point.
   `max(atol, rtol * norm(x, Inf))`. For a projective witness set `x` and `y` are
   representatives on one fixed affine chart, so the test does not depend on the
   scaling of the query. Non-negative.
-* `options...`: the `CommonOptions` keywords. The default
+* `options...`: the keywords `tracker_options`, `endgame_options`, `seed` and `show_progress`. The default
   `endgame_options` differ from `EndgameOptions()`: `max_endgame_steps = 100`,
   `max_endgame_extended_steps = 100` and `singular_cond = 1e12`, so a witness move
   that degenerates (the query point is not on the component) fails fast instead

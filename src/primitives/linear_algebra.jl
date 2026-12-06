@@ -743,7 +743,12 @@ function inf_norm_matrix(A::AbstractMatrix{ComplexF64}, col_weight::F)::Float64 
     return norm_val
 end
 
-# A NaN entry gives NaN, as `LinearAlgebra.cond` does.
+"""
+    LinearAlgebra.cond(WS::MatrixWorkspace)
+
+Estimate the condition number of `WS` in the infinity norm. A NaN entry gives
+NaN, as `LinearAlgebra.cond` does.
+"""
 function LA.cond(WS::MatrixWorkspace)
     m, n = size(WS)
     if m == n == 1

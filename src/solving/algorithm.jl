@@ -103,9 +103,9 @@ and [`Polyhedral`](@ref).
 * `coords = SubspaceCoords.AUTO`: the [`SubspaceCoords`](@ref) to track subspace
   endpoints in; `AUTO` picks intrinsic when `dim(L_start) <= codim(L_start)`. A
   route without a subspace throws an `ArgumentError` for any other value.
-* `early_stop_callback`: see `early_stop_callback`. Stops nothing by
-  default.
-* `options...`: the `CommonOptions` keywords.
+* `early_stop_callback`: called with each successful [`PathResult`](@ref); returning
+  `true` stops the run. Stops nothing by default.
+* `options...`: the keywords `tracker_options`, `endgame_options`, `seed` and `show_progress`.
 """
 struct Continuation <: AbstractAlgorithm
     common::CommonOptions
@@ -157,7 +157,7 @@ single homotopy per target, and return one entry per target.
   indices or other metadata.
 * `coords = SubspaceCoords.AUTO`: as for [`Continuation`](@ref); a parameter
   sweep throws an `ArgumentError` for any other value.
-* `options...`: the `CommonOptions` keywords.
+* `options...`: the keywords `tracker_options`, `endgame_options`, `seed` and `show_progress`.
 
 The transforms exist so a long sweep need not retain every [`Result`](@ref).
 

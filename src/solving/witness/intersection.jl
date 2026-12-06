@@ -8,7 +8,7 @@ by one regeneration step followed by a monodromy fill-up.
 
 * `monodromy`, `atol`, `rtol`: as for [`Regeneration`](@ref), with the same
   defaults; the `Monodromy` runs the fill-up.
-* `options...`: the `CommonOptions` keywords of the regeneration step,
+* `options...`: the keywords `tracker_options`, `endgame_options`, `seed` and `show_progress` of the regeneration step,
   with the default
   `endgame_options` of [`Regeneration`](@ref) and `show_progress = false`. One
   regeneration step renders no bar of its own: `show_progress` applies to the

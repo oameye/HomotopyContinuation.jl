@@ -49,7 +49,7 @@ of solutions is the whole fiber.
 * `max_loops_no_progress = 5`: the auxiliary monodromy run that computes witnesses
   on the second component stops after this many loop generations in a row found
   no new witness. Non-negative.
-* `options...`: the `CommonOptions` keywords. `tracker_options` apply to
+* `options...`: the keywords `tracker_options`, `endgame_options`, `seed` and `show_progress`. `tracker_options` apply to
   every path, `endgame_options` to the two trace parameter homotopies (the
   auxiliary monodromy run uses the endgame of [`Monodromy`](@ref)), and `seed`
   and `show_progress` to the whole verification.

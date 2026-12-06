@@ -10,10 +10,10 @@ The number of paths tracked equals the mixed volume, which is at most the Bezout
   That start system tracks [`mixed_volume`](@ref) paths, fewer than the default,
   which pads every support with the zero exponent vector so that the solutions on
   the coordinate hyperplanes are found as well.
-* `early_stop_callback`: see `early_stop_callback`. Stops nothing by
-  default.
+* `early_stop_callback`: called with each successful [`PathResult`](@ref); returning
+  `true` stops the run. Stops nothing by default.
 * `excess_residual_tol = 0.0`: see [`excess_residual_tol`](@ref). Non-negative.
-* `options...`: the `CommonOptions` keywords.
+* `options...`: the keywords `tracker_options`, `endgame_options`, `seed` and `show_progress`.
 
 # Examples
 ```julia
@@ -319,7 +319,7 @@ end
 # the regeneration traverser. That normalization is redundant here and pulls
 # a broad reduction/broadcast graph into the cold polyhedral path.
 # Keep this constructor synchronized with `MixedSubdivisions.MixedCellIterator`
-# (MixedSubdivisions 1.2.x). The public `traverser(support)` always calls
+# (MixedSubdivisions 1.3). The public `traverser(support)` always calls
 # `normalize_supports`, which costs ~1.5s of cold compilation; replace this iterator
 # and its explicit-imports allowlist entries once MixedSubdivisions offers a public
 # non-normalizing entry point.
