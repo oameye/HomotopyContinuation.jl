@@ -1,6 +1,3 @@
-# The type itself is in `starts.jl`, which `StartsLike` forces to be compiled
-# before every route that takes start solutions.
-
 function path_result_at(cache::SolveCache, i::Int)::PathResult
     return @lock cache.workers.lock begin
         grow!(cache.workers, cache.plan, 1)
@@ -9,8 +6,6 @@ function path_result_at(cache::SolveCache, i::Int)::PathResult
 end
 
 Base.eltype(::Type{<:ResultIterator}) = PathResult
-# `Base.IteratorSize` needs no method: its fallback is `HasLength()`, which is
-# what `length` below provides.
 Base.length(ri::ResultIterator)::Int = count(ri.mask)
 
 function Base.iterate(ri::ResultIterator, i::Int = 1)
@@ -36,9 +31,8 @@ function Base.getindex(ri::ResultIterator, k::Int)::PathResult
     return path_result_at(ri.cache, i)
 end
 
-# Iterating a `ResultIterator` is serial: it goes through the first state of the
-# cache's worker pool. A replay borrows one pool state per task, so the states
-# are built once per cache and serve every replay of it and of its `restrict`s.
+# A replay borrows one pool state per task, so the states are built once per cache
+# and serve every replay of it and of its `restrict`s.
 
 """
     replay_ntasks(ri::ResultIterator, exec::Union{Serial, Threaded})
@@ -304,7 +298,6 @@ result_iterator(
 
 result_iterator(F::EquationInput, args...) = result_iterator(as_system(F), args...)
 
-# Tracked on the spot. Nonsingular endpoints only, as `start_points(::Result)`
-# takes through `solutions`: a singular endpoint is no regular start point.
+# Nonsingular endpoints only: a singular endpoint is no regular start point.
 start_points(ri::ResultIterator)::Vector{Vector{ComplexF64}} =
     [solution(pr) for pr in ri if is_nonsingular(pr)]

@@ -1,7 +1,5 @@
-# Connected components of the tolerance graph keep the clustering transitive and
-# order-independent. Only endpoints the endgame flagged singular may merge: two regular
-# roots resolved to machine precision are distinct however close they lie, and `rtol`
-# is far coarser than that resolution.
+# Only singular endpoints may merge: two regular roots resolved to machine precision
+# are distinct however close they lie, and `rtol` is far coarser than that.
 function cluster_solutions(
         path_results::Vector{PathResult}, atol::Float64, rtol::Float64, group_actions::GA,
     )::Tuple{Vector{Vector{Int}}, Vector{Int}} where {GA}
@@ -40,9 +38,8 @@ function cluster_solutions(
         return nothing
     end
 
-    # Precompute norms and projection keys. The key is 1-Lipschitz in each of
-    # Re(x₁) and Im(x₁), so inf_distance(s1, s2) ≤ tol implies
-    # |key1 - key2| ≤ 2 tol.
+    # The key is 1-Lipschitz in Re(x₁) and Im(x₁), so inf_distance ≤ tol implies
+    # |Δkey| ≤ 2 tol.
     norms = Vector{Float64}(undef, k)
     keys = Vector{Float64}(undef, k)
     max_norm = 0.0
@@ -52,7 +49,6 @@ function cluster_solutions(
         keys[j] = isempty(sol) ? 0.0 : real(sol[1]) + imag(sol[1])
         max_norm = max(max_norm, norms[j])
     end
-    # Largest tolerance any pair can have; window in key space is twice that.
     window = 2.0 * max(atol, rtol * max_norm)
     order = stable_sortperm(keys, isless)
 
@@ -111,9 +107,8 @@ function cluster_solutions(
     return (clusters, multiplicity)
 end
 
-# Every representative is indexed before any is queried, and each is unioned with
-# every representative its images land on, so `actions` need only generate the
-# symmetry group rather than enumerate whole orbits.
+# Every representative is indexed before any is queried, so `actions` need only
+# generate the symmetry group rather than enumerate whole orbits.
 function orbit_merge!(
         do_union!::F, path_results::Vector{PathResult}, success_idx::Vector{Int},
         prox_root::Vector{Int}, norms::Vector{Float64},
@@ -121,7 +116,7 @@ function orbit_merge!(
     )::Nothing where {F, GA}
     k = length(success_idx)
     d = length(path_results[success_idx[1]].solution)
-    d == 0 && return nothing    # no coordinates, so the sweep already collapsed them
+    d == 0 && return nothing
     tree = VoronoiTree{ComplexF64}(d; distance = InfNorm())
     reps = Int[j for j in 1:k if prox_root[j] == j]
     for j in reps
@@ -173,9 +168,7 @@ struct Result <: AbstractSolutionResult
     path_results::Vector{PathResult}
     tracked_paths::Int
     seed::UInt32
-    # clusters[i] = path indices of one solution, or of one orbit after `recluster`
     clusters::Vector{Vector{Int}}
-    # Paths converging to the same point, independent of any orbit merge; 0 for non-success
     multiplicity::Vector{Int}
 end
 
@@ -183,8 +176,6 @@ function Result(path_results::Vector{PathResult}, tracked_paths::Int, seed::UInt
     clusters, multiplicity = cluster_solutions(
         path_results, DEFAULT_CLUSTER_ATOL, DEFAULT_CLUSTER_RTOL, GroupActions(),
     )
-    # Stamp each path with its multiplicity so `multiplicity(::PathResult)`
-    # reports the cluster size without a back-reference to the `Result`.
     prs = PathResult[with_multiplicity(pr, multiplicity[i]) for (i, pr) in enumerate(path_results)]
     return Result(prs, tracked_paths, seed, clusters, multiplicity)
 end
@@ -246,8 +237,6 @@ only the deduplicated successful solutions.
 """
 path_results(r::Result)::Vector{PathResult} = r.path_results
 
-# Index of one representative path per distinct solution. `Result` clusters a
-# fixed path set afterwards, so several paths share one entry.
 solution_indices(r::Result) = (first(c) for c in r.clusters)
 
 """
@@ -264,7 +253,6 @@ the non-singular ones, or only the singular ones.
     SINGULAR
 end
 
-# One filter, so the four accessors above cannot drift apart.
 @inline function passes_filter(
         pr::PathResult, only_real::Bool, singularity::Singularity.T,
         real_tol::Float64,
@@ -405,9 +393,8 @@ function nresults(
     return n
 end
 
-# A result over a selection of a `ResultIterator` holds a subsequence of `1:n`, so
-# a path number is not always its position. Contiguous numbering hits the first branch; results
-# whose paths carry no number (0) can only be addressed positionally.
+# A result over a `ResultIterator` selection holds a subsequence of `1:n`, so a path
+# number is not always its position. Paths numbered 0 are addressed positionally.
 function path_position(r::Result, i::Int)::Int
     prs = r.path_results
     checkbounds(Bool, prs, i) && path_number(prs[i]) == i && return i

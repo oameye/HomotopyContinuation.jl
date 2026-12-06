@@ -1,10 +1,8 @@
-# One homotopy is built and retargeted per target, so N targets cost one
-# construction, not N. `transform_parameters(q)` and `transform_result(result, q)`
-# are applied exactly once per target: the caller passes the already-transformed
-# first target in as `first_q`. `transform_result` receives the untransformed `q`.
+# `transform_parameters` runs once per target, the first already applied as `first_q`;
+# `transform_result` receives the untransformed `q`.
 
 # `target_parameters!` copies into a fixed-length buffer, so a short target would
-# silently leave stale values behind; check the length on every retarget.
+# silently leave stale values behind.
 function retarget!(
         ws::AmbientWorkerState{ParameterHomotopy}, q::AbstractVector{<:Number},
     )::Nothing
@@ -18,9 +16,6 @@ function retarget!(
     target_parameters!(ws.homotopy, q)
     return nothing
 end
-# Every target is retargeted into the same homotopy, so each one must sit in the
-# same Grassmannian as the start subspace. A mismatch would otherwise surface as a
-# `BoundsError` inside the geodesic, or as a silently different problem.
 function retarget_subspace!(H::SubspaceHomotopy, q::LinearSubspace)::Nothing
     V = H.start
     dim(V) == dim(q) && ambient_dim(V) == ambient_dim(q) || throw(
@@ -37,9 +32,7 @@ retarget!(ws::SubspaceWorkerState, q::LinearSubspace)::Nothing =
     ws.coords == SubspaceCoords.INTRINSIC ? retarget_subspace!(ws.intrinsic, q) :
     retarget_subspace!(ws.extrinsic, q)
 
-# A sweep maps over the (target, path) product in target-major order, so a sweep
-# with fewer targets than tasks still fills them. A state remembers the target it
-# holds and retargets only when a claimed index crosses to another one.
+# Target-major order, so a sweep with fewer targets than tasks still fills them.
 mutable struct SweepState{W}
     const worker::W
     targeted::Int
@@ -86,14 +79,10 @@ function (r::SweepReport)(f::Int, ::PathResult)::Nothing
     return nothing
 end
 
-# `Serial` transforms each target before it retargets to the next, so only the
-# transformed entries are held. Every other executor tracks the whole product in
-# one call.
+# `Serial` transforms each target before the next, so it holds only transformed entries.
 sweep_block(::Serial, ::Int)::Int = 1
 sweep_block(::AbstractExecutor, n_targets::Int)::Int = n_targets
 
-# The element type comes from the first entry, so `transform_result` may return
-# anything.
 function entry_vector(first_entry::T, n::Int)::Vector{T} where {T}
     out = Vector{T}(undef, n)
     out[1] = first_entry
@@ -161,7 +150,7 @@ function run_sweep(
     ) where {TR, TP}
     isempty(targets) && throw(ArgumentError("No targets given."))
     idx = collect(eachindex(targets))
-    # The sweep states borrow the cache's first worker state.
+    # The sweep states borrow the cache's first worker state, under its lock.
     entries = @lock cache.workers.lock if show_progress
         sweep_entries(
             cache, targets, idx, first_q, transform_result, transform_parameters,
@@ -179,8 +168,7 @@ function run_sweep(
     return entries
 end
 
-# Unlike a `ParameterRoute` its worker is an `AmbientWorkerState`, so the sweep
-# keeps the concrete `ParameterHomotopy` handle to retarget.
+# A separate route, because the sweep needs the concrete `ParameterHomotopy` to retarget.
 struct ParameterRetargetRoute <: PathRoute
     system::System
     start_parameters::Vector{ComplexF64}

@@ -29,8 +29,7 @@ struct Threaded <: AbstractExecutor
     end
 end
 
-# Tasks a fan-out inside the calling process should use. Only `Threaded` states a
-# count; any other executor distributes elsewhere and leaves the local pool.
+# Only `Threaded` states a local task count; any other executor distributes elsewhere.
 local_ntasks(::Serial)::Int = 1
 local_ntasks(exec::Threaded)::Int = exec.ntasks
 local_ntasks(::AbstractExecutor)::Int = Threads.nthreads()
@@ -94,9 +93,8 @@ struct DistributedExecutor <: AbstractExecutor
     end
 end
 
-# Hooks the Distributed extension fills in. A method the extension overwrites
-# cannot be precompiled, while these untyped fallbacks are strictly less specific
-# than the extension's, so both coexist.
+# An extension method that overwrites a method cannot be precompiled, so these
+# untyped fallbacks are strictly less specific than the extension's.
 @noinline function distributed_ext_missing()
     throw(
         ArgumentError(

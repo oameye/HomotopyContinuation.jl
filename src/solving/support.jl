@@ -10,7 +10,6 @@ function support_coefficients(
     return supports, coeffs
 end
 
-# A zero column of a support is a constant term.
 function has_zero_column(A::Matrix{Int32})::Bool
     @inbounds for j in 1:size(A, 2)
         all_zero = true

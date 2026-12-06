@@ -1,11 +1,6 @@
-# Group j of nⱼ variables contributes kⱼ affine coordinates: nⱼ - 1 when the system
-# is multi-homogeneous (its last variable homogenizes the group), nⱼ otherwise.
-
 group_dims(groups::Vector{Vector{Int}}, homogeneous::Bool)::Vector{Int} =
     [length(group) - homogeneous for group in groups]
 
-# Every map from equations to groups giving group j exactly k[j] equations and a
-# positive degree at every equation; a zero degree contributes no paths.
 function bezout_assignments(D::Matrix{Int}, k::Vector{Int})::Vector{Vector{Int}}
     out = Vector{Vector{Int}}()
     collect_assignments!(out, Vector{Int}(undef, size(D, 2)), copy(k), D, 1)
@@ -33,8 +28,7 @@ end
 assignment_paths(D::Matrix{Int}, assignment::Vector{Int})::Int =
     prod(i -> D[assignment[i], i], eachindex(assignment); init = 1)
 
-# `C[j][l, i]` multiplies the l-th affine coordinate of group j in the linear form
-# equation i uses. The leading identity block makes a single group reproduce xᵢ^dᵢ - 1.
+# The leading identity block makes a single group reproduce xᵢ^dᵢ - 1.
 function multi_start_coefficients(
         rng::Random.MersenneTwister, k::Vector{Int}, N::Int,
     )::Vector{Matrix{ComplexF64}}
@@ -60,10 +54,7 @@ function multi_linear_form(
     return b
 end
 
-# Equation i is the product over the groups it has positive degree in of
-# `bᵢⱼ^dᵢⱼ - wⱼ^dᵢⱼ`, with `bᵢⱼ` a linear form in the affine coordinates of group j
-# and `wⱼ` its homogenizing coordinate (`1` when not homogeneous). Homogeneous input
-# gets one row `wⱼ - 1` per group, matching the target's chart rows.
+# Homogeneous input gets one row `wⱼ - 1` per group, matching the target's chart rows.
 function multi_start_system(
         D::Matrix{Int}, k::Vector{Int}, groups::Vector{Vector{Int}},
         C::Vector{Matrix{ComplexF64}}, homogeneous::Bool, n::Int,
@@ -89,9 +80,6 @@ function multi_start_system(
     return System(eqs; variables = z)
 end
 
-# The solutions of `multi_start_system`. Each of group j's k[j] equations fixes its
-# linear form to a root of unity, and the k[j] × k[j] system this poses is the same
-# for every choice of roots, so it is factorized once per assignment.
 function multi_start_solutions(
         D::Matrix{Int}, k::Vector{Int}, groups::Vector{Vector{Int}},
         C::Vector{Matrix{ComplexF64}}, homogeneous::Bool, n::Int,
@@ -138,8 +126,6 @@ function multi_start_solutions(
     return out
 end
 
-# One chart row `cⱼ·x_Gⱼ = 1` per group, meeting the cone of every multi-projective
-# solution in a single point. A slice, so the sliced machinery appends the rows.
 function multi_chart_subspace(
         rng::Random.MersenneTwister, groups::Vector{Vector{Int}}, n::Int,
     )::LinearSubspace{ComplexF64}
@@ -150,10 +136,8 @@ function multi_chart_subspace(
     return LinearSubspace(A, ones(ComplexF64, length(groups)))
 end
 
-# Square-up data for `[F; chart rows]`, folded to its first `N` equations plus the
-# chart rows. The chart rows stay identity rows (their block of `A` is zero), so they
-# still cut a representative out of every solution cone. Returns the fold, the
-# permutation of the charted system, and that of `F` alone.
+# The chart rows stay identity rows (their block of `A` is zero), so they still cut
+# a representative out of every solution cone.
 function multi_square_up(
         rng::Random.MersenneTwister, degs::Vector{Int}, m::Int, N::Int, nchart::Int,
     )::Tuple{FSMat{ComplexF64}, Vector{Int}, Vector{Int}}
@@ -166,8 +150,6 @@ function multi_square_up(
     return FSMat{ComplexF64}(A), perm, perm_equations
 end
 
-# Degrees of `[I A]·(F∘perm)`: equation i folds in every equation past the first
-# `N`, so its degree in a group is the largest of theirs.
 function folded_group_degrees(D::Matrix{Int}, perm::Vector{Int}, N::Int)::Matrix{Int}
     out = Matrix{Int}(undef, size(D, 1), N)
     for j in axes(D, 1)

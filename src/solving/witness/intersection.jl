@@ -41,9 +41,8 @@ reseed(alg::Intersection, seed::UInt32) = Intersection(
     with_seed(alg.common, seed), alg.monodromy, alg.atol, alg.rtol,
 )
 
-# Witness points and linear subspaces are stored in ordered ambient coordinates.
-# Equal dimension is therefore insufficient: positional renaming would silently
-# reinterpret a witness set built in a different coordinate system.
+# Points and subspaces are stored in ordered ambient coordinates, so equal dimension
+# is insufficient.
 check_same_ambient_variables(F::System, G::System)::Nothing =
     variables(F) == variables(G) ? nothing : throw(
         ArgumentError(
@@ -51,9 +50,7 @@ check_same_ambient_variables(F::System, G::System)::Nothing =
         ),
     )
 
-# The u-value `c` such that the appended points `[x; c]` lie on the type-2
-# subspace `flag[1][1]`.
-get_c(flag) = extrinsic(flag[1][1]).b[1]
+flag_u_value(flag) = extrinsic(flag[1][1]).b[1]
 
 """
     intersect(W::WitnessSet, H::WitnessSet, alg = Intersection(), exec = Threaded())
@@ -93,8 +90,6 @@ function Base.intersect(
     vars = collect(variables(system(W)))
     u = fresh_variable(vars)
     vars_u = [vars; u]
-    # Both inputs must agree: a projective step keeps the whole flag linear, and
-    # mixing the two would slice one of the varieties in the wrong ambient space.
     W.geometry == H.geometry || throw(
         ArgumentError(
             "cannot intersect a projective witness set with an affine one; both " *
@@ -103,23 +98,20 @@ function Base.intersect(
     )
     geometry = W.geometry
 
-    # The ambient-variable guard above makes positional renaming unnecessary.
     eqs = regeneration_equations(system(W))
     heqs = regeneration_equations(system(H))
     h = heqs[1]
     ℓ_coeffs = geometry == Geometry.PROJECTIVE ? randn(rng, length(vars)) : Float64[]
     ℓ = linear_form([eqs; h], vars, ℓ_coeffs)
 
-    # Flags in (n+1)-space; the u-value fixes the appended coordinate.
     flagW = get_flag(1:2, linear_subspace(W), rng)
     flagH = get_flag(1:1, linear_subspace(H), rng)
-    cW = get_c(flagW)
-    cH = get_c(flagH)
+    cW = flag_u_value(flagW)
+    cH = flag_u_value(flagH)
 
     W₁ = WitnessPoints(
         flagW[1][1], flagW[1][2], [ComplexF64[x; cW] for x in solutions(W)],
     )
-    # A point set `W` has no next codimension to regenerate into.
     Ws = WitnessPoints[W₁]
     dim(W) == 0 ||
         push!(Ws, WitnessPoints(flagW[2][1], flagW[2][2], Vector{Vector{ComplexF64}}()))
@@ -146,8 +138,7 @@ function Base.intersect(
         geometry, ℓ, ℓ_coeffs,
         tracker_options, endgame_options, rng,
     )
-    # The d-th-root tracking can reach the same solution more than once; dedupe
-    # the start points so the monodromy fill-up is not seeded with duplicates.
+    # The d-th-root tracking can reach one solution twice, so the seeds are deduplicated.
     for Wi in Ws
         isempty(Wi.R) || (Wi.R = unique_points(Wi.R; atol = atol, rtol = rtol))
     end
@@ -158,8 +149,6 @@ function Base.intersect(
     for Wi in Ws
         push!(out, u_transform(Wi, G, geometry))
     end
-    # Remove spurious witness points of a lower-dimensional set that actually
-    # lie on a higher-dimensional component (they are junk from the u-homotopy).
     remove_contained_points!(out, rng, exec, atol, rtol)
     filter!(has_points, out)
     return out
@@ -183,9 +172,6 @@ function Base.intersect(
     return intersect(W, H, reseed(alg, rand(rng, UInt32)), exec)
 end
 
-# Witness set of `V(f)` in the ambient space of `vars`, which may hold variables
-# `f` does not use. The slice matches the flag the regeneration step builds: an
-# affine line, or a linear plane when the step runs projectively.
 hypersurface_witness(alg::Intersection, seed::UInt32)::Witness{TotalDegree} =
     Witness(
     with_seed(alg.common, seed), -1, -1,
@@ -196,11 +182,11 @@ hypersurface_witness(alg::Intersection, seed::UInt32)::Witness{TotalDegree} =
     ),
 )
 
+# Matches the flag the regeneration step builds.
 hypersurface_slice(rng::Random.MersenneTwister, n::Int, geometry::Geometry.T) =
     geometry == Geometry.PROJECTIVE ? rand_subspace(rng, n; dim = 2, linear = true) :
     rand_subspace(rng, n; dim = 1)
 
-# A rational `f` is solved through its numerator, with its poles dropped.
 function hypersurface_witness_set(
         f::Expression, vars::Vector{Expression}, rng::Random.MersenneTwister,
         alg::Intersection, exec::AbstractExecutor, geometry::Geometry.T,

@@ -1,6 +1,5 @@
-# Cold path over user closures: no FSVec, no EnumX. The recursion in
-# apply_action_tuple passes only the REMAINING actions (Base.tail) to each produced
-# image; re-applying the full tuple would recurse forever.
+# `apply_action_tuple` passes only the remaining actions to each image; re-applying
+# the full tuple would recurse forever.
 
 """
     GroupActions(actions::Function...)
@@ -58,9 +57,6 @@ apply_actions(cb, action::GroupActions, s) = apply_action_tuple(action.actions, 
             return true
         end
     else
-        # `y` is a tuple/iterable of images: iterate it directly rather than
-        # recomputing `f(x)` (avoids a second evaluation of `f`, which is wasteful
-        # and would disagree with `y` for a nondeterministic action).
         for yᵢ in y
             cb(yᵢ) && return true
             if apply_action_tuple(rest, yᵢ, cb)
@@ -79,7 +75,6 @@ as_group_actions(actions) =
     actions isa Function || actions isa Tuple || actions isa AbstractVector ?
     GroupActions(actions) : actions
 
-# The empty `GroupActions()` is the absence of group actions.
 has_actions(::GroupActions{Tuple{}})::Bool = false
 has_actions(::Any)::Bool = true
 

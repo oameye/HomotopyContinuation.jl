@@ -1,8 +1,3 @@
-# Two rules split the option surface. The executor carries where the work runs
-# (`ntasks`, `pids`, `tasks_per_process`, `batch_size`) and nothing else. The
-# algorithm carries everything else, reporting included, so `solve` takes no
-# keyword arguments and no keyword list is re-declared per route.
-
 abstract type AbstractAlgorithm end
 
 struct CommonOptions
@@ -17,11 +12,8 @@ const EquationInput = Union{
     AbstractVector{Expression}, Expression,
 }
 
-# The one normalizer of system input. Equation input reaches every route
-# through it, by the generic methods in `solve.jl`; a route that needs a `System`
-# calls it on a composition or a fixed-parameter system. The identity method is
-# unannotated on purpose: `::System` would assert the UnionAll and lose the
-# concrete parameters that `WitnessSet{S}` return types depend on.
+# Unannotated: `::System` would assert the UnionAll and lose the concrete parameters
+# that `WitnessSet{S}` return types depend on.
 as_system(F::System) = F
 as_system(F::AbstractVector{<:MP.AbstractPolynomialLike}) = System(collect(F))
 as_system(f::MP.AbstractPolynomialLike) = System([f])
@@ -47,14 +39,12 @@ seed(alg::AbstractAlgorithm)::UInt32 = alg.common.seed
 with_seed(o::CommonOptions, seed::UInt32)::CommonOptions =
     CommonOptions(o.tracker_options, o.endgame_options, seed, o.show_progress)
 
-# Routes that track nothing (`npaths`) or track lazily
-# (`result_iterator`) have no progress to report, so they silence the algorithm
-# they were handed rather than rejecting one that asks for a bar.
+# Routes that track nothing or track lazily silence a requested bar rather than
+# reject it.
 without_progress(o::CommonOptions)::CommonOptions =
     CommonOptions(o.tracker_options, o.endgame_options, o.seed, false)
 
-# Wrapped so the algorithm carrying the callback stays a single concrete type
-# whatever the callback is.
+# Wrapped so the algorithm stays one concrete type whatever the callback is.
 const EarlyStop = FunctionWrapper{Bool, Tuple{PathResult}}
 
 never_stop(::PathResult)::Bool = false
@@ -131,8 +121,6 @@ early_stop_callback(alg::Continuation)::EarlyStop = alg.early_stop
 without_progress(alg::Continuation)::Continuation =
     Continuation(without_progress(alg.common), alg.coords, alg.early_stop)
 
-# A route whose homotopy has no subspace cannot honour a coordinate choice, so it
-# rejects one rather than drop it.
 function check_no_subspace_coords(coords::SubspaceCoords.T, route::String)::Nothing
     coords == SubspaceCoords.AUTO || throw(
         ArgumentError(

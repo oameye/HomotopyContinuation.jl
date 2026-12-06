@@ -1,6 +1,5 @@
-# A tighter singular-accuracy threshold than `REGENERATION_ENDGAME`, so the
-# regeneration u-homotopy rejects points on higher-dimensional components as
-# singular rather than over-collecting them.
+# A tighter singular-accuracy threshold than `REGENERATION_ENDGAME`, so points on
+# higher-dimensional components are rejected as singular.
 const DECOMPOSITION_ENDGAME = EndgameOptions(;
     max_endgame_steps = 100, max_endgame_extended_steps = 100, singular_accuracy = 1.0e-10,
 )
@@ -112,9 +111,6 @@ function decompose(
             )
             append!(out, dec)
         end
-        # Points no membership query could place are not split into components:
-        # they stay visible as one unresolved set, which also carries the count
-        # of the hypersurface queries of this slice that could not be decided.
         (isempty(witness.undecided) && witness.undecided_queries == 0) || push!(
             out,
             WitnessSet(
@@ -132,11 +128,8 @@ solve(
     exec::AbstractExecutor = Threaded(),
 ) = solve(as_system(F), alg, exec)
 
-# Persistent point identities across repeated monodromy calls. The index owns a
-# separate `UniquePoints` with the solver's distance and triangle-inequality
-# policy, but never a symmetry quotient. Tolerances are fixed by the outer
-# `Decomposition`, so every loop and the persistent union-find share one notion
-# of witness-point identity.
+# Every loop and the union-find share one notion of point identity: the solver's
+# distance, never a symmetry quotient.
 struct DecompositionPointIdentity{UP <: UniquePoints}
     unique_points::UP
     master::Vector{Vector{ComplexF64}}
@@ -222,10 +215,8 @@ function absorb_monodromy_result!(
     return nothing
 end
 
-# The trace as a gate value. `Inf` unless the test actually ran over every path
-# of the loop, so that no evidence fails a gate which accepts on a small value:
-# an untouched trace reads as `0`, and a short one is missing whatever the lost
-# paths would have contributed.
+# `Inf` unless the test ran over every path of the loop, so missing evidence fails a
+# gate that accepts on a small value.
 function trace_gate(MS::MonodromySolver, res::MonodromyResult)::Float64
     (trace_conclusive(MS) && has_trace_test(res)) || return Inf
     return trace_residual(res)
@@ -287,11 +278,8 @@ function decompose_with_solver(
         end
     end
 
-    # Accumulate orbit connectivity across iterations: a single loop fragments a
-    # degree-d component into partial orbits (often singletons), only merging
-    # permutations across loops assembles the full orbit. Since `monodromy_solve!`
-    # can grow the set and drop start points (shifting indices), connectivity is
-    # tracked by POINT IDENTITY over a growing master list plus a union-find.
+    # One loop fragments a component into partial orbits and `monodromy_solve!`
+    # shifts indices, so orbits are merged by point identity across iterations.
     identity = DecompositionPointIdentity(MS, n)
     absorb_monodromy_result!(identity, res, atol, rtol)
     master = identity.master
@@ -323,8 +311,7 @@ function decompose_with_solver(
         end
 
         for orbit in values(orbit_of)
-            # An earlier trace run in this pass may already have merged and
-            # certified a snapshot orbit. Only process identities still live.
+            # An earlier orbit in this pass may already have certified these points.
             live_orbit = [k for k in orbit if !done[k]]
             isempty(live_orbit) && continue
 
@@ -334,9 +321,7 @@ function decompose_with_solver(
                 MS, P_orbit, cp, monodromy, rand(rng, UInt32), exec,
             )
 
-            # Trace-test monodromy is itself allowed to discover points and orbit
-            # connections. Fold those into the persistent identity before deciding
-            # what the certified orbit actually contains.
+            # The trace-test run may discover points and connections; fold them in first.
             absorb_monodromy_result!(identity, res_orbit, atol, rtol)
             running_degree += length(master) - n_before
             root = identity_root!(identity, first(live_orbit))
@@ -397,8 +382,6 @@ function decompose_with_solver(
     return decomposition
 end
 
-# Decomposition needs the permutations of a trace-tested single loop; every other
-# option is the caller's.
 decompose_monodromy_options(
     M::MonodromyOptions, atol::Float64, rtol::Float64,
 ) = with_fields(
@@ -406,9 +389,7 @@ decompose_monodromy_options(
     (
         permutations = true, trace_test = true,
         single_loop_per_start_solution = true,
-        # Monodromy is an internal orbit-discovery engine here. Decomposition
-        # owns witness cardinality, so neither endpoint-adaptive tolerances nor
-        # a symmetry quotient may redefine point identity underneath it.
+        # Decomposition owns point identity: its tolerances, no symmetry quotient.
         unique_points_atol = atol,
         unique_points_rtol = rtol,
         equivalence_classes = false,
@@ -572,7 +553,6 @@ function Base.show(io::IO, N::NumericalIrreducibleDecomposition)
     return
 end
 
-# Hand-rolled unicode degree table (avoids a PrettyTables dependency).
 function degree_table(io::IO, N::NumericalIrreducibleDecomposition)
     D = irreducible_components(N)
     ks = stable_sort!(collect(Int, keys(D)), isgreater_than)
@@ -653,8 +633,6 @@ function solve(
     seed = algorithm_seed(alg)
     rng = Random.MersenneTwister(seed)
 
-    # Each stage gets a seed derived from this one, so a single `seed` reproduces
-    # the whole decomposition.
     Ws = solve(F, reseed(alg.regeneration, rand(rng, UInt32)), exec)
     dec = decompose(Ws, reseed(alg, rand(rng, UInt32)), exec)
     return NumericalIrreducibleDecomposition(dec, seed)

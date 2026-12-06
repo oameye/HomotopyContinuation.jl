@@ -47,8 +47,6 @@ end
 is_grouped(F::System)::Bool = !isempty(F.variable_groups)
 is_grouped(::CloneableSystem)::Bool = false
 
-# One affine chart leaves a system with several variable groups a cone in each of
-# its other groups.
 check_single_group(::CloneableSystem)::Nothing = nothing
 
 function check_single_group(F::System)::Nothing
@@ -63,9 +61,6 @@ function check_single_group(F::System)::Nothing
     return nothing
 end
 
-
-# Solved on a random affine chart: the slice by the whole ambient space, whose
-# chart row makes `m = n - 1` square.
 function init_projective(
         F::CloneableSystem, alg::TotalDegree, exec::E, route::String,
     )::SolveCache{E} where {E <: AbstractExecutor}
@@ -89,8 +84,7 @@ function check_parameter_free(F::CloneableSystem, route::String)::Nothing
     return nothing
 end
 
-# `System` records an equation that is not polynomial in its variables with a
-# degree of `-1`.
+# `System` records a non-polynomial equation with degree `-1`.
 function check_polynomial(F::System, route::String)::Nothing
     any(<(0), F.degrees) || return nothing
     throw(
@@ -120,11 +114,8 @@ function check_polynomial(C::CompositionSystem, route::String)::Nothing
     )
 end
 
-# A vector of polynomials or expressions, or a single one, stands for the `System`
-# it spells on every route, so no route declares a method of its own for it.
-# `init` names the package algorithm it takes: `CommonSolve.init` is owned by
-# CommonSolve and the input types by MultivariatePolynomials, so a method on the
-# input alone would be type piracy.
+# `init` names the algorithm, because a method on the input alone would be type
+# piracy.
 solve(F::EquationInput, args...) = solve(as_system(F), args...)
 CommonSolve.init(F::EquationInput, alg::AbstractAlgorithm, args...) =
     CommonSolve.init(as_system(F), alg, args...)
@@ -255,8 +246,7 @@ npaths(System([x * y - 2, x^2 - 4]; variable_groups = [[x], [y]]))  # 2
 npaths(F::CloneableSystem, alg::TotalDegree = TotalDegree())::Int =
     length(CommonSolve.init(F, without_progress(alg), Serial()).plan.starts)
 
-# The BKK bound of the prepared support, not a solve: building the start solutions
-# means a binomial solve per mixed cell and both trackers, all of it discarded.
+# The mixed volume rather than a solve, whose start solutions would be discarded.
 npaths(F::CloneableSystem, alg::Polyhedral)::Int =
     with_polyhedral_system(as_system(F), alg) do G
     support_mixed_volume(polyhedral_support(G, alg))
@@ -317,8 +307,6 @@ function solve(
     return CommonSolve.solve!(cache)
 end
 
-# The polyhedral start system is built from the monomials, which only the
-# substituted equations carry.
 function CommonSolve.init(
         F::Union{CompositionSystem, FixedParameterSystem}, alg::Polyhedral,
         exec::E = Threaded(),

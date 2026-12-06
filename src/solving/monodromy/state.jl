@@ -1,6 +1,4 @@
 struct MonodromyLoop{P <: Union{LinearSubspace{ComplexF64}, Vector{ComplexF64}}}
-    # p -> p₁ -> p₂ -> p (vector case, 3 segments)
-    # p -> p₀₁ -> p₁ -> p₂ -> p (subspace case, 4 segments)
     p::P
     p₀₁::P
     p₁::P
@@ -15,8 +13,7 @@ function MonodromyLoop(
     p₁ = convert(Vector{ComplexF64}, parameter_sampler(rng, p))
     p₂ = convert(Vector{ComplexF64}, parameter_sampler(rng, p))
 
-    # The stored halfway point is 0.5(p₁ - p), not p + 0.5(p₁ - p). It is
-    # unused for vector parameters (the loop is a 3-segment chain).
+    # Unused by the 3-segment vector loop.
     return MonodromyLoop(p, 0.5 .* (p₁ .- p), p₁, p₂)
 end
 
@@ -25,9 +22,7 @@ function MonodromyLoop(
         step::Float64 = trace_step(base, PathResult[]),
     ) where {PS}
     L = convert(LinearSubspace{ComplexF64}, base)
-    # The second linear space is just a translation in order to perform a
-    # trace test. EQUAL SPACING of L, L₀₁, L₁ is load-bearing for it:
-    # L₀₁ - L == L₁ - L₀₁ == v.
+    # Equal spacing, L₀₁ - L == L₁ - L₀₁ == v, is load-bearing for the trace test.
     v = LA.rmul!(LA.normalize!(randn(rng, ComplexF64, codim(L))), step)
     L₀₁ = translate(L, v)
     L₁ = translate(L₀₁, v)
@@ -36,13 +31,8 @@ function MonodromyLoop(
     return MonodromyLoop(L, L₀₁, L₁, L₂)
 end
 
-# Step between the three trace slices, in the extrinsic coordinates whose rows
-# are normalized. Affinely the base carries the ambient scale, and a wide step
-# also finds new solutions quickly. A linear base is the projective regime: the
-# solutions are chart representatives and `A x = v` forces ‖x‖ ≳ ‖v‖, so a step
-# wider than the points inflates them until the equations lose accuracy at their
-# degree, while a narrower one stops separating the three slices. Both ends want
-# the step at the scale of the points themselves, which is what the median is.
+# Projectively `A x = v` forces ‖x‖ ≳ ‖v‖, so the step is the median point norm: a
+# wider one inflates the points, a narrower one stops separating the three slices.
 trace_step(::Vector{ComplexF64}, ::Vector{PathResult})::Float64 = 0.0
 
 function trace_step(L::LinearSubspace, results::Vector{PathResult})::Float64
@@ -58,8 +48,6 @@ function trace_step(L::LinearSubspace, results::Vector{PathResult})::Float64
     return isodd(n) ? norms[(n + 1) ÷ 2] : 0.5 * (norms[n ÷ 2] + norms[n ÷ 2 + 1])
 end
 
-# Everything a consumer needs beyond its own `MonodromyWorkerState`; `id` and
-# `loop_id` are echoed back in the result.
 struct MonodromyJob{P}
     id::Int
     loop_id::Int
@@ -92,11 +80,10 @@ Base.@kwdef mutable struct MonodromyStatistics
     tracked_loops::Threads.Atomic{Int} = Threads.Atomic{Int}(0)
     tracking_failures::Threads.Atomic{Int} = Threads.Atomic{Int}(0)
     generated_loops::Threads.Atomic{Int} = Threads.Atomic{Int}(0)
-    # All three stay 0 unless `duplicate_check = DuplicateCheck.CERTIFIED`.
     certification_attempts::Threads.Atomic{Int} = Threads.Atomic{Int}(0)
     certified_duplicates::Threads.Atomic{Int} = Threads.Atomic{Int}(0)
     uncertified_discards::Threads.Atomic{Int} = Threads.Atomic{Int}(0)
-    solutions::Vector{Int} = Int[]                 # nsolutions after each finished loop generation
+    solutions::Vector{Int} = Int[]
     permutations::Vector{Vector{Int}} = Vector{Int}[]
 end
 

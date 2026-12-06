@@ -1,18 +1,12 @@
-## One fan-out over path indices, and one over a job queue that grows while it
-## runs. Every executor runs the same claim loops, and the Distributed extension
-## ships batches to them on other processes.
-
 abstract type PathWork{R} end
 
-# A worker state shares nothing mutable with any other worker. A unit whose
-# workers do share mutable data returns `false` from `builds_independent_workers`
-# and is run on one task.
+# A worker state shares nothing mutable with another; a work whose workers do
+# returns `false` from `builds_independent_workers`.
 function path_worker end
 
 builds_independent_workers(::PathWork)::Bool = true
 
-# A state is a set of tracking buffers with one user at a time: every use of
-# `states` holds `lock`, so concurrent calls on one pool run one after the other.
+# Every use of `states` holds `lock`, so concurrent calls on one pool serialize.
 struct WorkerPool{S}
     states::Vector{S}
     lock::ReentrantLock
@@ -50,9 +44,8 @@ function build_state!(pool::WorkerPool, work::PathWork, t::Int)::Nothing
     return nothing
 end
 
-# Every task finishes before the call returns, so no task still holds a pool
-# state or writes a result afterwards. An interrupt of the waiting task calls
-# `cancel()`, keeps waiting, and is rethrown once every task has finished.
+# Every task finishes before the call returns, so none still holds a pool state.
+# An interrupt calls `cancel()` and is rethrown once every task has finished.
 function wait_all(cancel::F, tasks::Vector{Task})::Nothing where {F}
     interrupted = false
     for t in tasks
@@ -78,8 +71,7 @@ function wait_tasks(tasks::Vector{Task})::Nothing
     return nothing
 end
 
-# `report(i, r)` sees each admitted result once, never concurrently. `stop(r)` is
-# a pure predicate on one result.
+# `report(i, r)` sees each admitted result once, never concurrently; `stop(r)` is pure.
 
 struct NoReport end
 
@@ -108,10 +100,8 @@ end
 path_report(::NoProgress)::NoReport = NoReport()
 path_report(progress::ProgressBar)::PathReport{ProgressBar} = PathReport(progress)
 
-# The shared bookkeeping of a threaded call. Results are reported in position
-# order, so a path above the final stop is never reported: a position is reported
-# once every position below it is done, and by then every stop below it is known.
-# `failed_at` is the smallest position whose work threw, with the task that threw.
+# Results are reported in position order, so a path above the final stop is never
+# reported.
 mutable struct PathLedger
     const lock::ReentrantLock
     const done::BitVector
@@ -137,8 +127,7 @@ function report_done!(
             try
                 report(idxs[ledger.reported], results[ledger.reported])
             catch
-                # The report of a position below the stop fails the call there,
-                # whichever task happened to deliver it.
+                # The failure belongs to the reported position, whichever task delivered it.
                 record_failure!(ledger, ledger.reported)
                 Threads.atomic_min!(stop_at, ledger.reported)
                 rethrow()
@@ -167,15 +156,13 @@ stops_after(::NoStop, _)::Bool = false
 stops_after(::NoStop, ::PathResult)::Bool = false
 stops_after(stop::S, r::PathResult) where {S} = is_success(r) && stop(r)::Bool
 
-# A run stops at the smallest position `k` whose result stops, and every result
-# of `idxs[1:k]` is computed. Indices are claimed in increasing order, so this
-# prefix is the same for every executor and task count.
+# Indices are claimed in increasing order, so the computed prefix `idxs[1:k]` up to
+# the first stop is the same for every executor and task count.
 map_paths(::Serial, pool::WorkerPool, work::W, idxs::UnitRange{Int}, report::P, stop::S) where {W, P, S} =
     map_paths(1, pool, work, idxs, report, stop)
 map_paths(exec::Threaded, pool::WorkerPool, work::W, idxs::UnitRange{Int}, report::P, stop::S) where {W, P, S} =
     map_paths(exec.ntasks, pool, work, idxs, report, stop)
 
-# The Distributed extension adds the method for its executor.
 function map_paths(::DistributedExecutor, pool, work, idxs, report, stop)
     Base.@nospecialize pool work idxs report stop
     return distributed_ext_missing()
@@ -227,9 +214,8 @@ function map_inline!(
     return results
 end
 
-# `stop_at` only decreases, so a position claimed below its final value was below
-# it at claim time too, and is computed. A failing position needs nothing above
-# it, so it lowers `stop_at` to itself and the positions below still run.
+# `stop_at` only decreases, so a position claimed below its final value is computed.
+# A failing position lowers `stop_at` to itself and the positions below still run.
 function claim_paths!(
         results::Vector{R}, state::T, work::W, idxs::UnitRange{Int}, report::P, stop::S,
         counter::Threads.Atomic{Int}, stop_at::Threads.Atomic{Int}, ledger::PathLedger,
@@ -252,19 +238,14 @@ function claim_paths!(
     return nothing
 end
 
-# `admit(state, k, r)` sees position `k` once every position below it is
-# admitted, never concurrently, and may `push!` new jobs. Positions are claimed in
-# increasing order, and a task waits rather than stop while an admission below the
-# end of `jobs` may still append to it. So the job sequence, every admission and
-# the stop position are the same for every executor and task count.
+# Positions are claimed in increasing order and a task waits while an admission may
+# still append, so jobs, admissions and the stop are the same for every executor.
 map_queue!(::Serial, pool::WorkerPool, work::W, jobs::Vector{J}, admit::A) where {W, J, A} =
     map_queue!(1, pool, work, jobs, admit)
 map_queue!(exec::Threaded, pool::WorkerPool, work::W, jobs::Vector{J}, admit::A) where {W, J, A} =
     map_queue!(exec.ntasks, pool, work, jobs, admit)
 
-# The shared bookkeeping of a threaded queue, all of it guarded by `cond`.
-# `claimed` and `admitted` are positions, `stop_at` the smallest stop or failure
-# known, and `failed_at` the smallest position whose work or admission threw.
+# Every field is guarded by `cond`.
 mutable struct QueueLedger{R}
     const cond::Threads.Condition
     const results::Vector{R}
@@ -336,9 +317,6 @@ function fail_queue!(ledger::QueueLedger, k::Int)::Nothing
     return nothing
 end
 
-# A task waits while the end of `jobs` is claimed but an admission that may
-# append to it is outstanding. It ends once its next position lies at or above
-# the stop, or past the end of a fully admitted queue.
 function claim_jobs!(
         ledger::QueueLedger{R}, state::T, work::W, jobs::Vector{J}, admit::A,
     )::Nothing where {R, T, W, J, A}
@@ -368,8 +346,7 @@ function claim_jobs!(
     return nothing
 end
 
-# Store result `k` and admit every position that is now next in order. Called with
-# `ledger.cond` held; an admission that throws fails the queue at its position.
+# Called with `ledger.cond` held.
 function deliver!(
         ledger::QueueLedger{R}, state::T, jobs::Vector{J}, admit::A, k::Int, r::R,
     )::Nothing where {R, T, J, A}
@@ -393,8 +370,7 @@ function deliver!(
         end
         stop && (ledger.stop_at = min(ledger.stop_at, a))
     end
-    # A waiting task needs a new job, the end of the queue or a stop. This task
-    # claims again itself, so one new job wakes one waiter at most.
+    # This task claims again itself, so one new job wakes one waiter at most.
     if ledger.admitted >= min(ledger.stop_at, length(jobs))
         notify(ledger.cond)
     elseif length(jobs) == queued + 1

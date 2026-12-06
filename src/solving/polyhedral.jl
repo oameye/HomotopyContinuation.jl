@@ -53,13 +53,10 @@ early_stop_callback(alg::Polyhedral)::EarlyStop = alg.early_stop
 
 excess_residual_tol(alg::Polyhedral)::Float64 = alg.excess_residual_tol
 
-# Every option but `common` survives, so a new field reaches `reseed`/`without_progress` here.
 with_common(alg::Polyhedral, common::CommonOptions)::Polyhedral = Polyhedral(
     common, alg.early_stop, alg.only_torus, alg.excess_residual_tol,
 )
 
-# A parent derives its children's seeds from its own, so one top-level seed
-# reproduces every stage.
 reseed(alg::Polyhedral, seed::UInt32)::Polyhedral =
     with_common(alg, with_seed(alg.common, seed))
 
@@ -96,10 +93,7 @@ toric_options(o::TrackerOptions)::TrackerOptions = TrackerOptions(;
     strict_β_τ = o.strict_β_τ,
 )
 
-# The coefficient vectors are shared read-only across workers: the `ToricHomotopy`
-# and `CoefficientHomotopy` constructors copy into independent buffers. The toric
-# homotopy is coupled to its tracker: `update_weights!` mutates the exact one the
-# tracker's `HomotopyEvaluator` captured.
+# The constructors copy the shared coefficient vectors.
 function path_worker(plan::TrackingPlan{PolyhedralRoute})::PolyhedralWorkerState
     r = plan.route
     toric_eval = clone_system_evaluator(r.support_system)
@@ -165,8 +159,8 @@ function randomize_support(
     return new_support, new_coeffs
 end
 
-# `derivative_variable == 0` takes no derivative. The key format is shared with the
-# polynomial frontend's `MonomialCache`, so identical monomials collapse to one tape slot.
+# The key format is shared with `MonomialCache`, so identical monomials collapse to
+# one tape slot.
 function support_monomial_key(
         compiler::TapeCompiler, support::Matrix{Int32},
         term::Int, derivative_variable::Int,
@@ -296,8 +290,7 @@ function polyhedral_source_data(
     return source_support, source_coeffs, ExcessCheckers()
 end
 
-# `with_polyhedral_system` rejects an underdetermined system before the support is
-# read, so this arm raises that same error rather than leaving the branch a hole.
+# Unreachable: `with_polyhedral_system` rejects an underdetermined system first.
 polyhedral_source_data(
     shape::UnderdeterminedShape, ::Random.MersenneTwister, F::System, ::Float64,
 )::PolyhedralSourceData = check_square_or_overdetermined(shape, F)
@@ -313,16 +306,8 @@ function polyhedral_source_data(
     return randomized_support, randomized_coeffs, ExcessCheckers([checker])
 end
 
-# `System` caches parameter-free supports as dense, nonnegative `Int32`
-# matrices. MixedSubdivisions' public matrix entry point deliberately accepts
-# arbitrary integer matrices, so it normalizes every support before building
-# the regeneration traverser. That normalization is redundant here and pulls
-# a broad reduction/broadcast graph into the cold polyhedral path.
-# Keep this constructor synchronized with `MixedSubdivisions.MixedCellIterator`
-# (MixedSubdivisions 1.3). The public `traverser(support)` always calls
-# `normalize_supports`, which costs ~1.5s of cold compilation; replace this iterator
-# and its explicit-imports allowlist entries once MixedSubdivisions offers a public
-# non-normalizing entry point.
+# Mirrors `MixedSubdivisions.MixedCellIterator` (1.3) minus `normalize_supports`, which
+# costs ~1.5 s of cold compilation; keep in sync until a public entry point exists.
 function canonical_mixed_cell_iterator(
         support::Vector{Matrix{Int32}},
         lifting::Vector{Vector{Int32}},
@@ -354,7 +339,7 @@ function canonical_mixed_cell_iterator(
     return MixedSubdivisions.MixedCellIterator(
         start_traverser,
         target_traverser,
-        # Fresh traversers, so no earlier iteration has to be rebuilt from keywords.
+        # The traversers are fresh, so nothing is rebuilt from keywords.
         false,
         (;),
         support,
@@ -379,8 +364,7 @@ function fine_mixed_cells_canonical(
         cells = MixedSubdivisions.MixedCell[]
         all_valid = true
         try
-            # The traversers are fresh, so iteration starts on the start traverser.
-            # `iterate(iter)` would first consider rebuilding them from its keywords.
+            # `true` starts on the fresh start traverser instead of rebuilding it.
             iter = canonical_mixed_cell_iterator(support, lifting)
             next = iterate(iter, true)
             while next !== nothing
@@ -403,9 +387,7 @@ function fine_mixed_cells_canonical(
     return fine_mixed_cells_failure()
 end
 
-# The mixed cells of `support` sum to this, so it is also the number of paths the
-# polyhedral start system tracks. A one-column support is a point: mixed volume 0 by
-# multilinearity, but MixedSubdivisions cannot process it.
+# A one-column support has mixed volume 0, but MixedSubdivisions cannot process it.
 function support_mixed_volume(support::Vector{Matrix{Int32}})::Int
     any(A -> size(A, 2) < 2, support) && return 0
     return Int(MixedSubdivisions.mixed_volume(support))
@@ -426,9 +408,8 @@ end
 @noinline fine_mixed_cells_failure() =
     error("MixedSubdivisions could not compute fine mixed cells")
 
-# Every route's preparation is applied here, so `npaths` reads the support of the
-# system a solve tracks. `f` receives the system rather than a return value because
-# a chart rewrite builds a differently parameterized `System`.
+# Every preparation happens here, so `npaths` reads the support of the system a
+# solve tracks.
 function with_polyhedral_system(f::F, S::System, alg::Polyhedral) where {F}
     check_parameter_free(S, "`Polyhedral`")
     check_polynomial(S, "`Polyhedral`")
@@ -452,8 +433,6 @@ function polyhedral_support(F::System, alg::Polyhedral)::Vector{Matrix{Int32}}
     return Matrix{Int32}[padded_support(A, alg.only_torus) for A in source_support]
 end
 
-# `only_torus` divides each equation by its lowest monomial; otherwise the zero exponent
-# vector is added so the solutions on the coordinate hyperplanes are found too.
 padded_support(A::Matrix{Int32}, only_torus::Bool)::Matrix{Int32} =
     only_torus ? A .- minimum(A; dims = 2) :
     has_zero_column(A) ? A : hcat(A, zeros(Int32, size(A, 1)))
@@ -479,8 +458,7 @@ function init_polyhedral(
         polyhedral_source_data(shape, rng, F, alg.excess_residual_tol)
     end
 
-    # Drawn before the padding so the RNG stream is deterministic. `cospi`/`sinpi`
-    # give exact values at rational π.
+    # Drawn before the padding so the RNG stream is deterministic.
     start_coeffs_orig = Vector{Vector{ComplexF64}}(undef, length(source_coeffs))
     for i in eachindex(source_coeffs)
         c = source_coeffs[i]
@@ -509,8 +487,6 @@ function init_polyhedral(
         rand(rng, Int32(-2^(10 + attempt)):Int32(2^(10 + attempt)), nterms)
     mixed_cells, lifting = fine_mixed_cells_canonical(support, default_lifting_sampler, 10)
 
-    # No mixed cell means mixed volume 0, so there is no path to track and the cache
-    # is built empty.
     max_d_hat = isempty(mixed_cells) ? 1 : maximum(c.volume for c in mixed_cells)
     BSS = BinomialSystemSolver(n; max_d_hat = max_d_hat)
     X = Matrix{ComplexF64}(undef, n, max_d_hat)
@@ -524,8 +500,6 @@ function init_polyhedral(
         end
     end
 
-    # The support is lowered directly to the coefficient-parametric tape, which
-    # avoids a synthetic DynamicPolynomials -> System compiler round trip.
     route = PolyhedralRoute(
         build_support_system(support), support, lifting, start_coeffs, target_coeffs,
     )
@@ -544,8 +518,8 @@ function init_toric!(
     )
 end
 
-# For `max_weight >= 10` the path is split in two stages, since `t^w` is numerically
-# poor for large `w` and `t` near 1.
+# `t^w` is numerically poor for large `w` and `t` near 1, so `max_weight >= 10`
+# splits the path in two stages.
 function track_toric_phase!(
         tracker::Tracker,
         H::ToricHomotopy,
@@ -586,7 +560,7 @@ function track_toric_phase!(
     new_min_w, _ = update_weights!(H, support, lifting, cell, NaN, 10.0)
     t_restart = t₀^(1.0 / new_min_w)
 
-    # Carries ω and μ over from the first stage and keeps the step counters.
+    # The trailing `true` keeps the step counters of the first stage.
     code = init!(
         tracker, tracker.state.x, complex(t_restart), complex(1.0), saved_ω, saved_μ,
         false, Inf, true,

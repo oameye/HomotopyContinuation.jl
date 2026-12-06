@@ -1,20 +1,12 @@
-# Depth-indexed scratch buffers live on the tree, not per node: case 3 of the
-# search sorts the parent's distances AFTER returning from child recursions,
-# so a single shared buffer would be corrupted by the recursion; one buffer
-# per depth is enough.
-#
-# Dedup is a cold path; the small allocations from growing the depth scratch
-# are fine.
-
 @inline vt_distance(::InfNorm, x, y) = inf_distance(x, y)
 @inline vt_distance(::EuclideanNorm, x, y) = euclidean_distance(x, y)
 @inline vt_distance(d, x, y) = d(x, y)
 
 mutable struct VTNode{T}
     nentries::Int
-    const values::Matrix{T}               # d x capacity, filled column by column
+    const values::Matrix{T}
     const ids::Vector{Int}
-    const children::Vector{VTNode{T}}     # isassigned-sparse slots (standard idiom)
+    const children::Vector{VTNode{T}}
 end
 
 function VTNode{T}(d::Int, capacity::Int) where {T}
@@ -123,10 +115,8 @@ function tree_search_in_radius!(
     n = length(node)
     triangle_inequality = tree.triangle_inequality
 
-    # Distance to every entry. If one is below tol we are done. Otherwise we
-    # only need to recurse into children whose distance dᵢ satisfies
-    # dᵢ - d_min < 2 tol (triangle inequality); without a triangle inequality
-    # all children are checked. Track the three smallest along the way.
+    # With the triangle inequality only children with dᵢ - d_min < 2 tol can hold
+    # the point.
     m₁ = m₂ = m₃ = (Inf, 1)
     distances = scratch_at(tree, depth)
     compute_distances!(distances, tree, node, v)
@@ -147,18 +137,13 @@ function tree_search_in_radius!(
         end
     end
 
-    # Case analysis:
-    # 1) m₂ - m₁ > 2tol: the point can only be in the nearest child's subtree.
-    # 2) m₃ - m₁ > 2tol: only in the two nearest subtrees.
-    # 3) otherwise: sort all distances and sweep until the bound cuts off.
-
     if isassigned(node.children, last(m₁))
         retid = tree_search_in_radius!(tree, node.children[last(m₁)], v, tol, depth + 1)
         iszero(retid) || return retid
     end
 
     if m₂[1] - m₁[1] > 2tol && triangle_inequality
-        return 0 # already checked the first subtree
+        return 0
     end
 
     if isassigned(node.children, last(m₂))
@@ -167,7 +152,7 @@ function tree_search_in_radius!(
     end
 
     if m₃[1] - m₁[1] > 2tol && triangle_inequality
-        return 0 # checked the first and second subtree
+        return 0
     end
 
     if isassigned(node.children, last(m₃))
@@ -175,11 +160,10 @@ function tree_search_in_radius!(
         iszero(retid) || return retid
     end
 
-    # Case 3: child recursions used deeper scratch buffers, so this node's
-    # distances are still intact and can be sorted now.
+    # Child recursions used deeper scratch buffers, so this node's distances are
+    # still intact.
     insertion_sort!(distances, 1, n, lt_first)
 
-    # Start at 4: the three smallest were already checked.
     for k in 4:n
         dᵢ, i = distances[k]
         if dᵢ - m₁[1] < 2tol || !triangle_inequality

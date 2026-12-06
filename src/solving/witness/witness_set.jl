@@ -1,7 +1,3 @@
-# The linear block `A` of `L` is orthonormal (guaranteed by
-# `ExtrinsicDescription`), which keeps the combined Jacobian `[J_F; A]` well
-# conditioned.
-
 """
     Irreducibility
 
@@ -14,8 +10,6 @@ Whether a [`WitnessSet`](@ref) has been shown to be irreducible:
     IRREDUCIBLE
 end
 
-# Projective witness points are tracked as representatives on a random affine
-# chart.
 @enumx Geometry::Int8 begin
     AFFINE
     PROJECTIVE
@@ -38,7 +32,6 @@ counts the points of this slice that a hypersurface query could not place, see
 struct WitnessSet{S <: System} <: AbstractResult
     F::S
     L::LinearSubspace{ComplexF64}
-    # only non-singular witness points
     R::Vector{Vector{ComplexF64}}
     geometry::Geometry.T
     irreducibility::Irreducibility.T
@@ -55,8 +48,6 @@ function WitnessSet(
         undecided::Vector{Vector{ComplexF64}} = Vector{ComplexF64}[],
         undecided_queries::Int = 0,
     )
-    # A parametric system would fail deep inside membership/moves (the
-    # evaluator is called with an empty parameter vector); fail fast here.
     nparameters(F) == 0 || throw(
         ArgumentError(
             "a `WitnessSet` requires a parameter-free system, but the system has " *
@@ -230,8 +221,6 @@ reseed(alg::Witness, seed::UInt32) =
 
 @noinline solve_witness_cache(cache::SolveCache)::Result = CommonSolve.solve!(cache)
 
-# For projective problems a random affine chart is appended so the combined
-# system is square.
 function witness_init(
         F::System,
         L::LinearSubspace,
@@ -241,8 +230,7 @@ function witness_init(
     )::Vector{Vector{ComplexF64}}
     chart = witness_geometry(F, L) == Geometry.PROJECTIVE ?
         random_affine_chart(rng, F) : ComplexF64[]
-    # The inner seed descends from `rng`, so one `Witness` seed reproduces the
-    # subspace and the solve together.
+    # The inner seed descends from `rng`, so one seed reproduces subspace and solve.
     reseeded = reseed(alg.solver, rand(rng, UInt32))
     solver = algorithm_show_progress(alg) ? reseeded : without_progress(reseeded)
     res = solve_witness_cache(init_witness_slice(F, L, chart, solver, exec))
@@ -254,18 +242,14 @@ init_witness_slice(
     solver::TotalDegree, exec::AbstractExecutor,
 ) = init_sliced_total_degree(F, L, chart, solver, exec)
 
-# The polyhedral route rebuilds the sliced system and redraws its own chart, so
-# the chart above is unused there.
+# The polyhedral route redraws its own chart, so the chart above is unused there.
 init_witness_slice(
     F::System, L::LinearSubspace, ::Vector{ComplexF64},
     solver::Polyhedral, exec::AbstractExecutor,
 ) = CommonSolve.init(F, L, solver, exec)
 
-# The projective setting tracks on the affine chart `c·x = 1`, because there the
-# ambient system is positive-dimensional. One path result per start, in start
-# order, so a point that does not arrive is counted. The gamma perturbation only
-# rescales the linear equations by a unit complex, which preserves the start
-# solution set (the start points stay exact).
+# The gamma perturbation only rescales the linear equations by a unit complex, so
+# the start points stay exact.
 function move_witness_points(
         F::System,
         starts::AbstractVector{<:AbstractVector},
@@ -301,11 +285,8 @@ function move_witness_points(
     return Result(prs, length(points), algorithm_seed(alg))
 end
 
-# The distinct endpoints of a move that arrived as witness points, in start
-# order. An endpoint the endgame did not flag singular is a witness point even
-# when it lies within the cluster tolerance of a singular one. Two regular paths
-# ending on one point mean that a path jumped, so one copy is kept and the
-# caller counts the other as lost.
+# A regular endpoint near a singular one is still a witness point. Two regular paths
+# on one point mean a path jumped: one copy is kept and the caller counts the other.
 function arrived_points(res::Result)::Vector{Vector{ComplexF64}}
     R = Vector{ComplexF64}[
         solution(pr) for pr in path_results(res) if is_success(pr) && !pr.singular
@@ -373,8 +354,8 @@ function solve(
     )
     L = variety_dim == 0 ? full_subspace(n) :
         rand_subspace(rng, n; codim = variety_dim, linear = projective)
-    # `rng` and not a fresh one from `seed`: the chart drawn downstream must be
-    # independent of the `L` just drawn from the same stream.
+    # `rng` and not a fresh one from `seed`, so the chart drawn downstream is
+    # independent of `L`.
     return witness_set(F, L, rng, alg, exec)
 end
 
@@ -417,7 +398,6 @@ function solve(
     return witness_set(F, L, Random.MersenneTwister(algorithm_seed(alg)), alg, exec)
 end
 
-# Loops need a point on the given subspace to start from.
 solve(
     ::CloneableSystem, ::LinearSubspace, ::Witness{<:Monodromy},
     ::AbstractExecutor = Threaded(),
@@ -452,7 +432,6 @@ function solve(
     R = arrived_points(
         move_witness_points(W.F, W.R, W.L, L, rng, W.geometry, ComplexF64[], alg, exec),
     )
-    # The undecided points are points of `V(F) ∩ L` too, so they move along.
     U = isempty(W.undecided) ? W.undecided : arrived_points(
             move_witness_points(
                 W.F, W.undecided, W.L, L, rng, W.geometry, ComplexF64[], alg, exec,
@@ -500,7 +479,6 @@ The outcome of [`trace_test`](@ref): its [`return_code`](@ref), a
 """
 struct TraceTestResult
     code::TraceTestCode.T
-    # Read only when `code` is `CONCLUSIVE`.
     residual::Float64
 end
 
@@ -567,9 +545,7 @@ function trace_test(
     isempty(S₀) && throw(ArgumentError("the trace test needs a witness set with points."))
     rng = Random.MersenneTwister(algorithm_seed(alg))
 
-    # In the projective setting we fix a single affine chart `c` and place all
-    # witness points (and both translated sets) on it, so the barycenters are
-    # comparable representatives.
+    # One chart for the witness points and both translates, so the barycenters compare.
     chart = W.geometry == Geometry.PROJECTIVE ?
         randn(rng, ComplexF64, nvariables(F)) : ComplexF64[]
     S₀c = if W.geometry == Geometry.PROJECTIVE
@@ -596,8 +572,6 @@ function trace_test(
     s₁ = sum(R₁)
     s₋₁ = sum(R₋₁)
 
-    # Columns are the barycenters at t = -1, 0, 1; the top n rows should be
-    # collinear (constant "velocity"), so the smallest singular value vanishes.
     M = [reshape(s₋₁, :, 1) reshape(s₀, :, 1) reshape(s₁, :, 1); ones(ComplexF64, 1, 3)]
     singvals = LA.svdvals(M)
     return TraceTestResult(TraceTestCode.CONCLUSIVE, singvals[3] / singvals[1])

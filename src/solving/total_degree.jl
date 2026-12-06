@@ -116,12 +116,9 @@ early_stop_callback(alg::TotalDegree)::EarlyStop = alg.early_stop
 
 excess_residual_tol(alg::TotalDegree)::Float64 = alg.excess_residual_tol
 
-# Every option but `common` survives, so a new field reaches `reseed`/`without_progress` here.
 with_common(alg::TotalDegree, common::CommonOptions)::TotalDegree =
     TotalDegree(common, alg.early_stop, alg.excess_residual_tol)
 
-# A parent derives its children's seeds from its own, so one top-level seed
-# reproduces every stage.
 reseed(alg::TotalDegree, seed::UInt32)::TotalDegree =
     with_common(alg, with_seed(alg.common, seed))
 

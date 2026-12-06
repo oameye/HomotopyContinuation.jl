@@ -39,10 +39,8 @@ end
     ),
 )
 
-# What a duplicate check files monodromy endpoints into: `NoCertifiedSolutions`
-# under `DuplicateCheck.HEURISTIC`, an `AbstractCertifiedSolutions` under
-# `DuplicateCheck.CERTIFIED`. The two subtypes are disjoint, so the certification
-# hooks below have no method for the heuristic check.
+# `NoCertifiedSolutions` and `AbstractCertifiedSolutions` are disjoint, so the
+# certification hooks have no method for the heuristic check.
 abstract type DuplicateCheckStore end
 
 """
@@ -183,15 +181,12 @@ end
 struct MonodromyOptions{D, GA <: GroupActions, CB, PS}
     check_start_solutions::Bool
     group_actions::GA
-    # Callback and sampler are user closures on the cold path; the type
-    # parameters keep the struct concrete.
     loop_finished_callback::CB
     parameter_sampler::PS
     equivalence_classes::Bool
     trace_test::Bool
     trace_test_tol::Float64
-    # `typemax(Int)` is the no-target sentinel: it never equals a real solution
-    # count and never compares `>=` true.
+    # `typemax(Int)` is the no-target sentinel, which no solution count reaches.
     target_solutions_count::Int
     timeout::Float64
     min_solutions::Int
@@ -204,14 +199,13 @@ struct MonodromyOptions{D, GA <: GroupActions, CB, PS}
     distance::D
     triangle_inequality::Bool
     unique_points_atol::Float64
-    # `NaN` is not a missing option: the default is `uniqueness_rtol(res)`, which
-    # needs the endpoint and so cannot be resolved here.
+    # `NaN` defers to `uniqueness_rtol(res)`, which needs the endpoint.
     unique_points_rtol::Float64
     single_loop_per_start_solution::Bool
 end
 
-# A loop returns to the base parameters, where the solutions are regular, so this
-# route runs no endgame. Fixed rather than exposed: there is nothing to tune.
+# A loop returns to the base parameters, where the solutions are regular, so no
+# endgame runs.
 const MONODROMY_ENDGAME = EndgameOptions(; endgame_start = 0.0)
 
 """

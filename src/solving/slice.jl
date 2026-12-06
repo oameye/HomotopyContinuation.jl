@@ -1,10 +1,3 @@
-# `V(F) ∩ L` appends the linear equations `A x − b` of `L` to `F` rather than
-# substituting intrinsic coordinates `F(A v + b)`, so solutions are ambient points
-# and the total-degree and polyhedral routes apply unchanged.
-
-# The full ambient space as a codim-0 subspace (`A` is `0 × n`): witness sets
-# of zero-dimensional varieties slice with the whole space, so the sliced
-# system is `F` itself (plus a chart row in the projective case).
 full_subspace(n::Int)::LinearSubspace{ComplexF64} =
     LinearSubspace(zeros(ComplexF64, 0, n), ComplexF64[])
 
@@ -17,8 +10,6 @@ function linear_equations(L::LinearSubspace, vars)
     ]
 end
 
-# Homogeneous systems are positive-dimensional in ambient coordinates; the chart
-# row makes the sliced system square.
 function chart_equation(chart::AbstractVector, vars::AbstractVector)
     n = length(vars)
     return sum(chart[j] * vars[j] for j in 1:n) - 1
@@ -95,17 +86,13 @@ function sliced_solve_system(F::System, L::LinearSubspace, seed::UInt32)::System
     return rebuild_sliced(G, L, chart)
 end
 
-# Total degree over `[G; A x − b]`. When the sliced system is square the linear
-# rows are appended by wrapping `G`'s evaluator (`SlicedSystem`), which skips CSE
-# and tape construction entirely. An under- or overdetermined slice falls back to
-# rebuilding the polynomial system, so the shape check and the square-up
-# machinery (excess-solution checker) apply unchanged.
+# A square slice wraps `G`'s evaluator and skips tape construction; any other shape
+# is rebuilt, so the shape check and the square-up apply.
 function init_sliced_total_degree(
         G::System, L::LinearSubspace, chart::Vector{ComplexF64},
         alg::TotalDegree, exec::E,
     )::SolveCache{E} where {E <: AbstractExecutor}
-    # The square branch below reads `G.degrees` directly, so guard first: a
-    # degree of -1 would size the start-solution array negatively.
+    # Before the square branch: a degree of -1 would size the start solutions negatively.
     check_polynomial(G, "`TotalDegree`")
     m = size(G)[1]
     nrows = m + codim(L) + (isempty(chart) ? 0 : 1)

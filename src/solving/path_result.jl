@@ -42,8 +42,8 @@ struct PathResult
     solution::Vector{ComplexF64}
     t::Float64
     accuracy::Float64
-    ω::Float64   # Newton contraction certificate at the endpoint (warm-start reuse)
-    μ::Float64   # limit accuracy certificate at the endpoint (warm-start reuse)
+    ω::Float64
+    μ::Float64
     residual::Float64
     condition_jacobian::Float64
     winding_number::Int
@@ -68,16 +68,13 @@ add_steps(r::PathResult, accepted::Int, rejected::Int)::PathResult = with_fields
     ),
 )
 
-# What the certification package hands back for an accepted candidate: the
-# midpoint of the enclosure, with its diagnostics measured at that point.
 const CertifiedEndpoint = @NamedTuple{
     solution::Vector{ComplexF64}, accuracy::Float64, residual::Float64,
     condition::Float64,
 }
 
-# `e.solution` is the midpoint of an interval proven to contain a single solution,
-# so it is simple whatever the tracker concluded from its condition estimate. The
-# fields not listed describe the path rather than the endpoint, and stay.
+# The certified enclosure holds a single solution, so the endpoint is simple whatever
+# the tracker's condition estimate said.
 certified_endpoint(r::PathResult, e::CertifiedEndpoint)::PathResult = with_fields(
     r,
     (
@@ -121,8 +118,7 @@ is_singular(r::PathResult)::Bool = is_success(r) && counts_as_singular(r)
 """
 is_nonsingular(r::PathResult)::Bool = is_success(r) && !counts_as_singular(r)
 
-# Derived on read, not stored, so `recluster` at a different tolerance cannot inherit a
-# stale `true`. `multiplicity` is 0 until `Result` clusters.
+# Derived on read, so `recluster` at a different tolerance cannot inherit a stale `true`.
 counts_as_singular(r::PathResult)::Bool = r.singular || r.multiplicity > 1
 
 """
@@ -284,8 +280,8 @@ function with_multiplicity(r::PathResult, m::Int)::PathResult
     )
 end
 
-# Each point converts at the `t` it was reported at, so a failed path converts on
-# the subspace it stopped on. The diagnostics and `valuation` stay intrinsic.
+# Each point converts at the `t` it was reported at; the diagnostics and `valuation`
+# stay intrinsic.
 function to_ambient(r::PathResult, H::IntrinsicSubspaceHomotopy)::PathResult
     n = length(H.x)
     solution = Vector{ComplexF64}(undef, n)

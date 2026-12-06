@@ -1,6 +1,3 @@
-# The default distance is InfNorm; relative to a Euclidean distance,
-# tolerances differ by at most sqrt(2n).
-
 """
     UniquePoints(d::Int; distance = InfNorm(), group_actions = GroupActions(),
                  triangle_inequality)
@@ -10,9 +7,6 @@ an already indexed point, up to the given `distance` function and modulo the
 given group actions. Points are stored by their `Int` identifiers.
 """
 struct UniquePoints{T, M, GA}
-    # GA is a GroupActions, empty when there are none, or a callable implementing the
-    # 2-arg protocol `actions(cb, s)` (e.g. the chart-normalizing wrapper used
-    # by the monodromy solver); apply_actions dispatches on it.
     tree::VoronoiTree{T, M}
     group_actions::GA
     zero_vec::Vector{T}
@@ -153,8 +147,7 @@ function multiplicities(
             end
         end
     end
-    # Return groups in a deterministic order (by representative index) rather
-    # than the arbitrary hash order of `values(::Dict)`.
+    # Deterministic order, not the hash order of `values(::Dict)`.
     return [mults[k] for k in sort!(collect(keys(mults)))]
 end
 

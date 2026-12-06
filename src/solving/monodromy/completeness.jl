@@ -1,7 +1,5 @@
 # Trace test (del Campo & Rodriguez 2017; Leykin, Rodriguez & Sottile 2018).
 
-# `Expression` variables are keyed by name, so the fresh ones are renamed until
-# they no longer clash with the variables and parameters of `F`.
 function build_verification_system(
         polys::AbstractVector{Expression},
         x::AbstractVector{Expression}, p::AbstractVector{Expression}, n::Int, m::Int,
@@ -21,9 +19,7 @@ function build_verification_system(
     )
 end
 
-# The LinearSubspace method exists only to keep the sampler total over both
-# MonodromyLoop branches; the auxiliary system always has vector parameters, so
-# it is unreachable.
+# Unreachable: the auxiliary system always has vector parameters.
 function zero_first_parameter_sampler(
         rng::Random.AbstractRNG, pp::AbstractVector,
     )::Vector{ComplexF64}
@@ -147,8 +143,7 @@ function verify_solution_completeness(
         F.polys, collect(F.variables), collect(F.parameters), n, m,
     )
 
-    # Enforce t = 0 and start with λ ≠ 0 so the monodromy run stays on a
-    # different irreducible component.
+    # t = 0 and λ ≠ 0 keep the monodromy run on a different irreducible component.
     if show_progress
         @info "Compute additional witnesses for completeness check..."
     end
@@ -156,10 +151,6 @@ function verify_solution_completeness(
     rng = Random.MersenneTwister(seed)
     q0 = convert(Vector{ComplexF64}, q)
 
-    # Start solutions: sample random parameters qq to set v = qq - q. More
-    # than one start solution is good; construct up to n by a parameter
-    # homotopy to qq, then compute an `a` such that those solutions lie on
-    # the linear space a⋅x - 1 = 0.
     qq = randn(rng, ComplexF64, m)
     qq_res = solve(
         F, sols[1:min(n, length(sols))], q0, qq,

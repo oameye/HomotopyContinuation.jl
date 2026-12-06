@@ -36,9 +36,7 @@ function add!(
     return (found, added, res)
 end
 
-# Under `DuplicateCheck.CERTIFIED` a candidate is kept only if it certifies as a
-# solution distinct from every stored one, and what gets stored is the midpoint
-# of its certified interval rather than the tracked endpoint.
+# Stores the midpoint of the certified interval, not the tracked endpoint.
 function add!(
         MS::CertifiedMonodromySolver, res::PathResult, id::Int,
         candidate::AbstractCertifiedCandidate,

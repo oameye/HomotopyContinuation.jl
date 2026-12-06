@@ -1,5 +1,3 @@
-# Implements the 2-arg `actions(cb, s)` protocol of UniquePoints, so that every
-# orbit image is renormalized onto the affine chart before comparison.
 struct ChartActions{GA <: GroupActions}
     chart::Vector{ComplexF64}
     actions::GA
@@ -12,9 +10,8 @@ function (CA::ChartActions)(cb::CB, s) where {CB}
     end
 end
 
-# The retargeted homotopy is the exact instance captured in the tracker's
-# evaluator closures, so retargeting it retargets the tracker. It sits in exactly
-# one of `parameter`, `intrinsic` and `extrinsic`, the route the builder chose.
+# The homotopy in `parameter`, `intrinsic` or `extrinsic` is the instance the
+# tracker captured, so retargeting it retargets the tracker.
 struct MonodromyWorkerState{P}
     tracker::EndgameTracker
     base::P
@@ -65,9 +62,6 @@ function set_loop_segment!(
     throw(ArgumentError("Subspace loops have 4 segments, got $segment."))
 end
 
-# A projective point is moved onto the chart first: the intrinsic homotopy
-# carries the chart row inside its wrapped system, the others as the extra row
-# of an affine chart homotopy.
 function tracker_input!(ws::MonodromyWorkerState)::Vector{ComplexF64}
     if isempty(ws.intrinsic)
         copyto!(ws.u_buffer, ws.x_buffer)
@@ -90,8 +84,7 @@ function tracker_output!(
     return nothing
 end
 
-# The intrinsic route's ambient points already satisfy the chart row of its
-# wrapped system.
+# The intrinsic route's ambient points already lie on its chart.
 function normalize_solution!(
         ws::MonodromyWorkerState, x::AbstractVector{ComplexF64},
     )::Nothing
@@ -137,43 +130,31 @@ function track_start!(
     return finalize_result(ws, PathResult(ws.tracker))
 end
 
-# A job's trace columns are left for the admitting task to fold in.
 struct LoopWork{B} <: PathWork{MonodromyJobResult}
     builder::B
 end
 
-# Only the admitting task writes it. The first pool state also validates new
-# endpoints.
+# Only the admitting task writes it.
 mutable struct MonodromySolver{
         P, B, UP <: UniquePoints, MO <: MonodromyOptions,
         CS <: DuplicateCheckStore,
     }
-    # Mutable: `loops`, `statistics` and the two trace counters are reset
-    # between solves; all other fields are const.
     const work::LoopWork{B}
     const pool::WorkerPool{MonodromyWorkerState{P}}
     loops::Vector{MonodromyLoop{P}}
     const unique_points::UP
-    # `NoCertifiedSolutions` under `DuplicateCheck.HEURISTIC`, else the
-    # certification package's accumulator of certified-distinct solutions.
     const certified_solutions::CS
     const options::MO
     statistics::MonodromyStatistics
-    # We save the sums of the solutions for three values of the loop parameter
-    # to check whether the trace is colinear. The sums are augmented by 1 to
-    # make this work for the one/two variable cases: an (n + 1) × 3 matrix.
+    # The extra row of ones keeps the colinearity test meaningful for one and two
+    # variables.
     const trace::Matrix{ComplexF64}
-    # Paths that reached the halfway subspace and summed into `trace`, and paths
-    # that were asked to but lost a segment on the way. A nonzero `trace_dropped` makes the trace a statement about
-    # the tracking rather than about the witness set.
     trace_paths::Int
     trace_dropped::Int
 end
 
-# The two duplicate-check policies as solver types: `HeuristicMonodromySolver`
-# carries no accumulator, so its certified branch is statically dead. They
-# partition the `CS` bound, which is what keeps the dedup path free of a half that
-# has no method.
+# The two aliases partition the `CS` bound, so the deduplication path has a
+# method for every solver.
 const HeuristicMonodromySolver = MonodromySolver{
     P, B, UP, MO, NoCertifiedSolutions,
 } where {P, B, UP <: UniquePoints, MO <: MonodromyOptions}
@@ -184,8 +165,7 @@ const CertifiedMonodromySolver = MonodromySolver{
     CS <: AbstractCertifiedSolutions,
 }
 
-# `has_actions` is a constant of the options type, so without actions only
-# `f(GroupActions())` is compiled.
+# `has_actions` is a constant of the options type, so only one branch compiles.
 function with_chart_actions(
         f::Fn, options::MonodromyOptions, chart::Vector{ComplexF64}, use_chart::Bool,
     ) where {Fn}
@@ -238,8 +218,7 @@ function monodromy_solver_from_builder(
     )
 end
 
-# Every worker tracks the same homotopy, so the perturbation `gamma` is drawn
-# once here rather than per worker.
+# Every worker tracks the same homotopy, so `gamma` is drawn once.
 struct MonodromyBuilder{S <: SystemLike, P}
     system::S
     base::P
@@ -325,8 +304,7 @@ function chart_alignment(
 end
 
 # `on_chart!` divides by v'x, so a chart normal near-orthogonal to a start
-# solution inflates that representative by 1/|v'x| and costs the tracker the
-# digits the trace test needs. Keep the best of a few draws.
+# solution costs the tracker the digits the trace test needs.
 function conditioned_chart(
         rng::Random.AbstractRNG, n::Int, S::AbstractVector{<:AbstractVector},
     )::Vector{ComplexF64}
@@ -350,10 +328,6 @@ end
     ),
 )
 
-# Runs `fn` on the square system the certified duplicate check certifies against, in
-# the coordinates the run reports: a homogeneous system is charted, a subspace
-# intersection is sliced. Slicing rebuilds over `ComplexF64` while an unsliced system
-# keeps its own coefficient type.
 with_certified_system(fn::F, G::System, chart::Vector{ComplexF64}) where {F} =
     isempty(chart) ? fn(G) :
     fn(slice(G, full_subspace(nvariables(G)); chart = chart))
@@ -400,10 +374,7 @@ function with_certified_accumulator(
     end
 end
 
-# The solver is handed to `f` rather than returned: its deduplication structure
-# and duplicate-check accumulator are chosen from the options, so each branch
-# builds a differently parameterized solver. All workers share one affine chart
-# so that deduplication is consistent.
+# All workers share one affine chart so that deduplication is consistent.
 function with_monodromy_solver(
         f::Fn, F::SystemLike, p::Vector{ComplexF64}, options::MonodromyOptions,
         tracker_options::TrackerOptions, rng::Random.AbstractRNG,
@@ -432,7 +403,7 @@ function with_monodromy_solver(
     ) where {Fn}
     n = nvariables(F)
     projective = is_linear(L) && is_homogeneous(F)
-    # It is unused affinely, where the draw only keeps the random stream in step.
+    # Drawn even affinely, to keep the random stream in step.
     drawn = projective ? conditioned_chart(rng, n, start_solutions) :
         randn(rng, ComplexF64, n)
     chart = projective ? drawn : ComplexF64[]
@@ -485,37 +456,26 @@ function reset_trace!(MS::MonodromySolver)::Nothing
     return nothing
 end
 
-# A trace summed over fewer paths than were sent around the loop says nothing
-# about the witness set: it is short by whatever the lost paths would have
-# contributed. Callers acting on `trace_colinearity` must attribute a failure
-# through this first.
+# A trace that lost paths is short by their contribution, so a failed
+# colinearity test is attributed through this first.
 trace_complete(MS::MonodromySolver)::Bool = MS.trace_dropped == 0
 
-# Whether the trace says anything about the witness set at all: it must have
-# summed at least one path and lost none. `reset_trace!` leaves the augmentation
-# row in place, so an untouched trace matrix has rank one and `trace_colinearity`
-# reads it as perfectly colinear. Without the path count a trace that never ran
-# is indistinguishable from one that passed.
+# An untouched trace keeps its row of ones and reads as colinear, so a
+# conclusive trace has summed at least one path.
 trace_conclusive(MS::MonodromySolver)::Bool =
     MS.trace_paths > 0 && trace_complete(MS)
 
-# Colinearity measure of the three accumulated trace columns: σ₃/σ₁ of the
-# singular values. Near zero iff the columns are (affinely) colinear.
 function trace_colinearity(MS::MonodromySolver)::Float64
     σ = LA.svdvals(MS.trace)
     return σ[3] / σ[1]
 end
 
-# The cap `sqrt(accuracy)` can fall below the `1e-14` floor for an extremely
-# accurate endpoint; `max(..., 1e-14)` keeps the clamp bounds ordered (lo ≤ hi)
-# so the floor wins instead of the clamp silently returning a value above the cap.
+# The outer `max` keeps the clamp bounds ordered when sqrt(accuracy) < 1e-14.
 # Within this radius Newton's method contracts to the same solution.
 uniqueness_rtol(res::PathResult)::Float64 =
     clamp(0.25 * inv(res.ω)^2, 1.0e-14, max(1.0e-14, sqrt(res.accuracy)))
 
-# Trace-test columns of one tracked loop, which the admitting task folds into the
-# solver in job order: empty unless the loop reached its halfway subspace. A collected trace always has the
-# three columns the test sums over, so `isempty` is unambiguous.
+# Folded into the solver by the admitting task, in job order.
 mutable struct TraceColumns
     columns::Matrix{ComplexF64}
 end
@@ -552,9 +512,6 @@ function track_loop!(
     x = ws.x_buffer
     copyto!(x, x_start)
 
-    # A segment failure yields a tracker-only `PathResult` carrying the failing
-    # code, so every exit of this function has the same concrete type. Callers
-    # filter on `is_success`.
     if P === LinearSubspace{ComplexF64} && collect_trace
         x₀ = copy(x)
         set_loop_segment!(ws, loop, 1)
@@ -567,7 +524,6 @@ function track_loop!(
         x₁ = copy(x)
         accumulate_trace!(sink, x₀, x₀₁, x₁)
     else
-        # Without a trace the halfway subspace is skipped.
         retarget!(ws, loop.p, loop.p₁)
         track_middle_segment!(ws, ω, μ, extended_precision) ||
             return PathResult(tr; start_solution = x_start)

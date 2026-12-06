@@ -1,12 +1,3 @@
-# Given a mixed cell from MixedSubdivisions, extract and solve the binomial system
-# x^A = b where A is an n×n integer matrix of exponent differences and b is a complex
-# vector of coefficient ratios.
-#
-# Algorithm:
-# 1. Compute Hermite Normal Form: A·U = H (H lower triangular)
-# 2. Angular part: solve for phases using roots of unity + triangular solve in DoubleF64
-# 3. Magnitude: solve A^T · log|x| = log|b| via LU
-
 struct BinomialSystemSolver
     A::Matrix{Int32}
     b::Vector{ComplexF64}
@@ -64,8 +55,6 @@ function solve_binomial!(
     return solve_binomial_core!(X, BSS)
 end
 
-# Fast path in Int64; on overflow (checked arithmetic throws) or a residual
-# validation failure, redo the HNF and the angular solve in BigInt/BigFloat.
 function solve_binomial_core!(X::Matrix{ComplexF64}, BSS::BinomialSystemSolver)::Int
     d_hat = try
         hnf!(BSS.H, BSS.U, BSS.A)
@@ -160,8 +149,7 @@ end
 checked_mul_int(x::Int64, y::Int64)::Int64 = Base.checked_mul(x, y)
 checked_add_int(x::Int64, y::Int64)::Int64 = Base.checked_add(x, y)
 
-# Hermite normal form (Kannan-Bachem 1979): `A·U = H` with `H` lower triangular
-# and positive diagonal.
+# Hermite normal form (Kannan-Bachem 1979).
 function hnf!(H::Matrix{Int64}, U::Matrix{Int64}, A::Matrix{Int32})::Nothing
     n = size(A, 1)
     copyto!(H, A)
@@ -207,7 +195,7 @@ function hnf!(H::Matrix{Int64}, U::Matrix{Int64}, A::Matrix{Int32})::Nothing
     return nothing
 end
 
-# Cold path: runs only when the Int64 path failed, so it allocates freely.
+# Runs only when the Int64 path failed, so it allocates freely.
 function hnf_big!(H::Matrix{BigInt}, U::Matrix{BigInt}, A::Matrix{Int32})::Nothing
     n = size(A, 1)
     @inbounds for j in 1:n, i in 1:n
@@ -300,7 +288,6 @@ function fill_unit_roots_table!(
     )::Nothing
     n = size(H, 1)
 
-    # The table cannot grow; the caller must pre-allocate via max_d_hat.
     if size(BSS.unit_roots_table, 2) < d_hat
         throw(
             DimensionMismatch(
@@ -374,8 +361,7 @@ function compute_angular_part!(
     return nothing
 end
 
-# BigInt/BigFloat variant for the overflow fallback. Working precision scales
-# with the bit size of the HNF entries. Cold path: allocates BigFloats freely.
+# Working precision scales with the bit size of the HNF entries.
 function compute_angular_part!(
         X::Matrix{ComplexF64},
         BSS::BinomialSystemSolver,

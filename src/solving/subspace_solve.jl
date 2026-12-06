@@ -1,6 +1,3 @@
-# Both coordinate regimes report ambient solutions, so `Result` clustering
-# compares ambient points. `gamma` is shared across workers so every path traces
-# the same perturbed homotopy.
 struct SubspaceRoute <: PathRoute
     system::System
     start::LinearSubspace{ComplexF64}
@@ -16,9 +13,6 @@ worker_pool(::SubspaceRoute)::WorkerPool{SubspaceWorkerState} =
 path_worker(plan::TrackingPlan{SubspaceRoute})::SubspaceWorkerState =
     subspace_worker(plan.route, plan.tracker_options, plan.endgame_options)
 
-# The one worker that moves points between subspaces: `track_path!` moves an
-# ambient point from `route.start` to `route.target`, and `set_subspaces!` on its
-# homotopy retargets it. Witness moves and membership queries both run on it.
 function subspace_worker(
         r::SubspaceRoute, tracker_options::TrackerOptions, endgame_options::EndgameOptions,
     )::SubspaceWorkerState
@@ -40,8 +34,7 @@ function subspace_worker(
     return SubspaceWorkerState(r.coords, intrinsic, extrinsic, eg, u)
 end
 
-# `start_solution` is copied, not aliased: the caller's `starts` vector outlives
-# the result and a sweep reuses it for every target.
+# Copied: the caller's `starts` outlives the result and a sweep reuses it per target.
 function track_path!(
         ws::AmbientWorkerState, x₀::Vector{ComplexF64}, k::Int,
     )::PathResult
@@ -62,10 +55,6 @@ function track_path!(
     return to_ambient(pr, ws.intrinsic)
 end
 
-# Both subspaces must live in the ambient space of `F` and have the same
-# dimension: the geodesic connects two points of one Grassmannian. Without this
-# check a mismatch surfaces as a `BoundsError` inside the geodesic (intrinsic) or
-# as a silently different problem (extrinsic).
 function check_subspace_pair(
         F::System, V::LinearSubspace, W::LinearSubspace,
     )::Nothing
@@ -98,9 +87,7 @@ function check_subspace_square(ws::SubspaceWorkerState)::Nothing
     return nothing
 end
 
-# The first worker is built here: the homotopy it tracks is what the square check
-# reads, and it serves the first task of the first run. `coords` is resolved
-# from `AUTO` before it reaches the route.
+# The first worker is built here, because the square check reads its homotopy.
 function init_subspace(
         G::System, starts::Vector{Vector{ComplexF64}},
         L_start::LinearSubspace, L_target::LinearSubspace,
