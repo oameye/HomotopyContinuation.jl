@@ -25,6 +25,19 @@ using PrecompileTools: @compile_workload
 using RuntimeGeneratedFunctions: RuntimeGeneratedFunctions, @RuntimeGeneratedFunction
 RuntimeGeneratedFunctions.init(@__MODULE__)
 
+"""
+    CompileMode.INTERPRETED
+    CompileMode.COMPILED
+    CompileMode.COMPILED_ALL
+
+Evaluation backend of a [`System`](@ref) or [`Homotopy`](@ref), chosen with the
+`compile` keyword. `INTERPRETED`, the default, runs a tape interpreter and
+generates no code, so the first evaluation starts at once. `COMPILED` generates
+Julia code for the value and the Jacobian and interprets the Taylor
+coefficients; `COMPILED_ALL` also generates the Taylor kernels. The compiled
+modes pay a compilation pause per system for faster evaluation, which pays off
+when one system is solved many times. All modes evaluate the same function.
+"""
 @enumx CompileMode::Int8 begin
     INTERPRETED
     COMPILED
@@ -35,7 +48,7 @@ export @polyvar, solve, System
 export CompositionSystem, compose
 export FixedParameterSystem, FixedParameterHomotopy, fix_parameters
 export @var, @unique_var, Expression, differentiate, subs, num_den
-export expand, to_dict, horner, monomials, dense_poly, rand_poly
+export expand, to_dict, horner, monomials, dense_poly, rand_poly, is_polynomial
 export coefficients, coeffs_as_dense_poly
 export exponents_coefficients, poly_from_exponents_coefficients
 export to_number, evaluate, jacobian
@@ -45,48 +58,46 @@ export nexcess_solutions, nfailed
 export nresults, results, multiplicity, Singularity
 export is_success, is_singular, is_nonsingular, is_at_infinity, is_real, is_excess_solution
 export return_code, PathResultCode
-export is_failed, is_finite
-export AbstractResult, AbstractSolutionResult
-export TotalDegree, Polyhedral, Result, PathResult, paths_to_track, mixed_volume
+export is_failed
+export AbstractResult
+export TotalDegree, Polyhedral, Result, PathResult, mixed_volume
 export Continuation, Sweep, Monodromy, Witness, Membership
-export flatten_results
 export Regeneration, Intersection, Decomposition, EquationSorting
-export CommonOptions, early_stop_callback, excess_residual_tol
-export path_results, seed, ntracked, failed, at_infinity, nonsingular, singular
+export excess_residual_tol
+export path_results, seed, npaths, failed, at_infinity
 export recluster, clusters, cluster_of
 export statistics, ResultStatistics
 export solution, accuracy, residual, steps, accepted_steps, rejected_steps
 export winding_number, condition_jacobian, last_path_point
 export path_number, start_solution, valuation
-export TrackerOptions, EndgameOptions, EndgameTracker
+export TrackerOptions, EndgameOptions, Tracker, EndgameTracker, track, track!
 export iterator, path_info, PathInfo, PathStep, path_table
 export AbstractHomotopy
 export ParameterHomotopy, Homotopy, expressions, equation_scales
 export nvariables, nparameters, variables, parameters, variable_groups
-export evaluate!, evaluate_and_jacobian!, taylor!, set_solution!, get_solution!
+export set_solution!, get_solution!
 export GroupActions, SymmetricGroup
 export UniquePoints, search_in_radius, add!, multiplicities, unique_points
 export satisfies_triangle_inequality, InfNorm, EuclideanNorm
-export LinearSubspace, ExtrinsicDescription, IntrinsicDescription, Intrinsic, Extrinsic
+export LinearSubspace, ExtrinsicDescription, IntrinsicDescription
 export intrinsic, extrinsic, is_linear, dim, codim, ambient_dim, SubspaceCoords
 export rand_subspace, rand_subspace!, translate, geodesic, geodesic_distance, coord_change
-export IntrinsicSubspaceHomotopy, ExtrinsicSubspaceHomotopy, set_subspaces!
+export IntrinsicSubspaceHomotopy, ExtrinsicSubspaceHomotopy, set_subspaces!, set_parameters!
 export AffineChartHomotopy, on_affine_chart, with_linear_subspace_homotopy
 export find_start_pair, StartPair, is_parameterized
 export verify_solution_completeness, Completeness
 export MonodromyResult, MonodromyCode, is_heuristic_stop, permutations, trace
-export ReuseLoops, DuplicateCheck, ncertified_distinct, ndiscarded_uncertified
+export trace_residual, has_trace_test, base_point
+export ReuseLoops, DuplicateCheck, ncertified, ndiscarded_uncertified
 export independent_normal, weighted_normal
 # Witness sets / numerical irreducible decomposition
 export slice
-export ResultIterator, result_iterator, selection, restrict, start_solutions
-export nstart_solutions
+export ResultIterator, result_iterator, selection, select_paths, restrict, start_solutions
 export total_degree_start_solutions
 export WitnessSet, trace_test, membership
-export system, linear_subspace, is_irreducible, Irreducibility, degree, points
-export WitnessPoints
+export system, linear_subspace, irreducibility, Irreducibility, degree
 export NumericalIrreducibleDecomposition
-export ncomponents, n_components, witness_sets, degrees
+export ncomponents, witness_sets, degrees
 export irreducible_components, unresolved_witness_sets, unresolved_degree
 export newton, NewtonResult, NewtonCache, NewtonReturnCode
 export Serial, Threaded, DistributedExecutor
@@ -94,7 +105,9 @@ export SemialgebraicSetsHCSolver
 export write_solutions, read_solutions, write_parameters, read_parameters
 
 @public TaylorVector, DoubleF64, ComplexDF64
+@public evaluate!, evaluate_and_jacobian!, taylor!
 @public MatrixWorkspace, updated!, factorize!, iterative_refinement!
+@public skeel_row_scaling!, apply_row_scaling!
 @public inf_norm, inf_distance, euclidean_norm, euclidean_distance
 @public WeightedNorm, weighted_norm, weighted_distance
 @public NoProgress, next_progress!, make_progress, make_progress_spinner
@@ -103,6 +116,8 @@ export write_solutions, read_solutions, write_parameters, read_parameters
 @public AbstractCertifiedSolutions, AbstractCertifiedCandidate, AddSolutionCode
 @public monodromy_certified_solutions, monodromy_certify_candidate
 @public monodromy_file_certified!, monodromy_certified_endpoint, monodromy_size_caches!
+@public TrackerCode, EndgameCode, start_parameters!, target_parameters!
+@public AbstractSolutionResult
 
 const MP = MultivariatePolynomials
 @static if VERSION < v"1.11"

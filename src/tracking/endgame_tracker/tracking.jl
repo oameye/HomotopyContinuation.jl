@@ -9,7 +9,7 @@ function step!(eg::EndgameTracker)::Nothing
 
     # Check endgame step limits
     if state.in_endgame && state.steps_eg >= opts.max_endgame_steps
-        if !isnan(state.accuracy) && state.accuracy < opts.singular_min_accuracy
+        if !isnan(state.accuracy) && state.accuracy < opts.singular_max_accuracy
             state.code = EndgameCode.SUCCESS
         elseif !check_at_infinity_at_giveup!(eg)
             state.code = EndgameCode.TERMINATED_MAX_STEPS
@@ -20,7 +20,7 @@ function step!(eg::EndgameTracker)::Nothing
     if state.in_endgame
         eg_ext_steps = ext_steps(tracker.state) - state.ext_steps_eg_start
         if eg_ext_steps >= opts.max_endgame_extended_steps
-            if !isnan(state.accuracy) && state.accuracy < opts.singular_min_accuracy
+            if !isnan(state.accuracy) && state.accuracy < opts.singular_max_accuracy
                 state.code = EndgameCode.SUCCESS
             elseif !check_at_infinity_at_giveup!(eg)
                 state.code = EndgameCode.TERMINATED_MAX_EXTENDED_STEPS
@@ -107,14 +107,14 @@ end
 function track!(
         eg::EndgameTracker,
         x₀::AbstractVector{<:Number},
-        t₁::ComplexF64 = complex(1.0),
-        t₀::ComplexF64 = complex(0.0),
+        t₁::Number = 1.0,
+        t₀::Number = 0.0,
         ω::Float64 = NaN,
         μ::Float64 = NaN,
         extended_precision::Bool = false,
     )::EndgameCode.T
     code = init!(
-        eg, x₀, t₁, t₀, ω, μ, extended_precision,
+        eg, x₀, ComplexF64(t₁), ComplexF64(t₀), ω, μ, extended_precision,
     )
     if code != EndgameCode.TRACKING
         return code

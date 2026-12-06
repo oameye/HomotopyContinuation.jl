@@ -1,7 +1,7 @@
 using Test
 using Random: MersenneTwister
 using HomotopyContinuationCertification:
-    Interval, IComplex, IComplexF64, interval, mid, diam, rad, mig, mag, hull,
+    Interval, IComplex, IComplexF64, mid, diam, rad, mig, mag, hull,
     isinterior, sqr, inf_norm_bound
 
 # `f(t)` lies inside the enclosure `itv` for every sampled `t` in the box.
@@ -40,10 +40,6 @@ end
         @test Interval(2) == Interval(2.0, 2.0)
         @test eltype(Interval(1.0)) === Float64
         @test convert(Interval{Float64}, Interval(1, 1)) == Interval(1.0, 1.0)
-
-        @test interval(1.0, 2.0) == Interval(1.0, 2.0)
-        @test_throws ArgumentError interval(2.0, 1.0)
-        @test_throws ArgumentError interval(Inf, 1.0)
     end
 
     @testset "Interval arithmetic (containment)" begin

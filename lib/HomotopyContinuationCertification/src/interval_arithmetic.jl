@@ -35,24 +35,6 @@ Base.convert(::Type{Interval{T}}, a::Interval{S}) where {T, S} =
     Interval(convert(T, a.lo), convert(T, a.hi))
 Base.convert(::Type{Interval{T}}, a::Real) where {T} = Interval{T}(a)
 
-"""
-    interval(a::Real, b::Real)
-
-Construct `Interval(a, b)` after checking that `a ≤ b` and both are finite.
-"""
-function interval(a::Real, b::Real)
-    is_valid_interval(a, b) || invalid_interval_error(a, b)
-    return Interval(a, b)
-end
-is_valid_interval(a::Real, b::Real) = isfinite(a) && isfinite(b) && a ≤ b
-@noinline function invalid_interval_error(a, b)
-    throw(
-        ArgumentError(
-            "`[$a, $b]` is not a valid interval. Need `a ≤ b` to construct `interval(a, b)`.",
-        ),
-    )
-end
-
 Base.hash(x::Interval, h::UInt) = hash(x.hi, hash(x.lo, h))
 Base.:(==)(a::Interval, b::Interval) = a.lo == b.lo && a.hi == b.hi
 Base.eltype(::Interval{T}) where {T} = T

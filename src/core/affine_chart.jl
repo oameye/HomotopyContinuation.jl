@@ -22,11 +22,13 @@ clone_system(F::AffineChartSystem)::AffineChartSystem =
 nparameters(F::AffineChartSystem)::Int = nparameters(F.system)
 
 """
-    AffineChartHomotopy(homotopy::AbstractHomotopy, chart::Vector{ComplexF64})
+    AffineChartHomotopy(H::AbstractHomotopy, chart::Vector{ComplexF64})
 
-Given a homotopy ``H(x, t): ℙ^{n-1} × ℂ → ℂ^m`` this creates a new affine
-homotopy operating on the affine chart defined by ``v`` and the augmented
-condition ``v'x = 1``.
+The homotopy `[H(x, t); chart'x - 1]` for a homotopy `H(x, t)` homogeneous in
+`x`: it tracks the representatives of projective points on the affine chart
+`{x | chart'x = 1}`, appending that equation as a last row. `chart` has one
+entry per variable of `H`; [`on_affine_chart`](@ref) draws a random one.
+[`solve`](@ref) rescales start points onto the chart.
 """
 struct AffineChartHomotopy{H <: AbstractHomotopy} <: AbstractHomotopy
     homotopy::H
@@ -238,10 +240,10 @@ target_parameters!(
 
 # Retargeting passthroughs for parameter-homotopy wrapping (projective systems
 # with parameters).
-parameters!(
+set_parameters!(
     H::AffineChartHomotopy{ParameterHomotopy},
-    p::Vector{ComplexF64}, q::Vector{ComplexF64},
-)::Nothing = parameters!(H.homotopy, p, q)
+    p::AbstractVector{<:Number}, q::AbstractVector{<:Number},
+)::Nothing = set_parameters!(H.homotopy, p, q)
 start_parameters!(
     H::AffineChartHomotopy{ParameterHomotopy}, p::AbstractVector{<:Number},
 )::Nothing = start_parameters!(H.homotopy, p)
@@ -251,12 +253,14 @@ target_parameters!(
 
 """
     with_linear_subspace_homotopy(f, F::System, V::LinearSubspace, W::LinearSubspace;
-                                  intrinsic, gamma = cis(2π * rand()))
+                                  coords = SubspaceCoords.AUTO,
+                                  gamma = cis(2π * rand()))
 
 Run `f` on the homotopy that moves `V` to `W`: an
-[`IntrinsicSubspaceHomotopy`](@ref) (if `dim(V) <= codim(V)`, or forced via
-`intrinsic = true`) or an [`ExtrinsicSubspaceHomotopy`](@ref) (if
-`dim(V) > codim(V)`, or forced via `intrinsic = false`). For a homogeneous
+[`IntrinsicSubspaceHomotopy`](@ref) for `coords = SubspaceCoords.INTRINSIC` or an
+[`ExtrinsicSubspaceHomotopy`](@ref) for `coords = SubspaceCoords.EXTRINSIC`.
+`SubspaceCoords.AUTO` picks intrinsic coordinates when `dim(V) <= codim(V)`. The
+complex number `gamma` is the γ-trick constant of the homotopy. For a homogeneous
 system with linear subspaces the problem is put on a random affine chart: the
 intrinsic route appends the chart row to the system, the extrinsic route wraps
 the homotopy in an [`AffineChartHomotopy`](@ref), which is what makes
@@ -276,11 +280,11 @@ function with_linear_subspace_homotopy(
         F::System,
         V::LinearSubspace,
         W::LinearSubspace;
-        intrinsic::Bool = default_intrinsic(V),
-        gamma::ComplexF64 = cis(2 * pi * rand()),
+        coords::SubspaceCoords.T = SubspaceCoords.AUTO,
+        gamma::Number = cis(2 * pi * rand()),
     ) where {Fn}
     projective = is_linear(V) && is_linear(W) && is_homogeneous(F)
-    if intrinsic
+    if use_intrinsic(coords, V)
         return projective ?
             f(
                 IntrinsicSubspaceHomotopy(

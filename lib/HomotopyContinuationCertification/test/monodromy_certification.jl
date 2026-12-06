@@ -1,13 +1,14 @@
 using Test
 using HomotopyContinuation:
     @polyvar, System, Monodromy, with_monodromy_solver, Serial, Threaded,
-    solve, solutions, nsolutions, nresults, results, is_success, is_singular,
-    winding_number, slice, parameters, LinearSubspace, PathResult, PathResultCode,
-    DuplicateCheck, SubspaceCoords, ncertified_distinct, ndiscarded_uncertified, add!,
+    solve, solutions, nsolutions, nresults, results, is_singular,
+    winding_number, slice, base_point, LinearSubspace, PathResult, PathResultCode,
+    DuplicateCheck, SubspaceCoords, ncertified, ndiscarded_uncertified, add!,
+    return_code, MonodromyCode,
     accuracy, residual, condition_jacobian, path_results, TrackerOptions
 using Random: Random
 using HomotopyContinuationCertification:
-    Certification, certify, ndistinct_certified
+    Certification, certify
 using DynamicPolynomials: differentiate
 
 # The toric ED fixture and its group action are shared with the core suite.
@@ -37,14 +38,15 @@ certified(; kwargs...) = Monodromy(;
             F, starts, p, certified(; target_solutions_count = 2), exec,
         )
         cert = certify(F, r, Certification(; show_progress = false), Serial())
-        @test is_success(r)
+        @test return_code(r) == MonodromyCode.SUCCESS
         @test r.duplicate_check == DuplicateCheck.CERTIFIED
         @test nsolutions(r) == 2
         @test length(solutions(r)) == nsolutions(r)
         @test nresults(r) == length(results(r))
-        @test ncertified_distinct(r) == 2
+        # Every certified endpoint counts, the duplicates of a solution included.
+        @test ncertified(r) >= nsolutions(r)
         @test ndiscarded_uncertified(r) == 0
-        @test ndistinct_certified(cert) == ncertified_distinct(r)
+        @test nsolutions(cert) == nsolutions(r)
         # Every stored endpoint is the midpoint of a certified interval, and its
         # diagnostics were measured there.
         @test all(s -> abs(s[1]^2 - 1) < 1.0e-12, solutions(r))
@@ -58,7 +60,7 @@ certified(; kwargs...) = Monodromy(;
         )
         @test r.duplicate_check == DuplicateCheck.HEURISTIC
         @test nsolutions(r) == 2
-        @test ncertified_distinct(r) == 0
+        @test_throws ArgumentError ncertified(r)
         @test ndiscarded_uncertified(r) == 0
         @test r.statistics.certification_attempts[] == 0
     end
@@ -129,10 +131,10 @@ certified(; kwargs...) = Monodromy(;
             ),
             Serial(),
         )
-        @test is_success(r)
+        @test return_code(r) == MonodromyCode.SUCCESS
         @test nsolutions(r) == 7
         @test length(solutions(r)) == nsolutions(r)
-        @test ncertified_distinct(r) == 7
+        @test ncertified(r) == 7
     end
 
     # Both subspace regimes: the solutions are certified in ambient coordinates,
@@ -151,13 +153,13 @@ certified(; kwargs...) = Monodromy(;
             Serial(),
         )
         sliced = certify(
-            slice(G, parameters(r)), solutions(r),
+            slice(G, base_point(r)), solutions(r),
             Certification(; show_progress = false), Serial(),
         )
-        @test is_success(r)
+        @test return_code(r) == MonodromyCode.SUCCESS
         @test nsolutions(r) == 2
-        @test ncertified_distinct(r) == 2
-        @test ndistinct_certified(sliced) == 2
+        @test ncertified(r) == 2
+        @test nsolutions(sliced) == 2
     end
 
 end

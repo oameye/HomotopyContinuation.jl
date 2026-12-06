@@ -1,6 +1,6 @@
 using Test
 using HomotopyContinuation
-using HomotopyContinuation: TaylorVector
+using HomotopyContinuation: TaylorVector, evaluate!, evaluate_and_jacobian!, taylor!
 using DynamicPolynomials: @polyvar, subs, differentiate
 using MultivariatePolynomials: coefficient
 
@@ -114,6 +114,16 @@ end
             solve(F, base, [1.0], [[4.0], [9.0]], Sweep(; show_progress = false), Serial()),
         ) == 2
         @test key(Result(result_iterator(F, base, [1.0], [4.0]))) == reference
+
+        @test_throws ArgumentError solve(
+            F, base, [1.0], [4.0],
+            Continuation(; coords = SubspaceCoords.INTRINSIC, show_progress = false),
+            Serial(),
+        )
+        @test_throws ArgumentError solve(
+            F, base, [1.0], [[4.0]],
+            Sweep(; coords = SubspaceCoords.EXTRINSIC, show_progress = false), Serial(),
+        )
 
         @test_throws ArgumentError solve(
             F,

@@ -20,7 +20,9 @@ Result of [`newton`](@ref).
 - `return_code::NewtonReturnCode.T`: `NEWTON_SUCCESS`, `NEWTON_REJECTED`, or `NEWTON_MAX_ITERS`.
 - `x::Vector{ComplexF64}`: the last iterate.
 - `accuracy::Float64`: norm of the final Newton update, an estimate of the distance to a zero.
-- `residual::Float64`: infinity norm of `F(x)` at the returned point.
+- `residual::Float64`: infinity norm of `F` at the iterate the last update was
+  computed from. That is the returned `x` itself only when the update was
+  rejected as non-finite; otherwise `x` is that iterate minus the update.
 - `iters::Int`: number of iterations performed.
 - `contraction_ratio::Float64`: `‖Δxᵢ‖ / ‖Δxᵢ₋₁‖` at the last step.
 """
@@ -32,6 +34,14 @@ struct NewtonResult
     iters::Int
     contraction_ratio::Float64
 end
+
+"""
+    return_code(r::NewtonResult) -> NewtonReturnCode.T
+
+How [`newton`](@ref) stopped: `NEWTON_SUCCESS`, `NEWTON_REJECTED` or
+`NEWTON_MAX_ITERS`.
+"""
+return_code(r::NewtonResult)::NewtonReturnCode.T = r.return_code
 
 """
     is_success(r::NewtonResult) -> Bool
@@ -70,7 +80,7 @@ function Base.show(io::IO, r::NewtonResult)
 end
 
 """
-    NewtonCache(F::SystemLike)
+    NewtonCache(F)
 
 Pre-allocate the evaluator of `F`, the scratch buffers and the matrix workspace used
 by [`newton`](@ref). Pass the same cache to repeated `newton` calls on `F` to avoid
@@ -91,7 +101,7 @@ struct NewtonCache
     J_wide::FSMat{ComplexF64}
 end
 
-NewtonCache(F::SystemLike)::NewtonCache = newton_cache(clone_system_evaluator(F))
+NewtonCache(F::CloneableSystem)::NewtonCache = newton_cache(clone_system_evaluator(F))
 
 """
     LinearAlgebra.cond(cache::NewtonCache) -> Float64
@@ -134,9 +144,12 @@ function solve_wide!(
 end
 
 """
-    newton(F::SystemLike, x₀::AbstractVector; options...) -> NewtonResult
+    newton(F, x₀::AbstractVector, p = ComplexF64[]; options...) -> NewtonResult
 
-Run Newton's method on the polynomial system `F` starting from `x₀`. For an
+Run Newton's method on the system `F` with parameter values `p` starting from
+`x₀`. `F` is a [`System`](@ref), a [`CompositionSystem`](@ref) or a
+[`FixedParameterSystem`](@ref); `p` has `nparameters(F)` entries and is left
+empty for a parameter-free system, as in [`evaluate`](@ref). For an
 overdetermined `F` (m > n) the Newton step solves the linear least-squares
 problem, so the method converges to a common zero when one exists. For an
 underdetermined `F` (m < n) each step solves the rank-revealing least-squares
@@ -148,8 +161,6 @@ A non-finite Newton update returns `NEWTON_REJECTED` with the iterate it was
 computed at.
 
 ## Options
-- `p::AbstractVector = ComplexF64[]`: parameter values for a parametric system
-  (length `nparameters(F)`); leave empty for a parameter-free system.
 - `atol::Float64 = 1e-8`: converged when `‖Δxᵢ‖ < atol`.
 - `rtol::Float64 = atol`: converged when `‖Δxᵢ‖ < max(atol, rtol · ‖x₀‖)`.
 - `max_iters::Int = 20`: maximum number of iterations.
@@ -161,8 +172,8 @@ computed at.
 - `cache::NewtonCache = NewtonCache(F)`: pre-allocated workspace for repeated calls.
 """
 function newton(
-        F::SystemLike, x₀::AbstractVector;
-        p::AbstractVector = ComplexF64[],
+        F::CloneableSystem, x₀::AbstractVector,
+        p::AbstractVector = ComplexF64[];
         atol::Float64 = 1.0e-8,
         rtol::Float64 = atol,
         max_iters::Int = 20,

@@ -1,6 +1,6 @@
 using Test
 using HomotopyContinuation
-using HomotopyContinuationCertification: certify, ndistinct_certified
+using HomotopyContinuationCertification: certify
 using Random: MersenneTwister
 
 isdefined(@__MODULE__, :fano_quintic_system) || include("../helpers/test_systems.jl")
@@ -17,14 +17,14 @@ const FANO_SEED = 0x9a8b7c6d
 
     @testset "total degree" begin
         res = solve(G, TotalDegree(; seed = FANO_SEED, show_progress = false))
-        @test ntracked(res) == 15625
+        @test npaths(res) == 15625
         @test nsolutions(res) == 2875
-        @test ndistinct_certified(certify(F, res, q₀)) == 2875
+        @test nsolutions(certify(F, res, q₀)) == 2875
     end
 
     @testset "polyhedral" begin
         res = solve(G, Polyhedral(; seed = FANO_SEED, show_progress = false))
-        @test ntracked(res) == 6725
+        @test npaths(res) == 6725
         @test nsolutions(res) == 2875
     end
 end

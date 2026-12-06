@@ -22,6 +22,10 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test degree(W) == 2
         @test solutions(W) isa Vector{Vector{ComplexF64}}
         @test trace_test(W) < 1.0e-8
+        @test_throws ArgumentError trace_test(
+            WitnessSet(F, linear_subspace(W), Vector{Vector{ComplexF64}}()),
+        )
+        @test_throws ArgumentError Membership(; atol = -1.0)
 
         L = LinearSubspace([1 1], [-1])
         W_L = solve(W, L, Witness())
@@ -33,9 +37,9 @@ witness_rand_poly(vars, d; homogeneous = false) =
         seeded1 = solve(F, Witness(; seed = UInt32(0x1234), show_progress = false), Serial())
         seeded2 = solve(F, Witness(; seed = UInt32(0x1234), show_progress = false), Serial())
         @test linear_subspace(seeded1) == linear_subspace(seeded2)
-        @test points(seeded1) == points(seeded2)
+        @test solutions(seeded1) == solutions(seeded2)
 
-        @test_throws MethodError trace_test(W; shwo_progress = false)
+        @test_throws MethodError trace_test(W; seed = UInt32(1))
     end
 
     @testset "polynomial input forms" begin
@@ -67,8 +71,8 @@ witness_rand_poly(vars, d; homogeneous = false) =
 
         for L in (
                 LinearSubspace([1 1 1]),
-                rand_subspace(3; codim = 1, affine = false),
-                rand_subspace([x, y, z]; codim = 1, affine = false),
+                rand_subspace(3; codim = 1, linear = true),
+                rand_subspace([x, y, z]; codim = 1, linear = true),
             )
             moved = solve(W, L, Witness())
             @test degree(moved) == 2
@@ -77,7 +81,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
 
         @test_throws ErrorException solve(
             W,
-            rand_subspace(3; codim = 1, affine = true),
+            rand_subspace(3; codim = 1),
             Witness(),
         )
     end
@@ -222,12 +226,12 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test count(expected) == degree(W)
         L = rand_subspace(3; codim = 2)
         moved = solutions(solve(W, L, Witness(; seed, show_progress = false), Serial()))
-        trace = trace_test(W, Serial(); seed)
+        trace = trace_test(W, Witness(; seed), Serial())
         for exec in (Threaded(), Threaded(min(2, Threads.nthreads())))
             @test membership(P, W, alg, exec) == expected
             @test solutions(solve(W, L, Witness(; seed, show_progress = false), exec)) ==
                 moved
-            @test isequal(trace_test(W, exec; seed), trace)
+            @test isequal(trace_test(W, Witness(; seed), exec), trace)
         end
     end
 
@@ -319,7 +323,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
         Faff = System([x^2 + y^2 - 5]; variables = [x, y])
         Fhom = System([x^2 + y^2 - z^2]; variables = [x, y, z])
         Laff = rand_subspace(2; codim = 1)
-        Lhom = rand_subspace(3; codim = 1, affine = false)
+        Lhom = rand_subspace(3; codim = 1, linear = true)
 
         points_agree(a, b) =
             length(a) == length(b) && all(u ≈ v for (u, v) in zip(a, b))
@@ -358,7 +362,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test points_agree(solutions(a), solutions(b))
         @test !advances_ambient(move)
 
-        trace_route = () -> trace_test(W; seed)
+        trace_route = () -> trace_test(W, Witness(; seed))
         t1, t2 = from_two_states(trace_route)
         @test t1 ≈ t2
         @test !advances_ambient(trace_route)

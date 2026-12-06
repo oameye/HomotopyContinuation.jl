@@ -45,7 +45,7 @@ function retarget!(
         ws::MonodromyWorkerState{Vector{ComplexF64}}, p::Vector{ComplexF64},
         q::Vector{ComplexF64},
     )::Nothing
-    parameters!(ws.parameter[1], p, q)
+    set_parameters!(ws.parameter[1], p, q)
     return nothing
 end
 function retarget!(

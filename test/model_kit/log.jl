@@ -9,7 +9,8 @@ using HomotopyContinuation
         @test log(Expression(2)) == Expression(log(2))
         @test differentiate(log(x), x) == inv(x)
         @test subs(log(x + 2), x => 1) == Expression(log(3))
-        @test degree(log(x), [x]) == -1
+        @test_throws ArgumentError degree(log(x), [x])
+        @test !is_polynomial(log(x), [x])
     end
 
     @testset "value and Jacobian agree across compilation backends" begin

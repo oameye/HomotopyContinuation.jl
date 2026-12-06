@@ -13,6 +13,8 @@ const CONTINUATION = (
     :linear_subspace_homotopy,
     :find_start_pair,
     :path_info,
+    :tracker_track,
+    :endgame_tracker_track,
     :newton_standard,
     :newton_extended_underdetermined,
 )
@@ -107,8 +109,8 @@ function run(::Val{:linear_subspace_homotopy})
     Random.seed!(14)
     @polyvar w[1:3]
     F = System([w[1]^2 + w[2]^2 - w[3]^2]; variables = w)
-    V = rand_subspace(3; dim = 2, affine = false)
-    W = rand_subspace(3; dim = 2, affine = false)
+    V = rand_subspace(3; dim = 2, linear = true)
+    W = rand_subspace(3; dim = 2, linear = true)
     starts = solutions(solve(F, V, TotalDegree(; seed = SEED, show_progress = false), Serial()))
     return with_linear_subspace_homotopy(F, V, W) do H
         solve(H, starts, Continuation(; seed = SEED, show_progress = false), Serial())
@@ -126,6 +128,14 @@ function run(::Val{:find_start_pair})
 end
 
 run(::Val{:path_info}) = path_info(parameter_homotopy(), [1.0, 1.0], 1.0, 0.0)
+
+function run(::Val{:tracker_track})
+    H = parameter_homotopy()
+    set_parameters!(H, [1.0, 0.0], [2.0, 4.0])
+    return track(Tracker(H), [1.0, 1.0], 1.0, 0.5)
+end
+
+run(::Val{:endgame_tracker_track}) = track(EndgameTracker(parameter_homotopy()), [1.0, 1.0])
 
 function run(::Val{:newton_standard})
     @polyvar x y

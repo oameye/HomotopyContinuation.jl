@@ -1,5 +1,20 @@
 ## PathResult — per-path outcome from homotopy continuation tracking.
 
+"""
+    PathResultCode
+
+How a tracked path ended, as [`return_code`](@ref) reports it:
+
+* `PATH_SUCCESS`: the path reached a finite endpoint at `t = 0`.
+* `PATH_AT_INFINITY`, `PATH_AT_ZERO`: the endgame found the path diverging to
+  infinity, or for a torus-only solve to a coordinate zero.
+* `PATH_EXCESS_SOLUTION`: the endpoint solves the squared-up system of an
+  overdetermined input but not the input itself.
+* `PATH_TERMINATED_ACCURACY`, `PATH_TERMINATED_MAX_STEPS`,
+  `PATH_TERMINATED_STEP_SIZE`, `PATH_TERMINATED_INVALID_START`,
+  `PATH_TERMINATED_INVALID_START_SINGULAR_JACOBIAN`: tracking stopped for a
+  numerical reason, see [`is_failed`](@ref).
+"""
 @enumx PathResultCode::Int8 begin
     PATH_SUCCESS
     PATH_AT_INFINITY
@@ -12,6 +27,18 @@
     PATH_TERMINATED_INVALID_START_SINGULAR_JACOBIAN
 end
 
+"""
+    PathResult
+
+The outcome of tracking one path: its [`return_code`](@ref), the endpoint
+[`solution`](@ref) with its [`accuracy`](@ref), [`residual`](@ref) and
+[`condition_jacobian`](@ref), and the tracking effort ([`steps`](@ref),
+[`winding_number`](@ref)). Read it through those accessors and the predicates
+[`is_success`](@ref), [`is_singular`](@ref), [`is_real`](@ref),
+[`is_at_infinity`](@ref), [`is_excess_solution`](@ref) and [`is_failed`](@ref).
+Exactly one of `is_success`, `is_at_infinity`, `is_excess_solution` and
+`is_failed` holds.
+"""
 struct PathResult
     return_code::PathResultCode.T
     solution::Vector{ComplexF64}
@@ -66,6 +93,12 @@ certified_endpoint(r::PathResult, e::CertifiedEndpoint)::PathResult = with_field
     ),
 )
 
+"""
+    is_success(r::PathResult) -> Bool
+
+`true` if the path reached a finite endpoint at `t = 0`, regular or singular.
+Only such a path carries a solution of the system.
+"""
 is_success(r::PathResult)::Bool = r.return_code == PathResultCode.PATH_SUCCESS
 
 """
@@ -99,9 +132,23 @@ is_nonsingular(r::PathResult)::Bool = is_success(r) && !counts_as_singular(r)
 # stale `true`. `multiplicity` is 0 until `Result` clusters.
 counts_as_singular(r::PathResult)::Bool = r.singular || r.multiplicity > 1
 
+"""
+    is_at_infinity(r::PathResult) -> Bool
+
+`true` if the endgame found the path diverging: to infinity, or, for a solve
+restricted to the torus, to a coordinate zero (`PATH_AT_INFINITY` or
+`PATH_AT_ZERO`).
+"""
 is_at_infinity(r::PathResult)::Bool =
     r.return_code == PathResultCode.PATH_AT_INFINITY ||
     r.return_code == PathResultCode.PATH_AT_ZERO
+
+"""
+    is_excess_solution(r::PathResult) -> Bool
+
+`true` if the endpoint solves the squared-up system of an overdetermined input
+but not the input itself. Never `true` for a square system.
+"""
 is_excess_solution(r::PathResult)::Bool = r.return_code == PathResultCode.PATH_EXCESS_SOLUTION
 
 """
@@ -112,14 +159,6 @@ as an excess solution (i.e. tracking terminated for a numerical reason).
 """
 is_failed(r::PathResult)::Bool =
     !(is_success(r) || is_at_infinity(r) || is_excess_solution(r))
-
-"""
-    is_finite(r::PathResult)
-
-`true` if `r` is a finite solution; coincides with success.
-"""
-is_finite(r::PathResult)::Bool = is_success(r)
-Base.isfinite(r::PathResult)::Bool = is_finite(r)
 
 # ── Diagnostic accessors ────────────────────────────────────────────────────
 # Per-path outcome inspection: the solution and its quality (accuracy, residual,
@@ -191,14 +230,6 @@ last_path_point(r::PathResult)::Tuple{Vector{ComplexF64}, Float64} =
     (r.last_path_point, r.last_path_t)
 
 """
-    cond(r::PathResult)
-
-Estimated condition number of the Jacobian at the endpoint. Alias for
-[`condition_jacobian`](@ref).
-"""
-LA.cond(r::PathResult)::Float64 = r.condition_jacobian
-
-"""
     path_number(r::PathResult)
 
 Index of the path (start solution) that produced `r`, or `0` if not recorded.
@@ -228,11 +259,6 @@ point), filled in by the enclosing [`Result`](@ref). `0` for non-success paths o
 an unclustered result.
 """
 multiplicity(r::PathResult)::Int = r.multiplicity
-
-# Positional / Base overloads for `is_real`.
-is_real(r::PathResult, tol::Float64)::Bool = is_real(r; tol = tol)
-Base.isreal(r::PathResult; tol::Float64 = DEFAULT_REAL_TOL)::Bool = is_real(r; tol = tol)
-Base.isreal(r::PathResult, tol::Float64)::Bool = is_real(r; tol = tol)
 
 function Base.show(io::IO, ::MIME"text/plain", r::PathResult)
     println(io, "PathResult:")
@@ -305,8 +331,15 @@ function to_ambient(r::PathResult, H::IntrinsicSubspaceHomotopy)::PathResult
     )
 end
 
-function is_real(r::PathResult; tol::Float64 = DEFAULT_REAL_TOL)::Bool
-    return is_success(r) && all(x -> abs(imag(x)) < tol * max(1.0, abs(x)), r.solution)
+"""
+    is_real(r::PathResult; real_tol = 1e-6) -> Bool
+
+`true` if the path succeeded and every coordinate `x` of its endpoint has
+`abs(imag(x)) < real_tol * max(1, abs(x))`.
+"""
+function is_real(r::PathResult; real_tol::Float64 = DEFAULT_REAL_TOL)::Bool
+    return is_success(r) &&
+        all(x -> abs(imag(x)) < real_tol * max(1.0, abs(x)), r.solution)
 end
 
 function tracker_code_to_path_code(code::TrackerCode.T)::PathResultCode.T
@@ -458,4 +491,25 @@ function PathResult(
         valuation,
         0,
     )
+end
+
+"""
+    track(tracker, x₀, t₁ = 1.0, t₀ = 0.0) -> PathResult
+
+Track the path that starts at `x₀` for `t = t₁` with a [`Tracker`](@ref) or an
+[`EndgameTracker`](@ref), as [`track!`](@ref) does, and return its outcome as a
+[`PathResult`](@ref) whose `start_solution` is `x₀`.
+
+```julia
+@var x t
+H = Homotopy([x^2 - (1 + 3t)], t)
+track(EndgameTracker(H), [2.0])
+```
+"""
+function track(
+        tracker::Union{Tracker, EndgameTracker}, x₀::AbstractVector{<:Number},
+        t₁::Number = 1.0, t₀::Number = 0.0,
+    )::PathResult
+    track!(tracker, x₀, t₁, t₀)
+    return PathResult(tracker; start_solution = Vector{ComplexF64}(x₀))
 end

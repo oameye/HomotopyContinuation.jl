@@ -104,7 +104,7 @@ function predict_and_finalize!(eg::EndgameTracker, max_steps::Bool)::Nothing
     J0_norm = inf_norm_matrix(ws.A, unit_weight)
 
     # Acceptance criteria for singular endpoint prediction
-    accepted = state.accuracy < opts.singular_min_accuracy && (
+    accepted = state.accuracy < opts.singular_max_accuracy && (
         (
             m > 1 && κ_sample > opts.min_cond &&
                 nanmax(κ_0, inv(J0_norm)) > κ_sample
@@ -135,7 +135,7 @@ function singular_endgame_step!(eg::EndgameTracker)::Nothing
     state = eg.state
     tracker = eg.tracker
     opts = eg.options
-    λ = opts.lambda
+    λ = opts.λ
     t_current = real(tracker.state.segment.t)
     t_new = λ * t_current
 
@@ -154,7 +154,7 @@ function singular_endgame_step!(eg::EndgameTracker)::Nothing
             max_steps = true
         end
         if max_steps
-            if !isnan(state.accuracy) && state.accuracy < opts.singular_min_accuracy
+            if !isnan(state.accuracy) && state.accuracy < opts.singular_max_accuracy
                 state.singular = true
                 state.code = EndgameCode.SUCCESS
             elseif state.singular_steps >= 2

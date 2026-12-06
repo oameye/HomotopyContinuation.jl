@@ -7,7 +7,7 @@ using HomotopyContinuation: TotalDegree, Polyhedral, Result, PathResult,
     TrackerOptions, EndgameOptions,
     solutions, real_solutions, nsolutions, nreal, nresults, results,
     nsingular, nnonsingular, nat_infinity, multiplicity,
-    is_success, is_real, is_singular, paths_to_track, mixed_volume, @var
+    is_success, is_real, is_singular, npaths, mixed_volume, @var
 using DynamicPolynomials: @polyvar
 using CommonSolve: CommonSolve
 
@@ -227,13 +227,13 @@ using CommonSolve: CommonSolve
     @testset "paths to track: total degree vs polyhedral" begin
         @polyvar x y
         f = System([2y + 3y^2 - x * y^3, x + 4x^2 - 2x^3 * y])
-        @test paths_to_track(f, TotalDegree()) == 16
-        @test paths_to_track(f, Polyhedral()) == 8
-        @test paths_to_track(f, Polyhedral(; only_torus = true)) == 3
+        @test npaths(f, TotalDegree()) == 16
+        @test npaths(f, Polyhedral()) == 8
+        @test npaths(f, Polyhedral(; only_torus = true)) == 3
         @test mixed_volume(f) == 3
 
-        @test ntracked(solve(f, TotalDegree(; show_progress = false))) == 16
-        @test ntracked(solve(f, Polyhedral(; show_progress = false))) == 8
+        @test npaths(solve(f, TotalDegree(; show_progress = false))) == 16
+        @test npaths(solve(f, Polyhedral(; show_progress = false))) == 8
     end
 
     # ── From v2 endgame_test.jl: "Mohab" (large system) ─────────────────
@@ -260,7 +260,7 @@ using CommonSolve: CommonSolve
             ],
         )
         result = solve(F, TotalDegree(; show_progress = false))
-        @test ntracked(result) == 900
+        @test npaths(result) == 900
         @test nnonsingular(result) == 693
         @test nsingular(result) == 0
         @test nresults(result) == 693
@@ -274,13 +274,13 @@ using CommonSolve: CommonSolve
         f = System([2y + 3y^2 - x * y^3, x + 4x^2 - 2x^3 * y])
 
         affine = solve(f, Polyhedral(; only_torus = false, show_progress = false))
-        @test ntracked(affine) == 8
+        @test npaths(affine) == 8
         @test count(is_success, path_results(affine)) == 6
         @test nsolutions(affine) == 6
 
         # Dividing out the lowest monomial keeps only the roots with no zero coordinate.
         torus = solve(f, Polyhedral(; only_torus = true, show_progress = false))
-        @test ntracked(torus) == 3
+        @test npaths(torus) == 3
         @test count(is_success, path_results(torus)) == 3
         @test nsolutions(torus) == 3
     end

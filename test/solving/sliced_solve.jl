@@ -37,7 +37,7 @@ end
 
         @polyvar z
         projective = System([x^2 + y^2 - z^2]; variables = [x, y, z])
-        projective_slice = rand_subspace(3; codim = 1, affine = false)
+        projective_slice = rand_subspace(3; codim = 1, linear = true)
         @test size(slice(projective, projective_slice)) == (2, 3)
         @test size(slice(projective, projective_slice; chart = randn(ComplexF64, 3))) == (3, 3)
         @test_throws ArgumentError slice(projective, rand_subspace(2; codim = 1))
@@ -70,7 +70,7 @@ end
     @testset "projective slicing" begin
         @polyvar x y z
         F = System([x^2 + y^2 - z^2]; variables = [x, y, z])
-        L = rand_subspace(3; codim = 1, affine = false)
+        L = rand_subspace(3; codim = 1, linear = true)
         result = solve(F, L, TotalDegree(; show_progress = false))
         @test nsolutions(result) == 2
         for s in solutions(result)
@@ -178,7 +178,7 @@ end
     @testset "a seeded projective slice solve is reproducible" begin
         @polyvar x y z
         F = System([x^2 + y^2 - z^2]; variables = [x, y, z])
-        L = rand_subspace(3; codim = 1, affine = false)
+        L = rand_subspace(3; codim = 1, linear = true)
         alg = TotalDegree(; seed = UInt32(0x2024), show_progress = false)
         first_run = solve(F, L, alg, Serial())
         second_run = solve(F, L, alg, Serial())

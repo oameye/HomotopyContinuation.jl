@@ -24,8 +24,7 @@ end
 function UniquePoints(
         d::Int;
         distance = InfNorm(),
-        group_action = (),
-        group_actions = group_action,
+        group_actions = (),
         triangle_inequality::Bool = satisfies_triangle_inequality(distance),
     )
     group_actions = as_group_actions(group_actions)
@@ -127,14 +126,13 @@ function multiplicities(
         distance = InfNorm(),
         atol::Float64 = 1.0e-14,
         rtol::Float64 = 1.0e-8,
-        group_action = (),
-        group_actions = group_action,
+        group_actions = (),
         triangle_inequality::Bool = satisfies_triangle_inequality(distance),
     )
     return multiplicities(
         identity, v;
         distance = distance, atol = atol, rtol = rtol,
-        group_action = group_action, group_actions = group_actions,
+        group_actions = group_actions,
         triangle_inequality = triangle_inequality,
     )
 end
@@ -143,8 +141,7 @@ function multiplicities(
         distance = InfNorm(),
         atol::Float64 = 1.0e-14,
         rtol::Float64 = 1.0e-8,
-        group_action = (),
-        group_actions = group_action,
+        group_actions = (),
         triangle_inequality::Bool = satisfies_triangle_inequality(distance),
     ) where {F <: Function}
     isempty(v) && return Vector{Vector{Int}}()
@@ -183,8 +180,7 @@ function unique_points(
         distance = InfNorm(),
         atol::Float64 = 1.0e-14,
         rtol::Float64 = 1.0e-8,
-        group_action = (),
-        group_actions = group_action,
+        group_actions = (),
         triangle_inequality::Bool = satisfies_triangle_inequality(distance),
     )
     UP = UniquePoints(

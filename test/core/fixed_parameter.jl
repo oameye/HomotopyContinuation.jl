@@ -1,6 +1,6 @@
 using Test, Random
 using HomotopyContinuation
-using HomotopyContinuation: TaylorVector, ComplexDF64
+using HomotopyContinuation: TaylorVector, ComplexDF64, evaluate!, taylor!
 using DynamicPolynomials: @polyvar
 using MultivariatePolynomials: MultivariatePolynomials as MP
 using FixedSizeArrays: FixedSizeVectorDefault
@@ -47,6 +47,18 @@ _key(R) = sort(
         @test degrees(H) == degrees(C)
         @test evaluate(H, xvals) ≈ evaluate(C, xvals, pvals) rtol = 1.0e-12
         @test jacobian(H, xvals) ≈ jacobian(C, xvals, pvals) rtol = 1.0e-12
+        @test variables(H) == variables(C)
+        @test nvariables(H) == nvariables(C)
+        @test isempty(parameters(H))
+    end
+
+    @testset "newton accepts a fixed-parameter system" begin
+        C = compose(System([x + y, x - y]; variables = [x, y]), F)
+        H = fix_parameters(C, pvals)
+        y₀ = solution(newton(fix_parameters(F, pvals), [1.0 + 0im, 1.0]; max_iters = 50))
+        r = newton(H, y₀ .+ 1.0e-6)
+        @test return_code(r) == return_code(newton(C, y₀ .+ 1.0e-6, pvals))
+        @test solution(r) ≈ solution(newton(C, y₀ .+ 1.0e-6, pvals)) rtol = 1.0e-10
     end
 
     # The independent oracle substitutes the parameter values into the

@@ -4,6 +4,31 @@ using DynamicPolynomials: @polyvar
 using CommonSolve: init, solve!
 using LinearAlgebra: norm
 using Random: MersenneTwister
+import HomotopyContinuation: evaluate!, evaluate_and_jacobian!, taylor!
+
+# The line x = 2 - t, which counts how often it is copied.
+const LINE_COPIES = Ref(0)
+mutable struct CountedLine <: AbstractHomotopy
+    evaluations::Int
+end
+Base.size(::CountedLine) = (1, 1)
+function Base.deepcopy_internal(H::CountedLine, ::IdDict)
+    LINE_COPIES[] += 1
+    return CountedLine(H.evaluations)
+end
+function evaluate!(u, ::CountedLine, x, t)
+    u[1] = x[1] - (2 - t)
+    return nothing
+end
+function evaluate_and_jacobian!(u, U, H::CountedLine, x, t)
+    evaluate!(u, H, x, t)
+    U[1, 1] = 1
+    return nothing
+end
+function taylor!(u, ::Val{K}, ::CountedLine, tx, t) where {K}
+    u[1] = K == 1 ? 1 : tx[1][K]
+    return nothing
+end
 
 _normalize_projective(x) = x ./ x[argmax(abs.(x))]
 
@@ -26,6 +51,14 @@ function public_path_parity(a, b; atol = 1.0e-10)
 end
 
 @testset "Homotopy solve" begin
+    @testset "a homotopy route defaults to Threaded like every other route" begin
+        LINE_COPIES[] = 0
+        r = solve(CountedLine(0), [ComplexF64[1]], Continuation(; show_progress = false))
+        @test solutions(r) ≈ [ComplexF64[2]]
+        # Only a non-`Serial` executor rebuilds the homotopy per task.
+        @test LINE_COPIES[] > 0
+    end
+
     @testset "start-target fixed systems" begin
         @polyvar x y a b
         family = System(
@@ -42,7 +75,7 @@ end
             Continuation(; show_progress = false),
         )
         @test nsolutions(result) == 1
-        @test ntracked(result) == 1
+        @test npaths(result) == 1
         @test max_distance(solutions(result), [[sqrt(2), -sqrt(2)]]) < 1.0e-8
 
         h = System([x^2 - a, y - b]; variables = [x, y], parameters = [a, b])

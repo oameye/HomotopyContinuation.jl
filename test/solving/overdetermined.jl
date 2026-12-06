@@ -13,7 +13,7 @@ include("../helpers/minors_polys.jl")
         F = System([x^2 - 1, y^2 - 1, x * y - 1])
         result = solve(F, TotalDegree(; seed = UInt32(0x42), show_progress = false), exec)
 
-        @test ntracked(result) == 4
+        @test npaths(result) == 4
         @test nsolutions(result) == 2
         @test count(is_success, path_results(result)) == 2
         @test nexcess_solutions(result) + nat_infinity(result) + nfailed(result) == 2
@@ -58,7 +58,7 @@ include("../helpers/minors_polys.jl")
         F = System([x^2 + y^2 - 1, x - y, x * y - 1 // 2])
         result = solve(F, TotalDegree(; seed = s, show_progress = false), Serial())
 
-        @test ntracked(result) == 4
+        @test npaths(result) == 4
         @test nsolutions(result) == 2
         @test nexcess_solutions(result) == 2
         exact = [fill(-1 / sqrt(2), 2), fill(1 / sqrt(2), 2)]
@@ -100,7 +100,7 @@ include("../helpers/minors_polys.jl")
             Threaded(),
         )
 
-        @test ntracked(result) == 216
+        @test npaths(result) == 216
         @test count(is_success, path_results(result)) == 80
         @test nsolutions(result) == 80
         @test nexcess_solutions(result) == 136

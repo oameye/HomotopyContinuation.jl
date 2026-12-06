@@ -63,25 +63,6 @@ using Random: seed!
         @test !isempty(res)
     end
 
-    @testset "flatten_results" begin
-        nested = solve(
-            F,
-            S₀,
-            p₀,
-            params,
-            Sweep(; transform_result = (r, p) -> real_solutions(r), show_progress = false),
-            Serial(),
-        )
-        res = flatten_results(nested)
-        @test res isa Vector{Vector{Float64}}
-        @test length(res) == sum(length, nested)
-    end
-
-    @testset "flatten_results rejects non-array entries" begin
-        nested = solve(F, S₀, p₀, params, Sweep(; show_progress = false), Serial())
-        @test_throws ArgumentError flatten_results(nested)
-    end
-
     @testset "transform_parameters" begin
         res = solve(
             F,
@@ -237,8 +218,9 @@ using Random: seed!
         end
     end
 
-    @testset "target subspaces, flatten_results" begin
-        res = flatten_results(
+    @testset "target subspaces, concatenated" begin
+        res = reduce(
+            vcat,
             solve(
                 f,
                 S,

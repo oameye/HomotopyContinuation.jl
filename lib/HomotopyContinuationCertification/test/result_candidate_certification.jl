@@ -1,24 +1,30 @@
 using Test
 import HomotopyContinuation as HCN
 using HomotopyContinuation: @polyvar, System, Result, TotalDegree, solve, solutions,
-    path_results
+    results, path_results
 using HomotopyContinuationCertification: Certification, certify, ncandidates, ncertified
 
-@testset "Result certification does not trust numerical singular labels" begin
+@testset "certify takes the nonsingular solutions of a Result" begin
     @polyvar x
     F = System([x - 1])
     solved = solve(F, TotalDegree(; show_progress = false))
     pr = only(path_results(solved))
 
-    # Mimic a successful regular root that the numerical endpoint classifier marked
-    # singular because of conditioning. `solutions` intentionally hides it, but the
-    # rigorous Krawczyk layer must still get a chance to decide.
+    # A successful regular root that the numerical endpoint classifier marked
+    # singular because of conditioning. `solutions` hides it, and so does
+    # `certify` of the `Result`, which certifies exactly `solutions(result)`.
     marked = HCN.with_fields(pr, (singular = true,))
     result = Result([marked], 1, UInt32(0x51a9))
+    quiet = Certification(; show_progress = false)
 
     @test isempty(solutions(result))
+    cert = certify(F, result, quiet)
+    @test ncandidates(cert) == 0
+    @test ncertified(cert) == 0
 
-    cert = certify(F, result, Certification(; show_progress = false))
-    @test ncandidates(cert) == 1
-    @test ncertified(cert) == 1
+    # Handing over the path results gives the Krawczyk test the singular ones too,
+    # and it decides the root is a simple solution.
+    every = certify(F, results(result), quiet)
+    @test ncandidates(every) == 1
+    @test ncertified(every) == 1
 end

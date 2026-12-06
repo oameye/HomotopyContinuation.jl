@@ -344,15 +344,15 @@ end
 ## ── Monomials and dense polynomials ─────────────────────────────────────────
 
 function monomial_exponents!(
-        E::Vector{Vector{Int}}, e::Vector{Int}, i::Int, rest::Int, affine::Bool,
+        E::Vector{Vector{Int}}, e::Vector{Int}, i::Int, rest::Int, homogeneous::Bool,
     )::Nothing
     if i > length(e)
-        (affine || rest == 0) && push!(E, copy(e))
+        (!homogeneous || rest == 0) && push!(E, copy(e))
         return nothing
     end
     # Only the last coordinate absorbing everything left is homogeneous, so that walk
     # never descends the branches whose leaves it would discard.
-    if i == length(e) && !affine
+    if i == length(e) && homogeneous
         e[i] = rest
         push!(E, copy(e))
         e[i] = 0
@@ -360,15 +360,15 @@ function monomial_exponents!(
     end
     for k in 0:rest
         e[i] = k
-        monomial_exponents!(E, e, i + 1, rest - k, affine)
+        monomial_exponents!(E, e, i + 1, rest - k, homogeneous)
     end
     e[i] = 0
     return nothing
 end
 
-function monomial_exponents(n::Int, d::Int, affine::Bool)::Vector{Vector{Int}}
+function monomial_exponents(n::Int, d::Int, homogeneous::Bool)::Vector{Vector{Int}}
     E = Vector{Int}[]
-    monomial_exponents!(E, zeros(Int, n), 1, d, affine)
+    monomial_exponents!(E, zeros(Int, n), 1, d, homogeneous)
     return sorted_td(E)
 end
 
@@ -391,24 +391,23 @@ linear_combination(c::Vector{Expression}, M::Vector{Expression})::Expression =
     eadd(Expression[emul(Expression[c[i], M[i]]) for i in eachindex(M)])
 
 """
-    monomials(vars, d::Integer; homogeneous = false, affine = !homogeneous)
+    monomials(vars, d::Integer; homogeneous = false)
     monomials(vars, degrees::AbstractVector{<:Integer})
 
 All monomials in `vars` of degree at most `d`, or of degree exactly `d` when
-`affine = false`. `homogeneous` is the same switch the other way round; passing
-both, `affine` is the one that decides. Given a vector of degrees, the
-homogeneous monomials of each, highest degree first.
+`homogeneous = true`. Given a vector of degrees, the homogeneous monomials of
+each, highest degree first.
 
 ```julia
 @var x y
-monomials([x, y], 2; affine = false)   # [x^2, x*y, y^2]
+monomials([x, y], 2; homogeneous = true)   # [x^2, x*y, y^2]
 ```
 """
 function monomials(
         vars::AbstractVector{Expression}, d::Integer;
-        homogeneous::Bool = false, affine::Bool = !homogeneous,
+        homogeneous::Bool = false,
     )::Vector{Expression}
-    exponents = monomial_exponents(length(vars), Int(d), affine)
+    exponents = monomial_exponents(length(vars), Int(d), homogeneous)
     return Expression[expression_monomial(vars, e) for e in exponents]
 end
 
@@ -461,7 +460,7 @@ function coeffs_as_dense_poly(
         f::Expression, vars::AbstractVector{Expression}, d::Integer;
         homogeneous::Bool = false,
     )::Vector{ComplexF64}
-    exponents = monomial_exponents(length(vars), Int(d), !homogeneous)
+    exponents = monomial_exponents(length(vars), Int(d), homogeneous)
     terms = terms_or_throw(f, vars)
     out = zeros(ComplexF64, length(exponents))
     for (i, e) in enumerate(exponents)

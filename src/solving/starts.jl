@@ -9,7 +9,7 @@
 
 Lazily track the paths of a solve cache, yielding one [`PathResult`](@ref) per
 start solution. `mask` selects which start solutions are tracked (all by
-default); see [`restrict`](@ref) and [`selection`](@ref).
+default); see [`restrict`](@ref) and [`select_paths`](@ref).
 
 Build one with [`result_iterator`](@ref) rather than from a cache directly.
 """
@@ -36,7 +36,14 @@ ResultIterator(cache::C) where {C} =
     StartsLike
 
 The start-solution inputs every route accepts: a vector of solution vectors, a
-[`Result`](@ref), or a [`ResultIterator`](@ref).
+[`Result`](@ref), or a [`ResultIterator`](@ref). Both pass on their nonsingular endpoints, one start
+per path: two regular endpoints are never merged, however close, so two paths
+ending on one regular root give two starts and track two paths. A singular
+endpoint is not a regular start point, so neither passes one on. They differ in
+one case only. A `Result` passes on what [`solutions`](@ref) returns, so a regular
+endpoint that its clustering merges with an endpoint the endgame flagged singular
+counts as part of a multiple root and is dropped. A `ResultIterator` tracks its
+paths to find them and never clusters, so it keeps such an endpoint.
 """
 const StartsLike = Union{
     AbstractVector{<:AbstractVector{<:Number}}, Result, ResultIterator,

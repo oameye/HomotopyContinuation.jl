@@ -71,8 +71,6 @@ end
     base = Monodromy(; show_progress = false)
     @test isconcretetype(typeof(base))
     @test isconcretetype(typeof(Witness(base; dim = 1)))
-    @test isconcretetype(eltype(base.variables))
-    @test isconcretetype(eltype(base.parameters))
 
     @polyvar x y
     F = System([x * y]; variables = [x, y])
@@ -82,8 +80,8 @@ end
     decomposition = solve(
         witness_superset, Decomposition(; seed), Serial(),
     )
-    @test isconcretetype(eltype(decomposition))
-    @test eltype(decomposition) === eltype(witness_superset)
+    @test isconcretetype(typeof(decomposition))
+    @test decomposition isa NumericalIrreducibleDecomposition{eltype(witness_superset)}
     nid = solve(
         F, Decomposition(Regeneration(; show_progress = false); seed), Serial(),
     )

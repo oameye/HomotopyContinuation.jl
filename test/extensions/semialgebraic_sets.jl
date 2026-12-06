@@ -19,7 +19,7 @@ _perturbed_set(x, y, ε::Float64, solver) = algebraicset(
     @polyvar x y
 
     @testset "square set" begin
-        solver = SemialgebraicSetsHCSolver()
+        solver = SemialgebraicSetsHCSolver(TotalDegree(; show_progress = false))
         V = @set x^2 == 1 && y^2 == 2 solver
         S = sort!(map(s -> round.(s; digits = 2), collect(V)))
         @test S == [[-1.0, -1.41], [-1.0, 1.41], [1.0, -1.41], [1.0, 1.41]]
@@ -29,17 +29,17 @@ _perturbed_set(x, y, ε::Float64, solver) = algebraicset(
 
     @testset "show" begin
         @test sprint(show, SemialgebraicSetsHCSolver()) ==
-            "SemialgebraicSetsHCSolver(; algorithm = TotalDegree, " *
-            "executor = Threaded, real_tol = 1.0e-6, compile = INTERPRETED)"
+            "SemialgebraicSetsHCSolver(TotalDegree, Threaded; " *
+            "real_tol = 1.0e-6, compile = INTERPRETED)"
         @test sprint(
             show,
-            SemialgebraicSetsHCSolver(;
-                executor = Serial(), real_tol = 1.0e-4,
-                compile = CompileMode.COMPILED,
+            SemialgebraicSetsHCSolver(
+                TotalDegree(), Serial();
+                real_tol = 1.0e-4, compile = CompileMode.COMPILED,
             ),
         ) ==
-            "SemialgebraicSetsHCSolver(; algorithm = TotalDegree, " *
-            "executor = Serial, real_tol = 0.0001, compile = COMPILED)"
+            "SemialgebraicSetsHCSolver(TotalDegree, Serial; " *
+            "real_tol = 0.0001, compile = COMPILED)"
     end
 
     @testset "System from an algebraic set" begin
@@ -52,21 +52,18 @@ _perturbed_set(x, y, ε::Float64, solver) = algebraicset(
         @test_throws ArgumentError System(SemialgebraicSets.FullSpace())
     end
 
-    @testset "solve and real_solutions on a set" begin
+    @testset "solve on a set" begin
         V = @set x^2 == 1 && y^2 == 2
         result = hc_solve(V, TotalDegree(; show_progress = false))
         @test nsolutions(result) == 4
 
-        S = sort!(map(s -> round.(s; digits = 2), real_solutions(V)))
+        S = sort!(map(s -> round.(s; digits = 2), real_solutions(result)))
         @test S == [[-1.0, -1.41], [-1.0, 1.41], [1.0, -1.41], [1.0, 1.41]]
-
-        @test_throws ArgumentError real_solutions(@set x * y == 1)
     end
 
     @testset "options are forwarded" begin
-        solver = SemialgebraicSetsHCSolver(;
-            algorithm = Polyhedral(; show_progress = false),
-            executor = Serial(),
+        solver = SemialgebraicSetsHCSolver(
+            Polyhedral(; show_progress = false), Serial();
             compile = CompileMode.COMPILED,
         )
         V = @set x^2 == 1 && y^2 == 2 solver
@@ -74,29 +71,32 @@ _perturbed_set(x, y, ε::Float64, solver) = algebraicset(
     end
 
     @testset "only real solutions are returned" begin
-        solver = SemialgebraicSetsHCSolver()
+        solver = SemialgebraicSetsHCSolver(TotalDegree(; show_progress = false))
         V = @set x^2 == -1 && y == 1 solver
         @test isempty(collect(V))
 
         # real_tol admits a solution whose imaginary part is below it.
-        loose = SemialgebraicSetsHCSolver(; real_tol = 2.0)
+        loose = SemialgebraicSetsHCSolver(
+            TotalDegree(; show_progress = false); real_tol = 2.0,
+        )
         @test length(collect(@set x^2 == -1 && y == 1 loose)) == 2
     end
 
     @testset "underdetermined sets are not solved" begin
-        V = @set x * y == 1 SemialgebraicSetsHCSolver()
-        @test SemialgebraicSets.solve(V, SemialgebraicSetsHCSolver()) === nothing
+        solver = SemialgebraicSetsHCSolver(TotalDegree(; show_progress = false))
+        V = @set x * y == 1 solver
+        @test SemialgebraicSets.solve(V, solver) === nothing
     end
 
     # The excess-solution filter rejects both roots of the perturbed set unless
     # the tolerance readmits them.
     @testset "excess_residual_tol" begin
         for (ε, atol) in ((1.0e-5, 1.0e-4), (1.0e-4, 1.0e-3), (1.0e-3, 1.0e-2), (1.0e-2, 1.0e-1))
-            solver = SemialgebraicSetsHCSolver(;
-                algorithm = TotalDegree(;
+            solver = SemialgebraicSetsHCSolver(
+                TotalDegree(;
                     show_progress = false, excess_residual_tol = atol,
                     seed = UInt32(0x5eed),
-                ),
+                );
                 real_tol = atol,
             )
             S = sort!(map(s -> round.(s; digits = 2), collect(_perturbed_set(x, y, ε, solver))))
@@ -107,7 +107,10 @@ _perturbed_set(x, y, ε::Float64, solver) = algebraicset(
 
         # Without the tolerance the same set has no solution that survives.
         strict = _perturbed_set(
-            x, y, 1.0e-2, SemialgebraicSetsHCSolver(; real_tol = 1.0e-1),
+            x, y, 1.0e-2,
+            SemialgebraicSetsHCSolver(
+                TotalDegree(; show_progress = false); real_tol = 1.0e-1,
+            ),
         )
         @test isempty(collect(strict))
 
@@ -115,7 +118,7 @@ _perturbed_set(x, y, ε::Float64, solver) = algebraicset(
         alg = TotalDegree(; show_progress = false, excess_residual_tol = 1.0e-2)
         @test excess_residual_tol(alg) == 1.0e-2
         @test excess_residual_tol(
-            SemialgebraicSetsHCSolver(; algorithm = alg).algorithm,
+            SemialgebraicSetsHCSolver(alg).algorithm,
         ) == 1.0e-2
     end
 

@@ -2,7 +2,7 @@ using Test
 using LinearAlgebra: LinearAlgebra, Diagonal, cond, ldiv!, norm
 using Random: Random
 using HomotopyContinuation: HomotopyContinuation, MatrixWorkspace, updated!, factorize!,
-    iterative_refinement!
+    iterative_refinement!, skeel_row_scaling!, apply_row_scaling!
 
 @static if VERSION < v"1.11"
     const Vec{T} = Vector{T}
@@ -146,6 +146,15 @@ end
     n = 10
     hilbert = ComplexF64[1 / (i + j - 1) for i in 1:n, j in 1:n]
     @test cond(workspace(hilbert)) ≈ cond(hilbert, Inf) rtol = 0.1
+end
+
+@testset "row scaling leaves the condition estimate of A unchanged" begin
+    # The inverse of a diagonal matrix is exact, so κ∞ = 2^20 exactly.
+    A = ComplexF64[1 0 0; 0 2.0^-10 0; 0 0 2.0^-20]
+    WS = workspace(A)
+    skeel_row_scaling!(WS, ones(3))
+    apply_row_scaling!(WS)
+    @test cond(WS) == cond(workspace(A)) == 2.0^20
 end
 
 @testset "solves and condition are invariant under power-of-two scaling" begin

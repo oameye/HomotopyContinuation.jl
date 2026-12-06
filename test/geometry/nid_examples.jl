@@ -147,7 +147,7 @@ decomposition_regeneration(; options...) = Regeneration(;
 
         NID = solve(F, Decomposition(decomposition_regeneration(); seed = 0x7a4845b9))
 
-        @test ncomponents(NID, 0) == 1
+        @test ncomponents(NID; dims = [0]) == 1
         @test degrees(NID)[0] == [1]
     end
 
