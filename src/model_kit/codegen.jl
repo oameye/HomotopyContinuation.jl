@@ -6,6 +6,8 @@ function taylor_op_globalref(op::OpType.T)::GlobalRef
     return GlobalRef(parentmodule(OpType), Symbol(:taylor_, op_call(op)))
 end
 
+taylor_series_globalref()::GlobalRef = GlobalRef(parentmodule(OpType), :TruncatedTaylorSeries)
+
 function build_tape_symbol_map(seq::InstructionSequence)::Dict{Int32, Any}
     tape_sym = Dict{Int32, Any}()
     for (i, k) in enumerate(seq.constants_range)
@@ -30,7 +32,7 @@ function taylor_preamble!(
         c = seq.constants[i]
         sym = Symbol(:_c, i)
         tape_sym[Int32(k)] = sym
-        push!(preamble, :($sym = TruncatedTaylorSeries{$N, ComplexF64}($c)))
+        push!(preamble, :($sym = $(taylor_series_globalref()){$N, ComplexF64}($c)))
     end
     for (i, k) in enumerate(seq.variables_range)
         sym = Symbol(:_x, i)
@@ -50,7 +52,7 @@ function build_taylor_tape_symbol_map(
     for (i, k) in enumerate(seq.parameters_range)
         sym = Symbol(:_p, i)
         tape_sym[Int32(k)] = sym
-        push!(preamble, :($sym = TruncatedTaylorSeries{$N, ComplexF64}(p[$i])))
+        push!(preamble, :($sym = $(taylor_series_globalref()){$N, ComplexF64}(p[$i])))
     end
     return tape_sym, preamble
 end
