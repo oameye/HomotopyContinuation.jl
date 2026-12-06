@@ -17,6 +17,7 @@ const VARIABLE_NAME = "names a user variable through its own `string`/`Symbol`"
 
 const EXEMPTIONS = Dict(
     (:evaluate!, "src/core/homotopy_evaluator.jl") => FUNCTION_WRAPPER,
+    (:clone_system_evaluator, "src/core/system_evaluator.jl") => BOX,
     (:evaluate_and_jacobian!, "src/core/homotopy_evaluator.jl") => FUNCTION_WRAPPER,
     (:taylor!, "src/core/homotopy_evaluator.jl") => FUNCTION_WRAPPER,
     (:evaluate!, "src/core/system_evaluator.jl") => FUNCTION_WRAPPER,
