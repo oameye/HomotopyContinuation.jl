@@ -379,7 +379,8 @@ end
 # For witness sets sorted by decreasing dimension, drop from each set the points
 # that are contained in any higher-dimensional set (junk points). A point no query
 # can place is neither dropped nor kept as a witness point: it moves to the
-# undecided points of its set.
+# undecided points of its set. Undecided points a set already holds are tested the
+# same way, so junk among them is dropped rather than reported as unresolved.
 function remove_contained_points!(
         out::Vector{<:WitnessSet}, rng::Random.MersenneTwister,
         exec::AbstractExecutor, atol::Float64, rtol::Float64,
@@ -387,15 +388,16 @@ function remove_contained_points!(
     stable_sort!(out, dim_greater)
     for i in eachindex(out)
         Wi = out[i]
-        isempty(Wi.R) && continue
-        keep = trues(length(Wi.R))
-        undecided = falses(length(Wi.R))
+        P = [Wi.R; Wi.undecided]
+        isempty(P) && continue
+        keep = trues(length(P))
+        undecided = [falses(length(Wi.R)); trues(length(Wi.undecided))]
         for j in 1:(i - 1)
             dim(out[j]) > dim(Wi) || continue
             idx = findall(keep)
             isempty(idx) && break
             query(sub) = membership(
-                Wi.R[sub], out[j],
+                P[sub], out[j],
                 Membership(; atol, rtol, show_progress = false, seed = rand(rng, UInt32)),
                 exec,
             )
@@ -408,8 +410,8 @@ function remove_contained_points!(
             end
         end
         out[i] = WitnessSet(
-            Wi.F, Wi.L, Wi.R[keep .& .!undecided]; geometry = Wi.geometry,
-            undecided = [Wi.undecided; Wi.R[keep .& undecided]],
+            Wi.F, Wi.L, P[keep .& .!undecided]; geometry = Wi.geometry,
+            undecided = P[keep .& undecided], undecided_queries = Wi.undecided_queries,
         )
     end
     return nothing

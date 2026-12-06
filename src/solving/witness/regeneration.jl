@@ -22,19 +22,18 @@
 
 Internal container used by [`Regeneration`](@ref). Stores witness points `R`
 together with the two flag subspaces used by u-regeneration: `L` sets `u = c`
-(type 2), `Lᵤ` leaves `u` free (type 1), and the points no membership query
-could place.
+(type 2), `Lᵤ` leaves `u` free (type 1), and the number of its points whose
+containment in a later hypersurface no membership query could decide.
 """
 mutable struct WitnessPoints
     L::LinearSubspace{ComplexF64}
     Lᵤ::LinearSubspace{ComplexF64}
     R::Vector{Vector{ComplexF64}}
-    # Points whose containment in the next hypersurface no query could decide.
-    undecided::Vector{Vector{ComplexF64}}
+    undecided_queries::Int
 end
 
 WitnessPoints(L::LinearSubspace{ComplexF64}, Lᵤ::LinearSubspace{ComplexF64}, R::Vector{Vector{ComplexF64}}) =
-    WitnessPoints(L, Lᵤ, R, Vector{ComplexF64}[])
+    WitnessPoints(L, Lᵤ, R, 0)
 
 linear_subspace(W::WitnessPoints) = W.L
 linear_subspace_u(W::WitnessPoints) = W.Lᵤ
@@ -44,9 +43,11 @@ dim(W::WitnessPoints)::Int = codim(W.L)
 degree(W::WitnessPoints)::Int = length(W.R)
 Base.push!(W::WitnessPoints, p::Vector{ComplexF64}) = push!(W.R, p)
 
-# A set is kept while it holds witness points or points no query could place.
-has_points(W::Union{WitnessPoints, WitnessSet})::Bool =
-    degree(W) > 0 || !isempty(W.undecided)
+# A set is kept while it holds witness points or reports an undecided query, so
+# the report survives a set that lost every point.
+has_points(W::WitnessPoints)::Bool = degree(W) > 0 || W.undecided_queries > 0
+has_points(W::WitnessSet)::Bool =
+    degree(W) > 0 || !isempty(W.undecided) || W.undecided_queries > 0
 
 # Strip the u coordinate from the points and the u-column from the subspace,
 # projecting a WitnessPoints in (n+1)-space back to an n-space WitnessSet.
@@ -55,7 +56,7 @@ function u_transform(W::WitnessPoints, F::System, geometry::Geometry.T)::Witness
     E2 = ExtrinsicDescription(E.A[:, 1:(end - 1)], E.b; orthonormal = false)
     strip(P) = Vector{ComplexF64}[p[1:(end - 1)] for p in P]
     return WitnessSet(
-        F, LinearSubspace(E2), strip(W.R); geometry, undecided = strip(W.undecided),
+        F, LinearSubspace(E2), strip(W.R); geometry, undecided_queries = W.undecided_queries,
     )
 end
 

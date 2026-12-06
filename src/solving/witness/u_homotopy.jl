@@ -149,9 +149,11 @@ function intersect_all!(
     return nothing
 end
 
-# Points of `W` already contained in `H` stay; the points off `H` are removed
-# from `W` and returned, to go up a codimension; the points no query can place
-# move to the undecided points of `W`. The containment test must move H's own witness
+# Points of `W` already contained in `H` stay; the rest are removed from `W` and
+# returned, to go up a codimension. A point no query can place goes up too: it
+# must not remove a start path from the next codimension, and it is not a point of
+# `V(Fᵢ) ∩ L`, so `W` cannot keep it. `W` counts it, since it may be missing a
+# point there. The containment test must move H's own witness
 # points along `system(H)` and check whether x lies on V(H). Passing the
 # accumulated `state.Fᵢ` is wrong: H's points are not on V(Fᵢ), so the move starts
 # off-variety and can land spuriously near x (false positive), mis-routing a point
@@ -162,9 +164,10 @@ function points_off_hypersurface!(
     )
     codes = is_contained(W, H, state, exec, atol, rtol)
     P = solutions(W)
-    append!(W.undecided, P[codes .== MembershipCode.UNDECIDED])
-    P_next = P[codes .== MembershipCode.NOT_MEMBER]
-    keepat!(P, codes .== MembershipCode.MEMBER)
+    W.undecided_queries += count(==(MembershipCode.UNDECIDED), codes)
+    member = codes .== MembershipCode.MEMBER
+    P_next = P[.!member]
+    keepat!(P, member)
     return P_next
 end
 

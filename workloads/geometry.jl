@@ -62,7 +62,7 @@ function sphere_and_plane()
 end
 
 run(::Val{:regeneration}) = map(
-    undecided_points,
+    W -> (undecided_points(W), undecided_queries(W)),
     solve(sphere_and_plane(), Regeneration(; seed = SEED, show_progress = false), Serial()),
 )
 run(::Val{:regeneration_unsorted}) = solve(

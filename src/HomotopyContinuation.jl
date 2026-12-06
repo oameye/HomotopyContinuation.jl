@@ -94,7 +94,7 @@ export slice
 export ResultIterator, result_iterator, selection, select_paths, restrict, start_solutions
 export total_degree_start_solutions
 export WitnessSet, trace_test, TraceTestResult, TraceTestCode, membership, MembershipCode
-export undecided_points
+export undecided_points, undecided_queries
 export system, linear_subspace, irreducibility, Irreducibility, degree
 export NumericalIrreducibleDecomposition
 export ncomponents, witness_sets, degrees

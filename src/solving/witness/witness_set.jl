@@ -45,13 +45,15 @@ witness_geometry(F::System, L::LinearSubspace)::Geometry.T =
     is_linear(L) && is_homogeneous(F) ? Geometry.PROJECTIVE : Geometry.AFFINE
 
 """
-    WitnessSet(F, L, points; undecided = [])
+    WitnessSet(F, L, points; undecided = [], undecided_queries = 0)
 
 Store the points `points` of `V(F) ∩ L` as a witness set. `F` is the system,
 `L` the (affine) linear subspace, and `points` the witness points (only the
 nonsingular solutions are kept). `undecided` holds points of `V(F) ∩ L` whose
 place a membership query could not decide, see [`undecided_points`](@ref); they
-are not witness points and do not count towards the degree.
+are not witness points and do not count towards the degree. `undecided_queries`
+counts the points of this slice that a hypersurface query could not place, see
+[`undecided_queries`](@ref).
 """
 struct WitnessSet{S <: System} <: AbstractResult
     F::S
@@ -62,6 +64,7 @@ struct WitnessSet{S <: System} <: AbstractResult
     # set by `decompose`; UNKNOWN until decided
     irreducibility::Irreducibility.T
     undecided::Vector{Vector{ComplexF64}}
+    undecided_queries::Int
 end
 
 function WitnessSet(
@@ -71,6 +74,7 @@ function WitnessSet(
         geometry::Geometry.T = witness_geometry(F, L),
         irreducibility::Irreducibility.T = Irreducibility.UNKNOWN,
         undecided::Vector{Vector{ComplexF64}} = Vector{ComplexF64}[],
+        undecided_queries::Int = 0,
     )
     # A parametric system would fail deep inside membership/moves (the
     # evaluator is called with an empty parameter vector); fail fast here.
@@ -83,7 +87,7 @@ function WitnessSet(
     )
     return WitnessSet(
         F, convert(LinearSubspace{ComplexF64}, L), R, geometry, irreducibility,
-        undecided,
+        undecided, undecided_queries,
     )
 end
 
@@ -145,18 +149,30 @@ irreducibility(W::WitnessSet)::Irreducibility.T = W.irreducibility
     undecided_points(W::WitnessSet)
 
 The points of `V(F) ∩ L` that [`Regeneration`](@ref) or
-[`Intersection`](@ref) could not place: a membership query that decides whether
-the point is junk, or whether it lies on the next hypersurface, failed on every
-attempt (`MembershipCode.UNDECIDED`). They are kept here rather than dropped or
-counted as witness points; [`Decomposition`](@ref) reports them as an unresolved
-witness set.
+[`Intersection`](@ref) could not place: the membership query that decides whether
+the point is junk failed on every attempt (`MembershipCode.UNDECIDED`). They are
+kept here rather than dropped or counted as witness points;
+[`Decomposition`](@ref) reports them as an unresolved witness set.
 """
 undecided_points(W::WitnessSet)::Vector{Vector{ComplexF64}} = W.undecided
+
+"""
+    undecided_queries(W::WitnessSet) -> Int
+
+How many points of this slice [`Regeneration`](@ref) or [`Intersection`](@ref)
+could not test against a later hypersurface: the membership query failed on every
+attempt (`MembershipCode.UNDECIDED`). Such a point is regenerated into the next
+codimension as a point off the hypersurface, so a positive count means `W` may
+miss up to that many witness points.
+"""
+undecided_queries(W::WitnessSet)::Int = W.undecided_queries
 
 function Base.show(io::IO, W::WitnessSet)
     print(io, "Witness set for dimension $(dim(W)) of degree $(degree(W))")
     u = length(W.undecided)
     u > 0 && print(io, " and $u undecided point(s)")
+    q = W.undecided_queries
+    q > 0 && print(io, ", $q undecided hypersurface quer$(q == 1 ? "y" : "ies")")
     return
 end
 
@@ -494,6 +510,7 @@ function solve(
     return WitnessSet(
         W.F, convert(LinearSubspace{ComplexF64}, L), R;
         geometry = is_linear(L) ? W.geometry : Geometry.AFFINE, undecided = U,
+        undecided_queries = W.undecided_queries,
     )
 end
 

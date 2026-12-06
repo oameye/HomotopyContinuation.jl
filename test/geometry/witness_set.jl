@@ -236,6 +236,34 @@ witness_rand_poly(vars, d; homogeneous = false) =
             MembershipCode.MEMBER
     end
 
+    # A hypersurface query that cannot be decided must not take a start path away
+    # from the next codimension, nor leave a point off V(F) on a witness set. The
+    # hypersurface witness set below has no valid witness points, so every point
+    # that passes the residual reject gets an undecided query; one of them lies
+    # 1e-6 off the twisted cubic, which is found only if that point is regenerated.
+    @testset "an undecided hypersurface query still regenerates its point" begin
+        @polyvar x y z
+        sphere = x^2 + y^2 + z^2 - 1
+        f1 = sphere * (x * z - y^2)
+        f2 = sphere * (y - z^2)
+        rng = Random.MersenneTwister(1)
+        near_cubic = ComplexF64[0.7^3, 0.7^2, 0.7] .+ 1.0e-6 .* randn(rng, ComplexF64, 3)
+        L = rand_subspace(rng, 3; dim = 1, through = near_cubic)
+        W = solve(
+            System([f1]; variables = [x, y, z]), L,
+            Witness(; seed = UInt32(3), show_progress = false),
+        )
+        H = WitnessSet(
+            System([f2]; variables = [x, y, z]), rand_subspace(rng, 3; dim = 1),
+            [randn(rng, ComplexF64, 3) for _ in 1:4],
+        )
+        out = intersect(W, H, Intersection(; seed = UInt32(3)))
+        curves = filter(V -> dim(V) == 1, out)
+        @test sum(degree, curves; init = 0) == 4
+        @test sum(undecided_queries, out) == 3
+        @test all(V -> isempty(undecided_points(V)), out)
+    end
+
     # A move whose paths fail must say so: the moved set warns, and the trace
     # test has no residual instead of reporting one.
     @testset "a witness point that does not arrive is reported" begin
