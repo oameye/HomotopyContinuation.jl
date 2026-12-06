@@ -117,6 +117,7 @@ export write_solutions, read_solutions, write_parameters, read_parameters
 @public monodromy_file_certified!, monodromy_certified_endpoint
 @public TrackerCode, EndgameCode, start_parameters!, target_parameters!
 @public AbstractSolutionResult
+@public EndpointRtol
 
 const MP = MultivariatePolynomials
 @static if VERSION < v"1.11"

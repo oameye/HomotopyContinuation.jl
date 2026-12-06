@@ -163,6 +163,7 @@ include("../helpers/solution_sets.jl")
 
         @test_throws ArgumentError solve(Q, by_monodromy(; dim = 1), Serial())
         @test_throws ArgumentError Witness(Monodromy())
+        @test_throws ArgumentError Monodromy(; unique_points_rtol = NaN)
         @test_throws ArgumentError solve(Q, Monodromy(; show_progress = false), Serial())
     end
 

@@ -425,6 +425,7 @@ regeneration_monodromy_options(
         permutations = false, trace_test = true,
         target_solutions_count = Int(floor(1.5 * degree(W))),
         unique_points_atol = atol,
+        endpoint_rtol = false,
         unique_points_rtol = rtol,
         # A witness set, not a symmetry quotient.
         equivalence_classes = false,
