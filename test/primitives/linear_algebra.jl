@@ -216,4 +216,14 @@ end
         @test !result.diverged
         @test relerr(collect(x), bigfloat_solution(A, b)) <= 4 * eps()
     end
+
+    @testset "a non-finite correction reports diverged" begin
+        A = ComplexF64[1.0 0.0; 0.0 0.0]
+        WS = workspace(A)
+        x = cvec(ComplexF64[1.0, 1.0])
+        b = cvec(ComplexF64[1.0, 0.0])
+        result = iterative_refinement!(x, WS, b)
+        @test isnan(result.accuracy)
+        @test result.diverged
+    end
 end
