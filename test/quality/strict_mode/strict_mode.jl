@@ -67,13 +67,12 @@ function in_static_core(f)
     return !isempty(files) && all(in(STATIC_CORE), files)
 end
 
-@info "STATIC_CORE proved $(
-    length(
-        StrictModeTest.test_compiled(
-            HC;
-            guarantees = (:noalloc, :noboxing, :trim_compatible),
-            only = in_static_core,
-            exempt = collect(keys(NOT_KERNELS)),
-        )
-    )
-) signature(s)"
+# Outside the log call: an exception raised while a log record is built is caught
+# by the logger and would not fail the gate.
+const STATIC_CORE_PROOFS = StrictModeTest.test_compiled(
+    HC;
+    guarantees = (:noalloc, :noboxing, :trim_compatible),
+    only = in_static_core,
+    exempt = collect(keys(NOT_KERNELS)),
+)
+@info "STATIC_CORE proved $(length(STATIC_CORE_PROOFS)) signature(s)"
