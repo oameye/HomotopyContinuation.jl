@@ -16,7 +16,6 @@ function set_equalities(V::SemialgebraicSets.AbstractAlgebraicSet)
     return eqs
 end
 
-# The variables default to every variable of the equalities, in their order.
 function HCN.System(
         V::SemialgebraicSets.AbstractAlgebraicSet;
         variables::AbstractVector = MP.variables(set_equalities(V)),
@@ -60,7 +59,6 @@ function Base.show(io::IO, solver::HCSolver)
     return
 end
 
-# Fewer equations than unknowns cannot cut out finitely many points.
 finitely_many(eqs::AbstractVector)::Bool =
     !isempty(eqs) && length(eqs) >= length(MP.variables(eqs))
 
@@ -82,4 +80,4 @@ HCN.solve(
     exec::HCN.AbstractExecutor = HCN.Threaded(),
 )::HCN.Result = HCN.solve(HCN.System(V), alg, exec)
 
-end # module
+end

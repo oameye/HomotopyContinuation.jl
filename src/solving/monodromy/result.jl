@@ -1,7 +1,3 @@
-############
-## Result ##
-############
-
 """
     MonodromyResult
 
@@ -17,18 +13,9 @@ struct MonodromyResult{P, LP} <: AbstractSolutionResult
     duplicate_check::DuplicateCheck.T
     seed::UInt32
     has_trace_test::Bool
-    # Read only when `has_trace_test` holds.
     trace_residual::Float64
 end
 
-"""
-    ParameterMonodromyResult
-    SubspaceMonodromyResult
-
-The two shapes a [`MonodromyResult`](@ref) comes in: loops based at a parameter
-vector, and loops based at the linear subspace a parameter-free system was
-intersected with.
-"""
 const ParameterMonodromyResult =
     MonodromyResult{Vector{ComplexF64}, Vector{ComplexF64}}
 
@@ -110,8 +97,7 @@ Returns the computed [`PathResult`](@ref)s, one per distinct solution.
 """
 path_results(r::MonodromyResult)::Vector{PathResult} = r.results
 
-# Monodromy dedups during the run through `UniquePoints`, so `results` already
-# holds one entry per distinct solution and every index is a representative.
+# Monodromy deduplicates during the run, so every index is a representative.
 solution_indices(r::MonodromyResult) = eachindex(r.results)
 
 """

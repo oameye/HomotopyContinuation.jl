@@ -1,21 +1,9 @@
-# Valuation — Puiseux series valuation tracking for endgame detection.
-# Monitors per-coordinate valuations to detect singular endpoints and
-# at-infinity paths during the endgame phase.
-
-"""
-    Valuation
-
-Tracks per-coordinate Puiseux series valuations along a homotopy path.
-Uses two-path update: direct Taylor formula for m==1, finite differences for m>1.
-"""
 mutable struct Valuation
-    # Current valuations
     const val_x::FSVec{Float64}
     const val_tẋ::FSVec{Float64}
     const Δval_x::FSVec{Float64}
     const Δval_tẋ::FSVec{Float64}
-    # 2-point history for finite differences (m > 1 path)
-    # Slot 1 = older, slot 2 = newer; rotated each update
+    # Slot 1 is older, slot 2 newer; rotated each update.
     const val_x_1::FSVec{Float64}
     const val_x_2::FSVec{Float64}
     const val_ẋ_1::FSVec{Float64}
@@ -30,12 +18,12 @@ end
 function Valuation(n::Int)
     nanvec() = FSVec{Float64}(fill(NaN, n))
     return Valuation(
-        nanvec(), nanvec(), nanvec(), nanvec(),  # val_x, val_tẋ, Δval_x, Δval_tẋ
-        nanvec(), nanvec(),                          # val_x_1, val_x_2
-        nanvec(), nanvec(),                          # val_ẋ_1, val_ẋ_2
-        nanvec(), nanvec(),                          # logẋ_1, logẋ_2
-        NaN, NaN,                                       # logt_1, logt_2
-        0,                                              # samples
+        nanvec(), nanvec(), nanvec(), nanvec(),
+        nanvec(), nanvec(),
+        nanvec(), nanvec(),
+        nanvec(), nanvec(),
+        NaN, NaN,
+        0,
     )
 end
 
@@ -53,7 +41,6 @@ function init!(val::Valuation)::Nothing
     return nothing
 end
 
-# Non-uniform 2-point finite difference for valuation derivative estimates
 @inline function finite_diff(
         f3::Float64, s3::Float64, f2::Float64, s2::Float64, f1::Float64, s1::Float64,
     )::Float64
@@ -63,18 +50,12 @@ end
     return (Δ2 * f1) / (Δ12 * Δ1) - ((Δ12 + Δ2) * f2) / (Δ12 * Δ2) - (Δ12 * f3) / (Δ1 * Δ2)
 end
 
-# Valuation: ν(x, ẋ, t) = t * Re(x̄·ẋ) / |x|²
 @inline function valuation_term(x::ComplexF64, ẋ::ComplexF64, t::Float64)::Float64
     return t * (real(x) * real(ẋ) + imag(x) * imag(ẋ)) / abs2(x)
 end
 
-# Direct Taylor path: ν and dν/dt from (x, ẋ, x̃², t)
-# where x̃² = 2*x² (the second-order Taylor coefficient scaled by 2)
-#
-# ν(t) = t * l(t)  where  l = Re(x̄·ẋ) / |x|²
-# dν/dt = l + t * dl/dt
-# dl/dt = [Re(ẋ·ẋ) + Re(x̄·x'') - 2*Re(x̄·ẋ)² / |x|²] / |x|²
-#       = [(|ẋ|² + Re(x̄·x̃²)) - 2*(xẋ)²/r2] / r2
+# ν = t l with l = Re(x̄ẋ)/|x|², dν/dt = l + t dl/dt, x̃2 = 2x₂ and
+# dl/dt = (|ẋ|² + Re(x̄ x̃2) - 2 Re(x̄ẋ)²/|x|²) / |x|².
 @inline function val_dval(
         x::ComplexF64, ẋ::ComplexF64, x̃2::ComplexF64, t::Float64,
     )::Tuple{Float64, Float64}
@@ -83,7 +64,6 @@ end
     xẋ = real(x) * real(ẋ) + imag(x) * imag(ẋ)
     l = xẋ / r2
     ν = t * l
-    # x̃² is the second derivative x'' (twice the quadratic Taylor coefficient).
     xx̃2 = real(x) * real(x̃2) + imag(x) * imag(x̃2)
     ẋẋ = abs2(ẋ)
     dl_dt = (ẋẋ + xx̃2) / r2 - 2.0 * xẋ^2 / (r2 * r2)
@@ -91,12 +71,6 @@ end
     return (ν, dν_dt)
 end
 
-"""
-    estimate_winding_number(val, n, max_m) -> (m::Int, err::Float64)
-
-Test winding numbers m=1..max_m by checking if `m * val_tẋ[i]` is near-integer
-for all coordinates. Returns the best-fit m and its max error.
-"""
 function estimate_winding_number(val::Valuation, n::Int, max_m::Int)::Tuple{Int, Float64}
     best_m = 1
     best_err = Inf
@@ -147,14 +121,6 @@ function is_finite(
     return true
 end
 
-"""
-    update!(val, pred, t)
-
-Update valuations from predictor Taylor coefficients at homotopy parameter `t`.
-- m==1 (or insufficient history): direct Taylor formula via `val_dval`
-- m>1 with history: nested finite differences
-Always rotates history buffers.
-"""
 function update!(val::Valuation, pred::Predictor, t::Float64)::Nothing
     n = size(pred.tx3.data, 2)
     logt = log(t)
@@ -169,7 +135,6 @@ function update!(val::Valuation, pred::Predictor, t::Float64)::Nothing
         logẋi = log(fast_abs(ẋi))
 
         if use_fd
-            # Finite-difference path (m > 1)
             νi = valuation_term(xi, ẋi, t)
             Δνi = finite_diff(
                 νi, logt, val.val_x_2[i], val.logt_2,
@@ -194,7 +159,6 @@ function update!(val::Valuation, pred::Predictor, t::Float64)::Nothing
                 val.Δval_tẋ[i] = Δval_ẋi
             end
         else
-            # Direct Taylor path (m == 1 or insufficient history)
             νi, ν1i = val_dval(xi, ẋi, 2.0 * x2i, t)
             val.val_x[i] = νi
             val.Δval_x[i] = t * ν1i
@@ -204,7 +168,6 @@ function update!(val::Valuation, pred::Predictor, t::Float64)::Nothing
             val.Δval_tẋ[i] = t * ν1_ẋi
         end
 
-        # Always rotate history
         val.val_x_1[i] = val.val_x_2[i]
         val.val_x_2[i] = val.val_x[i]
         val.val_ẋ_1[i] = val.val_ẋ_2[i]

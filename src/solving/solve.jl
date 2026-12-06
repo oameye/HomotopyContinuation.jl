@@ -1,12 +1,3 @@
-## solve — CommonSolve.jl integration for polynomial system solving.
-#
-# Pattern: solve(F, alg, exec) = solve!(init(F, alg, exec))
-
-"""
-    check_square_or_overdetermined(F)
-
-Throw for underdetermined input (positive-dimensional solution set).
-"""
 function check_square_or_overdetermined(F::System)::Nothing
     return with_system_shape(F) do shape
         check_square_or_overdetermined(shape, F)
@@ -29,7 +20,6 @@ end
 check_square_or_overdetermined(F::FixedParameterSystem)::Nothing =
     check_square_or_overdetermined(F.system)
 
-# A composition carries no shape parameter, so the same check reads its size.
 function check_square_or_overdetermined(C::CompositionSystem)::Nothing
     m, n = size(C)
     m >= n || throw(
@@ -42,12 +32,6 @@ function check_square_or_overdetermined(C::CompositionSystem)::Nothing
     return nothing
 end
 
-"""
-    check_projective_determined(F, route)
-
-Throw for a homogeneous system whose projective solution set is
-positive-dimensional. `route` names the algorithm in the message.
-"""
 function check_projective_determined(F::CloneableSystem, route::String)::Nothing
     m, n = size(F)
     m + 1 >= n || throw(
@@ -63,13 +47,6 @@ end
 is_grouped(F::System)::Bool = !isempty(F.variable_groups)
 is_grouped(::CloneableSystem)::Bool = false
 
-"""
-    check_single_group(F)
-
-Throw for a system with more than one variable group, on a route that is about
-to put it on a single affine chart. One chart leaves such a system a cone in
-each of its other groups.
-"""
 check_single_group(::CloneableSystem)::Nothing = nothing
 
 function check_single_group(F::System)::Nothing
@@ -84,9 +61,6 @@ function check_single_group(F::System)::Nothing
     return nothing
 end
 
-
-# Solved on a random affine chart: the slice by the whole ambient space, whose
-# chart row makes `m = n - 1` square.
 function init_projective(
         F::CloneableSystem, alg::TotalDegree, exec::E, route::String,
     )::SolveCache{E} where {E <: AbstractExecutor}
@@ -97,11 +71,6 @@ function init_projective(
     return CommonSolve.init(G, full_subspace(nvariables(G)), alg, exec)
 end
 
-"""
-    check_parameter_free(F, route)
-
-Throw when `F` still has parameters. `route` names the algorithm in the message.
-"""
 function check_parameter_free(F::CloneableSystem, route::String)::Nothing
     np = nparameters(F)
     np == 0 || throw(
@@ -115,12 +84,7 @@ function check_parameter_free(F::CloneableSystem, route::String)::Nothing
     return nothing
 end
 
-"""
-    check_polynomial(F, route)
-
-Throw when `F` has an equation that is not polynomial in its variables. `System`
-records those with a degree of `-1`.
-"""
+# `System` records a non-polynomial equation with degree `-1`.
 function check_polynomial(F::System, route::String)::Nothing
     any(<(0), F.degrees) || return nothing
     throw(
@@ -137,7 +101,6 @@ end
 check_polynomial(F::FixedParameterSystem, route::String)::Nothing =
     check_polynomial(F.system, route)
 
-# A composed degree of `-1` comes from a stage, so the message names one.
 function check_polynomial(C::CompositionSystem, route::String)::Nothing
     any(<(0), degrees(C)) || return nothing
     throw(
@@ -151,18 +114,11 @@ function check_polynomial(C::CompositionSystem, route::String)::Nothing
     )
 end
 
-# ── Equation input: one boundary for every route ───────────────────────────
-
-# A vector of polynomials or expressions, or a single one, stands for the `System`
-# it spells on every route, so no route declares a method of its own for it.
-# `init` names the package algorithm it takes: `CommonSolve.init` is owned by
-# CommonSolve and the input types by MultivariatePolynomials, so a method on the
-# input alone would be type piracy.
+# `init` names the algorithm, because a method on the input alone would be type
+# piracy.
 solve(F::EquationInput, args...) = solve(as_system(F), args...)
 CommonSolve.init(F::EquationInput, alg::AbstractAlgorithm, args...) =
     CommonSolve.init(as_system(F), alg, args...)
-
-# ── CommonSolve.init: System + TotalDegree ────────────────────────────────
 
 function CommonSolve.init(
         F::CloneableSystem, alg::TotalDegree,
@@ -229,8 +185,6 @@ function track_path!(
     return PathResult(eg; path_number = k, start_solution = copy(x₀))
 end
 
-# ── Convenience: solve(F, alg, exec) ─────────────────────────────────────
-
 """
     solve(F::System, alg = TotalDegree(), exec = Threaded())
 
@@ -292,8 +246,7 @@ npaths(System([x * y - 2, x^2 - 4]; variable_groups = [[x], [y]]))  # 2
 npaths(F::CloneableSystem, alg::TotalDegree = TotalDegree())::Int =
     length(CommonSolve.init(F, without_progress(alg), Serial()).plan.starts)
 
-# The BKK bound of the prepared support, not a solve: building the start solutions
-# means a binomial solve per mixed cell and both trackers, all of it discarded.
+# The mixed volume rather than a solve, whose start solutions would be discarded.
 npaths(F::CloneableSystem, alg::Polyhedral)::Int =
     with_polyhedral_system(as_system(F), alg) do G
     support_mixed_volume(polyhedral_support(G, alg))
@@ -354,16 +307,12 @@ function solve(
     return CommonSolve.solve!(cache)
 end
 
-# The polyhedral start system is built from the monomials, which only the
-# substituted equations carry.
 function CommonSolve.init(
         F::Union{CompositionSystem, FixedParameterSystem}, alg::Polyhedral,
         exec::E = Threaded(),
     )::SolveCache{E} where {E <: AbstractExecutor}
     return CommonSolve.init(as_system(F), alg, exec)
 end
-
-# ── Parameter homotopy ─────────────────────────────────────────────────────
 
 """
     solve(F::System, starts, p_start, p_target, alg = Continuation(), exec = Threaded())

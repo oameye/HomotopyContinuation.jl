@@ -1,24 +1,14 @@
-## TapeCompiler — compiles SExpr trees to InstructionSequence
-#
-# Converts the output of cse() (replacements + reduced_exprs) into an
-# optimized InstructionSequence with a concrete tape layout:
-#   constants | params | [cont_param] | variables | scratch | assignments
+# Tape layout: constants | params | variables | scratch | assignments
 
-## ── SExpr → Instruction compilation (TapeCompiler) ──────────────────────────
-
-"""
-State for compiling SExpr graphs directly to `Instruction` values with tape indices.
-"""
 mutable struct TapeCompiler
     const instructions::Vector{Instruction}
     const constants::Vector{ComplexF64}
-    const constants_map::Dict{ComplexF64, Int32}  # value → tape slot
-    const var_slots::Vector{Int32}                 # var index → tape slot
-    const param_slots::Vector{Int32}               # param index → tape slot
-    const cse_defs::Dict{Int32, Int32}               # STmp id → definition node
-    const cse_slots::Dict{Int32, Int32}              # STmp id → tape slot (memoized)
+    const constants_map::Dict{ComplexF64, Int32}
+    const var_slots::Vector{Int32}
+    const param_slots::Vector{Int32}
+    const cse_defs::Dict{Int32, Int32}
+    const cse_slots::Dict{Int32, Int32}
     next_slot::Int32
-    # Known constant slots for optimization
     one_slot::Int32
     minus_one_slot::Int32
     two_slot::Int32
@@ -42,9 +32,7 @@ function TapeCompiler(nvars::Int, nparams::Int)
     )
 end
 
-## ── Core helpers ────────────────────────────────────────────────────────────
-
-"""Register a constant and return its tape slot (1-based, relative to constants block)."""
+# Constant slots are 1-based relative to the constants block.
 function get_constant_slot!(c::TapeCompiler, val::ComplexF64)::Int32
     slot = get(c.constants_map, val, SLOT_NONE)
     slot != SLOT_NONE && return slot
@@ -61,14 +49,11 @@ function get_constant_slot!(c::TapeCompiler, val::ComplexF64)::Int32
     return slot
 end
 
-"""Emit an instruction and return the output tape slot. Unused input slots are filled with the last provided arg."""
 function emit!(c::TapeCompiler, op::OpType.T, a1::Int32, a2::Int32 = a1, a3::Int32 = a2, a4::Int32 = a3)::Int32
     c.next_slot -= Int32(1)
     push!(c.instructions, make_instruction((a1, a2, a3, a4), op, c.next_slot))
     return c.next_slot
 end
-
-## ── Slot-based predicates ───────────────────────────────────────────────────
 
 is_one_slot(c::TapeCompiler, s::Int32)::Bool =
     c.one_slot != SLOT_NONE && s == c.one_slot
@@ -76,8 +61,6 @@ is_minus_one_slot(c::TapeCompiler, s::Int32)::Bool =
     c.minus_one_slot != SLOT_NONE && s == c.minus_one_slot
 is_two_slot(c::TapeCompiler, s::Int32)::Bool =
     c.two_slot != SLOT_NONE && s == c.two_slot
-
-## ── Arithmetic helpers ──────────────────────────────────────────────────────
 
 tape_add!(c::TapeCompiler, a::Int32, b::Int32)::Int32 = emit!(c, OpType.OP_ADD, a, b)
 tape_neg!(c::TapeCompiler, a::Int32)::Int32 = emit!(c, OpType.OP_NEG, a)
@@ -125,8 +108,6 @@ function tape_pow!(c::TapeCompiler, a::Int32, k::Int)::Int32
     end
 end
 
-## ── Main dispatcher ─────────────────────────────────────────────────────────
-
 function compile_tmp!(c::TapeCompiler, g::SGraph, id::Int)::Int32
     key = Int32(id)
     cached = get(c.cse_slots, key, SLOT_NONE)
@@ -144,7 +125,6 @@ function compile_funcsym!(
     throw(ArgumentError("the tape compiler has no lowering for an `SFuncSym` power"))
 end
 
-"""Compile an SExpr node to a tape slot, returning the Int32 slot index."""
 function compile_node!(c::TapeCompiler, g::SGraph, expr::Int32)::Int32
     k = node_kind(g, expr)
     k == SKind.S_CONST && return get_constant_slot!(c, node_val(g, expr))
@@ -165,8 +145,6 @@ function compile_node!(c::TapeCompiler, g::SGraph, expr::Int32)::Int32
     )
     return compile_funcsym!(c, g, node_func_kind(g, expr), get_args(g, expr))
 end
-
-## ── Mul processing ──────────────────────────────────────────────────────────
 
 function split_off_minus_one(g::SGraph, args::Vector{Int32})::Tuple{Int, Vector{Int32}}
     if !isempty(args) && is_kind(g, args[1], SKind.S_CONST) &&
@@ -195,7 +173,6 @@ function compile_split_into_num_denom!(c::TapeCompiler, g::SGraph, args::Vector{
     return nums, denoms
 end
 
-"""Reduce a stack of slots by consuming 4/3/2 at a time with the given ops."""
 function tree_reduce!(c::TapeCompiler, parts::Vector{Int32}, op4::OpType.T, op3::OpType.T, op2::F)::Int32 where {F}
     while length(parts) > 1
         if length(parts) >= 4
@@ -238,8 +215,6 @@ function compile_mul!(c::TapeCompiler, g::SGraph, args::Vector{Int32})::Int32
     end
     return tape_mul!(c, m_slot, ref)
 end
-
-## ── Add processing ──────────────────────────────────────────────────────────
 
 function split_into_positives_negatives(g::SGraph, args::Vector{Int32})
     positives = Int32[]
@@ -313,7 +288,6 @@ function compile_sum_products!(
     return tree_reduce!(c, singles, OpType.OP_ADD4, OpType.OP_ADD3, tape_add!)
 end
 
-"""Reduce a vector of slots by addition."""
 function sum_slots!(c::TapeCompiler, slots::Vector{Int32})::Int32
     isempty(slots) && return SLOT_NONE
     return tree_reduce!(c, slots, OpType.OP_ADD4, OpType.OP_ADD3, tape_add!)
@@ -330,7 +304,6 @@ function compile_sum!(c::TapeCompiler, g::SGraph, args::Vector{Int32})::Int32
         neg_reduced[i] = compile_reduce_to_at_most_two!(c, g, neg[i])
     end
 
-    # Case 1: single positive, single negative — try maximal fusion
     if length(pos_reduced) == 1 && length(neg_reduced) == 1
         (a, b) = pos_reduced[1]
         (d, e) = neg_reduced[1]
@@ -345,7 +318,6 @@ function compile_sum!(c::TapeCompiler, g::SGraph, args::Vector{Int32})::Int32
         end
     end
 
-    # Case 2: multiple positives, single negative
     if length(neg_reduced) == 1
         a = compile_sum_products!(c, pos_reduced)
         (d, e) = neg_reduced[1]
@@ -356,7 +328,6 @@ function compile_sum!(c::TapeCompiler, g::SGraph, args::Vector{Int32})::Int32
         end
     end
 
-    # Case 3: single positive, multiple negatives
     if length(pos_reduced) == 1
         neg_sum = compile_sum_products!(c, neg_reduced)
         (a, b) = pos_reduced[1]
@@ -367,7 +338,6 @@ function compile_sum!(c::TapeCompiler, g::SGraph, args::Vector{Int32})::Int32
         end
     end
 
-    # Case 4: multiple positives, multiple negatives — pair for MULMULSUB
     pos_pairs = Tuple{Int32, Int32}[]
     neg_pairs = Tuple{Int32, Int32}[]
     pos_singles = Tuple{Int32, Int32}[]
@@ -388,13 +358,11 @@ function compile_sum!(c::TapeCompiler, g::SGraph, args::Vector{Int32})::Int32
     end
     n_fused = min(length(pos_pairs), length(neg_pairs))
 
-    # Fuse matching pos/neg product pairs into MULMULSUB
     fused = Int32[]
     for i in 1:n_fused
         push!(fused, emit!(c, OpType.OP_MULMULSUB, pos_pairs[i]..., neg_pairs[i]...))
     end
 
-    # Collect leftover pairs + singles for each side
     leftover_pos = Tuple{Int32, Int32}[]
     leftover_neg = Tuple{Int32, Int32}[]
     for i in (n_fused + 1):length(pos_pairs)
@@ -406,17 +374,14 @@ function compile_sum!(c::TapeCompiler, g::SGraph, args::Vector{Int32})::Int32
     end
     append!(leftover_neg, neg_singles)
 
-    # Sum: fused results + leftover positives
     if !isempty(leftover_pos)
         s = compile_sum_products!(c, leftover_pos)
         s != SLOT_NONE && push!(fused, s)
     end
     pos_total = sum_slots!(c, fused)
 
-    # Sum leftover negatives
     neg_total = isempty(leftover_neg) ? SLOT_NONE : compile_sum_products!(c, leftover_neg)
 
-    # Final subtraction
     if pos_total == SLOT_NONE
         return neg_total == SLOT_NONE ? SLOT_NONE : tape_neg!(c, neg_total)
     elseif neg_total == SLOT_NONE
@@ -425,8 +390,6 @@ function compile_sum!(c::TapeCompiler, g::SGraph, args::Vector{Int32})::Int32
         return tape_sub!(c, pos_total, neg_total)
     end
 end
-
-## ── Entry point ─────────────────────────────────────────────────────────────
 
 scratch_slot_base(nvars::Int, nparams::Int) = Int32(-(nparams + nvars))
 
@@ -450,20 +413,16 @@ function build_slot_remap(nconstants::Int, nparams::Int, nvars::Int, nscratch::I
     scratch_base = scratch_slot_base(nvars, nparams)
     remap = Dict{Int32, Int32}()
 
-    # Constants: identity mapping (k → k)
     for k in 1:nconstants
         remap[Int32(k)] = Int32(k)
     end
-    # Params: negative placeholders → after constants
     for i in 1:nparams
         remap[Int32(-i)] = Int32(nconstants + i)
     end
-    # Vars: negative placeholders → after params
     vars_start = nconstants + nparams + 1
     for i in 1:nvars
         remap[Int32(-(nparams + i))] = Int32(vars_start + i - 1)
     end
-    # Scratch: negative slots below the var/param block → after input block
     for k in 1:nscratch
         remap[scratch_base - Int32(k)] = Int32(input_block_size + k)
     end
@@ -647,13 +606,6 @@ function finalize_compiler(
     )
 end
 
-"""
-    compile_to_instructions(replacements, reduced_exprs, nvars, nparams, output_dim)
-
-Compile CSE output directly to an optimized `InstructionSequence`.
-
-Tape layout: constants | params | variables | scratch | assignments
-"""
 function compile_to_instructions(
         g::SGraph,
         replacements::Vector{Pair{Int32, Int32}},
@@ -664,21 +616,16 @@ function compile_to_instructions(
     )::InstructionSequence
     compiler = TapeCompiler(nvars, nparams)
 
-    # Register CSE definitions (compiled lazily on first use)
     for (tmp, definition) in replacements
         is_kind(g, tmp, SKind.S_TMP) || error("CSE replacement key is not an `STmp`")
         compiler.cse_defs[Int32(node_int(g, tmp))] = definition
     end
 
-    # Use a two-pass approach with placeholder slots.
-    # During compilation, constant slots use temporary 1-based indices.
-    # Var/param slots use negative placeholders. Scratch uses a disjoint
-    # negative range below the var/param block.
-    # After compilation, we remap everything to the final tape layout.
+    # Until the final remap, constant slots are 1-based block indices, var/param slots
+    # negative placeholders and scratch a disjoint negative range below them.
 
     initialize_placeholder_slots!(compiler, nvars, nparams)
 
-    # Compile all reduced expressions
     result_slots = Vector{Int32}(undef, length(reduced_exprs))
     for i in eachindex(reduced_exprs)
         result_slots[i] = compile_node!(compiler, g, reduced_exprs[i])

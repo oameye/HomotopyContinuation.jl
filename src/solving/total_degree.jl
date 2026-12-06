@@ -1,5 +1,3 @@
-## TotalDegree — Bezout bound start system for homotopy continuation.
-
 """
     TotalDegree(; early_stop_callback, excess_residual_tol, options...)
 
@@ -8,10 +6,10 @@ The number of paths tracked is prod(degrees), the Bezout bound.
 
 ## Options
 
-* `early_stop_callback`: see [`early_stop_callback`](@ref). Stops nothing by
-  default.
+* `early_stop_callback`: called with each successful [`PathResult`](@ref); returning
+  `true` stops the run. Stops nothing by default.
 * `excess_residual_tol = 0.0`: see [`excess_residual_tol`](@ref). Non-negative.
-* `options...`: the [`CommonOptions`](@ref) keywords.
+* `options...`: the keywords `tracker_options`, `endgame_options`, `seed` and `show_progress`.
 
 # Examples
 ```julia
@@ -118,12 +116,9 @@ early_stop_callback(alg::TotalDegree)::EarlyStop = alg.early_stop
 
 excess_residual_tol(alg::TotalDegree)::Float64 = alg.excess_residual_tol
 
-# Every option but `common` survives, so a new field reaches `reseed`/`without_progress` here.
 with_common(alg::TotalDegree, common::CommonOptions)::TotalDegree =
     TotalDegree(common, alg.early_stop, alg.excess_residual_tol)
 
-# A parent derives its children's seeds from its own, so one top-level seed
-# reproduces every stage.
 reseed(alg::TotalDegree, seed::UInt32)::TotalDegree =
     with_common(alg, with_seed(alg.common, seed))
 

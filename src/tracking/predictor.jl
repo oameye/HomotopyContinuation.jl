@@ -1,30 +1,20 @@
-# Predictor for homotopy continuation path tracking.
-# Computes Taylor coefficients of the solution path and performs Pade (2,1) prediction.
-
 @enumx PredictionMethod::Int8 begin
     PADE21
     HERMITE
 end
 
-"""
-    Predictor
-
-Stores Taylor coefficient data and scratch buffers for predicting the next point
-along a homotopy continuation path. Uses implicit differentiation of H(x(t),t)=0
-to compute Taylor coefficients up to order 3, then applies Pade (2,1) approximation.
-"""
 mutable struct Predictor
     method::PredictionMethod.T
     const order::Int
     trust_region::Float64
     local_error::Float64
     cond_H_x::Float64
-    const tx3::TaylorVector{4, ComplexF64}        # Master storage: rows 1-4 = x0,x1,x2,x3
-    const tv2::TaylorVector{3, ComplexF64}        # Scratch for taylor!(Val(2)) calls
+    const tx3::TaylorVector{4, ComplexF64}        # rows 1-4 = x0,x1,x2,x3
+    const tv2::TaylorVector{3, ComplexF64}
     t::ComplexF64
-    tx_norm::NTuple{4, Float64}                   # Norms of x0,x1,x2,x3
-    const xtemp::FSVec{ComplexF64}                # Scratch for ldiv result
-    const u::FSVec{ComplexF64}                     # Scratch for homotopy eval output
+    tx_norm::NTuple{4, Float64}
+    const xtemp::FSVec{ComplexF64}
+    const u::FSVec{ComplexF64}
     const prev_tx1::TaylorVector{2, ComplexF64}   # Previous [x, dx] for Hermite
     prev_t::ComplexF64
     winding_number::Int
@@ -33,29 +23,22 @@ end
 function Predictor(m::Int, n::Int)
     return Predictor(
         PredictionMethod.PADE21,
-        4,                                             # order
-        Inf,                                           # trust_region
-        NaN,                                           # local_error
-        NaN,                                           # cond_H_x
-        TaylorVector{4, ComplexF64}(n),                # tx3
-        TaylorVector{3, ComplexF64}(n),                # tv2
-        complex(NaN),                                  # t
-        (NaN, NaN, NaN, NaN),                          # tx_norm
-        FSVec{ComplexF64}(zeros(ComplexF64, n)),        # xtemp
-        FSVec{ComplexF64}(zeros(ComplexF64, m)),        # u
-        TaylorVector{2, ComplexF64}(n),                # prev_tx1
-        complex(NaN),                                  # prev_t
-        1,                                             # winding_number
+        4,
+        Inf,
+        NaN,
+        NaN,
+        TaylorVector{4, ComplexF64}(n),
+        TaylorVector{3, ComplexF64}(n),
+        complex(NaN),
+        (NaN, NaN, NaN, NaN),
+        FSVec{ComplexF64}(zeros(ComplexF64, n)),
+        FSVec{ComplexF64}(zeros(ComplexF64, m)),
+        TaylorVector{2, ComplexF64}(n),
+        complex(NaN),
+        1,
     )
 end
 
-"""
-    update!(pred, H, x, t, J, norm)
-
-Compute Taylor coefficients of the solution path at `(x, t)` by implicit
-differentiation of H(x(t),t) = 0. Stores orders 0-3 in `pred.tx3` and
-computes the trust region radius.
-"""
 function update!(
         pred::Predictor,
         H::HomotopyEvaluator,
@@ -70,7 +53,6 @@ function update!(
 
     m = pred.winding_number
 
-    # Save previous Taylor data for Hermite predictor
     if !isnan(pred.t)
         @inbounds for i in 1:n
             pred.prev_tx1.data[1, i] = pred.tx3.data[1, i]
@@ -80,22 +62,18 @@ function update!(
     end
     pred.t = t
 
-    # -- Order 0: store x --
     @inbounds for i in 1:n
         pred.tx3.data[1, i] = x[i]
     end
     n0 = weighted_norm(x, norm)
 
-    # -- Order 1: dx = -J^{-1} * taylor!(u, Val(1), H, x, t) --
     taylor!(u, Val(1), H, x, t)
     @inbounds for i in eachindex(u)
         u[i] = -u[i]
     end
     LA.ldiv!(xtemp, J, u)
-    # Fixed-precision refinement + condition estimate
     δ = refinement_step!(xtemp, J.workspace, u, norm, false)
     pred.cond_H_x = δ / eps()
-    # Multi-round mixed-precision refinement for accurate Taylor coefficients
     if δ > 1.0e-10
         iterative_refinement!(xtemp, J.workspace, u, InfNorm(), 1.0e-10, 5)
     end
@@ -104,7 +82,6 @@ function update!(
     end
     n1 = weighted_norm(xtemp, norm)
 
-    # -- Singular mode: skip orders 2-3, use Hermite in s-plane --
     if m > 1
         pred.tx_norm = (n0, n1, 0.0, 0.0)
         pred.method = PredictionMethod.HERMITE
@@ -120,8 +97,6 @@ function update!(
 
     pred.method = PredictionMethod.PADE21
 
-    # -- Order 2: x2 = -J^{-1} * taylor!(u, Val(2), H, tv2, t) --
-    # Populate tv2 with [x0, x1, 0]
     @inbounds for i in 1:n
         pred.tv2.data[1, i] = pred.tx3.data[1, i]
         pred.tv2.data[2, i] = pred.tx3.data[2, i]
@@ -140,8 +115,7 @@ function update!(
     end
     n2 = weighted_norm(xtemp, norm)
 
-    # -- Order 3: x3 = -J^{-1} * taylor!(u, Val(3), H, tx3, t) --
-    # tx3 already has [x0, x1, x2, ?] -- set row 4 to zero first
+    # tx3 already has [x0, x1, x2, ?]; row 4 must be zero
     @inbounds for i in 1:n
         pred.tx3.data[4, i] = zero(ComplexF64)
     end
@@ -164,21 +138,15 @@ function update!(
     return nothing
 end
 
-"""
-    compute_trust_region!(pred)
-
-Estimate the trust region radius from the Taylor coefficient magnitudes.
-Uses component-wise ratio of successive coefficients.
-"""
 function compute_trust_region!(pred::Predictor)::Nothing
     n = size(pred.tx3.data, 2)
     tau = Inf
     tol = 1.0e-14
 
     @inbounds for i in 1:n
-        c1 = fast_abs(pred.tx3.data[2, i])  # |x1|
-        c2 = fast_abs(pred.tx3.data[3, i])  # |x2|
-        c3 = fast_abs(pred.tx3.data[4, i])  # |x3|
+        c1 = fast_abs(pred.tx3.data[2, i])
+        c2 = fast_abs(pred.tx3.data[3, i])
+        c3 = fast_abs(pred.tx3.data[4, i])
 
         lambda = max(1.0e-6, c1)
         c1n = c1 / lambda
@@ -202,9 +170,8 @@ function compute_trust_region!(pred::Predictor)::Nothing
         if pred.tx_norm[3] > 0 && pred.tx_norm[4] > 0
             tau = pred.tx_norm[3] / pred.tx_norm[4]
         else
-            # No derivative-based radius is available. A state-magnitude fallback
-            # collapses to zero on paths crossing x = 0, which in turn makes the
-            # local-error bootstrap infinite. Use the neutral unit radius instead.
+            # A state-magnitude fallback collapses to zero on paths crossing x = 0 and
+            # makes the local-error bootstrap infinite, so the radius is 1.
             tau = 1.0
         end
     end
@@ -217,12 +184,6 @@ function compute_trust_region!(pred::Predictor)::Nothing
     return nothing
 end
 
-"""
-    compute_local_error!(pred, x_hat, x, norm, ds)
-
-Compute the local error estimate from the difference between predicted (`x_hat`)
-and corrected (`x`) points, normalized by the step size raised to the predictor order.
-"""
 function compute_local_error!(
         pred::Predictor,
         x_hat::FSVec{ComplexF64},
@@ -239,12 +200,6 @@ function compute_local_error!(
     return nothing
 end
 
-"""
-    predict!(x_hat, pred, dt)
-
-Compute the Pade (2,1) prediction for the next point along the path.
-Falls back to quadratic Taylor when the Pade denominator is degenerate.
-"""
 function predict!(
         x_hat::FSVec{ComplexF64},
         pred::Predictor,
@@ -298,8 +253,7 @@ function predict_pade21!(
     return nothing
 end
 
-# Cubic Hermite prediction in s-plane for singular paths (winding_number > 1).
-# Converts t-plane Taylor data to s-plane (s = t^{1/m}) and interpolates.
+# Singular paths (winding number m > 1) are predicted in the s-plane, s = t^{1/m}.
 function predict_hermite!(
         x_hat::FSVec{ComplexF64},
         pred::Predictor,
@@ -321,8 +275,6 @@ function predict_hermite!(
     return nothing
 end
 
-# Cubic Hermite interpolation at `s_target` through the values `ty0[1, :]` at `s0`
-# and `ty1[1, :]` at `s1`, with derivatives `μ0 * ty0[2, :]` and `μ1 * ty1[2, :]`.
 function cubic_hermite!(
         x_hat::FSVec{ComplexF64},
         ty0::TaylorVector{N0, ComplexF64}, s0::S, μ0::M,
@@ -346,7 +298,7 @@ function cubic_hermite!(
     return nothing
 end
 
-# Convert t to s-plane: s = t^{1/m} (positive real root for real positive t)
+# Real positive t maps to the positive real root.
 @inline function t_to_s(t::ComplexF64, m::Int)::ComplexF64
     r = fast_abs(t)
     if isreal(t) && real(t) > 0

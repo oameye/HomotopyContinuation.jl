@@ -1,6 +1,3 @@
-# Tracker — main path tracker for homotopy continuation.
-# Combines predictor-corrector steps with adaptive step size control.
-
 """
     TrackerCode.T
 
@@ -46,8 +43,8 @@ Step lengths are measured in the homotopy parameter `t`.
 * `strict_β_τ = 0.3`: the `β_τ` used near the target and after a path-jumping
   suspicion. Positive and at most `β_τ`.
 
-An invalid value throws an `ArgumentError`. See [`DEFAULT_TRACKER_OPTIONS`](@ref), [`FAST_TRACKER_OPTIONS`](@ref) and
-[`CONSERVATIVE_TRACKER_OPTIONS`](@ref) for ready-made sets.
+An invalid value throws an `ArgumentError`. See `DEFAULT_TRACKER_OPTIONS`, `FAST_TRACKER_OPTIONS` and
+`CONSERVATIVE_TRACKER_OPTIONS` for ready-made sets.
 """
 struct TrackerOptions
     max_steps::Int
@@ -94,34 +91,18 @@ end
 
 # Preset option sets; strict_β_τ = min(0.75 β_τ, 0.4).
 
-"""
-    DEFAULT_TRACKER_OPTIONS
-
-[`TrackerOptions`](@ref) with a good balance between robustness and efficiency
-(the same as `TrackerOptions()`).
-"""
 const DEFAULT_TRACKER_OPTIONS = TrackerOptions()
 
-"""
-    FAST_TRACKER_OPTIONS
-
-[`TrackerOptions`](@ref) which trade speed against a higher chance of path
-jumping.
-"""
+# Trades speed against a higher chance of path jumping.
 const FAST_TRACKER_OPTIONS = TrackerOptions(; β_ω = 2.0, β_τ = 0.75, strict_β_τ = 0.4)
 
-"""
-    CONSERVATIVE_TRACKER_OPTIONS
-
-[`TrackerOptions`](@ref) which trade robustness against some speed.
-"""
+# Trades robustness against some speed.
 const CONSERVATIVE_TRACKER_OPTIONS =
     TrackerOptions(; β_ω = 4.0, β_τ = 0.25, strict_β_τ = 0.1875)
 
-# Precomputed constants derived from TrackerOptions.a
 struct TrackerConstants
-    tol_acc::Float64   # a³ * h(a) — accuracy termination threshold
-    h_a_step::Float64  # √(1 + 2*h(β_a*a)) - 1 — used in step size formula
+    tol_acc::Float64
+    h_a_step::Float64
 end
 
 function TrackerConstants(opts::TrackerOptions)
@@ -130,11 +111,6 @@ function TrackerConstants(opts::TrackerOptions)
     return TrackerConstants(a^3 * newton_convergence_h(a), sqrt(1 + 2 * h_step) - 1)
 end
 
-"""
-    TrackerState
-
-Mutable state for the path tracker.
-"""
 mutable struct TrackerState
     const x::FSVec{ComplexF64}
     const x̂::FSVec{ComplexF64}
@@ -164,18 +140,18 @@ end
 
 function TrackerState(m::Int, n::Int, segment::SegmentStepper)
     return TrackerState(
-        FSVec{ComplexF64}(zeros(ComplexF64, n)),     # x
-        FSVec{ComplexF64}(zeros(ComplexF64, n)),     # x̂
-        FSVec{ComplexF64}(zeros(ComplexF64, n)),     # x̄
+        FSVec{ComplexF64}(zeros(ComplexF64, n)),
+        FSVec{ComplexF64}(zeros(ComplexF64, n)),
+        FSVec{ComplexF64}(zeros(ComplexF64, n)),
         segment,
-        0.0, eps(), 1.0, 1.0, eps(), Inf, NaN,      # Δs_prev..norm_Δx₀
-        false, false, false,                          # extended_prec flags
+        0.0, eps(), 1.0, 1.0, eps(), Inf, NaN,
+        false, false, false,
         WeightedNorm(n),
-        false,                                        # use_strict_β_τ
+        false,
         Jacobian(MatrixWorkspace(m, n)),
-        NaN,                                          # cond_J_ẋ
+        NaN,
         TrackerCode.TRACKING,
-        0, 0, 0, 0, 0,                                # counters: accepted, rejected, ext_accepted, ext_rejected, last_failed
+        0, 0, 0, 0, 0,
     )
 end
 
@@ -218,10 +194,6 @@ function Tracker(
     )
 end
 
-# ---------------------------------------------------------------------------
-# Step size control
-# ---------------------------------------------------------------------------
-
 function compute_initial_stepsize(
         state::TrackerState, pred::Predictor, opts::TrackerOptions,
         consts::TrackerConstants,
@@ -231,7 +203,7 @@ function compute_initial_stepsize(
     e = pred.local_error
     τ = pred.trust_region
 
-    # Fallback for infinite/NaN local error — use a conservative estimate
+    # Fallback for infinite/NaN local error: use a conservative estimate
     if !isfinite(e) || e <= 0
         e = 1.0e5
     end
@@ -253,7 +225,6 @@ function update_stepsize!(
     p = pred.order
 
     if result.return_code == NewtonCode.NEWT_CONVERGED
-        # ω extrapolation: predict ω trend to take larger steps
         ω = clamp(state.ω + 2 * (state.ω - state.ω_prev), state.ω, 8 * state.ω)
         e = pred.local_error
         τ = state.τ
@@ -273,12 +244,10 @@ function update_stepsize!(
 
         Δs = min(nanmin(Δs₁, Δs₂), opts.max_step_size)
 
-        # Near-target refinement: tighten step size when close to endpoint
         if state.use_strict_β_τ && dist_to_target(state.segment) < Δs
             Δs *= opts.strict_β_τ
         end
 
-        # Limit step increase rate
         if state.Δs_prev > 0
             Δs = min(Δs, 10 * state.Δs_prev)
         end
@@ -287,8 +256,6 @@ function update_stepsize!(
             Δs = min(Δs, state.Δs_prev)
         end
     else
-        # Convergence-rate-based rejection: use Newton convergence rate θ to
-        # estimate how much to reduce step size
         j = result.iters - 2
         Θ_j = j > 0 ? nthroot(result.θ, 1 << j) : result.θ
         h_Θ_j = newton_convergence_h(Θ_j)
@@ -299,10 +266,8 @@ function update_stepsize!(
                 isnan(result.accuracy) ||
                 result.iters <= 1 ||
                 h_Θ_j < h_half_a
-            # Fallback: fixed 0.25x reduction
             Δs = 0.25 * abs(state.segment.Δs)
         else
-            # Proportional reduction based on convergence rate
             Δs = nthroot(
                 (sqrt(1 + 2 * h_half_a) - 1) / (sqrt(1 + 2 * h_Θ_j) - 1), p,
             ) * abs(state.segment.Δs)
@@ -312,10 +277,6 @@ function update_stepsize!(
     propose_step!(state.segment, Δs)
     return nothing
 end
-
-# ---------------------------------------------------------------------------
-# Termination check
-# ---------------------------------------------------------------------------
 
 function check_terminated!(
         state::TrackerState, opts::TrackerOptions, consts::TrackerConstants,
@@ -412,16 +373,6 @@ function refine_current_solution!(
     return μ
 end
 
-# ---------------------------------------------------------------------------
-# step! — single predictor-corrector step
-# ---------------------------------------------------------------------------
-
-"""
-    step!(tracker::Tracker) -> Bool
-
-Perform a single predictor-corrector step. Returns `true` if the step was
-accepted (Newton corrector converged), `false` if rejected.
-"""
 function step!(tracker::Tracker)::Bool
     state = tracker.state
     pred = tracker.predictor
@@ -429,11 +380,9 @@ function step!(tracker::Tracker)::Bool
     opts = tracker.options
     consts = tracker.constants
 
-    # Predict
     predict!(state.x̂, pred, state.segment.Δt)
     update!(state.norm, state.x̂)
 
-    # Newton correct
     result = newton!(
         state.x̄, tracker.corrector, H, state.x̂, state.segment.t′,
         state.jacobian, state.norm,
@@ -471,10 +420,8 @@ function step!(tracker::Tracker)::Bool
         state.rejected_steps += 1
         state.ext_rejected_steps += Int(state.extended_prec)
         state.last_steps_failed += 1
-        # `iters > 1`: the correction reached the prediction and stopped contracting,
-        # so it is precision-limited and a smaller step will not help. Escalating
-        # refines `state.x` by about `μ`, leaving the predictor that stale until the
-        # next accepted step.
+        # `iters > 1`: the correction stopped contracting, so it is precision-limited and a
+        # smaller step will not help.
         if state.last_steps_failed >= 3 && !state.extended_prec &&
                 result.return_code == NewtonCode.NEWT_TERMINATED && result.iters > 1
             use_extended_precision!(tracker)
@@ -488,34 +435,12 @@ function step!(tracker::Tracker)::Bool
     return accepted
 end
 
-# ---------------------------------------------------------------------------
-# init! — initialize tracker for a new path
-# ---------------------------------------------------------------------------
-
-"""
-    start_jacobian_corank(A) -> Int
-
-Corank of the start-point Jacobian, used to distinguish a rank-deficient start
-Jacobian from a generic invalid start value. Returns 0 (generic) when the
-matrix contains non-finite entries and cannot be classified.
-"""
 function start_jacobian_corank(A::FSMat{ComplexF64})::Int
     M = Matrix{ComplexF64}(A)
     all(isfinite, M) || return 0
     return size(M, 2) - LA.rank(M; rtol = 1.0e-14)
 end
 
-"""
-    init!(tracker::Tracker, x₀, t₁, t₀) -> TrackerCode.T
-
-Initialize the tracker for tracking a path from `t₁` to `t₀` starting at `x₀`.
-Returns `TrackerCode.TRACKING` on success, or an error code if the start value
-is invalid.
-
-Warm-start arguments: `ω` and `μ` seed the Newton certificates from a previous
-track of the same point (skipping the initial Newton correction when both are
-given), and `extended_precision = true` starts in extended precision.
-"""
 function init!(
         tracker::Tracker,
         x₀::AbstractVector{<:Number},
@@ -562,8 +487,8 @@ function init!(
     init!(state.norm, state.x)
     init!(state.jacobian)
 
-    # Compute any missing initialization data via Newton.
-    # This lets callers preserve a toric-phase μ while still deriving ω at the handoff.
+    # Either value alone may be given, so that a caller preserves a toric-phase μ while
+    # ω is still derived at the handoff.
     if isnan(ω) || isnan(μ)
         valid, ω_init, μ_init = init_newton!(
             state.x̄, tracker.corrector, tracker.homotopy, state.x, t₁,
@@ -580,9 +505,6 @@ function init!(
         end
 
         if !valid
-            # Classify the failure: re-evaluate the Jacobian at the original
-            # start point and check its rank. Cold path, so the allocating
-            # rank computation is fine.
             evaluate_and_jacobian!(
                 tracker.corrector.r, state.jacobian.workspace.A,
                 tracker.homotopy, state.x, t₁,
@@ -602,14 +524,12 @@ function init!(
         state.μ = max(isnan(μ) ? μ_init : μ, eps())
         state.accuracy = state.μ
     else
-        # ω and μ provided — trust caller, skip Newton correction
         state.ω = ω
         state.ω_prev = ω
         state.μ = max(μ, eps())
         state.accuracy = max(μ, eps())
     end
 
-    # Initialize predictor (evaluate Jacobian + Taylor coefficients)
     linearize!(tracker.corrector, tracker.homotopy, state.x, t₁, state.jacobian, false)
     update!(pred, tracker.homotopy, state.x, t₁, state.jacobian, state.norm)
     state.τ = pred.trust_region
@@ -624,14 +544,8 @@ end
 
 ext_steps(state::TrackerState)::Int = state.ext_accepted_steps + state.ext_rejected_steps
 
-"""
-    resume_from!(tracker, [t₁,] t₀) -> TrackerCode.T
-
-Lightweight reinit: reset the segment to run from `t₁`, by default the current
-`t`, to `t₀` and recompute the initial step size, but preserve x, accuracy, ω,
-norm, Jacobian, and step counters. Used by the endgame to continue tracking
-without losing state.
-"""
+# Keeps x, accuracy, ω, norm, Jacobian and step counters so that the endgame can
+# continue tracking.
 function resume_from!(tracker::Tracker, t₁::ComplexF64, t₀::ComplexF64)::TrackerCode.T
     state = tracker.state
     reinit!(state.segment, t₁, t₀)
@@ -646,10 +560,6 @@ end
 
 resume_from!(tracker::Tracker, t₀::ComplexF64)::TrackerCode.T =
     resume_from!(tracker, tracker.state.segment.t, t₀)
-
-# ---------------------------------------------------------------------------
-# track! — track a full path
-# ---------------------------------------------------------------------------
 
 """
     track!(tracker::Tracker, x₀, t₁ = 1.0, t₀ = 0.0) -> TrackerCode.T

@@ -1,11 +1,5 @@
-## StraightLineHomotopy: H(x,t) = γ·t·G(x) + (1-t)·F(x)
-#
-# At t=1: H = γ·G (start system)
-# At t=0: H = F  (target system)
-#
-# Every loop writing the caller's `u` runs over the scratch buffers, not over
-# `u`: a wrapper (AffineChartHomotopy) passes a `u` with rows of its own past
-# this homotopy's, and `eachindex(u)` would read the scratch out of bounds.
+# Loops writing `u` run over the scratch buffers: a wrapper such as `AffineChartHomotopy`
+# passes a `u` with extra rows, so `eachindex(u)` would read out of bounds.
 
 const EMPTY_PARAMS = FSVec{ComplexF64}(ComplexF64[])
 
@@ -13,7 +7,6 @@ struct StraightLineHomotopy <: AbstractHomotopy
     start::SystemEvaluator
     target::SystemEvaluator
     γ::ComplexF64
-    # Scratch buffers (contents mutated, references fixed)
     u_start::FSVec{ComplexF64}
     u_target::FSVec{ComplexF64}
     u_cross_start::FSVec{ComplexF64}
@@ -59,8 +52,6 @@ clone_homotopy(H::StraightLineHomotopy)::StraightLineHomotopy =
     clone_system_evaluator(H.start), clone_system_evaluator(H.target); γ = H.γ,
 )
 
-## evaluate! — H(x,t) = γ·t·G(x) + (1-t)·F(x)
-
 function evaluate!(
         u::FSVec{ComplexF64}, H::StraightLineHomotopy,
         x::FSVec{ComplexF64}, t::ComplexF64,
@@ -75,11 +66,8 @@ function evaluate!(
     return nothing
 end
 
-## evaluate! DF64 variant
-#
 # The two terms cancel along the path (H(x,t) ≈ 0), so evaluate both systems
 # with DF64 output and combine in extended precision, rounding only on store.
-
 function evaluate!(
         u::FSVec{ComplexF64}, H::StraightLineHomotopy,
         x::FSVec{ComplexDF64}, t::ComplexF64,
@@ -93,8 +81,6 @@ function evaluate!(
     end
     return nothing
 end
-
-## evaluate_and_jacobian!
 
 function evaluate_and_jacobian!(
         u::FSVec{ComplexF64}, U::FSMat{ComplexF64},
@@ -113,8 +99,6 @@ function evaluate_and_jacobian!(
     return nothing
 end
 
-## taylor! order 1 — ∂H/∂t = γ·G(x) - F(x)
-
 function taylor!(
         u::FSVec{ComplexF64}, ::Val{1}, H::StraightLineHomotopy,
         x::FSVec{ComplexF64}, t::ComplexF64,
@@ -126,8 +110,6 @@ function taylor!(
     end
     return nothing
 end
-
-## taylor! order 2
 
 @inline function copy_prefix!(
         dst::TaylorVector{K, T},
@@ -155,8 +137,6 @@ function taylor!(
     end
     return nothing
 end
-
-## taylor! order 3
 
 function taylor!(
         u::FSVec{ComplexF64}, ::Val{3}, H::StraightLineHomotopy,

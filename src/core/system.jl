@@ -1,9 +1,3 @@
-## System — compiled polynomial system with cached interpreter pipeline.
-#
-# The System constructor runs the full pipeline:
-#   Expression → SExpr → CSE → SystemSpec → `lower` → EvaluatorKernels
-# MultivariatePolynomials input is converted to `Expression` first, so one concrete
-# `System` serves every front-end.
 abstract type SystemShape end
 struct UnderdeterminedShape <: SystemShape end
 struct SquareShape <: SystemShape end
@@ -47,8 +41,6 @@ struct System
     is_homogeneous::Bool
     _support_coefficients::LazyRef{SupportCoefficients}
 end
-
-## ── System constructor ──────────────────────────────────────────────────────
 
 function System(
         polys::Vector{Expression},
@@ -172,8 +164,6 @@ function System(
     )
 end
 
-# The one place an empty `variables` keyword is resolved: the variables of the
-# groups in group order, or else the ones `infer` finds in the equations.
 function system_variables(
         infer::F, variables::AbstractVector, variable_groups::AbstractVector,
     )::Vector{Expression} where {F}
@@ -202,9 +192,6 @@ function as_expressions(polys::AbstractVector)::Vector{Expression}
     return out
 end
 
-
-## ── Accessors ────────────────────────────────────────────────────────────────
-
 Base.size(F::System)::Tuple{Int, Int} = F.kernels.spec.size
 @inline function with_system_shape(f::F, S::System) where {F}
     m, n = size(S)
@@ -214,7 +201,7 @@ end
 degrees(F::System)::Vector{Int} = F.degrees
 compile_mode(F::System)::CompileMode.T = F.kernels.mode
 
-# A fresh evaluator around the shared kernels of `F`, whose tapes belong to the caller.
+# The tapes of the returned evaluator belong to the caller.
 clone_system_evaluator(F::System)::SystemEvaluator = F.kernels()
 
 """
@@ -261,13 +248,6 @@ instruction_sequences(
 )::@NamedTuple{evaluate::InstructionSequence, jacobian::InstructionSequence} =
     (evaluate = F.kernels.spec.eval_sequence, jacobian = F.kernels.spec.jacobian_sequence)
 
-"""
-    multi_degrees(F::System) -> Matrix{Int}
-
-Degree of every equation of `F` in every variable group: one row per group of
-`variable_groups(F)`, one column per equation. An ungrouped system has the
-single row `degrees(F)`.
-"""
 multi_degrees(F::System)::Matrix{Int} =
     isempty(F.variable_groups) ? reshape(F.degrees, 1, :) : F.group_degrees
 # For a grouped system: homogeneous in every group separately.
@@ -291,8 +271,6 @@ function contains_variable(variables::AbstractVector, var)::Bool
     end
     return false
 end
-
-## ── Variable groups ─────────────────────────────────────────────────────────
 
 # Matched by name, so either front-end's variable type is accepted. No groups is
 # one group of all variables, which the field stores as empty.
@@ -329,11 +307,6 @@ end
     return out
 end
 
-
-## ── Variable group degrees ──────────────────────────────────────────────────
-
-# One row of degrees per group, and whether every equation is homogeneous in
-# every group separately.
 @noinline function variable_group_degrees(
         polys::Vector{Expression}, variables::Vector{Expression},
         groups::Vector{Vector{Int}},
@@ -348,11 +321,8 @@ end
     return D, homogeneous
 end
 
-## ── Polynomial normalization ────────────────────────────────────────────────
-
-# Dividing an equation by a constant leaves `V(F)` unchanged, so one whose scale sits
-# outside this band is brought back towards unity. A scale of `0` (the zero equation) or
-# a non-finite one carries no information and is left alone.
+# Dividing an equation by a constant leaves `V(F)` unchanged, so scales outside this band
+# are brought towards unity; a zero or non-finite scale is left alone.
 const MIN_NORM_SCALE = 1.0e-6
 const MAX_NORM_SCALE = 1.0e8
 
@@ -362,8 +332,6 @@ function normalization_scale(nrm::Float64)::Float64
     return nrm
 end
 
-# Scale measured by `expression_scale` rather than by the largest coefficient, which
-# an expression tree does not carry.
 function normalize_expressions(
         exprs::AbstractVector{Expression},
     )::Tuple{Vector{Expression}, Vector{Float64}}
@@ -393,8 +361,6 @@ function divide_coefficient(term::Expression, scale::Float64)::Expression
     base, c = split_coefficient(term)
     return emul(Expression[SymExpr.ENum(c / scale), base])
 end
-
-## ── System assembly ─────────────────────────────────────────────────────────
 
 function build_system(
         kernels::EvaluatorKernels, polys::Vector{Expression},

@@ -1,26 +1,12 @@
-## SExpr — hash-consed expression graph for the symbolic IR.
-#
-# Every node lives in one `SGraph` arena and is named by an `Int32` id. Nodes are
-# interned on construction, so structurally equal expressions share one id and
-# the equality, hashing and set membership CSE relies on are integer operations
-# on plain containers.
+# Nodes are interned in one `SGraph`, so structurally equal expressions share one
+# `Int32` id and CSE compares, hashes and collects integers.
 
-## ── SFuncKind enum (used by SFuncSym nodes) ───────────────────────────────
-
-"""
-Kind of unevaluated function symbol used by opt_cse.
-Corresponds to SymEngine's FunctionSymbol name ("add", "mul", "pow").
-"""
 @enumx SFuncKind::Int8 begin
     SFUNC_ADD
     SFUNC_MUL
     SFUNC_POW
 end
 
-"""
-Unary function applied by an `SUnary` node. Each kind lowers to one arity-1
-`OpType`.
-"""
 @enumx SUnaryKind::Int8 begin
     UNARY_SQRT
     UNARY_SIN
@@ -63,9 +49,6 @@ end
     return tanh(val)
 end
 
-## ── Graph ─────────────────────────────────────────────────────────────────
-
-"""Node kind of the symbolic IR."""
 @enumx SKind::UInt8 begin
     S_CONST
     S_VAR
@@ -80,11 +63,8 @@ end
     S_FUNCSYM
 end
 
-# `int` holds the variable or parameter index, the temporary id or the integer
-# exponent; `val` the constant or the numeric exponent; `sub` the unary or
-# function-symbol kind. Children are `args[first:first+nargs-1]`, which holds the
-# single operand of a power, negation or unary node. `hash` is the seed-free part
-# of the structural hash of compound nodes.
+# `int`, `val` and `sub` hold the kind-specific payload; children are
+# `args[first:first+nargs-1]`. `hash` is the seed-free part of the structural hash.
 struct SNode
     kind::SKind.T
     sub::Int8
@@ -109,11 +89,7 @@ Base.isequal(a::SKey, b::SKey) =
     a.kind == b.kind && a.sub == b.sub && a.int == b.int && isequal(a.val, b.val) &&
     a.args == b.args
 
-"""
-    SGraph()
-
-Arena of interned `SExpr` nodes. A node id is only meaningful in its graph.
-"""
+# A node id is only meaningful in its graph.
 struct SGraph
     nodes::Vector{SNode}
     args::Vector{Int32}
@@ -131,7 +107,6 @@ SGraph() = SGraph(SNode[], Int32[], Dict{SKey, Int32}())
 @inline node_arg(g::SGraph, e::Int32, i::Int)::Int32 = g.args[g.nodes[e].first + i - 1]
 @inline is_kind(g::SGraph, e::Int32, kind::SKind.T)::Bool = node_kind(g, e) == kind
 
-"""Children of a node, in order; empty for atoms."""
 function get_args(g::SGraph, e::Int32)::Vector{Int32}
     node = g.nodes[e]
     return g.args[node.first:(node.first + node.nargs - 1)]
@@ -142,11 +117,6 @@ end
     return k == SKind.S_CONST || k == SKind.S_VAR || k == SKind.S_PARAM ||
         k == SKind.S_TMP
 end
-
-## ── Structural hash ──────────────────────────────────────────────────────────
-#
-# `node_hash(g, e, h)` is the structural hash of the expression tree below `e`
-# with seed `h`. It orders sums and products canonically.
 
 function fold_hash(g::SGraph, seed, args::Vector{Int32})::UInt
     h = hash(seed, zero(UInt))
@@ -232,9 +202,6 @@ sunary!(g::SGraph, kind::SUnaryKind.T, arg::Int32)::Int32 =
 sfuncsym!(g::SGraph, kind::SFuncKind.T, args::Vector{Int32})::Int32 =
     intern!(g, SKind.S_FUNCSYM, Int8(kind), 0, zero(ComplexF64), args)
 
-## ── Canonical construction ──────────────────────────────────────────────────
-
-"""Sort node ids by structural hash, stably."""
 function sort_by_hash!(g::SGraph, ids::Vector{Int32})::Vector{Int32}
     keyed = Tuple{UInt, Int32}[(node_hash(g, e), e) for e in ids]
     stable_sort!(keyed, isless)
@@ -262,11 +229,9 @@ function rebuild_expr(g::SGraph, expr::Int32, args::Vector{Int32})::Int32
     k == SKind.S_NEG && return sneg!(g, args[1])
     k == SKind.S_UNARY && return sunary!(g, node_unary_kind(g, expr), args[1])
     k == SKind.S_FUNCSYM && return rebuild_funcsym(g, node_func_kind(g, expr), args)
-    # Atoms have no children, so `rebuild_expr` returns them unchanged.
     return expr
 end
 
-"""Return `empty_val` for 0 args, the single arg for 1, or `constructor(g, args)` for many."""
 function wrap_args(
         g::SGraph, args::Vector{Int32}, empty_val::Int32, constructor::F,
     )::Int32 where {F}

@@ -1,9 +1,3 @@
-## UniquePoints, multiplicities, unique_points: group-action-aware point
-## deduplication on top of VoronoiTree.
-#
-# The default distance is InfNorm; relative to a Euclidean distance,
-# tolerances differ by at most sqrt(2n).
-
 """
     UniquePoints(d::Int; distance = InfNorm(), group_actions = GroupActions(),
                  triangle_inequality)
@@ -13,12 +7,9 @@ an already indexed point, up to the given `distance` function and modulo the
 given group actions. Points are stored by their `Int` identifiers.
 """
 struct UniquePoints{T, M, GA}
-    # GA is a GroupActions, empty when there are none, or a callable implementing the
-    # 2-arg protocol `actions(cb, s)` (e.g. the chart-normalizing wrapper used
-    # by the monodromy solver); apply_actions dispatches on it.
     tree::VoronoiTree{T, M}
     group_actions::GA
-    zero_vec::Vector{T}    # cached zero for the rtol distance-to-origin
+    zero_vec::Vector{T}
 end
 
 function UniquePoints(
@@ -85,7 +76,6 @@ images. If so, the identifier of that point and `false` is returned. Otherwise
 `v` is inserted and `(id, true)` is returned.
 """
 function add!(UP::UniquePoints{T, M, GA}, v::AbstractVector, id::Int, tol::Real) where {T, M, GA}
-    # search_in_radius(UP, ...) already checks the tree and every orbit image.
     found_id = search_in_radius(UP, v, tol)
     if iszero(found_id)
         insert!(UP.tree, v, id)
@@ -95,8 +85,6 @@ function add!(UP::UniquePoints{T, M, GA}, v::AbstractVector, id::Int, tol::Real)
     end
 end
 
-# The radius an `atol` / `rtol` pair allows around `v`, which is what the keyword
-# `add!` and `search_in_radius` are asked for.
 tolerance_radius(
     UP::UniquePoints, v::AbstractVector, atol::Float64, rtol::Float64,
 )::Float64 = max(atol, rtol * vt_distance(UP.tree.distance, v, UP.zero_vec))
@@ -108,10 +96,6 @@ function add!(
     ) where {T, M, GA}
     return add!(UP, v, id, tolerance_radius(UP, v, atol, rtol))
 end
-
-####################
-## Multiplicities ##
-####################
 
 """
     multiplicities(vectors; distance = InfNorm(), atol = 1e-14, rtol = 1e-8, kwargs...)
@@ -163,8 +147,7 @@ function multiplicities(
             end
         end
     end
-    # Return groups in a deterministic order (by representative index) rather
-    # than the arbitrary hash order of `values(::Dict)`.
+    # Deterministic order, not the hash order of `values(::Dict)`.
     return [mults[k] for k in sort!(collect(keys(mults)))]
 end
 

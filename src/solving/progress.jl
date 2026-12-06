@@ -7,7 +7,6 @@ end
 
 ProgressStats() = ProgressStats(0, 0, 0, 0)
 
-# Fold a finished path into the running tallies.
 function record!(stats::ProgressStats, r::PathResult)::Nothing
     if is_success(r)
         rl = is_real(r)
@@ -33,9 +32,8 @@ function progress_showvalues(stats::ProgressStats, ntracked::Int)
     )
 end
 
-# `stdout` is a global of abstract type `IO`, so a meter built with `output = stdout`
-# has the runtime type of whatever stream it is, which inference cannot see. Storing
-# the stream behind `IO` keeps the meter one concrete type.
+# `stdout` has abstract type `IO`, so storing the stream behind `IO` keeps the meter
+# one concrete type.
 const ProgressBar = ProgressMeter.Progress{IO}
 const ProgressSpinner = ProgressMeter.ProgressUnknown{IO}
 

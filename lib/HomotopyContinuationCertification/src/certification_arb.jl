@@ -1,23 +1,5 @@
-## Arbitrary-precision (Arb) Krawczyk fallback for `certify`.
-##
-## When the Float64 Krawczyk operator fails to certify a solution, `certify`
-## retries at increasing bit precision using Arb `Acb` balls through the
-## in-place `AcbInterpreter` (see model_kit/acb_interpreter.jl). This mirrors the
-## Float64 `ε_inflation_krawczyk` but computes every step in place with a
-## settable working precision, doubling the enclosure quality until either the
-## Krawczyk test succeeds or `max_precision` is exceeded.
-
-# The magnitude of an `Acb`/`AcbRef` as a `Float64` (writes into scratch `mag`).
 magF64(x, mag::Mag) = Arblib.get(Arblib.get!(mag, x))
 
-"""
-    arb_ε_inflation_krawczyk(arb, p; prec)
-
-Apply the ε-inflation Krawczyk operator in Arb arithmetic at precision `prec`
-using the pre-allocated state in `arb::AcbCertCache`. The refined point lives in
-`arb.x̃₀` and the approximate inverse in `arb.C` (both updated in place). Returns
-`(certified, x₁::AcbMatrix, x₀::AcbMatrix, is_real)`.
-"""
 function arb_ε_inflation_krawczyk(
         arb::AcbCertCache,
         p::CertificationParameters;
@@ -37,8 +19,6 @@ function arb_ε_inflation_krawczyk(
     # These buffers are free once their producer has run; reuse them as scratch.
     x̃₀′ = x̄₁ = Δx₀
 
-    # Newton refinement with the fixed approximate inverse `C`, until the residual
-    # magnitude stops improving.
     acc = Inf
     max_iters = 10
     for i in 1:max_iters
@@ -87,7 +67,6 @@ function arb_ε_inflation_krawczyk(
     end
 
     if !certified
-        # Refresh the approximate inverse for the next (higher-precision) attempt.
         Arblib.approx_inv!(C, J_x₀)
     end
 
@@ -112,7 +91,6 @@ function extended_prec_certify_solution(
     prec = 128
     set_arb_precision!(arb, prec)
 
-    # Seed the Arb inverse and refined point from the Float64 computation.
     @inbounds for j in 1:n, i in 1:n
         Arblib.set!(arb.C[i, j], C[i, j])
     end
@@ -120,11 +98,8 @@ function extended_prec_certify_solution(
         Arblib.set!(arb.x̃₀[i], x̃₀[i])
     end
 
-    # Attempt at increasing precision. The precision is only raised when the
-    # next step still fits within `max_precision`, so a failed certificate
-    # reports the precision it was actually last attempted at (never overshoots
-    # `max_precision`), and the cache is never raised past a precision that is
-    # actually used.
+    # Precision is raised only while the next step fits `max_precision`, so a failed
+    # certificate reports the precision last attempted and the cache never overshoots.
     while true
         certified, x₁, x₀, is_real =
             arb_ε_inflation_krawczyk(arb, cert_params; prec = prec)
@@ -148,6 +123,5 @@ function extended_prec_certify_solution(
         set_arb_precision!(arb, prec)
     end
 
-    # Certification failed at every attempted precision.
     return uncertified_certificate(CertT, solution_candidate, index, prec)
 end

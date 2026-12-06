@@ -1,7 +1,3 @@
-# ---------------------------------------------------------------------------
-# State reset
-# ---------------------------------------------------------------------------
-
 function reset_state!(state::EndgameState)::Nothing
     state.code = EndgameCode.TRACKING
     state.in_endgame = false
@@ -33,10 +29,6 @@ function reset_state!(state::EndgameState)::Nothing
     return nothing
 end
 
-# ---------------------------------------------------------------------------
-# Code mapping
-# ---------------------------------------------------------------------------
-
 function tracker_code_to_endgame_code(code::TrackerCode.T)::EndgameCode.T
     if code == TrackerCode.TRACKER_SUCCESS
         return EndgameCode.SUCCESS
@@ -54,10 +46,6 @@ function tracker_code_to_endgame_code(code::TrackerCode.T)::EndgameCode.T
         return EndgameCode.TERMINATED_MAX_STEPS
     end
 end
-
-# ---------------------------------------------------------------------------
-# init!
-# ---------------------------------------------------------------------------
 
 function init!(
         eg::EndgameTracker,
@@ -88,10 +76,6 @@ function init!(
     return eg.state.code
 end
 
-# ---------------------------------------------------------------------------
-# tracking_stopped! — inner tracker reached terminal state
-# ---------------------------------------------------------------------------
-
 function tracking_stopped!(eg::EndgameTracker)::Nothing
     state = eg.state
     ts = eg.tracker.state
@@ -107,9 +91,8 @@ function tracking_stopped!(eg::EndgameTracker)::Nothing
 
     copyto!(state.solution, ts.x)
 
-    # The singular endgame hands a path back whenever its acceptance test has not
-    # fired yet, not because the prediction was bad. If that prediction beat the
-    # endpoint the tracker went on to reach, it is the answer.
+    # The singular endgame hands a path back before its acceptance test fires, so a
+    # better singular prediction beats the tracker's endpoint.
     if ts.code == TrackerCode.TRACKER_SUCCESS &&
             state.best_singular_accuracy < state.accuracy
         copyto!(state.solution, state.best_singular)
@@ -122,9 +105,7 @@ function tracking_stopped!(eg::EndgameTracker)::Nothing
         @inbounds for i in eachindex(state.col_scaling)
             state.col_scaling[i] = ts.norm.weights[i]
         end
-        # Evaluate Jacobian at (solution, t=0) to assess singularity at the target.
-        # The tracker's workspace holds the Jacobian at its last position (t > 0),
-        # which is not the right place for the singularity classification.
+        # The tracker's Jacobian is at its last t > 0; classification needs it at t = 0.
         ws = ts.jacobian.workspace
         evaluate_and_jacobian!(
             eg.tracker.corrector.r, ws.A, eg.tracker.homotopy,

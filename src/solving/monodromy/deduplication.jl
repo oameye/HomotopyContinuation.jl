@@ -1,16 +1,9 @@
-###################
-## Deduplication ##
-###################
-
-# Deduplication tolerances for a finished PathResult under the solver's policy.
 function dedup_tolerances(opts::MonodromyOptions, res::PathResult)::Tuple{Float64, Float64}
     rtol = isnan(opts.unique_points_rtol) ? uniqueness_rtol(res) :
         opts.unique_points_rtol
     return opts.unique_points_atol, rtol
 end
 
-# The id of the stored solution `res` is an orbit image of, and `0` when there is
-# none or the run keeps no equivalence classes.
 function orbit_duplicate(MS::MonodromySolver, res::PathResult)::Int
     MS.options.equivalence_classes || return 0
     atol, rtol = dedup_tolerances(MS.options, res)
@@ -19,8 +12,6 @@ function orbit_duplicate(MS::MonodromySolver, res::PathResult)::Int
     return search_in_radius(UP, x, tolerance_radius(UP, x, atol, rtol))
 end
 
-# Certify a finished PathResult before filing it: `NoCandidate()` under
-# `DuplicateCheck.HEURISTIC`, which has nothing to do here.
 certify_candidate(::HeuristicMonodromySolver, ::PathResult) = NoCandidate()
 
 function certify_candidate(MS::CertifiedMonodromySolver, res::PathResult)
@@ -32,15 +23,11 @@ function certify_candidate(MS::CertifiedMonodromySolver, res::PathResult)
     return monodromy_certify_candidate(MS.certified_solutions, solution(res))
 end
 
-# Certify and file in one call.
 add!(MS::HeuristicMonodromySolver, res::PathResult, id::Int) =
     add!(MS, res, id, NoCandidate())
 add!(MS::CertifiedMonodromySolver, res::PathResult, id::Int) =
     add!(MS, res, id, certify_candidate(MS, res))
 
-# Dedup-add a finished PathResult under the solver's policy, given the candidate
-# `certify_candidate` produced for it. Returns the id of the solution it represents,
-# whether it was added, and the endpoint to store.
 function add!(
         MS::HeuristicMonodromySolver, res::PathResult, id::Int, ::NoCandidate,
     )
@@ -49,16 +36,13 @@ function add!(
     return (found, added, res)
 end
 
-# Under `DuplicateCheck.CERTIFIED` a candidate is kept only if it certifies as a
-# solution distinct from every stored one, and what gets stored is the midpoint
-# of its certified interval rather than the tracked endpoint.
+# Stores the midpoint of the certified interval, not the tracked endpoint.
 function add!(
         MS::CertifiedMonodromySolver, res::PathResult, id::Int,
         candidate::AbstractCertifiedCandidate,
     )
     orbit = orbit_duplicate(MS, res)
     iszero(orbit) || return (orbit, false, res)
-    # Nothing was certified for this endpoint.
     candidate isa NoCandidate && return (0, false, res)
     stats = MS.statistics
     status, representative = monodromy_file_certified!(
@@ -104,12 +88,6 @@ function add_tracked_result!(
     return add!(MS, res, id, candidate)
 end
 
-"""
-    check_start_solutions!(MS, X)
-
-Track every provided start solution at the base parameters (`track_start!`),
-deduplicate, and return the resulting `PathResult`s.
-"""
 function check_start_solutions!(
         MS::MonodromySolver, X::AbstractVector{<:AbstractVector},
     )::Vector{PathResult}

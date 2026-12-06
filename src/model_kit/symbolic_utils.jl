@@ -1,13 +1,3 @@
-## Polynomial-oriented utilities on `Expression`: expansion, monomial
-## enumeration, coefficient extraction, Horner rewriting and numeric evaluation.
-#
-# `Expression` keeps products and powers unexpanded, so anything needing one term
-# per monomial goes through `expr_terms`, which expands into
-# `exponent vector in vars => coefficient expression`; variables outside `vars`
-# land in the coefficient.
-
-## ── Expansion ───────────────────────────────────────────────────────────────
-
 expression_summands(e::Expression)::Vector{Expression} = @match e begin
     SymExpr.EAdd(args) => args::Vector{Expression}
     _ => Expression[e]
@@ -79,8 +69,6 @@ end
 
 expand(exprs::AbstractArray{Expression}) = map(expand, exprs)
 
-## ── Expansion into monomial => coefficient ──────────────────────────────────
-
 const ExprTermDict = Dict{Vector{Int}, Expression}
 
 var_index(vars::AbstractVector{Expression})::Dict{Symbol, Int} =
@@ -125,9 +113,6 @@ function multiply_expr_terms(a::ExprTermDict, b::ExprTermDict)::ExprTermDict
     return out
 end
 
-# `found` and not an empty dict: cancellation can legitimately leave no terms at
-# all, since `clean_terms!` drops zero coefficients, so emptiness cannot double
-# as the failure marker.
 struct ExprTerms
     found::Bool
     terms::ExprTermDict
@@ -136,7 +121,6 @@ end
 const NOT_POLYNOMIAL_TERMS = ExprTerms(false, ExprTermDict())
 polynomial_terms(t::ExprTermDict)::ExprTerms = ExprTerms(true, t)
 
-# `found` is `false` when `e` is not polynomial in the indexed variables.
 function expr_terms(
         e::Expression, var_to_idx::Dict{Symbol, Int}, n::Int,
     )::ExprTerms
@@ -226,9 +210,7 @@ to_dict(x^2 + y * x * a + y * x, [x, y])   # Dict([2, 0] => 1, [1, 1] => a + 1)
 to_dict(f::Expression, vars::AbstractVector{Expression})::Dict{Vector{Int}, Expression} =
     terms_or_throw(f, vars)
 
-# Descending total degree, ties broken by descending lexicographic order. Shared, so
-# `monomials`, `coefficients` and `coeffs_as_dense_poly` agree column for column. The
-# degree is cached per vector rather than resummed on every comparison.
+# Shared, so `monomials`, `coefficients` and `coeffs_as_dense_poly` agree column for column.
 function sorted_td(exponents::Vector{Vector{Int}})::Vector{Vector{Int}}
     keyed = Tuple{Int, Vector{Int}}[(sum(e; init = 0), e) for e in exponents]
     stable_sort!(keyed, (a, b) -> a[1] == b[1] ? a[2] > b[2] : a[1] > b[1])
@@ -340,8 +322,6 @@ function poly_from_exponents_coefficients(
     end
     return eadd(terms)
 end
-
-## ── Monomials and dense polynomials ─────────────────────────────────────────
 
 function monomial_exponents!(
         E::Vector{Vector{Int}}, e::Vector{Int}, i::Int, rest::Int, homogeneous::Bool,
@@ -516,8 +496,6 @@ rand_poly(
 )::Expression =
     rand_poly(Random.default_rng(), ComplexF64, vars, d; homogeneous = homogeneous)
 
-## ── Horner ──────────────────────────────────────────────────────────────────
-
 function univariate_horner(c::Vector{Expression}, var::Expression)::Expression
     h = c[end]
     for k in (length(c) - 1):-1:1
@@ -526,7 +504,6 @@ function univariate_horner(c::Vector{Expression}, var::Expression)::Expression
     return h
 end
 
-# Factor out the variable occurring in the most terms, recurse on the rest.
 function multivariate_horner(
         M::Matrix{Int}, c::Vector{Expression}, vars::AbstractVector{Expression},
     )::Expression
@@ -583,8 +560,6 @@ function horner(
 end
 
 horner(f::Expression, var::Expression)::Expression = horner(f, Expression[var])
-
-## ── Numeric evaluation ──────────────────────────────────────────────────────
 
 """
     to_number(e::Expression) -> ComplexF64

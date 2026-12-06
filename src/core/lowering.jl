@@ -1,17 +1,6 @@
-## Lowering: one route from a system's data to its evaluator.
-#
-# A `SystemSpec` is data. `lower` turns it once into `EvaluatorKernels`, the
-# immutable products every worker shares: the exec instruction vectors and, in the
-# compiled modes, the generated kernels. Calling the kernels builds a fresh
-# `SystemEvaluator` whose tapes belong to the caller alone.
+# `EvaluatorKernels` are immutable and shared by every worker; each `SystemEvaluator`
+# built from them owns its tapes.
 
-"""
-    SystemSpec
-
-The data that defines how a system is evaluated: the straight-line programs for
-`F(x, p)` and for `F(x, p)` with its Jacobian, the size `(nequations, nvariables)`
-and the number of parameters. Immutable and free of tapes, so it is shared freely.
-"""
 struct SystemSpec
     eval_sequence::InstructionSequence
     jacobian_sequence::InstructionSequence
@@ -24,15 +13,6 @@ const TaylorKernels = Tuple{
     SysTaylor1ParamFW, SysTaylor2ParamFW, SysTaylor3ParamFW,
 }
 
-"""
-    EvaluatorKernels
-
-The products of [`lower`](@ref) that every worker shares: `eval_instructions` and
-`jacobian_instructions` decode the two sequences of `spec` once, and `evaluate`,
-`jacobian` and `taylor` hold the generated kernels of the compiled modes. They
-capture no tape. A kernel that `mode` interprets instead holds `uncompiled_kernel!`
-and is never installed. Calling the kernels returns a fresh `SystemEvaluator`.
-"""
 struct EvaluatorKernels
     spec::SystemSpec
     mode::CompileMode.T
@@ -47,13 +27,6 @@ end
     throw(ArgumentError("this kernel is interpreted and has no compiled form"))
 end
 
-"""
-    lower(spec::SystemSpec, mode::CompileMode.T) -> EvaluatorKernels
-
-Build the shared evaluation products of `spec` once. `CompileMode.COMPILED`
-generates the evaluation and Jacobian kernels and `CompileMode.COMPILED_ALL` also
-the Taylor kernels; every other kernel is interpreted on worker-local tapes.
-"""
 function lower(spec::SystemSpec, mode::CompileMode.T)::EvaluatorKernels
     evaluate, jacobian = mode == CompileMode.INTERPRETED ?
         (SysEvalFW(uncompiled_kernel!), SysEvalJacFW(uncompiled_kernel!)) :
@@ -89,8 +62,6 @@ function (kernels::EvaluatorKernels)()::SystemEvaluator
     )
 end
 
-## ── Interpreted kernels on fresh tapes ──────────────────────────────────────
-
 @noinline function execute_eval_fw!(
         u::AbstractVector, interp::Interpreter, x::AbstractVector, p::AbstractVector,
     )::Nothing
@@ -116,9 +87,6 @@ end
     return nothing
 end
 
-# One evaluation on a system that holds no tapes: the compiled kernels need none,
-# and the interpreted route builds only the tape this call reads, not the full
-# evaluator a worker keeps.
 function evaluate_once!(
         u::FSVec{ComplexF64}, kernels::EvaluatorKernels,
         x::FSVec{ComplexF64}, p::FSVec{ComplexF64},

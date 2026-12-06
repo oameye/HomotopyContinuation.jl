@@ -1,9 +1,3 @@
-## Tracking along a homotopy the caller supplies: the straight line between two
-## parameter-free systems, or an explicit homotopy object. Both fill the ordinary
-## `SolveCache`, so every `solve!` method applies unchanged.
-
-# ── solve(G, F, starts) ────────────────────────────────────────────────────
-
 function check_start_target(G::CloneableSystem, F::CloneableSystem)::Nothing
     check_parameter_free(G, "`solve(G, F, starts)`")
     check_parameter_free(F, "`solve(G, F, starts)`")
@@ -89,9 +83,6 @@ function CommonSolve.init(
     return SolveCache(exec, TrackingPlan(StartTargetRoute(G, F, chart, γ), points, alg), alg)
 end
 
-# ── solve(H, starts) ───────────────────────────────────────────────────────
-
-# A chart row makes the start points projective representatives.
 place_on_chart!(::Vector{Vector{ComplexF64}}, ::AbstractHomotopy)::Nothing = nothing
 
 place_on_chart!(
@@ -203,7 +194,6 @@ function CommonSolve.init(
     return homotopy_cache(exec, BuiltHomotopyRoute(build_homotopy), H, starts, alg)
 end
 
-# Passing only an executor selects the default algorithm.
 for f in (:(solve), :(CommonSolve.init))
     @eval begin
         $f(

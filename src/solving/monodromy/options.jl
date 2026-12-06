@@ -1,5 +1,3 @@
-## Monodromy solver.
-
 @enumx MonodromyCode::Int8 begin
     IN_PROGRESS
     SUCCESS
@@ -41,10 +39,8 @@ end
     ),
 )
 
-# What a duplicate check files monodromy endpoints into: `NoCertifiedSolutions`
-# under `DuplicateCheck.HEURISTIC`, an `AbstractCertifiedSolutions` under
-# `DuplicateCheck.CERTIFIED`. The two subtypes are disjoint, so the certification
-# hooks below have no method for the heuristic check.
+# `NoCertifiedSolutions` and `AbstractCertifiedSolutions` are disjoint, so the
+# certification hooks have no method for the heuristic check.
 abstract type DuplicateCheckStore end
 
 """
@@ -66,7 +62,6 @@ abstract type AbstractCertifiedCandidate end
 
 struct NoCandidate <: AbstractCertifiedCandidate end
 
-# The store of a run under `DuplicateCheck.HEURISTIC`, which files nothing.
 struct NoCertifiedSolutions <: DuplicateCheckStore end
 
 """
@@ -127,8 +122,7 @@ function monodromy_certified_endpoint(
     return certification_required()
 end
 
-# Drop every stored solution, keeping the caches. Declared with the hooks above for
-# the same reason: the certified route has to infer in core alone.
+# Declared with the certification hooks so the certified route infers in core alone.
 Base.empty!(::AbstractCertifiedSolutions) = certification_required()
 
 always_false(args...) = false
@@ -184,47 +178,34 @@ function weighted_normal(
     return convert(LinearSubspace{ComplexF64}, LinearSubspace(A, a))
 end
 
-#####################
-# Monodromy Options #
-#####################
-
-# The loop, stopping and deduplication options of a `Monodromy`, validated and
-# normalized by its constructor.
 struct MonodromyOptions{D, GA <: GroupActions, CB, PS}
     check_start_solutions::Bool
     group_actions::GA
-    # Callback and sampler are user closures on the cold path; the type
-    # parameters keep the struct concrete.
     loop_finished_callback::CB
     parameter_sampler::PS
     equivalence_classes::Bool
-    # stopping heuristics
     trace_test::Bool
     trace_test_tol::Float64
-    # `typemax(Int)` is the no-target sentinel: it never equals a real solution
-    # count and never compares `>=` true.
+    # `typemax(Int)` is the no-target sentinel, which no solution count reaches.
     target_solutions_count::Int
     timeout::Float64
     min_solutions::Int
     max_loops_no_progress::Int
     reuse_loops::ReuseLoops.T
     permutations::Bool
-    # deduplication policy
     duplicate_check::DuplicateCheck.T
     certification_max_precision::Int
     certification_refine_solution::Bool
-    # unique points options
     distance::D
     triangle_inequality::Bool
     unique_points_atol::Float64
-    # `NaN` is not a missing option: the default is `uniqueness_rtol(res)`, which
-    # needs the endpoint and so cannot be resolved here.
+    # `NaN` defers to `uniqueness_rtol(res)`, which needs the endpoint.
     unique_points_rtol::Float64
     single_loop_per_start_solution::Bool
 end
 
-# A loop returns to the base parameters, where the solutions are regular, so this
-# route runs no endgame. Fixed rather than exposed: there is nothing to tune.
+# A loop returns to the base parameters, where the solutions are regular, so no
+# endgame runs.
 const MONODROMY_ENDGAME = EndgameOptions(; endgame_start = 0.0)
 
 """
@@ -316,7 +297,7 @@ Deduplication:
   certifies as distinct from every solution found so far, and discards an endpoint
   that certifies as neither; the accepted solutions are the certified interval
   midpoints, so [`solutions`](@ref) returns certified approximations, and
-  [`ncertified_distinct`](@ref) and [`ndiscarded_uncertified`](@ref) report the
+  `ncertified_distinct` and [`ndiscarded_uncertified`](@ref) report the
   counts. Needs `using HomotopyContinuationCertification`.
 * `certification_max_precision = 256`: largest precision, in bits, used when
   certifying under `DuplicateCheck.CERTIFIED`. At least `53`.
@@ -391,7 +372,6 @@ function Monodromy(;
         unique_points_rtol, "non-negative or NaN",
     )
     actions = GroupActions(group_actions)
-    # Equivalence classes only make sense with group actions.
     options = MonodromyOptions(
         check_start_solutions,
         actions,

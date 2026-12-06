@@ -1,15 +1,3 @@
-## Lazy path tracking: one `PathResult` per iteration step.
-#
-# A `ResultIterator` holds a solve cache and tracks a path only when iterated,
-# so nothing is stored for paths that are never asked for. Iteration is serial
-# by construction (the cache's single tracker is reused), and no clustering or
-# excess-solution reclassification happens; call `Result(ri)` for those.
-
-# The type itself is in `starts.jl`, which `StartsLike` forces to be compiled
-# before every route that takes start solutions.
-
-# ── One path per cache kind ────────────────────────────────────────────────
-
 function path_result_at(cache::SolveCache, i::Int)::PathResult
     return @lock cache.workers.lock begin
         grow!(cache.workers, cache.plan, 1)
@@ -17,11 +5,7 @@ function path_result_at(cache::SolveCache, i::Int)::PathResult
     end
 end
 
-# ── Iteration ──────────────────────────────────────────────────────────────
-
 Base.eltype(::Type{<:ResultIterator}) = PathResult
-# `Base.IteratorSize` needs no method: its fallback is `HasLength()`, which is
-# what `length` below provides.
 Base.length(ri::ResultIterator)::Int = count(ri.mask)
 
 function Base.iterate(ri::ResultIterator, i::Int = 1)
@@ -47,11 +31,8 @@ function Base.getindex(ri::ResultIterator, k::Int)::PathResult
     return path_result_at(ri.cache, i)
 end
 
-# ── Replay across tasks ────────────────────────────────────────────────────
-#
-# Iterating a `ResultIterator` is serial: it goes through the first state of the
-# cache's worker pool. A replay borrows one pool state per task, so the states
-# are built once per cache and serve every replay of it and of its `restrict`s.
+# A replay borrows one pool state per task, so the states are built once per cache
+# and serve every replay of it and of its `restrict`s.
 
 """
     replay_ntasks(ri::ResultIterator, exec::Union{Serial, Threaded})
@@ -65,7 +46,6 @@ per-task resources reads it from here rather than from `exec`.
 replay_ntasks(ri::ResultIterator, exec::Union{Serial, Threaded})::Int =
     builds_independent_workers(ri.cache.plan) ? local_ntasks(exec) : 1
 
-# A replay task holds a worker of the cache's pool beside the caller's state.
 struct ReplayState{W, U}
     worker::W
     user::U
@@ -130,8 +110,6 @@ function Base.show(io::IO, ri::ResultIterator)
     )
     return
 end
-
-# ── Accessors ──────────────────────────────────────────────────────────────
 
 """
     seed(ri::ResultIterator)
@@ -247,8 +225,6 @@ function Result(ri::ResultIterator)::Result
 end
 
 
-# ── Entry points ───────────────────────────────────────────────────────────
-
 """
     result_iterator(F, alg = TotalDegree()) -> ResultIterator
     result_iterator(F, L::LinearSubspace, alg = TotalDegree())
@@ -322,7 +298,6 @@ result_iterator(
 
 result_iterator(F::EquationInput, args...) = result_iterator(as_system(F), args...)
 
-# Tracked on the spot. Nonsingular endpoints only, as `start_points(::Result)`
-# takes through `solutions`: a singular endpoint is no regular start point.
+# Nonsingular endpoints only: a singular endpoint is no regular start point.
 start_points(ri::ResultIterator)::Vector{Vector{ComplexF64}} =
     [solution(pr) for pr in ri if is_nonsingular(pr)]

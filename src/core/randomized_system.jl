@@ -1,22 +1,10 @@
-## RandomizedSystem: square-up wrapper for overdetermined systems.
-#
-# For an m×n system F with m > n equations, represents the square system
-#   G_i(x) = F_perm[i](x) + Σ_j A[i,j]·F_perm[n+j](x),   i = 1..n
-# i.e. G = [I A]·(F∘perm) with an identity block on the first n (permuted)
-# equations and a random block A folding in the remaining m-n equations.
-# With perm sorting equations by descending degree, deg(G_i) = deg(F_perm[i]),
-# so the top-n degrees of F are the degrees of G.
-#
-# The wrapper works on the type-erased SystemEvaluator, so any compile mode of
-# the inner system (INTERPRETED/COMPILED/COMPILED_ALL) is reused unchanged.
-# Since x ↦ A·x is linear and constant in t, every Taylor coefficient of G is
-# the randomization of the corresponding Taylor coefficient of F.
+# G = [I A]·(F∘perm) with perm sorting equations by descending degree; A is constant
+# in t, so each Taylor coefficient of G randomizes that of F.
 
 struct RandomizedSystem <: AbstractSystem
     system::SystemEvaluator
     A::FSMat{ComplexF64}
     perm::Vector{Int}
-    # Scratch buffers (contents mutated, references fixed)
     u_full::FSVec{ComplexF64}
     U_full::FSMat{ComplexF64}
     ū_full::FSVec{ComplexDF64}
@@ -32,7 +20,7 @@ function RandomizedSystem(
     length(perm) == m ||
         throw(ArgumentError("Equation permutation must have length $m, got $(length(perm))"))
     # randomize_values! indexes v[perm[i]] under @inbounds; a malformed perm would be
-    # memory-unsafe, so validate once at construction time.
+    # memory-unsafe.
     isperm(perm) ||
         throw(ArgumentError("Equation permutation must be a permutation of 1:$m"))
     return RandomizedSystem(
@@ -46,8 +34,6 @@ end
 Base.size(R::RandomizedSystem)::Tuple{Int, Int} = (size(R.system)[2], size(R.system)[2])
 nparameters(R::RandomizedSystem)::Int = nparameters(R.system)
 
-# Canonical square-up wrap: every consumer (solve init, worker builders) goes
-# through this so the evaluator construction cannot drift between call sites.
 randomized_evaluator(
     inner::SystemEvaluator, A::FSMat{ComplexF64}, perm::Vector{Int},
 )::SystemEvaluator = SystemEvaluator(RandomizedSystem(inner, A, perm))
@@ -55,7 +41,6 @@ randomized_evaluator(
 clone_system(R::RandomizedSystem)::RandomizedSystem =
     RandomizedSystem(clone_system_evaluator(R.system), R.A, R.perm)
 
-# u[i] = v[perm[i]] + Σ_j A[i,j]·v[perm[n+j]]
 function randomize_values!(
         u::FSVec{ComplexF64}, A::FSMat{ComplexF64}, perm::Vector{Int},
         v::FSVec{ComplexF64},
@@ -73,9 +58,8 @@ function randomize_values!(
     return nothing
 end
 
-# DF64 fold variants: near a solution of G the identity term and the A fold
-# cancel, so accumulate in extended precision (ComplexF64 · ComplexDF64
-# promotes) and round only on store into the output.
+# Near a solution of G the identity term and the A fold cancel, so accumulate
+# in extended precision and round only on store into the output.
 function randomize_values!(
         u::FSVec{ComplexF64}, A::FSMat{ComplexF64}, perm::Vector{Int},
         v::FSVec{ComplexDF64},
@@ -106,7 +90,6 @@ function randomize_values!(
     return nothing
 end
 
-# U[i,k] = V[perm[i],k] + Σ_j A[i,j]·V[perm[n+j],k]
 function randomize_jacobian!(
         U::FSMat{ComplexF64}, A::FSMat{ComplexF64}, perm::Vector{Int},
         V::FSMat{ComplexF64},

@@ -1,20 +1,6 @@
-## Multi-process monodromy.
-#
-# Only loop tracking is handed out. The driver runs the core monodromy loop, which
-# keeps the queue, the stored solutions, the trace and the statistics, and admits
-# every result in job order. Each process builds its worker pool once per run and
-# keeps it across rounds, since a state carries fresh interpreter tapes and, under
-# a compiled mode, freshly generated code. A round is the unclaimed part of the
-# queue, up to a few jobs per task, and travels as index-offset batches; an empty
-# batch is the stop token. A handoff costs about as much as tracking a loop, so
-# the queue is not fed to the processes job by job.
+# Only loop tracking is handed out; the driver keeps the queue and admits results in job
+# order. A handoff costs about one loop, so rounds travel as batches, not single jobs.
 
-"""
-    LoopRounds{P}
-
-The loop trackers of one distributed monodromy run: the channels to the
-processes that track loops based at a `P`, and the task count of each process.
-"""
 struct LoopRounds{P}
     exec::HCN.DistributedExecutor
     jobs::Distributed.RemoteChannel{Channel{Tuple{Int, Vector{HCN.MonodromyJob{P}}}}}
@@ -22,10 +8,7 @@ struct LoopRounds{P}
     ntasks::Vector{Int}
 end
 
-# Jobs tracked per task in one round.
 const LOOPS_PER_TASK = 4
-
-# ── Worker side ─────────────────────────────────────────────────────────────
 
 function serve_loop_rounds(
         work::HCN.LoopWork, jobs::Distributed.RemoteChannel,
@@ -53,10 +36,8 @@ function serve_loop_rounds(
     return nothing
 end
 
-# ── Driver ──────────────────────────────────────────────────────────────────
-
-# Returns how many leading jobs were tracked. A failed process closes the
-# channels, and the results it sent below its failure are still drained.
+# A failed process closes the channels; the results it sent below its failure are
+# still drained.
 function track_round!(
         tracked::Vector{HCN.MonodromyJobResult}, rounds::LoopRounds{P},
         jobs::Vector{HCN.MonodromyJob{P}},

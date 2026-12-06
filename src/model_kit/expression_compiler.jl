@@ -1,12 +1,3 @@
-## Expression lowering
-#
-# Front-end glue from `Expression` input to the tape pipeline:
-#   Expression -> SExpr -> CSE -> tape compiler
-#
-# The Jacobian of a sum of monomials comes from its exponents. Any other input is
-# differentiated symbolically on `Expression`, which covers division, non-integer
-# and negative powers, and the unary functions.
-
 function expression_index_map(values::AbstractVector{Expression})::Dict{Symbol, Int}
     index_map = Dict{Symbol, Int}()
     for (i, value) in enumerate(values)
@@ -15,20 +6,12 @@ function expression_index_map(values::AbstractVector{Expression})::Dict{Symbol, 
     return index_map
 end
 
-## Sums of monomials
-#
-# A polynomial written out as a sum of monomials, which is what
-# MultivariatePolynomials input converts to, lowers term by term: each monomial as a
-# product in variable order, the terms ordered by their monomials. The general
-# lowering orders a sum by the full hash of its terms, coefficients included, which
-# separates products the tape compiler would otherwise fuse into a multiply-add. The
-# Jacobian of such a sum comes straight from its exponents.
+# A sum of monomials lowers term by term in monomial order: the general lowering orders
+# by full term hash, which separates products the tape compiler would fuse into a muladd.
 
 # A monomial as `(symbol, exponent)` pairs in ascending symbol order.
 const SparseMonomial = Vector{Tuple{Int, Int32}}
 
-# Coefficient of the monomial `e`, its exponents pushed onto `exps`; `found` is
-# `false` when `e` is not a monomial in the indexed symbols.
 function monomial_coefficient!(
         exps::SparseMonomial, e::Expression, index::Dict{Symbol, Int},
     )::ExprNumber
@@ -72,8 +55,6 @@ function canonical_monomial(exps::SparseMonomial)::SparseMonomial
     return out
 end
 
-# The terms of `e` as sparse monomials and their coefficients. `found` is
-# `false` when `e` is not a sum of monomials, possibly scaled by a number.
 struct MonomialSum
     found::Bool
     monomials::Vector{SparseMonomial}
@@ -83,7 +64,6 @@ end
 not_a_monomial_sum()::MonomialSum = MonomialSum(false, SparseMonomial[], ComplexF64[])
 
 function monomial_sum(e::Expression, index::Dict{Symbol, Int})::MonomialSum
-    # A scaled sum `s * (t₁ + … + tₖ)` distributes its scale over the terms.
     scale = one(ComplexF64)
     body = e
     nsums = 0
@@ -148,7 +128,6 @@ function monomial_sum_sexpr(g::SGraph, s::MonomialSum, nvars::Int)::Int32
     return wrap_args(g, terms, sconst!(g, zero(ComplexF64)), sadd!)
 end
 
-# The term `t` of a sum without its leading coefficient.
 function monomial_of(g::SGraph, t::Int32)::Int32
     if is_kind(g, t, SKind.S_MUL) && node_nargs(g, t) > 0 &&
             is_kind(g, node_arg(g, t, 1), SKind.S_CONST)
@@ -158,8 +137,6 @@ function monomial_of(g::SGraph, t::Int32)::Int32
     return t
 end
 
-# Derivatives of a sum of monomials in each of the variables `1:nvars`, from one
-# pass over its terms.
 function differentiate_monomials(s::MonomialSum, nvars::Int)::Vector{MonomialSum}
     derivatives = MonomialSum[MonomialSum(true, SparseMonomial[], ComplexF64[]) for _ in 1:nvars]
     for (mono, coeff) in zip(s.monomials, s.coefficients)

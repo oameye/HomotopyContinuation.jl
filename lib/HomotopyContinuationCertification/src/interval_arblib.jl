@@ -1,15 +1,4 @@
-# Bridge between `IComplexF64` intervals and Arb `Acb` balls.
-#
-# The Float64 Krawczyk path computes with `IComplex{Float64}`; certificates and
-# the arbitrary-precision fallback store enclosures as Arb `Acb` matrices. These
-# conversions move enclosures losslessly between the two representations.
-
-"""
-    IComplexF64(z::Arblib.AcbLike)
-
-Read an Arb complex ball `z` into a Float64 rectangular interval, rounding the
-real and imaginary endpoints outward so the enclosure is preserved.
-"""
+# Endpoints are rounded outward so that the enclosure is preserved.
 function IComplexF64(
         z::Arblib.AcbLike,
         a::Arblib.Arf = Arblib.Arf(; prec = 53),

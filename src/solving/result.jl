@@ -1,39 +1,5 @@
-## Result — aggregate result from solve().
-
-# ---------------------------------------------------------------------------
-# Solution clustering — group successful paths converging to the same endpoint
-# ---------------------------------------------------------------------------
-
-"""
-    cluster_solutions(path_results, atol, rtol, group_actions) -> (clusters, multiplicity)
-
-Group successful path results by solution proximity. Returns:
-- `clusters::Vector{Vector{Int}}` — groups of indices into `path_results`
-- `multiplicity::Vector{Int}` — per-path multiplicity (group size, 0 for non-success)
-
-Two solutions are considered identical if their infinity-norm distance is
-≤ `max(atol, rtol * max(norm(s1), norm(s2)))`. Uses union-find to compute
-connected components over the tolerance graph, so the result is transitive
-and order-independent: if A≈B and B≈C then A, B, C are always in one cluster.
-
-Only endpoints the endgame flagged singular are eligible to merge. Two regular
-roots resolved to machine precision are distinct solutions however close they
-lie, and `rtol` is far coarser than that resolution; merging them would drop
-roots and relabel the survivor as multiple.
-
-Candidate pairs are found with a sort-and-window sweep instead of a full O(k²)
-scan: paths are sorted by the 1-Lipschitz-bounded projection
-`Re(x₁) + Im(x₁)`, and a pair at inf-distance `d` differs by at most `2d` in
-that key, so only pairs within a `2W` key window (`W` = the largest possible
-pair tolerance) need the exact distance check. Typical cost is O(k log k);
-the worst case (all keys within one window) degrades gracefully to an
-O(k²) pairwise scan.
-
-With `group_actions`, `orbit_merge!` additionally merges clusters sharing an orbit,
-so `clusters` holds one entry per orbit. `multiplicity` is read off the proximity
-clusters before that merge, so it reports the multiplicity of the root rather than
-the size of its orbit.
-"""
+# Only singular endpoints may merge: two regular roots resolved to machine precision
+# are distinct however close they lie, and `rtol` is far coarser than that.
 function cluster_solutions(
         path_results::Vector{PathResult}, atol::Float64, rtol::Float64, group_actions::GA,
     )::Tuple{Vector{Vector{Int}}, Vector{Int}} where {GA}
@@ -41,19 +7,17 @@ function cluster_solutions(
     multiplicity = zeros(Int, n)
     clusters = Vector{Int}[]
 
-    # Collect successful indices
     success_idx = Int[i for i in 1:n if is_success(path_results[i])]
     isempty(success_idx) && return (clusters, multiplicity)
 
     k = length(success_idx)
 
-    # Union-find over successful paths (indexed 1:k, mapping to success_idx)
     parent = collect(1:k)
     rank = zeros(Int, k)
 
     function find_root(x::Int)::Int
         while parent[x] != x
-            parent[x] = parent[parent[x]]  # path halving
+            parent[x] = parent[parent[x]]
             x = parent[x]
         end
         return x
@@ -74,9 +38,8 @@ function cluster_solutions(
         return nothing
     end
 
-    # Precompute norms and projection keys. The key is 1-Lipschitz in each of
-    # Re(x₁) and Im(x₁), so inf_distance(s1, s2) ≤ tol implies
-    # |key1 - key2| ≤ 2 tol.
+    # The key is 1-Lipschitz in Re(x₁) and Im(x₁), so inf_distance ≤ tol implies
+    # |Δkey| ≤ 2 tol.
     norms = Vector{Float64}(undef, k)
     keys = Vector{Float64}(undef, k)
     max_norm = 0.0
@@ -86,11 +49,9 @@ function cluster_solutions(
         keys[j] = isempty(sol) ? 0.0 : real(sol[1]) + imag(sol[1])
         max_norm = max(max_norm, norms[j])
     end
-    # Largest tolerance any pair can have; window in key space is twice that.
     window = 2.0 * max(atol, rtol * max_norm)
     order = stable_sortperm(keys, isless)
 
-    # Build edges: sorted sweep, comparing only pairs within the key window
     mergeable = BitVector(path_results[i].singular for i in success_idx)
     for a in 1:k
         j = order[a]
@@ -128,7 +89,6 @@ function cluster_solutions(
         )
     end
 
-    # Extract connected components
     comp = Dict{Int, Vector{Int}}()
     for j in 1:k
         root = find_root(j)
@@ -147,17 +107,8 @@ function cluster_solutions(
     return (clusters, multiplicity)
 end
 
-"""
-    orbit_merge!(do_union!, path_results, success_idx, prox_root, norms, atol, rtol, actions)
-
-Merge proximity clusters that lie in a common orbit of `actions`, by calling
-`do_union!(a, b)` for every pair of distinct cluster representatives found
-equivalent. Only representatives are indexed.
-
-Every representative is indexed before any is queried, and each is unioned with
-every representative its images land on, so `actions` need only be a generating
-set of the symmetry group rather than an enumeration of whole orbits.
-"""
+# Every representative is indexed before any is queried, so `actions` need only
+# generate the symmetry group rather than enumerate whole orbits.
 function orbit_merge!(
         do_union!::F, path_results::Vector{PathResult}, success_idx::Vector{Int},
         prox_root::Vector{Int}, norms::Vector{Float64},
@@ -165,7 +116,7 @@ function orbit_merge!(
     )::Nothing where {F, GA}
     k = length(success_idx)
     d = length(path_results[success_idx[1]].solution)
-    d == 0 && return nothing    # no coordinates, so the sweep already collapsed them
+    d == 0 && return nothing
     tree = VoronoiTree{ComplexF64}(d; distance = InfNorm())
     reps = Int[j for j in 1:k if prox_root[j] == j]
     for j in reps
@@ -184,10 +135,6 @@ function orbit_merge!(
     end
     return nothing
 end
-
-# ---------------------------------------------------------------------------
-# Result
-# ---------------------------------------------------------------------------
 
 """
     AbstractResult
@@ -221,9 +168,7 @@ struct Result <: AbstractSolutionResult
     path_results::Vector{PathResult}
     tracked_paths::Int
     seed::UInt32
-    # clusters[i] = path indices of one solution, or of one orbit after `recluster`
     clusters::Vector{Vector{Int}}
-    # Paths converging to the same point, independent of any orbit merge; 0 for non-success
     multiplicity::Vector{Int}
 end
 
@@ -231,8 +176,6 @@ function Result(path_results::Vector{PathResult}, tracked_paths::Int, seed::UInt
     clusters, multiplicity = cluster_solutions(
         path_results, DEFAULT_CLUSTER_ATOL, DEFAULT_CLUSTER_RTOL, GroupActions(),
     )
-    # Stamp each path with its multiplicity so `multiplicity(::PathResult)`
-    # reports the cluster size without a back-reference to the `Result`.
     prs = PathResult[with_multiplicity(pr, multiplicity[i]) for (i, pr) in enumerate(path_results)]
     return Result(prs, tracked_paths, seed, clusters, multiplicity)
 end
@@ -294,8 +237,6 @@ only the deduplicated successful solutions.
 """
 path_results(r::Result)::Vector{PathResult} = r.path_results
 
-# Index of one representative path per distinct solution. `Result` clusters a
-# fixed path set afterwards, so several paths share one entry.
 solution_indices(r::Result) = (first(c) for c in r.clusters)
 
 """
@@ -312,7 +253,6 @@ the non-singular ones, or only the singular ones.
     SINGULAR
 end
 
-# One filter, so the four accessors above cannot drift apart.
 @inline function passes_filter(
         pr::PathResult, only_real::Bool, singularity::Singularity.T,
         real_tol::Float64,
@@ -400,13 +340,6 @@ function statistics(r::Result; real_tol::Float64 = DEFAULT_REAL_TOL)::ResultStat
     )
 end
 
-"""
-    finalize_result(path_results, tracked_paths, seed, excess_checkers) -> Result
-
-Shared tail of every `solve!` method: reclassify excess solutions of an
-overdetermined solve (a no-op when `excess_checkers` is empty, which is what a
-square solve carries), then assemble the `Result`.
-"""
 function finalize_result(
         path_results::Vector{PathResult}, tracked_paths::Int, seed::UInt32,
         excess_checkers::ExcessCheckers,
@@ -460,9 +393,8 @@ function nresults(
     return n
 end
 
-# A result over a selection of a `ResultIterator` holds a subsequence of `1:n`, so
-# a path number is not always its position. Contiguous numbering hits the first branch; results
-# whose paths carry no number (0) can only be addressed positionally.
+# A result over a `ResultIterator` selection holds a subsequence of `1:n`, so a path
+# number is not always its position. Paths numbered 0 are addressed positionally.
 function path_position(r::Result, i::Int)::Int
     prs = r.path_results
     checkbounds(Bool, prs, i) && path_number(prs[i]) == i && return i

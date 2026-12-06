@@ -18,9 +18,8 @@ struct FixedParameterHomotopy{H <: AbstractHomotopy} <: AbstractHomotopy
     homotopy::H
     parameters::Vector{ComplexF64}
 
-    # An inner constructor is deliberate: otherwise Julia generates the more
-    # specific `(H, ::Vector{ComplexF64})` field constructor, which would bypass
-    # the public arity validation for already-complex parameter vectors.
+    # An inner constructor, so Julia generates no `(H, ::Vector{ComplexF64})` field
+    # constructor that would bypass the arity validation.
     function FixedParameterHomotopy(
             H::T, p::AbstractVector{<:Number},
         ) where {T <: AbstractHomotopy}

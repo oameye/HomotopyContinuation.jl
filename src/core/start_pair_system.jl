@@ -1,12 +1,7 @@
-## `F(x; p)` seen as a system in the joint unknown `[x; p]`, which is how a
-## monodromy start pair is found for a system with no symbolic equations. The
-## parameter block of the Jacobian is the order-1 coefficient of `F(x; p + eⱼt)`.
-
 struct StartPairSystem <: AbstractSystem
     F::SystemEvaluator
     nvars::Int
     nparams::Int
-    # Scratch buffers
     x::FSVec{ComplexF64}
     x̄::FSVec{ComplexDF64}
     p::FSVec{ComplexF64}
@@ -109,7 +104,7 @@ function evaluate_and_jacobian!(
     return nothing
 end
 
-# Column `n + j` is `∂F/∂pⱼ`.
+# Column `n + j` is `∂F/∂pⱼ`, the order-1 coefficient of `F(x; p + eⱼt)`.
 function parameter_jacobian!(
         U::FSMat{ComplexF64}, S::StartPairSystem,
     )::Nothing
@@ -153,7 +148,6 @@ end
     return nothing
 end
 
-# The joint system has no parameters of its own, so a parameter series is empty.
 function taylor!(
         u::FSVec{ComplexF64}, v::Val{K}, S::StartPairSystem,
         txp::TaylorVector{N, ComplexF64},

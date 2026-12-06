@@ -1,5 +1,3 @@
-# EndgameTracker — wraps Tracker with endgame detection and singular endpoint handling.
-
 """
     EndgameOptions(; options...)
 
@@ -150,34 +148,24 @@ the reason of a failure.
     TERMINATED_STEP_SIZE_TOO_SMALL
 end
 
-"""
-    EndgameState
-
-Mutable endgame-specific state. Wraps all per-path endgame tracking data.
-"""
 mutable struct EndgameState
     code::EndgameCode.T
     in_endgame::Bool
     in_singular_endgame::Bool
     winding_number::Int
-    # Solution
     const solution::FSVec{ComplexF64}
     accuracy::Float64
     cond::Float64
     singular::Bool
-    # Step counters
     steps_eg::Int
     ext_steps_eg_start::Int
-    # Jump-to-zero tracking: (prev_prev, prev) history of whether the tracker
-    # proposed a step reaching t=0. Used to gate singular endgame entry for
-    # m=1 paths — prevents spurious singular endgame entry for regular paths.
+    # (prev_prev, prev): whether the tracker proposed a step reaching t = 0, which gates
+    # singular endgame entry for m = 1 paths.
     jump_to_zero_attempted::Tuple{Bool, Bool}
-    # At-infinity per-coordinate tracking
     const at_inf_starts::FSVec{Float64}
     const at_inf_abs_coords::FSVec{Float64}
     const at_inf_conds::FSVec{Float64}
     const at_inf_active::Vector{Bool}
-    # Singular endgame
     const samples::Vector{TaylorVector{2, ComplexF64}}
     const sample_times::FSVec{Float64}
     const sample_conds::FSVec{Float64}
@@ -189,34 +177,32 @@ mutable struct EndgameState
     const best_singular::FSVec{ComplexF64}
     best_singular_accuracy::Float64
     best_singular_winding::Int
-    # Every endgame decision reads the condition number of the Jacobian scaled by
-    # these columns, with unscaled rows: Skeel row scaling normalizes away the
-    # spread between the row norms, which is the divergence signal a path running
-    # to infinity leaves behind.
+    # Endgame condition numbers scale columns only: Skeel row scaling would erase the row
+    # norm spread that a path running to infinity leaves behind.
     const col_scaling::FSVec{Float64}
 end
 
 function EndgameState(n::Int)
     return EndgameState(
         EndgameCode.TRACKING,
-        false, false, 0,                                # code, in_endgame, in_singular, winding
-        FSVec{ComplexF64}(zeros(ComplexF64, n)),         # solution
-        NaN, 1.0, false,                                 # accuracy, cond, singular
-        0, typemax(Int),                                 # steps_eg, ext_steps_eg_start
-        (false, false),                                  # jump_to_zero_attempted
-        FSVec{Float64}(fill(NaN, n)),                    # at_inf_starts
-        FSVec{Float64}(fill(NaN, n)),                    # at_inf_abs_coords
-        FSVec{Float64}(fill(NaN, n)),                    # at_inf_conds
-        fill(false, n),                                  # at_inf_active
-        [TaylorVector{2, ComplexF64}(n) for _ in 1:3],   # samples
-        FSVec{Float64}(zeros(3)),                         # sample_times
-        FSVec{Float64}(zeros(3)),                         # sample_conds
-        0,                                                # singular_steps
-        FSVec{ComplexF64}(zeros(ComplexF64, n)),          # prediction
-        FSVec{ComplexF64}(zeros(ComplexF64, n)),          # prev_prediction
-        FSVec{ComplexF64}(zeros(ComplexF64, n)),          # best_singular
-        Inf, 0,                                           # best_singular_accuracy, _winding
-        FSVec{Float64}(zeros(n)),                         # col_scaling
+        false, false, 0,
+        FSVec{ComplexF64}(zeros(ComplexF64, n)),
+        NaN, 1.0, false,
+        0, typemax(Int),
+        (false, false),
+        FSVec{Float64}(fill(NaN, n)),
+        FSVec{Float64}(fill(NaN, n)),
+        FSVec{Float64}(fill(NaN, n)),
+        fill(false, n),
+        [TaylorVector{2, ComplexF64}(n) for _ in 1:3],
+        FSVec{Float64}(zeros(3)),
+        FSVec{Float64}(zeros(3)),
+        0,
+        FSVec{ComplexF64}(zeros(ComplexF64, n)),
+        FSVec{ComplexF64}(zeros(ComplexF64, n)),
+        FSVec{ComplexF64}(zeros(ComplexF64, n)),
+        Inf, 0,
+        FSVec{Float64}(zeros(n)),
     )
 end
 

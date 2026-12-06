@@ -46,8 +46,7 @@ function find_start_pair(
     return parameterized_start_pair(F, rng, max_tries, refine_atol, rtol)
 end
 
-# A composition keeps no equations, so the symbolic strategies do not apply and
-# Newton runs on the joint system assembled from the evaluator.
+# A composition keeps no equations, so Newton runs on the joint system.
 function find_start_pair(
         C::CompositionSystem;
         max_tries::Int = 1_000,
@@ -117,9 +116,7 @@ end
         refine_atol::Float64, rtol::Float64,
     )::StartPair
 
-    # 1. Linear-in-parameters fast path. Each attempt draws a
-    # fresh random x₀ internally, so a bad draw should retry, not abandon the
-    # fast path.
+    # Each attempt draws a fresh x₀, so a bad draw retries the fast path.
     for _ in 1:3
         pair = linear_in_params_start_pair(F, rng)
         pair.found && return pair
@@ -157,10 +154,6 @@ end
     return StartPair()
 end
 
-# Fast path: sample x₀, substitute it into every polynomial and check that the
-# result is linear in the parameters (every term touches at most one parameter,
-# with exponent at most 1, and every equation actually contains a parameter).
-# Then solve the linear system A p = b exactly.
 function linear_in_params_start_pair(
         F::System, rng::Random.AbstractRNG,
     )::StartPair
@@ -177,7 +170,6 @@ function linear_in_params_start_pair(
     b = zeros(ComplexF64, m)
     for (i, f) in enumerate(F.polys)
         g = subs(f, vars => x₀)
-        # Not polynomial in the parameters, or of degree two or more.
         is_polynomial(g, params) && degree(g, params) == 1 || return StartPair()
         E, c = exponents_coefficients(g, params)
         has_param_term = false
@@ -193,13 +185,10 @@ function linear_in_params_start_pair(
                 return StartPair()
             end
         end
-        # A parameter-free equation cannot be satisfied by choosing p.
         has_param_term || return StartPair()
     end
 
     p₀ = if iszero(b)
-        # Only the trivial solution when the system is square; otherwise
-        # sample from the nullspace.
         m == np && return StartPair()
         N = LA.nullspace(A)
         size(N, 2) == 0 && return StartPair()

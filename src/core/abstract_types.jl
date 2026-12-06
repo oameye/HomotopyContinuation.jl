@@ -1,5 +1,3 @@
-## Abstract types and interface contracts for systems and homotopies.
-
 abstract type AbstractSystem end
 
 """
@@ -31,14 +29,10 @@ instances explicitly.
 """
 abstract type AbstractHomotopy end
 
-# ── AbstractSystem interface ──
-
-# Base.size(F::AbstractSystem) -> (nequations, nvariables) — must be implemented by subtypes.
 function Base.size(::AbstractSystem)::Tuple{Int, Int}
     error("size(::AbstractSystem) must be implemented by subtypes")
 end
 
-# Base.size(H::AbstractHomotopy) -> (nequations, nvariables) — must be implemented by subtypes.
 function Base.size(::AbstractHomotopy)::Tuple{Int, Int}
     error("size(::AbstractHomotopy) must be implemented by subtypes")
 end
@@ -99,12 +93,9 @@ function taylor! end
 # Rebuild `F` with its own mutable state; read-only data may be shared.
 function clone_system end
 
-# `deepcopy` gives independent buffers, and the `SystemEvaluator` hook rebuilds
-# tapes rather than copying a pointer into the original ones. A method that
+# `deepcopy` is safe since the `SystemEvaluator` hook rebuilds tapes; a method that
 # shares the read-only data is faster.
 clone_system(F::AbstractSystem) = deepcopy(F)
-
-# ── AbstractHomotopy interface ──
 
 Base.size(H::AbstractHomotopy, i::Integer)::Int = size(H)[i]
 Base.length(H::AbstractHomotopy)::Int = size(H, 1)
@@ -123,11 +114,6 @@ nparameters(H::AbstractHomotopy)::Int = length(parameters(H))
 
 """Variable groups of `H`. The default is no grouping metadata."""
 variable_groups(::AbstractHomotopy)::Vector{Vector{Int}} = Vector{Int}[]
-
-# Required: evaluate!, evaluate_and_jacobian!, taylor! (defined above).
-# Higher-order homotopy Taylor methods use the same five-argument contract as
-# systems: taylor!(u, ::Val{K}, H, tx, t).
-# Required: Base.size(H) -> (nequations, nvariables)
 
 """
     set_solution!(x, H::AbstractHomotopy, y, t) -> nothing

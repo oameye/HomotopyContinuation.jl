@@ -1,10 +1,3 @@
-# Standalone Newton's method on a `System`, decoupled from path tracking.
-#
-# This is a user-facing convenience: refine a candidate solution of `F` (or the
-# least-squares zero of an overdetermined `F`) starting from `x₀`. Convergence
-# uses the contraction-factor criterion — an update is accepted only once the
-# Newton corrections shrink fast enough.
-
 @enumx NewtonReturnCode::Int8 begin
     NEWTON_SUCCESS
     NEWTON_REJECTED
@@ -132,7 +125,6 @@ function newton_cache(S::SystemEvaluator)::NewtonCache
     )
 end
 
-# Least-squares Newton step for the underdetermined case via column-pivoted QR.
 # Cold path: allocates the factorization freely.
 function solve_wide!(
         Δx::FSVec{ComplexF64}, J::FSMat{ComplexF64}, r::FSVec{ComplexF64},

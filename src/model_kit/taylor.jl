@@ -1,11 +1,3 @@
-## TruncatedTaylorSeries, TaylorVector, and taylor_op_* functions
-#
-# TruncatedTaylorSeries{N,T} stores N Taylor coefficients (orders 0 to N-1).
-# Indexed 0-based externally: t[k] returns the k-th order coefficient.
-#
-# TaylorVector{N,T} is a vector of TruncatedTaylorSeries backed by an FSMat{T}.
-# The matrix is N×n: N rows for coefficient orders, n columns for elements.
-
 struct TruncatedTaylorSeries{N, T}
     val::NTuple{N, T}
 
@@ -19,14 +11,10 @@ struct TruncatedTaylorSeries{N, T}
 end
 const TTS{N, T} = TruncatedTaylorSeries{N, T}
 
-# Construct from tuple (promotes element types)
 TTS(v::Tuple) = TTS(promote(v...))
 
-# Construct order-0 series from a scalar (N=1 inferred from value)
 TTS(x::Number) = TTS((x,))
 
-# Construct fixed-N series from a scalar: TruncatedTaylorSeries{N,T}(x)
-# places x at order 0 and fills remaining orders with zero(T).
 function TTS{N, T}(x::S) where {N, T, S <: Number}
     return convert(TTS{N, T}, x)
 end
@@ -35,7 +23,6 @@ Base.show(io::IO, x::TruncatedTaylorSeries) = show(io, x.val)
 Base.eltype(::TTS{N, T}) where {N, T} = T
 Base.length(::TTS{N, T}) where {N, T} = N
 
-# 0-indexed externally
 Base.getindex(x::TTS{N, T}, k::Integer) where {N, T} = x.val[k + 1]
 
 Base.iterate(x::TruncatedTaylorSeries) = iterate(x.val)
@@ -48,7 +35,6 @@ Base.zero(::Type{TTS{N, T}}) where {N, T} = convert(TTS{N, T}, zero(T))
 Base.one(::TTS{N, T}) where {N, T} = convert(TTS{N, T}, one(T))
 Base.one(::Type{TTS{N, T}}) where {N, T} = convert(TTS{N, T}, one(T))
 
-# Convert from same-or-smaller TTS (zero-padding) or scalar
 function Base.convert(
         ::Type{TTS{N, T}},
         x::TTS{K, S},
@@ -86,14 +72,12 @@ function Base.convert(
     return convert(TTS{N, T}, TTS(x))
 end
 
-# Arithmetic with scalars
 Base.:*(c::Number, x::TTS{N, T}) where {N, T} = TTS(ntuple(i -> c * x.val[i], Val(N)))
 Base.:*(x::TTS{N, T}, c::Number) where {N, T} = TTS(ntuple(i -> x.val[i] * c, Val(N)))
 Base.:+(x::TTS{N, T}, y::TTS{N, T}) where {N, T} = TTS(ntuple(i -> x.val[i] + y.val[i], Val(N)))
 Base.:-(x::TTS{N, T}, y::TTS{N, T}) where {N, T} = TTS(ntuple(i -> x.val[i] - y.val[i], Val(N)))
 Base.:-(x::TTS{N, T}) where {N, T} = TTS(ntuple(i -> -x.val[i], Val(N)))
 
-## TaylorVector
 
 """
     TaylorVector{N,T}(n::Integer)
@@ -117,12 +101,6 @@ Base.eltype(::Type{TaylorVector{N, T}}) where {N, T} = TTS{N, T}
 Base.IndexStyle(::Type{<:TaylorVector}) = IndexLinear()
 Base.fill!(tv::TaylorVector, x) = (fill!(tv.data, x); tv)
 
-"""
-    vectors(tv::TaylorVector{N}) -> NTuple{N, AbstractVector}
-
-Split `tv` into `N` views — one per Taylor coefficient order.
-`vectors(tv)[k]` is the view of all order-`(k-1)` coefficients across elements.
-"""
 @generated function vectors(tv::TaylorVector{N}) where {N}
     return Expr(:tuple, (:(view(tv.data, $k, :)) for k in 1:N)...)
 end
@@ -152,19 +130,10 @@ end
     end
 end
 
-## taylor_op_* functions
-#
-# Each function computes the Taylor expansion of the corresponding scalar op_*.
-# Input/output: TruncatedTaylorSeries{N,T} with N coefficients (orders 0 to N-1).
-# Coefficient-wise ops operate independently per order.
-# Convolution-based ops (mul, div, inv, sqrt, pow_int) use recurrence relations.
-
-# OP_IDENTITY # a
 @inline function taylor_op_identity(a::TTS{N, T}) where {N, T}
     return a
 end
 
-# OP_NEG # -a
 @generated function taylor_op_neg(a::TTS{N, T}) where {N, T}
     terms = Expr[:(-(a.val[$k])) for k in 1:N]
     return quote
@@ -173,7 +142,6 @@ end
     end
 end
 
-# OP_ADD # a + b
 @generated function taylor_op_add(a::TTS{N, T}, b::TTS{N, T}) where {N, T}
     terms = Expr[:(a.val[$k] + b.val[$k]) for k in 1:N]
     return quote
@@ -182,7 +150,6 @@ end
     end
 end
 
-# OP_SUB # a - b
 @generated function taylor_op_sub(a::TTS{N, T}, b::TTS{N, T}) where {N, T}
     terms = Expr[:(a.val[$k] - b.val[$k]) for k in 1:N]
     return quote
@@ -191,7 +158,6 @@ end
     end
 end
 
-# Helper: fold an Expr vector by addition (no closures)
 function expr_sum(terms::Vector{Expr})::Expr
     acc = terms[1]
     for i in 2:length(terms)
@@ -200,8 +166,6 @@ function expr_sum(terms::Vector{Expr})::Expr
     return acc
 end
 
-# Helper: generate Cauchy product expressions for orders 1..N (1-indexed)
-# Returns Vector{Expr} where exprs[k] = Σ_{j=1}^{k} a.val[j] * b.val[k+1-j]
 function cauchy_product_exprs(N::Int)::Vector{Expr}
     exprs = Vector{Expr}(undef, N)
     for k in 1:N
@@ -211,8 +175,6 @@ function cauchy_product_exprs(N::Int)::Vector{Expr}
     return exprs
 end
 
-# OP_MUL # a * b  (Cauchy product)
-# c[k] = Σ_{j=0}^{k} a[j] * b[k-j]  (0-indexed), i.e., val[k+1] = Σ_{j=1}^{k+1} a.val[j]*b.val[k+2-j]
 @generated function taylor_op_mul(a::TTS{N, T}, b::TTS{N, T}) where {N, T}
     exprs = cauchy_product_exprs(N)
     return quote
@@ -221,15 +183,11 @@ end
     end
 end
 
-# OP_DIV # a / b  (quotient rule recurrence)
-# c[0] = a[0] / b[0]
-# c[k] = (a[k] - Σ_{j=0}^{k-1} c[j] * b[k-j]) / b[0]
+# c[k] = (a[k] - Σ_{j<k} c[j] b[k-j]) / b[0]
 @generated function taylor_op_div(a::TTS{N, T}, b::TTS{N, T}) where {N, T}
-    # Build sequential computation: c1, c2, ..., cN
     stmts = Expr[]
     push!(stmts, :(c1 = a.val[1] / b.val[1]))
     for k in 2:N
-        # Σ_{j=1}^{k-1} c[j] * b[k+1-j]  (1-indexed: c[j] = c_{j-1} in 0-indexed)
         sum_terms = Expr[]
         for j in 1:(k - 1)
             push!(sum_terms, :($(Symbol(:c, j)) * b.val[$(k + 1 - j)]))
@@ -245,14 +203,11 @@ end
     end
 end
 
-# OP_INV # 1 / a  (special case of div with numerator = 1)
-# c[0] = 1 / a[0]
-# c[k] = -(Σ_{j=0}^{k-1} c[j] * a[k-j]) / a[0]  for k >= 1
+# c[k] = -(Σ_{j<k} c[j] a[k-j]) / a[0] for k ≥ 1
 @generated function taylor_op_inv(a::TTS{N, T}) where {N, T}
     stmts = Expr[]
     push!(stmts, :(c1 = inv(a.val[1])))
     for k in 2:N
-        # Σ_{j=1}^{k-1} c[j] * a[k+1-j]
         sum_terms = Expr[]
         for j in 1:(k - 1)
             push!(sum_terms, :($(Symbol(:c, j)) * a.val[$(k + 1 - j)]))
@@ -268,26 +223,18 @@ end
     end
 end
 
-# OP_SQR # a^2  (optimized Cauchy product exploiting symmetry)
-# c[k] = Σ_{j=0}^{k} a[j]*a[k-j]
-#       = 2 * Σ_{j=0}^{floor((k-1)/2)} a[j]*a[k-j]  + (iseven(k) ? a[k/2]^2 : 0)
+# c[k] = 2 Σ_{j ≤ (k-1)/2} a[j] a[k-j] + (iseven(k) ? a[k/2]² : 0)
 @generated function taylor_op_sqr(a::TTS{N, T}) where {N, T}
     exprs = Vector{Expr}(undef, N)
     for k in 1:N
-        # k is 1-indexed, so 0-indexed order is ord = k-1
         ord = k - 1
         if ord == 0
-            # c[0] = a[0]^2 = a.val[1]^2
             exprs[k] = :(a.val[1] * a.val[1])
         elseif isodd(ord)
             half = div(ord, 2)
             if half == 0
-                # ord == 1: c[1] = 2 * a[0]*a[1] = 2 * a.val[1] * a.val[2]
                 exprs[k] = :(2 * a.val[1] * a.val[2])
             else
-                # c[ord] = 2 * Σ_{j=1}^{half+1} a.val[j] * a.val[ord+2-j]
-                # For odd orders, the symmetric pairs are (0, ord), (1, ord-1), ...
-                # so the 1-indexed loop must include half+1 terms.
                 terms = Expr[]
                 for j in 1:(half + 1)
                     push!(terms, :(a.val[$j] * a.val[$(ord + 2 - j)]))
@@ -296,9 +243,8 @@ end
                 exprs[k] = :(2 * ($sum_expr))
             end
         else
-            # ord is even, ord >= 2
             half = div(ord, 2)
-            mid = half + 1  # 1-indexed index for a[half] (0-indexed)
+            mid = half + 1
             terms = Expr[]
             for j in 1:half
                 push!(terms, :(a.val[$j] * a.val[$(ord + 2 - j)]))
@@ -317,20 +263,15 @@ end
     end
 end
 
-# OP_CB # a^3 = sqr(a) * a
 @inline function taylor_op_cb(a::TTS{N, T}) where {N, T}
     return taylor_op_mul(taylor_op_sqr(a), a)
 end
 
-# OP_INVSQR # 1 / a^2
 @inline function taylor_op_invsqr(a::TTS{N, T}) where {N, T}
     return taylor_op_inv(taylor_op_sqr(a))
 end
 
-# OP_SQRT # √(a)
-# c[0] = sqrt(a[0])
-# c[1] = a[1] / (2 * c[0])
-# c[k] = (a[k] - Σ_{j=1}^{k-1} c[j]*c[k-j]) / (2*c[0])  for k >= 2
+# c[k] = (a[k] - Σ_{j=1}^{k-1} c[j] c[k-j]) / (2c[0]) for k ≥ 1
 @generated function taylor_op_sqrt(a::TTS{N, T}) where {N, T}
     stmts = Expr[]
     push!(stmts, :(c1 = sqrt(a.val[1])))
@@ -339,8 +280,6 @@ end
         push!(stmts, :(c2 = a.val[2] / two_c1))
     end
     for k in 3:N
-        # 0-indexed: c[k-1] = (a[k-1] - Σ_{j=1}^{k-2} c[j]*c[k-1-j]) / (2*c[0])
-        # 1-indexed (m = j+1): Σ_{m=2}^{k-1} c_m * c_{k+1-m}
         sum_terms = Expr[]
         for j in 2:(k - 1)
             push!(sum_terms, :($(Symbol(:c, j)) * $(Symbol(:c, k + 1 - j))))
@@ -356,13 +295,8 @@ end
     end
 end
 
-# OP_POW_INT # a^r where r isa Integer
-#
-# The recurrence below divides by `a[0]`, so a series with a vanishing constant
-# term goes through division-free repeated squaring instead. Its coefficients are
-# finite (`a[0] = 0` and `r > 0` give `a^r = O(t^r)`), which the recurrence would
-# report as `Inf * 0 = NaN`. A negative `r` at `a[0] = 0` is a genuine pole and
-# keeps the non-finite result.
+# The recurrence divides by `a[0]` and would give `Inf * 0 = NaN` for the finite
+# `a^r = O(t^r)` at `a[0] = 0`, `r > 0`; a negative `r` there is a genuine pole.
 @inline function taylor_op_pow_int(a::TTS{N, T}, r::I) where {N, T, I <: Integer}
     if N > 1 && iszero(a.val[1]) && r > 0
         return taylor_pow_by_squaring(a, r)
@@ -370,8 +304,6 @@ end
     return taylor_op_pow_int_recurrence(a, r)
 end
 
-# `r ≥ 1`, so at most `2 log₂ r` truncated multiplications, each of which is a
-# short unrolled convolution.
 function taylor_pow_by_squaring(a::TTS{N, T}, r::I) where {N, T, I <: Integer}
     n = r
     base = a
@@ -386,11 +318,8 @@ function taylor_pow_by_squaring(a::TTS{N, T}, r::I) where {N, T, I <: Integer}
     return result
 end
 
-# Logarithmic differentiation recurrence:
-# w[0] = a[0]^r
-# w[k] = (1/k) * (1/a[0]) * Σ_{j=1}^{k} (r*j - (k-j)) * a[j] * w[k-j]
-# This is the standard recurrence from Griewank & Walther (Chapter 13). It is
-# generic in `r`; only the order-0 term needs to know whether `r` is an integer.
+# Griewank & Walther, Ch. 13: w[k] = Σ_{j=1}^{k} (r j - (k-j)) a[j] w[k-j] / (k a[0]);
+# only w[0] depends on whether `r` is an integer.
 function taylor_pow_recurrence_expr(N::Int, w0_call::Symbol)::Expr
     stmts = Expr[]
     push!(stmts, :(w1 = $w0_call(a.val[1], r)))
@@ -398,11 +327,8 @@ function taylor_pow_recurrence_expr(N::Int, w0_call::Symbol)::Expr
         push!(stmts, :(a0_inv = inv(a.val[1])))
     end
     for k in 2:N
-        # w[k-1] in 0-indexed = w_k in 1-indexed
-        # Σ_{j=1}^{k-1} ((r*j - (k-1-j)) * a.val[j+1] * w_{k-j})
         sum_terms = Expr[]
         for j in 1:(k - 1)
-            # coeff = j*r - (k-1-j): j is compile-time, r is runtime
             push!(
                 sum_terms,
                 :(
@@ -434,18 +360,12 @@ end
     return taylor_pow_recurrence_expr(N, :op_pow)
 end
 
-# OP_POW # a^r where r is a non-integer number
-#
-# The exponent is a constant slot, so only its order-0 coefficient carries anything.
-# A vanishing `a[0]` is a branch point, and the recurrence reports it as non-finite.
+# Only the order-0 coefficient of the constant exponent matters; a vanishing `a[0]`
+# is a branch point, reported as non-finite.
 @inline taylor_op_pow(a::TTS{N, T}, r::TTS{N, S}) where {N, T, S} =
     taylor_op_pow_recurrence(a, r.val[1])
 
-# OP_SIN and OP_COS
-# Coupled recurrence (0-indexed):
-# s[0] = sin(a[0]),  c[0] = cos(a[0])
-# s[k] = (1/k) * Σ_{j=1}^{k} j * a[j] * c[k-j]
-# c[k] = -(1/k) * Σ_{j=1}^{k} j * a[j] * s[k-j]
+# s[k] = Σ_{j=1}^{k} j a[j] c[k-j] / k,  c[k] = -Σ_{j=1}^{k} j a[j] s[k-j] / k
 @generated function taylor_op_sin(a::TTS{N, T}) where {N, T}
     stmts = Expr[]
     if N == 1
@@ -453,16 +373,12 @@ end
     else
         push!(stmts, :((s1, c1) = sincos(a.val[1])))
         for k in 2:N
-            # s_k in 1-indexed naming = s[k-1] in 0-indexed
-            # s[k-1] = (1/(k-1)) * Σ_{j=1}^{k-1} j * a[j] * c[k-1-j]  (0-indexed)
-            # 1-indexed: Σ_{j=1}^{k-1} j * a.val[j+1] * c_{k-j}
             sum_terms = Expr[]
             for j in 1:(k - 1)
                 push!(sum_terms, :($j * a.val[$(j + 1)] * $(Symbol(:c, k - j))))
             end
             sum_expr = expr_sum(sum_terms)
             push!(stmts, :($(Symbol(:s, k)) = ($sum_expr) / $(k - 1)))
-            # c[k-1] in 0-indexed: c_k = -(1/(k-1)) * Σ_{j=1}^{k-1} j*a[j]*s[k-j]
             csum_terms = Expr[]
             for j in 1:(k - 1)
                 push!(csum_terms, :($j * a.val[$(j + 1)] * $(Symbol(:s, k - j))))
@@ -508,9 +424,7 @@ end
     end
 end
 
-# OP_EXP
-# e[0] = exp(a[0])
-# e[k] = (1/k) * Σ_{j=1}^{k} j * a[j] * e[k-j]
+# e[k] = Σ_{j=1}^{k} j a[j] e[k-j] / k
 @generated function taylor_op_exp(a::TTS{N, T}) where {N, T}
     stmts = Expr[:(e1 = exp(a.val[1]))]
     for k in 2:N
@@ -525,10 +439,7 @@ end
     end
 end
 
-# OP_LOG
-# l[0] = log(a[0]) on the principal branch. For k ≥ 1, use
-# l′ = a′ / a with b = 1/a:
-# l[k] = (1/k) * Σ_{j=1}^{k} j * a[j] * b[k-j].
+# l[k] = Σ_{j=1}^{k} j a[j] b[k-j] / k with b = 1/a, on the principal branch.
 @generated function taylor_op_log(a::TTS{N, T}) where {N, T}
     stmts = Expr[:(l1 = log(a.val[1]))]
     if N >= 2
@@ -548,10 +459,7 @@ end
     end
 end
 
-# OP_SINH and OP_COSH
-# Coupled recurrence, as for sin/cos but with no sign flip:
-# s[k] = (1/k) * Σ_{j=1}^{k} j * a[j] * c[k-j]
-# c[k] = (1/k) * Σ_{j=1}^{k} j * a[j] * s[k-j]
+# s[k] = Σ_{j=1}^{k} j a[j] c[k-j] / k,  c[k] = Σ_{j=1}^{k} j a[j] s[k-j] / k
 function taylor_hyperbolic_stmts(N::Int)::Vector{Expr}
     stmts = Expr[:(s1 = sinh(a.val[1])), :(c1 = cosh(a.val[1]))]
     for k in 2:N
@@ -583,9 +491,7 @@ end
     end
 end
 
-# OP_TAN and OP_TANH
-# `t' = u·a'` with `u = 1 + t²` for tan and `u = 1 - t²` for tanh, so
-# t[k] = (1/k) * Σ_{j=1}^{k} j * a[j] * u[k-j],  u = ±(t ⋆ t) shifted by 1.
+# t' = u a' with u = 1 ± t² for tan and tanh: t[k] = Σ_{j=1}^{k} j a[j] u[k-j] / k
 function taylor_tangent_stmts(N::Int, t0::Symbol, sign::Int)::Vector{Expr}
     stmts = Expr[:(t1 = $t0(a.val[1]))]
     for k in 1:(N - 1)
@@ -623,7 +529,6 @@ end
     end
 end
 
-# OP_ASIN
 # `y' · g = a'` with `g = √(1 - a²)`, so
 # y[k] = (k*a[k] - Σ_{j=1}^{k-1} j*y[j]*g[k-j]) / (k*g[0]).
 @generated function taylor_asin_from(a::TTS{N, T}, g::TTS{N, T}) where {N, T}
@@ -654,7 +559,7 @@ end
     return taylor_asin_from(a, taylor_op_sqrt(taylor_op_sub(one(TTS{N, T}), taylor_op_sqr(a))))
 end
 
-# OP_ACOS # acos = π/2 - asin, so every coefficient past the first is negated.
+# acos = π/2 - asin, so every coefficient past the first is negated.
 @generated function taylor_op_acos(a::TTS{N, T}) where {N, T}
     N == 1 && return :(TTS((acos(a.val[1]),)))
     vars = Any[:(acos(a.val[1]))]
@@ -668,7 +573,6 @@ end
     end
 end
 
-# OP_MULADD # a * b + c
 @generated function taylor_op_muladd(a::TTS{N, T}, b::TTS{N, T}, c::TTS{N, T}) where {N, T}
     cp = cauchy_product_exprs(N)
     exprs = Expr[:($(cp[k]) + c.val[$k]) for k in 1:N]
@@ -678,7 +582,6 @@ end
     end
 end
 
-# OP_MULSUB # a * b - c
 @generated function taylor_op_mulsub(a::TTS{N, T}, b::TTS{N, T}, c::TTS{N, T}) where {N, T}
     cp = cauchy_product_exprs(N)
     exprs = Expr[:($(cp[k]) - c.val[$k]) for k in 1:N]
@@ -688,7 +591,6 @@ end
     end
 end
 
-# OP_SUBMUL # c - a * b
 @generated function taylor_op_submul(a::TTS{N, T}, b::TTS{N, T}, c::TTS{N, T}) where {N, T}
     cp = cauchy_product_exprs(N)
     exprs = Expr[:(c.val[$k] - $(cp[k])) for k in 1:N]
@@ -698,7 +600,6 @@ end
     end
 end
 
-# Composite ops — all delegate to the primitive taylor_op_add/sub/mul
 @inline taylor_op_add3(a::TTS{N, T}, b::TTS{N, T}, c::TTS{N, T}) where {N, T} =
     taylor_op_add(taylor_op_add(a, b), c)
 @inline taylor_op_add4(a::TTS{N, T}, b::TTS{N, T}, c::TTS{N, T}, d::TTS{N, T}) where {N, T} =

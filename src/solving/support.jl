@@ -1,14 +1,3 @@
-## support.jl — extract support (exponent matrices) and coefficients from expressions.
-
-"""
-    support_coefficients(polys, variables) → (supports, coefficients)
-
-Extract the support (exponent matrix per polynomial) and coefficient vectors.
-Returns `(Vector{Matrix{Int32}}, Vector{Vector{ComplexF64}})`.
-
-Each `supports[i]` is an `n × mᵢ` matrix where column j is the exponent vector
-of the j-th term of polynomial i. `coefficients[i]` is the corresponding coefficient vector.
-"""
 function support_coefficients(
         polys::AbstractVector{Expression},
         variables::AbstractVector{Expression},
@@ -21,11 +10,6 @@ function support_coefficients(
     return supports, coeffs
 end
 
-"""
-    has_zero_column(A::Matrix{Int32}) → Bool
-
-Check if the matrix has a column that is all zeros (constant term in support).
-"""
 function has_zero_column(A::Matrix{Int32})::Bool
     @inbounds for j in 1:size(A, 2)
         all_zero = true

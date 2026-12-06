@@ -1,30 +1,5 @@
-## u-regeneration.
-#
-# Computes witness supersets for `V(F)` equation-by-equation, following the
-# u-regeneration algorithm of Duff, Leykin and Rodriguez
-# (https://arxiv.org/abs/2206.02869). Returns one `WitnessSet` per codimension
-# WITHOUT decomposing into irreducible components (a witness *superset*); use
-# `decompose` for the irreducible decomposition.
-#
-# Notes:
-# * The deformation equation is `u^d - 1` (`u^d - ℓ^d` for homogeneous input, so
-#   that it stays homogeneous), divided by the denominator of the equation it
-#   deforms into so both endpoint systems have the same poles.
-# * Every `slice(System, L)` is the ambient `sliced_system` (`[F; A x − b]`).
-# * The intersection u-homotopy is a `StraightLineHomotopy` between two sliced
-#   ambient systems; the fill-up runs `MonodromySolver` and the membership test
-#   runs on the subspace worker that moves witness points.
+# u-regeneration of Duff, Leykin and Rodriguez (https://arxiv.org/abs/2206.02869).
 
-# ── WitnessPoints: an undecomposed witness superset during regeneration ───────
-
-"""
-    WitnessPoints(L, Lᵤ, R)
-
-Internal container used by [`Regeneration`](@ref). Stores witness points `R`
-together with the two flag subspaces used by u-regeneration: `L` sets `u = c`
-(type 2), `Lᵤ` leaves `u` free (type 1), and the number of its points whose
-containment in a later hypersurface no membership query could decide.
-"""
 mutable struct WitnessPoints
     L::LinearSubspace{ComplexF64}
     Lᵤ::LinearSubspace{ComplexF64}
@@ -43,14 +18,11 @@ dim(W::WitnessPoints)::Int = codim(W.L)
 degree(W::WitnessPoints)::Int = length(W.R)
 Base.push!(W::WitnessPoints, p::Vector{ComplexF64}) = push!(W.R, p)
 
-# A set is kept while it holds witness points or reports an undecided query, so
-# the report survives a set that lost every point.
+# Kept while it reports an undecided query, so the report survives losing every point.
 has_points(W::WitnessPoints)::Bool = degree(W) > 0 || W.undecided_queries > 0
 has_points(W::WitnessSet)::Bool =
     degree(W) > 0 || !isempty(W.undecided) || W.undecided_queries > 0
 
-# Strip the u coordinate from the points and the u-column from the subspace,
-# projecting a WitnessPoints in (n+1)-space back to an n-space WitnessSet.
 function u_transform(W::WitnessPoints, F::System, geometry::Geometry.T)::WitnessSet
     E = extrinsic(W.Lᵤ)
     E2 = ExtrinsicDescription(E.A[:, 1:(end - 1)], E.b; orthonormal = false)
@@ -60,16 +32,9 @@ function u_transform(W::WitnessPoints, F::System, geometry::Geometry.T)::Witness
     )
 end
 
-# ── Flag construction ────────────────────────────────────────────────────────
-
-# Build the flag of (type-2, type-1) subspace pairs from a base subspace `L₀` in
-# n-space. For index `i` this drops the first `i-1` rows of the base and, for
-# type 2, prepends the equation `u = c`. A linear `L₀` takes `c = 0`, so the whole
-# flag stays linear and the u-regeneration runs projectively.
 const FlagPair = Tuple{LinearSubspace{ComplexF64}, LinearSubspace{ComplexF64}}
 
-# Both stacks are built against `ComplexF64` zeros, so the flag is `ComplexF64`
-# whatever `L₀`'s element type is; `map` cannot see that through the constructor.
+# `map` cannot infer the `ComplexF64` element type through the constructor.
 function get_flag(
         iter, L₀::LinearSubspace, rng::Random.MersenneTwister,
     )::Vector{FlagPair}
@@ -78,16 +43,14 @@ function get_flag(
     n = size(A₀, 1) + 1
     m = size(A₀, 2)
 
-    # type 1: no condition on u (last column zero)
     Aᵤ = [A₀ zeros(ComplexF64, n - 1)]
     bᵤ = b₀
-    # type 2: prepend the equation u = c
+    # A linear `L₀` takes `c = 0`, so the flag stays linear for a projective run.
     c = is_linear(L₀) ? zero(ComplexF64) : randn(rng, ComplexF64)
     A = [zeros(ComplexF64, 1, m) one(ComplexF64); A₀ zeros(ComplexF64, n - 1)]
     b = [c; b₀]
 
     return map(iter) do i
-        # `i > n - 1` leaves no rows: an empty range, not a wrapped one.
         idx = i <= n - 1 ? (i:(n - 1)) : (n:(n - 1))
         Eᵤ = ExtrinsicDescription(Aᵤ[idx, :], bᵤ[idx]; orthonormal = true)
         Lᵤ = LinearSubspace(Eᵤ)
@@ -101,8 +64,6 @@ end
 function initialize_witness_sets(
         codim::Int, n::Int, rng::Random.MersenneTwister, geometry::Geometry.T,
     )::Vector{WitnessPoints}
-    # A projective slice needs one more ambient dimension than an affine one to
-    # cut out the same projective dimension.
     affine = geometry == Geometry.AFFINE
     d = affine ? 1 : 2
     L₀ = d == n ? LinearSubspace(zeros(ComplexF64, 0, n)) :
@@ -115,8 +76,6 @@ function initialize_witness_sets(
     return out
 end
 
-# Witness set of each hypersurface `f_i = 0` on the seed subspace `L`. A rational
-# equation goes through its numerator, minus the zeros that are poles of it.
 function initialize_hypersurfaces(
         F::System, vars::Vector{Expression}, L::LinearSubspace,
         rng::Random.MersenneTwister, exec::AbstractExecutor,
@@ -138,33 +97,25 @@ function initialize_hypersurfaces(
     return out
 end
 
-# ── Regeneration state ───────────────────────────────────────────────────────
-
-# The data of one regeneration step: the sorted equations, the step `i` and the
-# system `Fᵢ` of the equations regenerated so far, and what every step shares.
 struct RegenerationState{P, V}
-    eqs::Vector{P}            # sorted equations (in vars incl. u)
+    eqs::Vector{P}
     vars::Vector{V}
     u::V
     i::Int
     codim::Int
     Fᵢ::System
-    # Homogeneous input is regenerated projectively: the flag stays linear, the
-    # deformation equation is `u^d − ℓ^d` for the linear form `ℓ` (so it is
-    # homogeneous too), and every homotopy runs on an affine chart.
     geometry::Geometry.T
     ℓ::P
     ℓ_coeffs::Vector{Float64}
     tracker_options::TrackerOptions
     endgame_options::EndgameOptions
-    # Every draw below a regeneration route comes off this one stream, so the
-    # route's `seed` alone determines the result.
+    # Every draw of a regeneration route comes off this stream, so `seed` alone
+    # determines the result.
     rng::Random.MersenneTwister
 end
 
-# A tighter singular-condition threshold than the global default, so points lying
-# on a higher-dimensional component (ill-conditioned at t = 0) are rejected as
-# singular by the u-homotopy instead of collected as spurious isolated points.
+# A tighter singular-condition threshold than the default, so points on a
+# higher-dimensional component are rejected as singular rather than collected.
 const REGENERATION_ENDGAME = EndgameOptions(;
     max_endgame_steps = 100, max_endgame_extended_steps = 100, singular_cond = 1.0e12,
 )
@@ -227,7 +178,7 @@ the equation are dropped.
   warning = false)` with this algorithm's `tracker_options`.
 * `atol = 1e-14`, `rtol = sqrt(eps())`: two points closer than
   `max(atol, rtol * ‖x‖∞)` in the infinity norm are the same point. Non-negative.
-* `options...`: the [`CommonOptions`](@ref) keywords of the regeneration
+* `options...`: the keywords `tracker_options`, `endgame_options`, `seed` and `show_progress` of the regeneration
   homotopies; `show_progress` draws the codimension bar. The default `endgame_options` are `EndgameOptions(;
   max_endgame_steps = 100, max_endgame_extended_steps = 100, singular_cond =
   1e12)`, which reject points on a higher-dimensional component as singular.
@@ -236,7 +187,6 @@ struct Regeneration{M <: Monodromy} <: AbstractAlgorithm
     common::CommonOptions
     monodromy::M
     sorted::EquationSorting.T
-    # `-1` means no bound.
     max_codim::Int
     atol::Float64
     rtol::Float64
@@ -265,8 +215,6 @@ reseed(alg::Regeneration, seed::UInt32) = Regeneration(
     with_seed(alg.common, seed), alg.monodromy, alg.sorted, alg.max_codim, alg.atol,
     alg.rtol,
 )
-
-# ── regeneration ─────────────────────────────────────────────────────────────
 
 """
     solve(F, alg::Regeneration, exec = Threaded())
@@ -312,28 +260,23 @@ function solve(
 
     xvars = collect(variables(F))
     vars = copy(xvars)
-    n = nvariables(F)         # ambient dimension
-    c = size(F)[1]            # number of equations
+    n = nvariables(F)
+    neqs = size(F)[1]
     geometry = is_homogeneous(F) ? Geometry.PROJECTIVE : Geometry.AFFINE
     check_regeneration_sorted(sorted, geometry)
-    # A projective variety of codimension k lives in the ambient space with one
-    # dimension spent on the cone direction.
-    expected_max_codim = min(c, n - (geometry == Geometry.PROJECTIVE))
+    expected_max_codim = min(neqs, n - (geometry == Geometry.PROJECTIVE))
     codim = if max_codim >= 0 && max_codim < expected_max_codim
-        # compute one extra codim so spurious points can be removed
+        # One extra codimension, so spurious points can be removed.
         max_codim + 1
     else
         expected_max_codim
     end
 
-    # u-regeneration adds a fresh variable u to F
     u = fresh_variable(vars)
     push!(vars, u)
 
-    # witness supersets, out[k] for codimension k
     out = initialize_witness_sets(codim, n, rng, geometry)
 
-    # witness sets for each hypersurface f_i = 0 on the seed subspace
     H = initialize_hypersurfaces(
         F, vars, linear_subspace(out[1]), rng, exec,
         tracker_options, endgame_options,
@@ -347,9 +290,8 @@ function solve(
     end
     if sorted === EquationSorting.RANDOMIZED
         eqs = randomize_equations(eqs, rng)
-        # The combination is upper triangular with generic coefficients, so
-        # `V(eqs[i:end])` is unchanged and the sorted degrees still hold; the
-        # hypersurface witness sets that seeded the sort are not.
+        # The upper triangular combination keeps `V(eqs[i:end])` and the sorted
+        # degrees, but not the hypersurface witness sets.
         H = initialize_hypersurfaces(
             System(eqs; parameters = empty(vars), variables = vars),
             vars, linear_subspace(out[1]), rng, exec,
@@ -357,15 +299,13 @@ function solve(
         )
     end
 
-    # The deformation equation `u^d − ℓ^d` must be homogeneous in the projective
-    # case, so `1` is replaced by a generic linear form.
+    # A generic linear form `ℓ` keeps `u^d - ℓ^d` homogeneous.
     ℓ_coeffs = geometry == Geometry.PROJECTIVE ? randn(rng, n) : Float64[]
     ℓ = linear_form(eqs, xvars, ℓ_coeffs)
 
-    # core loop: intersect all current witness sets with each hypersurface
-    progress = show_progress ? make_progress(c, "Regenerating witness sets: ") :
+    progress = show_progress ? make_progress(neqs, "Regenerating witness sets: ") :
         NoProgress()
-    for i in 1:c
+    for i in 1:neqs
         if i == 1
             for p in solutions(H[1])
                 push!(out[1], p)
@@ -391,24 +331,20 @@ function solve(
     pop!(vars)
 
     if max_codim >= 0 && max_codim < expected_max_codim
-        pop!(out)   # drop the extra codim used to remove spurious points
+        pop!(out)
     end
 
     filter!(has_points, out)
     isempty(out) && return WitnessSet{S}[]
 
     result = WitnessSet{S}[u_transform(W, F, geometry) for W in out]
-    # Junk removal: a codim-k witness superset can pick up points where its
-    # slice crosses a higher-dimensional component; those points lie on that
-    # higher-dimensional witness set and are removed here.
+    # A codim-k superset picks up points where its slice crosses a
+    # higher-dimensional component; they lie on that component's witness set.
     remove_contained_points!(result, rng, exec, atol, rtol)
     filter!(has_points, result)
     return result
 end
 
-# Replace the sorted equations by a random upper-triangular combination of
-# themselves. `V(eqs[i:end])` is preserved for every `i`, so the regeneration
-# still sees the same flag of varieties, but each equation now has the top degree.
 function randomize_equations(
         eqs::Vector{P}, rng::Random.MersenneTwister,
     )::Vector{P} where {P}
@@ -442,18 +378,14 @@ solve(
     exec::AbstractExecutor = Threaded(),
 ) = solve(as_system(F), alg, exec)
 
-# ── Fill up witness supersets via monodromy ──────────────────────────────────
-
-# Run a stage's `Monodromy` with the loop options `opts` the stage overrides and
-# a seed the stage draws, through MonodromySolver + monodromy_solve!.
 function monodromy_with_options(
         F::System, X::AbstractVector{<:AbstractVector}, L::LinearSubspace,
         monodromy::Monodromy, opts::MonodromyOptions, exec::AbstractExecutor,
         seed::UInt32,
     )::MonodromyResult
     cp = convert(LinearSubspace{ComplexF64}, L)
-    # `monodromy_solve!` seeds its loops from `seed`; the solver's chart takes a
-    # tagged stream off the same seed so the two do not share draws.
+    # `monodromy_solve!` seeds its loops from `seed`, so the chart takes a tagged
+    # stream to avoid sharing draws.
     return with_monodromy_solver(
         F, cp, opts, algorithm_tracker_options(monodromy), monodromy.coords,
         tagged_rng(seed, 0x0000_0001), X,
@@ -486,9 +418,7 @@ function fill_up!(
     return nothing
 end
 
-# The witness points of one component are a trace-tested loop with no permutations;
-# every other option is the caller's. The target count allows a little slack in case
-# a singular solution slips through.
+# The target count leaves slack in case a singular solution slips through.
 regeneration_monodromy_options(
     M::MonodromyOptions, W, atol::Float64, rtol::Float64,
 ) = with_fields(
@@ -496,15 +426,9 @@ regeneration_monodromy_options(
     (
         permutations = false, trace_test = true,
         target_solutions_count = Int(floor(1.5 * degree(W))),
-        # Regeneration owns witness-point identity.  Monodromy is an internal
-        # discovery engine here, so it must use the same fixed tolerance policy
-        # as the surrounding regeneration/intersection algorithm.
         unique_points_atol = atol,
         unique_points_rtol = rtol,
-        # Internal regeneration is computing an actual witness set, not a
-        # symmetry quotient. Group actions may still be present in the caller's
-        # standalone monodromy configuration, but they must not alter witness
-        # cardinality here.
+        # A witness set, not a symmetry quotient.
         equivalence_classes = false,
     ),
 )

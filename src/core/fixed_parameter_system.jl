@@ -81,7 +81,6 @@ fix_parameters(C::CompositionSystem, p::AbstractVector{<:Number})::FixedParamete
 clone_system_evaluator(F::FixedParameterSystem)::SystemEvaluator =
     bound_evaluator(clone_system_evaluator(F.system), F.parameters)
 
-# Parameter values change neither the degrees in the variables nor the shape.
 degrees(F::FixedParameterSystem)::Vector{Int} = degrees(F.system)
 nvariables(F::FixedParameterSystem)::Int = nvariables(F.system)
 nparameters(::FixedParameterSystem)::Int = 0
@@ -94,18 +93,12 @@ Base.size(F::FixedParameterSystem)::Tuple{Int, Int} = size(F.system)
 # Conservative: binding values can only create homogeneity, never destroy it.
 is_homogeneous(F::FixedParameterSystem)::Bool = is_homogeneous(F.system)
 
-"""
-    CloneableSystem
-
-Input a solve route can clone a fresh parameter-free `SystemEvaluator` from.
-"""
 const CloneableSystem = Union{System, CompositionSystem, FixedParameterSystem}
 
 bound_evaluator(
     inner::SystemEvaluator, p::AbstractVector{<:Number},
 )::SystemEvaluator = SystemEvaluator(BoundParameterSystem(inner, p))
 
-# `F(x; p)` with `p` frozen, as a parameter-free `AbstractSystem`.
 struct BoundParameterSystem <: AbstractSystem
     system::SystemEvaluator
     p::FSVec{ComplexF64}
@@ -120,7 +113,6 @@ clone_system(F::BoundParameterSystem)::BoundParameterSystem =
 Base.size(F::BoundParameterSystem)::Tuple{Int, Int} = size(F.system)
 nparameters(::BoundParameterSystem)::Int = 0
 
-# The ignored argument below is the wrapper's own (empty) parameter vector.
 function evaluate!(
         u::FSVec{T}, F::BoundParameterSystem,
         x::FSVec{S}, ::FSVec{ComplexF64},

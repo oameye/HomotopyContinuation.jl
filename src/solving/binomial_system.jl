@@ -1,30 +1,16 @@
-# BinomialSystemSolver — solve binomial systems x^A = b arising from mixed cells.
-#
-# Given a mixed cell from MixedSubdivisions, extract and solve the binomial system
-# x^A = b where A is an n×n integer matrix of exponent differences and b is a complex
-# vector of coefficient ratios.
-#
-# Algorithm:
-# 1. Compute Hermite Normal Form: A·U = H (H lower triangular)
-# 2. Angular part: solve for phases using roots of unity + triangular solve in DoubleF64
-# 3. Magnitude: solve A^T · log|x| = log|b| via LU
-
 struct BinomialSystemSolver
     A::Matrix{Int32}
     b::Vector{ComplexF64}
     H::Matrix{Int64}
     U::Matrix{Int64}
-    # BigInt HNF buffers for the overflow fallback (cold path, entries are
-    # reassigned wholesale — never mutated via GMP in place)
+    # Entries are reassigned wholesale, never mutated via GMP in place.
     H_big::Matrix{BigInt}
     U_big::Matrix{BigInt}
-    γ::Vector{Float64}           # angles of b
-    μ::Vector{Float64}           # log magnitudes workspace
+    γ::Vector{Float64}
+    μ::Vector{Float64}
     Aᵀ::Matrix{Float64}
-    # DoubleF64 workspace for angular computation
     μ_df64::Vector{DoubleF64}
     αs::Vector{DoubleF64}
-    # unit roots combination table (n × d_hat_max)
     unit_roots_table::Matrix{Int32}
 end
 
@@ -46,15 +32,7 @@ function BinomialSystemSolver(n::Int; max_d_hat::Int = 1)
     )
 end
 
-"""
-    solve_binomial!(X, BSS, support, coeffs, cell) -> Int
-
-Solve the binomial system defined by a mixed cell. Returns the number of solutions `d_hat`.
-Solutions are written into columns `1:d_hat` of `X`.
-
-`X` must be pre-allocated to at least `n × d_hat` where `d_hat = |det(A)|`.
-If `X` is too small, it will not be resized — caller must ensure sufficient space.
-"""
+# `X` is never resized: the caller allocates at least `n × |det(A)|`.
 function solve_binomial!(
         X::Matrix{ComplexF64},
         BSS::BinomialSystemSolver,
@@ -66,12 +44,6 @@ function solve_binomial!(
     return solve_binomial_core!(X, BSS)
 end
 
-"""
-    solve_binomial!(X, BSS, A, b) -> Int
-
-Direct entry: solve `x^A = b` for the given exponent matrix and rhs, bypassing
-mixed-cell extraction. Same contract as the mixed-cell method.
-"""
 function solve_binomial!(
         X::Matrix{ComplexF64},
         BSS::BinomialSystemSolver,
@@ -83,8 +55,6 @@ function solve_binomial!(
     return solve_binomial_core!(X, BSS)
 end
 
-# Fast path in Int64; on overflow (checked arithmetic throws) or a residual
-# validation failure, redo the HNF and the angular solve in BigInt/BigFloat.
 function solve_binomial_core!(X::Matrix{ComplexF64}, BSS::BinomialSystemSolver)::Int
     d_hat = try
         hnf!(BSS.H, BSS.U, BSS.A)
@@ -128,7 +98,6 @@ function solve_from_hnf!(
     return d_hat
 end
 
-# d_hat = product of the (positive) diagonal of H
 function d_hat_from_diagonal(H::Union{Matrix{Int64}, Matrix{BigInt}})::Int
     d_hat = 1
     @inbounds for i in 1:size(H, 1)
@@ -137,13 +106,6 @@ function d_hat_from_diagonal(H::Union{Matrix{Int64}, Matrix{BigInt}})::Int
     return d_hat
 end
 
-"""
-    validate_result(X, BSS, d_hat) -> Bool
-
-Check that every computed solution actually satisfies `x^A = b` up to a relative
-residual of `1e-8`. A failure signals that the Int64 HNF lost precision and the
-BigInt path should be taken.
-"""
 function validate_result(
         X::Matrix{ComplexF64}, BSS::BinomialSystemSolver, d_hat::Int,
     )::Bool
@@ -168,10 +130,6 @@ function validate_result(
     return true
 end
 
-# --------------------------------------------------------------------------
-# init! — extract A, b from mixed cell
-# --------------------------------------------------------------------------
-
 function init_binomial!(
         BSS::BinomialSystemSolver,
         support::Vector{Matrix{Int32}},
@@ -188,26 +146,14 @@ function init_binomial!(
     return nothing
 end
 
-# --------------------------------------------------------------------------
-# Hermite Normal Form (Kannan-Bachem 1979)
-# --------------------------------------------------------------------------
-
-# Checked arithmetic operators for overflow detection
 checked_mul_int(x::Int64, y::Int64)::Int64 = Base.checked_mul(x, y)
 checked_add_int(x::Int64, y::Int64)::Int64 = Base.checked_add(x, y)
 
-"""
-    hnf!(H, U, A)
-
-Compute the Hermite Normal Form of `A` such that `A·U = H` where `H` is lower
-triangular with positive diagonal entries. Uses checked arithmetic for overflow
-detection.
-"""
+# Hermite normal form (Kannan-Bachem 1979).
 function hnf!(H::Matrix{Int64}, U::Matrix{Int64}, A::Matrix{Int32})::Nothing
     n = size(A, 1)
     copyto!(H, A)
 
-    # Initialize U to identity
     fill!(U, 0)
     @inbounds for i in 1:n
         U[i, i] = one(Int64)
@@ -217,9 +163,7 @@ function hnf!(H::Matrix{Int64}, U::Matrix{Int64}, A::Matrix{Int32})::Nothing
         ii = i + 1
         for j in 1:i
             if !iszero(H[j, j]) || !iszero(H[j, ii])
-                # Step 4.1: Extended GCD
                 r, p, q = gcdx(H[j, j], H[j, ii])
-                # Step 4.2: Column transformation
                 d_j = -(H[j, ii] ÷ r)
                 d_ii = H[j, j] ÷ r
                 for k in 1:n
@@ -234,16 +178,13 @@ function hnf!(H::Matrix{Int64}, U::Matrix{Int64}, A::Matrix{Int32})::Nothing
                         checked_add_int(checked_mul_int(u_kj, d_j), checked_mul_int(u_kii, d_ii))
                 end
             end
-            # Step 4.3
             if j > 1
                 reduce_off_diagonal!(H, U, j)
             end
         end
-        # Step 5
         reduce_off_diagonal!(H, U, ii)
     end
 
-    # Special case: 1×1 matrix — ensure positive diagonal
     if n == 1
         if H[1, 1] < 0
             H[1, 1] = -H[1, 1]
@@ -254,13 +195,7 @@ function hnf!(H::Matrix{Int64}, U::Matrix{Int64}, A::Matrix{Int32})::Nothing
     return nothing
 end
 
-"""
-    hnf_big!(H, U, A)
-
-BigInt version of [`hnf!`](@ref) for the overflow fallback. Same Kannan-Bachem
-algorithm without checked arithmetic (BigInt cannot overflow). Allocates freely;
-only runs when the Int64 path failed, so performance is irrelevant.
-"""
+# Runs only when the Int64 path failed, so it allocates freely.
 function hnf_big!(H::Matrix{BigInt}, U::Matrix{BigInt}, A::Matrix{Int32})::Nothing
     n = size(A, 1)
     @inbounds for j in 1:n, i in 1:n
@@ -324,11 +259,6 @@ end
     return nothing
 end
 
-"""
-    ceil_div(x, y)
-
-Ceiling division: smallest integer d such that d * y >= x (for positive y).
-"""
 ceil_div(x::Int64, y::Int64)::Int64 = cld(x, y)
 
 @inline function reduce_off_diagonal!(H::Matrix{Int64}, U::Matrix{Int64}, k::Int)::Nothing
@@ -351,10 +281,6 @@ ceil_div(x::Int64, y::Int64)::Int64 = cld(x, y)
     return nothing
 end
 
-# --------------------------------------------------------------------------
-# Fill unit roots combinations table
-# --------------------------------------------------------------------------
-
 function fill_unit_roots_table!(
         BSS::BinomialSystemSolver,
         H::Union{Matrix{Int64}, Matrix{BigInt}},
@@ -362,7 +288,6 @@ function fill_unit_roots_table!(
     )::Nothing
     n = size(H, 1)
 
-    # The table cannot grow; the caller must pre-allocate via max_d_hat.
     if size(BSS.unit_roots_table, 2) < d_hat
         throw(
             DimensionMismatch(
@@ -386,10 +311,6 @@ function fill_unit_roots_table!(
     return nothing
 end
 
-# --------------------------------------------------------------------------
-# Angular part — roots of unity + triangular solve in DoubleF64 precision
-# --------------------------------------------------------------------------
-
 function compute_angular_part!(
         X::Matrix{ComplexF64},
         BSS::BinomialSystemSolver,
@@ -404,27 +325,24 @@ function compute_angular_part!(
     unit_roots_table = BSS.unit_roots_table
     n = size(H, 1)
 
-    # Compute angles: γ[i] = angle(b[i]) / 2π
     inv_2π = 1.0 / (2.0 * π)
     @inbounds for i in 1:n
         γ[i] = angle(b[i]) * inv_2π
     end
 
-    # Apply coordinate change: μ_df64 = U^T · γ (in DoubleF64 precision)
     @inbounds for j in 1:n
         μ_df64[j] = DoubleF64(0.0)
     end
     @inbounds for j in 1:n
         for i in 1:n
             μij = DoubleF64(U[i, j]) * DoubleF64(γ[i])
-            # Reduce to [-1, 1] range for numerical stability
+            # Reduced to [-1, 1] for numerical stability.
             μij = μij - 2 * round(DoubleF64(0.5) * μij, RoundNearest)
             μ_df64[j] = μ_df64[j] + μij
         end
         μ_df64[j] = rem(μ_df64[j], DoubleF64(2.0), RoundNearest)
     end
 
-    # Solve triangular system for each solution
     @inbounds for i in 1:d_hat, j in n:-1:1
         α = (μ_df64[j] + DoubleF64(Int(unit_roots_table[j, i]))) / DoubleF64(Int(H[j, j]))
         α = α - 2 * round(DoubleF64(0.5) * α, RoundNearest)
@@ -434,7 +352,7 @@ function compute_angular_part!(
             α = α - αk
         end
         α = rem(α, DoubleF64(2.0), RoundNearest)
-        # X[j, i] = cis(2π * α) using sinpi/cospi for accuracy
+        # sinpi and cospi rather than cis(2π * α) for accuracy.
         α_f64 = Float64(α)
         X[j, i] = complex(cospi(2.0 * α_f64), sinpi(2.0 * α_f64))
         αs[j] = α
@@ -443,8 +361,7 @@ function compute_angular_part!(
     return nothing
 end
 
-# BigInt/BigFloat variant for the overflow fallback. Working precision scales
-# with the bit size of the HNF entries. Cold path: allocates BigFloats freely.
+# Working precision scales with the bit size of the HNF entries.
 function compute_angular_part!(
         X::Matrix{ComplexF64},
         BSS::BinomialSystemSolver,
@@ -502,10 +419,6 @@ function compute_angular_part!(
     return nothing
 end
 
-# --------------------------------------------------------------------------
-# Magnitude part — solve A^T · log|x| = log|b| via LU
-# --------------------------------------------------------------------------
-
 function compute_magnitude!(
         X::Matrix{ComplexF64},
         BSS::BinomialSystemSolver,
@@ -517,25 +430,20 @@ function compute_magnitude!(
     μ = BSS.μ
     n = size(A, 1)
 
-    # μ = log(|b|)
     @inbounds for i in 1:n
         μ[i] = log(fast_abs(b[i]))
     end
 
-    # Aᵀ = transpose(A)
     @inbounds for j in 1:n, i in 1:n
         Aᵀ[i, j] = Float64(A[j, i])
     end
 
-    # Solve Aᵀ · x = μ in-place
     LA.ldiv!(LA.lu!(Aᵀ), μ)
 
-    # μ = exp(μ) — these are the magnitudes |x_i|
     @inbounds for i in 1:n
         μ[i] = exp(μ[i])
     end
 
-    # Apply magnitudes to all solutions
     @inbounds for j in 1:d_hat, i in 1:n
         X[i, j] *= μ[i]
     end

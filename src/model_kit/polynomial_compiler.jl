@@ -1,5 +1,3 @@
-## Monomial memoization for lowering supports straight to tape instructions
-
 struct MonomialKey
     data::Vector{Int32}
 end
@@ -7,8 +5,6 @@ end
 Base.isequal(a::MonomialKey, b::MonomialKey) = isequal(a.data, b.data)
 Base.hash(key::MonomialKey, h::UInt) = hash(key.data, h)
 
-# Monomial/power memoization for the polyhedral support frontend, so identical
-# powers and monomials compile to one tape slot.
 # `MonomialKey.data` holds (variable_slot, exponent) pairs with nonzero
 # exponents, ordered by descending slot; an empty key is the constant 1.
 struct MonomialCache
@@ -49,8 +45,8 @@ function cached_monomial_slot!(cache::MonomialCache, key::MonomialKey)::Int32
     return slot
 end
 
-# Multiply `slot` by a literal coefficient. Coefficients that rewrite to a
-# cheaper instruction never register a constant, leaving no dead tape slot.
+# Coefficients that rewrite to a cheaper instruction never register a constant, so no
+# dead tape slot is left.
 function coeff_mul_slot!(c::TapeCompiler, coeff::ComplexF64, slot::Int32)::Int32
     coeff == one(ComplexF64) && return slot
     is_one_slot(c, slot) && return get_constant_slot!(c, coeff)

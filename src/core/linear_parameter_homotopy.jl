@@ -1,43 +1,18 @@
-## LinearParameterHomotopy — H(x, t) = F(x; p(t)) with p(t) = t·p₁ + (1 - t)·p₀,
-## a linear interpolation of the parameter/coefficient vector from `start` (at
-## t = 1) to `target` (at t = 0).
-##
-## The `Shortcut::Bool` type parameter selects ONLY the order-1 Taylor path:
-##
-##   Shortcut = true  (`CoefficientHomotopy`): dH/dt = F(x; p₁ - p₀). This is
-##       valid ONLY when F is linear AND homogeneous in the parameters (the
-##       polyhedral coefficient case). Skips the parameter-Taylor convolution.
-##
-##   Shortcut = false (`ParameterHomotopy`): order 1 goes through the full
-##       parameter-Taylor convolution, exact for arbitrary parameter dependence.
-##
-## Both instantiations are distinct concrete, monomorphic types; the tracker
-## only ever sees them through the HomotopyEvaluator FunctionWrapper firewall,
-## so the extra type parameter costs nothing on the hot path. Every method below
-## except the order-1 `taylor!` is shared between the two.
-
 struct LinearParameterHomotopy{Shortcut} <: AbstractHomotopy
     system::SystemEvaluator
     start_p::FSVec{ComplexF64}
     target_p::FSVec{ComplexF64}
-    p_t::FSVec{ComplexF64}              # p(t) cache, contents mutated
-    dp::FSVec{ComplexF64}               # start - target (constant dp/dt)
+    p_t::FSVec{ComplexF64}
+    dp::FSVec{ComplexF64}
     t_cache::Base.RefValue{ComplexF64}
-    tx1::TaylorVector{2, ComplexF64}    # [x, 0] packing for the Val(1) convolution
-    tp1::TaylorVector{2, ComplexF64}    # [p(t), dp]
-    tp2::TaylorVector{3, ComplexF64}    # [p(t), dp, 0]
-    tp3::TaylorVector{4, ComplexF64}    # [p(t), dp, 0, 0]
+    tx1::TaylorVector{2, ComplexF64}
+    tp1::TaylorVector{2, ComplexF64}
+    tp2::TaylorVector{3, ComplexF64}
+    tp3::TaylorVector{4, ComplexF64}
 end
 
-"""
-    CoefficientHomotopy(system::SystemEvaluator, start_coeffs, target_coeffs)
-
-The homotopy `H(x, t) = F(x; p(t))` with `p(t) = t·start + (1 - t)·target`, for
-a system that is **linear and homogeneous in the parameters** (the polyhedral
-coefficient case). Only under that precondition is the order-1 shortcut
-`dH/dt = F(x; start - target)` valid. For general parameter dependence use
-[`ParameterHomotopy`](@ref).
-"""
+# The order-1 shortcut `dH/dt = F(x; start - target)` is valid only for a system
+# linear and homogeneous in the parameters (the polyhedral coefficient case).
 const CoefficientHomotopy = LinearParameterHomotopy{true}
 
 """
@@ -104,9 +79,6 @@ clone_homotopy(H::LinearParameterHomotopy{S}) where {S} =
     clone_system_evaluator(H.system), H.start_p, H.target_p,
 )
 
-## Retargeting (cold path, e.g. 4 calls per monodromy loop). Recomputes dp and
-## invalidates the p(t) cache so the next evaluate!/taylor! rebuilds p(t).
-
 function check_parameter_length(
         H::LinearParameterHomotopy, p::AbstractVector{<:Number}, which::String,
     )::Nothing
@@ -158,8 +130,6 @@ function target_parameters!(H::LinearParameterHomotopy, q::AbstractVector{<:Numb
     return retargeted!(H)
 end
 
-## p(t) interpolation cache
-
 @inline function update_p!(H::LinearParameterHomotopy, t::ComplexF64)::Nothing
     H.t_cache[] == t && return nothing
     # Use real arithmetic when t is real to avoid complex-multiply roundoff.
@@ -179,8 +149,7 @@ end
     return nothing
 end
 
-## Parameter TaylorVector packing: p₀ = p(t), p₁ = dp, higher orders zero
-## (p(t) is linear in t).
+# p(t) is linear in t, so its Taylor orders above 1 vanish.
 
 @inline function pack_param_taylor!(
         tp::TaylorVector{N, ComplexF64}, H::LinearParameterHomotopy, t::ComplexF64,
@@ -197,8 +166,6 @@ end
     return nothing
 end
 
-## evaluate!
-
 function evaluate!(
         u::FSVec{ComplexF64}, H::LinearParameterHomotopy,
         x::Union{FSVec{ComplexF64}, FSVec{ComplexDF64}}, t::ComplexF64,
@@ -208,8 +175,6 @@ function evaluate!(
     return nothing
 end
 
-## evaluate_and_jacobian!
-
 function evaluate_and_jacobian!(
         u::FSVec{ComplexF64}, U::FSMat{ComplexF64},
         H::LinearParameterHomotopy, x::FSVec{ComplexF64}, t::ComplexF64,
@@ -218,15 +183,6 @@ function evaluate_and_jacobian!(
     evaluate_and_jacobian!(u, U, H.system, x, H.p_t)
     return nothing
 end
-
-## taylor!
-#
-# Order 1 is the only method that depends on `Shortcut`:
-#   Shortcut = true : dH/dt = F(x; dp) — valid only for linear+homogeneous
-#       parameter dependence (CoefficientHomotopy).
-#   Shortcut = false: full parameter-Taylor convolution with [x, 0] and
-#       [p(t), dp], exact for arbitrary parameter dependence (ParameterHomotopy).
-# Orders 2 and 3 always use the Cauchy-product convolution and are shared.
 
 function taylor!(
         u::FSVec{ComplexF64}, ::Val{1}, H::LinearParameterHomotopy{true},

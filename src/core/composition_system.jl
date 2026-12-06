@@ -1,20 +1,13 @@
-## Composition `G ∘ F`: the system `x ↦ G(F(x; p); p)`, evaluated by wrapping
-## the two evaluators. Both stages see the same parameter vector, so a stage
-## that declares no parameters ignores it.
-
 struct ComposedSystem <: AbstractSystem
     g::SystemEvaluator
     f::SystemEvaluator
-    # undoes the inner stage's equation normalization, which changes `F` as a map
     f_scale::FSVec{Float64}
-    # Scratch buffers
     x0::FSVec{ComplexF64}
     p0::FSVec{ComplexF64}
     f_u::FSVec{ComplexF64}
     f_ū::FSVec{ComplexDF64}
     f_U::FSMat{ComplexF64}
     g_U::FSMat{ComplexF64}
-    # Taylor coefficients of `F` along the incoming series, orders 0 to 3
     tu::TaylorVector{4, ComplexF64}
 end
 
@@ -104,10 +97,6 @@ function evaluate_and_jacobian!(
     return nothing
 end
 
-## Taylor: the order-K coefficient of `G(F(x(t)))` is that of `G` on the series
-## of `F` truncated at order K, and a `SystemEvaluator` returns one order per
-## call, so a composed order costs K + 1 runs of the inner tape.
-
 @inline function store_taylor_order!(
         tu::TaylorVector{4, ComplexF64}, order::Int, v::FSVec{ComplexF64},
     )::Nothing
@@ -183,8 +172,6 @@ function taylor!(
     return nothing
 end
 
-## ── User-facing composition ─────────────────────────────────────────────────
-
 """
     CompositionSystem
 
@@ -207,21 +194,14 @@ are upper bounds and homogeneity is structural, and an equation that is not
 polynomial in its variables gives a degree of `-1`.
 """
 struct CompositionSystem
-    # innermost stage first; every worker folds fresh evaluators of the stages
+    # innermost stage first
     stages::Vector{System}
     variables::Vector{Expression}
     parameters::Vector{Expression}
-    # `-1` entries where the composed degree is not determined
     degrees::Vector{Int}
     is_homogeneous::Bool
 end
 
-"""
-    SystemLike
-
-A [`System`](@ref) or a [`CompositionSystem`](@ref): input that builds a fresh
-`SystemEvaluator` per worker.
-"""
 const SystemLike = Union{System, CompositionSystem}
 
 composition_stages(F::System)::Vector{System} = System[F]
@@ -238,10 +218,8 @@ function fold_composition(stages::Vector{System})::SystemEvaluator
     return evaluator
 end
 
-# `gⱼ ∘ F` has the degree of `gⱼ` in the weights `deg(fᵢ)`, and is homogeneous
-# when `gⱼ` is homogeneous in those weights and every `fᵢ` is. Uniform `deg(fᵢ)`
-# collapses that to `deg(gⱼ) · d` with `gⱼ` homogeneous, which the stage already
-# records; that branch is kept because it reads no equations.
+# `gⱼ ∘ F` has the degree of `gⱼ` in the weights `deg(fᵢ)`; the uniform-degree branch
+# reads no equations.
 function fold_composition_degrees(stages::Vector{System})::Tuple{Vector{Int}, Bool}
     degs = copy(degrees(stages[1]))
     homogeneous = is_homogeneous(stages[1])
@@ -258,7 +236,6 @@ function fold_composition_degrees(stages::Vector{System})::Tuple{Vector{Int}, Bo
     return degs, homogeneous
 end
 
-# `inner` holds one degree per variable of the stage, `-1` where it is unknown.
 function weighted_stage_degrees(
         stage::System, inner::Vector{Int}, inner_homogeneous::Bool,
     )::Tuple{Vector{Int}, Bool}
@@ -269,7 +246,6 @@ function weighted_stage_degrees(
     return degs, homogeneous & inner_homogeneous
 end
 
-# The degree shared by every entry, or `-1` when they differ or one is unknown.
 function uniform_degree(degs::Vector{Int})::Int
     isempty(degs) && return -1
     d = @inbounds degs[1]

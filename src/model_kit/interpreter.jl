@@ -1,5 +1,3 @@
-## Interpreter: tape-based execution engine for InstructionSequence
-
 operand_fields(op::OpType.T)::Vector{Any} = Any[Symbol(:arg_, k) for k in 1:arity(op)]
 
 exec_variant(op::OpType.T)::Expr = Expr(:., :ExecInstruction, QuoteNode(Symbol(op)))
@@ -32,13 +30,6 @@ function Base.show(io::IO, I::Interpreter{V}) where {V}
     return print(io, "Interpreter{", V, "} for ", length(I.sequence), " instructions")
 end
 
-## Construction
-
-"""
-    create_tape(::Type{V}, seq::InstructionSequence) where {V<:AbstractVector}
-
-Allocate a zero-initialized tape of the correct size and pre-load constants.
-"""
 function create_tape(::Type{V}, seq::InstructionSequence) where {V <: AbstractVector}
     T = eltype(V)
     tape = V(undef, seq.tape_space_needed)
@@ -54,12 +45,9 @@ end
 Interpreter(::Type{V}, seq::InstructionSequence) where {V <: AbstractVector} =
     Interpreter(V, seq, compile_exec_instructions(seq.instructions))
 
-# A fresh tape around instructions decoded once and shared between interpreters.
 Interpreter(
     ::Type{V}, seq::InstructionSequence, instructions::Vector{ExecInstructionT},
 ) where {V <: AbstractVector} = Interpreter{V}(seq, instructions, create_tape(V, seq))
-
-## Inner execution loop — variant-based dispatch
 
 function compile_exec_instruction_branches()::Vector{Tuple{Expr, Expr}}
     return [
@@ -91,8 +79,6 @@ function compile_exec_instructions(
     end
     return compiled
 end
-
-## Generated single-function execute loops
 
 function execute_operands(op::OpType.T)::Vector{Any}
     return Any[
@@ -142,8 +128,6 @@ let arms = generate_execute_arms(
     end
 end
 
-## execute! helpers
-
 Base.@propagate_inbounds function load_inputs!(
         I::Interpreter, x::AbstractVector,
     )::Nothing
@@ -181,8 +165,6 @@ Base.@propagate_inbounds function extract_U!(U::AbstractMatrix, I::Interpreter):
     end
     return nothing
 end
-
-## execute! — evaluate system
 
 Base.@propagate_inbounds function execute_eval!(u::AbstractVector, I::Interpreter)
     @inbounds execute_instructions!(I.tape, I.instructions)
@@ -240,23 +222,6 @@ Base.@propagate_inbounds function execute!(
     return execute_jac!(u, U, I)
 end
 
-## execute_taylor! — evaluate Taylor coefficients
-
-"""
-    execute_taylor!(u, ::Val{K}, I, tx, p) where K
-
-Execute the interpreter on Taylor series inputs to compute Taylor coefficients.
-
-- `u::AbstractVector` — output vector (length = output_dim), receives order-K coefficients
-- `Val{K}` — the Taylor order to extract
-- `I::Interpreter` — the interpreter (tape element type must be `TruncatedTaylorSeries{N,T}`)
-- `tx::TaylorVector` — Taylor coefficients of the variables
-- `p::AbstractVector` — parameter values (scalars, not Taylor series)
-
-The tape stores `TruncatedTaylorSeries` values throughout execution.
-Constants and parameters are promoted to order-0 Taylor series automatically
-via the tape's element type conversion.
-"""
 @noinline function execute_taylor!(
         u::AbstractVector,
         ::Val{K},
@@ -268,18 +233,14 @@ via the tape's element type conversion.
     params_range = I.sequence.parameters_range
     TapeEltype = eltype(I.tape)
 
-    # Load parameters as order-0 Taylor series
     @inbounds for (i, k) in enumerate(params_range)
         I.tape[k] = convert(TapeEltype, p[i])
     end
-    # Load variables as full Taylor series
     @inbounds for (i, k) in enumerate(vars_range)
         I.tape[k] = tx[i]
     end
     execute_taylor_instructions!(I.tape, I.instructions)
 
-    # Extract order-K coefficients into u (skip the zero-fill when every
-    # output index is assigned, mirroring extract_u!)
     I.sequence.all_u_assigned || fill!(u, zero(eltype(u)))
     @inbounds for (i, k) in I.sequence.u_assignments
         u[i] = I.tape[k][K]

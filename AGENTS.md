@@ -50,7 +50,7 @@ Do not over-abstract, move code without value, trade readability for line count,
 - **Uniform construction.** Types of one kind are built the same way and read the same way. Numbers that tune a call are keywords, not positions. A keyword is declared once.
 - **No parallel arguments.** A value that belongs to an object is a field of that object, not an entry in a second collection that must stay aligned.
 - Public defaults make the common path obvious.
-- Every exported or public name has a docstring that states its contract, attached directly to its definition.
+- Every exported or public name has a docstring that states its contract, attached directly to its definition. Internal names have none.
 - Progress display, `show` methods and warnings at the API boundary are user-facing features. Numerical kernels do not print or log.
 
 ## Coding rules
@@ -66,7 +66,7 @@ Do not over-abstract, move code without value, trade readability for line count,
 - Optimise measured end-to-end behaviour, not isolated compiler aesthetics. Runtime, allocations, first-use latency, compiled code size and numerical work all matter. Measure allocations and type stability; never guess.
 - Use explicit imports or qualified module access.
 - Do not add wrapper layers or macros merely to reduce line count.
-- Comments and docstrings describe current numerical or architectural reasons, never development history.
+- **Comments only where the code cannot say it.** A comment states a numerical or architectural reason that the code cannot show, never what the code does and never development history. Code that needs a comment to be followed is renamed or restructured instead.
 - Format with Runic.
 
 ## Tests and gates

@@ -1,16 +1,3 @@
-## Affine charts for projective (homogeneous) problems.
-#
-# A SINGLE projective chart only: the chart is one Vector{ComplexF64} and one
-# appended normalization row v'x - 1; there is no PVector/multiprojective
-# machinery.
-
-"""
-    AffineChartSystem(system::SystemEvaluator, chart::Vector{ComplexF64})
-
-Given a homogeneous system ``F(x): ℙ^{n-1} → ℂ^m`` this creates a new affine
-system operating on the affine chart defined by ``v`` and the augmented
-condition ``v'x = 1``.
-"""
 struct AffineChartSystem <: AbstractSystem
     system::SystemEvaluator
     chart::Vector{ComplexF64}
@@ -55,11 +42,6 @@ on_affine_chart(
     chart::Vector{ComplexF64} = randn(ComplexF64, size(H)[2]),
 ) = AffineChartHomotopy(H, chart)
 
-"""
-    on_chart!(x, H::AffineChartHomotopy)
-
-Rescale `x` in place so that the chart row is satisfied: `v'x = 1`.
-"""
 function on_chart!(x::AbstractVector{ComplexF64}, H::AffineChartHomotopy)::Nothing
     on_chart!(x, H.chart)
     return nothing
@@ -70,9 +52,8 @@ function on_chart!(x::AbstractVector{ComplexF64}, chart::Vector{ComplexF64})::No
     @inbounds for i in eachindex(chart)
         λ += chart[i] * x[i]
     end
-    # A point orthogonal to the chart normal (v'x = 0) cannot be placed on the
-    # chart; guard rather than silently scaling by inv(0) = Inf/NaN (the plain
-    # `inv` avoids `@fastmath` swallowing the non-finite result).
+    # Guard v'x = 0 rather than scale by inv(0); the plain `inv` keeps `@fastmath` from
+    # swallowing the non-finite result.
     iszero(λ) && throw(
         ArgumentError(
             "point cannot be placed on the affine chart: it is orthogonal to the chart normal (v'x = 0)",
@@ -92,8 +73,6 @@ end
     end
     return out - 1.0
 end
-
-## AffineChartSystem: AbstractSystem interface (consumed by SystemEvaluator)
 
 function evaluate!(
         u::FSVec{ComplexF64}, F::AffineChartSystem,
@@ -126,8 +105,7 @@ function evaluate_and_jacobian!(
         u::FSVec{ComplexF64}, U::FSMat{ComplexF64}, F::AffineChartSystem,
         x::FSVec{ComplexF64}, p::FSVec{ComplexF64},
     )::Nothing
-    # The interpreter writes only the first m rows (Cartesian indexing);
-    # the chart row is written afterwards.
+    # The interpreter writes only the first m rows; the chart row follows.
     evaluate_and_jacobian!(u, U, F.system, x, p)
     m = size(F.system)[1]
     u[m + 1] = evaluate_chart(F.chart, x)
@@ -168,8 +146,6 @@ function taylor!(
     return nothing
 end
 
-## AffineChartHomotopy: AbstractHomotopy interface
-
 function evaluate!(
         u::FSVec{ComplexF64}, H::AffineChartHomotopy,
         x::FSVec{ComplexF64}, t::ComplexF64,
@@ -192,8 +168,7 @@ function evaluate_and_jacobian!(
         u::FSVec{ComplexF64}, U::FSMat{ComplexF64},
         H::AffineChartHomotopy, x::FSVec{ComplexF64}, t::ComplexF64,
     )::Nothing
-    # The wrapped homotopy writes its rows with explicit 2D indexing; the chart
-    # row is written afterwards.
+    # The wrapped homotopy writes only its own rows; the chart row follows.
     evaluate_and_jacobian!(u, U, H.homotopy, x, t)
     m = size(H.homotopy)[1]
     u[m + 1] = evaluate_chart(H.chart, x)
@@ -224,9 +199,8 @@ function taylor!(
     return nothing
 end
 
-# Retargeting passthroughs for subspace-homotopy wrapping. Without these,
-# start_parameters!/target_parameters! would fall through to the AbstractHomotopy
-# no-op default and silently leave the inner homotopy on stale subspaces.
+# Without these passthroughs retargeting falls through to the `AbstractHomotopy` no-op
+# and leaves the inner homotopy on stale subspaces.
 set_subspaces!(
     H::AffineChartHomotopy{<:SubspaceHomotopy},
     start::LinearSubspace, target::LinearSubspace,
@@ -238,8 +212,6 @@ target_parameters!(
     H::AffineChartHomotopy{<:SubspaceHomotopy}, q::LinearSubspace,
 )::Nothing = target_parameters!(H.homotopy, q)
 
-# Retargeting passthroughs for parameter-homotopy wrapping (projective systems
-# with parameters).
 set_parameters!(
     H::AffineChartHomotopy{ParameterHomotopy},
     p::AbstractVector{<:Number}, q::AbstractVector{<:Number},

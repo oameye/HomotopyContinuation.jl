@@ -1,6 +1,3 @@
-# MatrixWorkspace — efficient repeated solution of square or overdetermined
-# linear systems Ax = b, with custom LU/QR factorizations.
-
 const LA = LinearAlgebra
 
 const QRFact = LA.QR{ComplexF64, Matrix{ComplexF64}, Vector{ComplexF64}}
@@ -8,9 +5,8 @@ const QRFactorizeFW = FunctionWrapper{Nothing, Tuple{QRFact}}
 const QRSolveFW =
     FunctionWrapper{Nothing, Tuple{FSVec{ComplexF64}, QRFact, FSVec{ComplexF64}}}
 
-# A square workspace never reaches the QR branch. Both entry points are erased
-# behind a shape-chosen `FunctionWrapper`, and the tall pair is built through a
-# dynamic call so a square-only session never compiles `qr!`.
+# The tall pair is built through a dynamic call so a square-only session never
+# compiles `qr!`.
 unreachable_qr_factorize(::QRFact)::Nothing = nothing
 unreachable_qr_solve(
     ::FSVec{ComplexF64}, ::QRFact, ::FSVec{ComplexF64},
@@ -38,13 +34,13 @@ mutable struct MatrixWorkspace <: AbstractMatrix{ComplexF64}
     qr::QRFact
     const qr_factorize::QRFactorizeFW
     const qr_solve::QRSolveFW
-    const qr_x::FSVec{ComplexF64}        # QR solution buffer
+    const qr_x::FSVec{ComplexF64}
     const row_scaling::FSVec{Float64}
     scaled::Bool
-    const x̄::FSVec{ComplexDF64}          # extended precision workspace
-    const r::FSVec{ComplexF64}            # residual
-    const r̄::FSVec{ComplexDF64}          # extended precision residual
-    const δx::FSVec{ComplexF64}           # correction
+    const x̄::FSVec{ComplexDF64}
+    const r::FSVec{ComplexF64}
+    const r̄::FSVec{ComplexDF64}
+    const δx::FSVec{ComplexF64}
     const inf_norm_est_work::FSVec{ComplexF64}
     const inf_norm_est_rwork::FSVec{Float64}
 end
@@ -61,12 +57,10 @@ function make_matrix_workspace(
 
     row_scaling = FSVec{Float64}(ones(m))
 
-    # LU: use copy of A for factors, ipiv as Vector{Int64}
     ipiv = zeros(Int64, m)
     lu = LA.LU{ComplexF64, FSMat{ComplexF64}, Vector{Int64}}(copy(A), ipiv, 0)
 
-    # A plain Matrix, since `qr!` on an FSMat returns a QRCompactWY. The factors
-    # copy `A` so `factorize!` is defined before the first `updated!`.
+    # A plain Matrix, since `qr!` on an FSMat returns a QRCompactWY.
     qr_factors = m == n ? Matrix{ComplexF64}(undef, 0, 0) :
         copyto!(Matrix{ComplexF64}(undef, m, n), A)
     qr = LA.QR(qr_factors, Vector{ComplexF64}(undef, size(qr_factors, 2)))
@@ -86,9 +80,6 @@ function make_matrix_workspace(
     )
 end
 
-# ---------------------------------------------------------------------------
-# AbstractMatrix interface
-# ---------------------------------------------------------------------------
 Base.size(MW::MatrixWorkspace) = size(MW.A)
 
 Base.@propagate_inbounds Base.getindex(MW::MatrixWorkspace, i::Integer) =
@@ -99,11 +90,7 @@ Base.@propagate_inbounds Base.setindex!(MW::MatrixWorkspace, x, i::Integer) =
     setindex!(MW.A, x, i)
 Base.@propagate_inbounds Base.setindex!(MW::MatrixWorkspace, x, i::Integer, j::Integer) =
     setindex!(MW.A, x, i, j)
-# Note: copyto! not overloaded for MatrixWorkspace to avoid SparseArrays ambiguities.
-
-# ---------------------------------------------------------------------------
-# updated! / factorize!
-# ---------------------------------------------------------------------------
+# `copyto!` is not overloaded for MatrixWorkspace to avoid SparseArrays ambiguities.
 
 """
     updated!(WS::MatrixWorkspace) -> WS
@@ -143,20 +130,11 @@ function factorize!(WS::MatrixWorkspace)
     return WS
 end
 
-# ---------------------------------------------------------------------------
-# Custom LU factorization
-# ---------------------------------------------------------------------------
-# Adapted from LA.generic_lufact! with three changes:
-# 1) abs2 instead of abs for pivot selection (avoids sqrt)
-# 2) @fastmath naive division (no robust complex division needed)
-# 3) Stores ipiv for row permutation
-
 function lu!(A::AbstractMatrix{ComplexF64}, ipiv::Vector{Int64})
     m, n = size(A)
     minmn = min(m, n)
     @inbounds begin
         for k in 1:minmn
-            # find pivot: index of max abs2 in column k, rows k:m
             kp = k
             amax = abs2(A[k, k])
             for i in (k + 1):m
@@ -166,7 +144,6 @@ function lu!(A::AbstractMatrix{ComplexF64}, ipiv::Vector{Int64})
             ipiv[k] = kp
 
             if !iszero(amax)
-                # interchange rows k and kp
                 if k != kp
                     for i in 1:n
                         tmp = A[k, i]
@@ -174,13 +151,11 @@ function lu!(A::AbstractMatrix{ComplexF64}, ipiv::Vector{Int64})
                         A[kp, i] = tmp
                     end
                 end
-                # scale first column
                 Akk = A[k, k]
                 for i in (k + 1):m
                     @fastmath A[i, k] = A[i, k] / Akk
                 end
             end
-            # update the rest
             for j in (k + 1):n
                 A_kj = A[k, j]
                 for i in (k + 1):m
@@ -192,15 +167,8 @@ function lu!(A::AbstractMatrix{ComplexF64}, ipiv::Vector{Int64})
     return A
 end
 
-# ---------------------------------------------------------------------------
-# Custom QR factorization
-# ---------------------------------------------------------------------------
-# Adapted from the LinearAlgebra implementation. The reflector divides by ξ1
-# with `@fastmath` (~50% speedup), which forms |ξ1|² and is therefore only
-# valid while that square is a normal float. After the update
-# |ξ1| ∈ [‖x‖, 2‖x‖], so this holds for 1e-150 < ‖x‖ < 1e150. Other columns
-# multiply by a reciprocal of ξ1 built from ξ1 / ‖x‖, whose modulus lies in
-# [1, 2], as LAPACK's zlarfg scales by one reciprocal.
+# `@fastmath` division by ξ1 forms |ξ1|², valid for 1e-150 < ‖x‖ < 1e150 since
+# |ξ1| ∈ [‖x‖, 2‖x‖]; other columns scale by one reciprocal of ξ1 / ‖x‖, as zlarfg.
 
 @inline function reflector!(x::AbstractVector{ComplexF64})
     n = length(x)
@@ -234,7 +202,6 @@ end
     m, n = size(A)
     @inbounds begin
         for j in 1:n
-            # dot
             vAj = A[1, j]
             for i in 2:m
                 vAj += x[i]' * A[i, j]
@@ -242,7 +209,6 @@ end
 
             vAj = conj(τ) * vAj
 
-            # ger
             A[1, j] -= vAj
             for i in 2:m
                 A[i, j] -= x[i] * vAj
@@ -264,10 +230,6 @@ function qr!(qr::LA.QR{ComplexF64})
     end
     return qr
 end
-
-# ---------------------------------------------------------------------------
-# ldiv! helpers
-# ---------------------------------------------------------------------------
 
 @inline function forward_ipiv!(LU::LA.LU, b::AbstractVector)
     return apply_ipiv!(b, 1:length(LU.ipiv), LU.ipiv)
@@ -324,10 +286,6 @@ function lu_ldiv!(
     return x
 end
 
-# ---------------------------------------------------------------------------
-# QR ldiv!
-# ---------------------------------------------------------------------------
-
 function lmul_Q_adj!(A::LA.QR{ComplexF64}, b::AbstractVector{ComplexF64})
     mA, nA = size(A.factors)
     mB = length(b)
@@ -360,10 +318,6 @@ function qr_ldiv!(
     return x
 end
 
-# ---------------------------------------------------------------------------
-# Main ldiv! dispatch
-# ---------------------------------------------------------------------------
-
 function LA.ldiv!(
         x::AbstractVector{ComplexF64}, WS::MatrixWorkspace, b::AbstractVector{ComplexF64},
     )
@@ -391,10 +345,6 @@ function LA.ldiv!(
     end
     return x
 end
-
-# ---------------------------------------------------------------------------
-# Adjoint LU solve helpers (needed for condition number estimation)
-# ---------------------------------------------------------------------------
 
 @inline function ldiv_adj_unit_lower!(
         A::AbstractMatrix{ComplexF64}, b::AbstractVector{ComplexF64},
@@ -435,10 +385,6 @@ function lu_ldiv_adj!(
     inverse_ipiv!(LU, x)
     return x
 end
-
-# ---------------------------------------------------------------------------
-# Skeel Row Scaling
-# ---------------------------------------------------------------------------
 
 """
     skeel_row_scaling!(d, A, c, scaling_threshold = -30.0)
@@ -500,12 +446,7 @@ function apply_row_scaling!(W::MatrixWorkspace)
     return W
 end
 
-# ---------------------------------------------------------------------------
-# Residual Computation
-# ---------------------------------------------------------------------------
-
-# `r = Ax - b` in the precision of `r`: each entry of `A` and `b` is converted
-# before it is used, so a double-double `r` and `x` give a double-double residual.
+# `A` and `b` are converted entrywise, so the residual has the precision of `r`.
 function residual!(
         r::AbstractVector{R},
         A::AbstractMatrix{S},
@@ -536,12 +477,6 @@ end
     return nothing
 end
 
-# ---------------------------------------------------------------------------
-# Iterative Refinement
-# ---------------------------------------------------------------------------
-
-# One refinement step `x -= A \ (Ax - b)`, with the residual in double-double
-# precision if `extended`. Returns the relative correction measured by `norm`.
 function refinement_step!(
         x::AbstractVector{ComplexF64},
         M::MatrixWorkspace,
@@ -580,10 +515,6 @@ end
     end
     return norm_x > 0 ? norm_δx / norm_x : norm_δx
 end
-
-# ---------------------------------------------------------------------------
-# Multi-round Mixed-Precision Iterative Refinement
-# ---------------------------------------------------------------------------
 
 function iterative_refinement!(
         x::AbstractVector{ComplexF64},
@@ -637,10 +568,6 @@ function iterative_refinement!(
     return iterative_refinement!(x, M, b, InfNorm(), tol, max_iters)
 end
 
-# ---------------------------------------------------------------------------
-# Condition Number Estimation (Higham 1988)
-# ---------------------------------------------------------------------------
-
 @inline function norm_inf_real(x::AbstractVector{Float64})::Float64
     isempty(x) && return 0.0
     @inbounds m = abs(x[1])
@@ -651,12 +578,6 @@ end
     return m
 end
 
-"""
-    inverse_inf_norm_est(WS::MatrixWorkspace)
-
-Estimate the infinity norm of `A⁻¹` using Higham's 1-norm condition estimator (1988).
-When `WS.scaled`, incorporates the row scaling.
-"""
 function inverse_inf_norm_est(WS::MatrixWorkspace)::Float64
     m, n = size(WS)
     m == n || return Inf
@@ -675,10 +596,7 @@ end
 @inline unscaled(v, ::Int) = v
 @inline unit_weight(::Int) = 1.0
 
-# Higham (1988) estimate, a lower bound, of the infinity norm of a scaled inverse
-# of the LU factorization `lu`. `adj_scale(v, i)` scales entry `i` after each
-# solve with `lu'`, `fwd_scale(v, i)` before each solve with `lu`, and
-# `col_unscale(v, i)` divides by the column scaling. The loop stops after one pass.
+# Higham (1988) lower-bound estimate of the infinity norm of a scaled inverse of `lu`.
 function higham_inverse_inf_norm_est(
         lu::LA.LU{ComplexF64, FSMat{ComplexF64}, Vector{Int64}},
         work::FSVec{ComplexF64},
@@ -779,8 +697,6 @@ function higham_inverse_inf_norm_est(
     return nanmin(γ, Inf)
 end
 
-# The estimate for `(A D_c)⁻¹`, `D_c = diag(col_scaling)`. `factors_scaled` marks a
-# factorization of `diag(lu_row_scaling) A` instead of `A`.
 function scaled_inverse_inf_norm_est(
         lu::LA.LU{ComplexF64, FSMat{ComplexF64}, Vector{Int64}},
         col_scaling::FSVec{Float64},
@@ -795,8 +711,7 @@ function scaled_inverse_inf_norm_est(
     )
 end
 
-# Maximum absolute row sum of `A` with column `j` weighted by `col_weight(j)`. A
-# NaN entry gives a NaN norm, since the IEEE `max` propagates it where
+# A NaN entry gives a NaN norm, since the IEEE `max` propagates it where
 # `@fastmath max` may drop it.
 function inf_norm_matrix(A::AbstractMatrix{ComplexF64}, col_weight::F)::Float64 where {F}
     m, n = size(A)
@@ -827,16 +742,6 @@ function LA.cond(WS::MatrixWorkspace)
     return inf_norm_matrix(WS.A, unit_weight) * inverse_inf_norm_est(WS)
 end
 
-# ---------------------------------------------------------------------------
-# Jacobian wrapper
-# ---------------------------------------------------------------------------
-
-"""
-    Jacobian
-
-Wraps a `MatrixWorkspace` with factorization and solve counters.
-Used by the Newton corrector and tracker to track solver statistics.
-"""
 struct Jacobian
     workspace::MatrixWorkspace
     factorizations::Base.RefValue{Int}
@@ -845,21 +750,11 @@ end
 
 Jacobian(workspace::MatrixWorkspace) = Jacobian(workspace, Ref(0), Ref(0))
 
-"""
-    updated!(J::Jacobian)
-
-Forward the `updated!` call to the underlying `MatrixWorkspace`.
-"""
 function updated!(J::Jacobian)
     updated!(J.workspace)
     return J
 end
 
-"""
-    init!(J::Jacobian)
-
-Reset the factorization and solve counters to zero.
-"""
 function init!(J::Jacobian)
     J.factorizations[] = 0
     J.ldivs[] = 0
@@ -868,11 +763,6 @@ end
 
 Base.size(J::Jacobian) = size(J.workspace)
 
-"""
-    LA.ldiv!(x, J, b)
-
-Solve `J x = b` using the underlying `MatrixWorkspace` and increment counters.
-"""
 function LA.ldiv!(
         x::AbstractVector{ComplexF64}, J::Jacobian, b::AbstractVector{ComplexF64},
     )
@@ -882,13 +772,6 @@ function LA.ldiv!(
     return x
 end
 
-"""
-    LA.ldiv!(x, J, b, w)
-
-Solve `J x = b` with automatic Skeel row scaling based on the weights of
-`w::WeightedNorm`. For square systems, applies `skeel_row_scaling!` and
-`apply_row_scaling!` before solving.
-"""
 function LA.ldiv!(
         x::AbstractVector{ComplexF64},
         J::Jacobian,
@@ -903,9 +786,4 @@ function LA.ldiv!(
     return LA.ldiv!(x, J, b)
 end
 
-"""
-    LA.cond(J::Jacobian)
-
-Delegate condition number estimation to the underlying `MatrixWorkspace`.
-"""
 LA.cond(J::Jacobian) = LA.cond(J.workspace)

@@ -1,5 +1,3 @@
-## Instruction and InstructionSequence
-
 struct Instruction
     input::NTuple{4, Int32}
     op::OpType.T
@@ -63,8 +61,6 @@ function Base.show(io::IO, ::MIME"text/plain", seq::InstructionSequence)
     return
 end
 
-## Internal helpers
-
 @inline function register_vertex!(
         vertices::Set{Int32},
         vertex_list::Vector{Int32},
@@ -106,7 +102,6 @@ function take_register!(
     return r
 end
 
-"""Remap a single instruction's inputs/outputs through a Dict, preserving immediate-value inputs."""
 function remap_instruction(
         instr::Instruction, remap::Dict{Int32, Int32}, output_fallback::Bool,
     )::Instruction
@@ -121,14 +116,7 @@ function remap_instruction(
     return make_instruction(new_input, op, new_output)
 end
 
-"""
-    optimize_instruction_order(instructions)
-
-Reorder instructions using a DAG-based topological sort for better data locality.
-Builds a dependency graph (output → inputs direction), then does a DFS-based
-reverse postorder starting from "root" instructions (those whose output is not
-consumed by other instructions, i.e., assignment targets).
-"""
+# Reverse postorder from the roots places each value next to its consumers, for data locality.
 function optimize_instruction_order(
         instructions::Vector{Instruction},
     )::Vector{Instruction}
@@ -214,17 +202,6 @@ function optimize_instruction_order(
     return ordered
 end
 
-"""
-    reduce_space(instructions, input_block_size, scratch_assignments, direct_assignments)
-
-Apply register allocation to compact the tape indices used by instructions,
-then remap all instruction inputs/outputs to the compacted indices.
-
-- `scratch_assignments`: `UnitRange{Int}` of tape slots that are scratch-based
-  assignment targets (need dedicated post-scratch slots).
-- `direct_assignments`: `Vector{Tuple{Int, Int32}}` of `(output_index, tape_slot)`
-  for assignments pointing directly to input-block slots (no register needed).
-"""
 function reduce_space(
         instructions::Vector{Instruction},
         input_block_size::Int,
@@ -243,15 +220,8 @@ function reduce_space(
     return remapped, space_needed, updated_scratch_assignments, direct_assignments
 end
 
-"""
-    index_compactification_mapping(instructions, input_block_size, assignments)
-
-Linear-scan register allocation. Tracks the lifetime (last use) of each
-intermediate register and reuses registers once their lifetime ends.
-Assignment-target registers get dedicated slots at the end and are never reused.
-
-Returns `(index_map, tape_space_needed, updated_assignments_range)`.
-"""
+# Linear-scan allocation; assignment targets get dedicated slots past the scratch
+# registers and are never reused.
 function index_compactification_mapping(
         instructions::Vector{Instruction},
         input_block_size::Int,
@@ -259,16 +229,15 @@ function index_compactification_mapping(
     )
     used_indices = Set{Int32}()
     unused_indices = Vector{Int32}()
-    next_reg = Ref(Int32(input_block_size))  # next fresh register to allocate
-    max_reg = Ref(Int32(input_block_size))   # high-water mark for scratch registers
+    next_reg = Ref(Int32(input_block_size))
+    max_reg = Ref(Int32(input_block_size))
 
     index_map = Dict{Int32, Int32}()
     for idx in Int32(1):Int32(input_block_size)
         index_map[idx] = idx
     end
 
-    # Compute the last instruction index that reads each output register.
-    output_lifetime_end = Dict{Int32, Int32}()
+    last_read_at = Dict{Int32, Int32}()
     for instr_idx in length(instructions):-1:1
         instr = instructions[instr_idx]
         op = instruction_op(instr)
@@ -276,8 +245,8 @@ function index_compactification_mapping(
         for i in 1:arity(op)
             should_use_index_not_reference(op, i) && continue
             idx = input[i]
-            if !haskey(output_lifetime_end, idx)
-                output_lifetime_end[idx] = Int32(instr_idx)
+            if !haskey(last_read_at, idx)
+                last_read_at[idx] = Int32(instr_idx)
             end
         end
     end
@@ -286,19 +255,17 @@ function index_compactification_mapping(
         op = instruction_op(instr)
         output = instruction_output(instr)
         input = instruction_input(instr)
-        # Allocate output register (skip if this is an assignment-target slot)
         if output ∉ assignments
             index_map[output] = take_register!(
                 used_indices, unused_indices, next_reg, max_reg,
             )
         end
 
-        # Free registers whose lifetime has ended
         for i in 1:arity(op)
             should_use_index_not_reference(op, i) && continue
             input_idx = input[i]
             if input_idx > input_block_size &&
-                    instr_idx == Int(get(output_lifetime_end, input_idx, Int32(0)))
+                    instr_idx == Int(get(last_read_at, input_idx, Int32(0)))
                 mapped_idx = get(index_map, input_idx, input_idx)
                 if mapped_idx ∈ used_indices
                     pop!(used_indices, mapped_idx)
@@ -308,7 +275,6 @@ function index_compactification_mapping(
         end
     end
 
-    # Assignment slots come after all scratch registers (using high-water mark)
     num_scratch = Int(max_reg[]) - input_block_size
     assignment_start = input_block_size + num_scratch + 1
     updated_assignments =

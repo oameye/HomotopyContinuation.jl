@@ -1,7 +1,3 @@
-# ---------------------------------------------------------------------------
-# Endgame linear algebra helpers
-# ---------------------------------------------------------------------------
-
 @inline function max_relative_residual(
         r::FSVec{ComplexF64},
         A::FSMat{ComplexF64},
@@ -44,7 +40,6 @@ function scaled_cond(ws::MatrixWorkspace, col_scaling::FSVec{Float64})::Float64
     end
 end
 
-# Raw tolerance: used by is_finite in valuation.jl
 @inline function at_infinity_tol(
         val_x::Float64,
         val_tẋ::Float64,
@@ -62,9 +57,8 @@ end
     return isfinite(ε∞) ? ε∞ : Inf
 end
 
-# Gated version for check_at_infinity!: only returns finite ε∞ when the valuation
-# actually indicates divergence (val_x < 0 → ∞) or convergence to zero (val_x > 0 → 0).
-# Without this gate, regular coordinates with small ε∞ get spuriously marked.
+# Finite only when the valuation indicates divergence (val_x < 0) or convergence to
+# zero (val_x > 0); otherwise regular coordinates with small ε∞ get marked.
 @inline function at_infinity_tol_gated(
         val_x::Float64,
         val_tẋ::Float64,
@@ -86,12 +80,8 @@ end
     end
 end
 
-# A path that exhausts its step budget still holds a valuation. If a coordinate
-# is a standing at-infinity candidate there, its divergence is what stopped the
-# path, and the only thing missing is the coordinate growth the step budget ran
-# out before reaching. How far a path gets before the budget runs out varies with
-# the seed, so without this the same divergent path is reported at-infinity on
-# one seed and out-of-steps on another.
+# A standing at-infinity candidate is what stopped a path out of steps; without this the
+# same divergent path is at-infinity on one seed and out-of-steps on another.
 function check_at_infinity_at_giveup!(eg::EndgameTracker)::Bool
     (eg.options.at_infinity_check && eg.val.samples >= 2) || return false
     return check_at_infinity!(eg, true)
