@@ -58,7 +58,6 @@ export nresults, results, multiplicity, Singularity
 export is_success, is_singular, is_nonsingular, is_at_infinity, is_real, is_excess_solution
 export return_code, PathResultCode
 export is_failed
-export AbstractResult
 export TotalDegree, Polyhedral, Result, PathResult, mixed_volume
 export Continuation, Sweep, Monodromy, Witness, Membership
 export Regeneration, Intersection, Decomposition, EquationSorting
@@ -71,7 +70,6 @@ export winding_number, condition_jacobian, last_path_point
 export path_number, start_solution, valuation
 export TrackerOptions, EndgameOptions, Tracker, EndgameTracker, track, track!
 export iterator, path_info, PathInfo, PathStep, path_table
-export AbstractHomotopy
 export ParameterHomotopy, Homotopy, expressions, equation_scales
 export nvariables, nparameters, variables, parameters, variable_groups
 export set_solution!, get_solution!
@@ -116,7 +114,7 @@ export write_solutions, read_solutions, write_parameters, read_parameters
 @public monodromy_certified_solutions, monodromy_certify_candidate
 @public monodromy_file_certified!, monodromy_certified_endpoint
 @public TrackerCode, EndgameCode, start_parameters!, target_parameters!
-@public AbstractSolutionResult
+@public AbstractSolutionResult, AbstractResult, AbstractHomotopy
 
 const MP = MultivariatePolynomials
 @static if VERSION < v"1.11"
