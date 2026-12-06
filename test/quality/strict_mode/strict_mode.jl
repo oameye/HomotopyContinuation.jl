@@ -71,11 +71,12 @@ end
 # Outside the log call: an exception raised while a log record is built is caught
 # by the logger and would not fail the gate.
 const STATIC_CORE_PROOFS = mapreduce(vcat, PACKAGE) do mod
+    exempt = haskey(NOT_KERNELS, mod) ? collect(keys(NOT_KERNELS[mod])) : Symbol[]
     StrictModeTest.test_compiled(
         mod;
         guarantees = (:noalloc, :noboxing, :trim_compatible),
         only = in_static_core,
-        exempt = collect(keys(NOT_KERNELS)),
+        exempt,
     )
 end
 @info "STATIC_CORE proved $(length(STATIC_CORE_PROOFS)) signature(s)"
