@@ -1,5 +1,3 @@
-## Monodromy solver.
-
 @enumx MonodromyCode::Int8 begin
     IN_PROGRESS
     SUCCESS
@@ -66,7 +64,6 @@ abstract type AbstractCertifiedCandidate end
 
 struct NoCandidate <: AbstractCertifiedCandidate end
 
-# The store of a run under `DuplicateCheck.HEURISTIC`, which files nothing.
 struct NoCertifiedSolutions <: DuplicateCheckStore end
 
 """
@@ -127,8 +124,7 @@ function monodromy_certified_endpoint(
     return certification_required()
 end
 
-# Drop every stored solution, keeping the caches. Declared with the hooks above for
-# the same reason: the certified route has to infer in core alone.
+# Declared with the certification hooks so the certified route infers in core alone.
 Base.empty!(::AbstractCertifiedSolutions) = certification_required()
 
 always_false(args...) = false
@@ -184,12 +180,6 @@ function weighted_normal(
     return convert(LinearSubspace{ComplexF64}, LinearSubspace(A, a))
 end
 
-#####################
-# Monodromy Options #
-#####################
-
-# The loop, stopping and deduplication options of a `Monodromy`, validated and
-# normalized by its constructor.
 struct MonodromyOptions{D, GA <: GroupActions, CB, PS}
     check_start_solutions::Bool
     group_actions::GA
@@ -198,7 +188,6 @@ struct MonodromyOptions{D, GA <: GroupActions, CB, PS}
     loop_finished_callback::CB
     parameter_sampler::PS
     equivalence_classes::Bool
-    # stopping heuristics
     trace_test::Bool
     trace_test_tol::Float64
     # `typemax(Int)` is the no-target sentinel: it never equals a real solution
@@ -209,11 +198,9 @@ struct MonodromyOptions{D, GA <: GroupActions, CB, PS}
     max_loops_no_progress::Int
     reuse_loops::ReuseLoops.T
     permutations::Bool
-    # deduplication policy
     duplicate_check::DuplicateCheck.T
     certification_max_precision::Int
     certification_refine_solution::Bool
-    # unique points options
     distance::D
     triangle_inequality::Bool
     unique_points_atol::Float64
@@ -316,7 +303,7 @@ Deduplication:
   certifies as distinct from every solution found so far, and discards an endpoint
   that certifies as neither; the accepted solutions are the certified interval
   midpoints, so [`solutions`](@ref) returns certified approximations, and
-  [`ncertified_distinct`](@ref) and [`ndiscarded_uncertified`](@ref) report the
+  `ncertified_distinct` and [`ndiscarded_uncertified`](@ref) report the
   counts. Needs `using HomotopyContinuationCertification`.
 * `certification_max_precision = 256`: largest precision, in bits, used when
   certifying under `DuplicateCheck.CERTIFIED`. At least `53`.
@@ -391,7 +378,6 @@ function Monodromy(;
         unique_points_rtol, "non-negative or NaN",
     )
     actions = GroupActions(group_actions)
-    # Equivalence classes only make sense with group actions.
     options = MonodromyOptions(
         check_start_solutions,
         actions,

@@ -1,5 +1,3 @@
-## Bertini-format text serialization of solution lists and parameter vectors.
-
 """
     write_solutions(filename, solutions)
 

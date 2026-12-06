@@ -1,12 +1,8 @@
-#######################
-# Loop data structure #
-#######################
-
 struct MonodromyLoop{P <: Union{LinearSubspace{ComplexF64}, Vector{ComplexF64}}}
     # p -> p₁ -> p₂ -> p (vector case, 3 segments)
     # p -> p₀₁ -> p₁ -> p₂ -> p (subspace case, 4 segments)
     p::P
-    p₀₁::P # halfway
+    p₀₁::P
     p₁::P
     p₂::P
 end
@@ -62,7 +58,6 @@ function trace_step(L::LinearSubspace, results::Vector{PathResult})::Float64
     return isodd(n) ? norms[(n + 1) ÷ 2] : 0.5 * (norms[n ÷ 2] + norms[n ÷ 2 + 1])
 end
 
-# One unit of work, self-contained: track solution `id` around loop `loop_id`.
 # Everything a consumer needs beyond its own `MonodromyWorkerState`; `id` and
 # `loop_id` are echoed back in the result.
 struct MonodromyJob{P}
@@ -92,10 +87,6 @@ struct MonodromyJobResult
     result::PathResult
     trace::Matrix{ComplexF64}
 end
-
-##########################
-## Monodromy Statistics ##
-##########################
 
 Base.@kwdef mutable struct MonodromyStatistics
     tracked_loops::Threads.Atomic{Int} = Threads.Atomic{Int}(0)
@@ -134,9 +125,7 @@ function loop_finished!(stats::MonodromyStatistics, nsolutions::Int)
     push!(stats.solutions, nsolutions)
     return stats
 end
-# Record that solution `start_id` mapped to solution `end_id` under loop
-# `loop_id` (0 marks a failed track). The per-loop permutation vector grows on
-# demand.
+# `end_id == 0` marks a failed track.
 function add_permutation!(
         stats::MonodromyStatistics, loop_id::Int, start_id::Int, end_id::Int,
     )
@@ -155,7 +144,6 @@ function solutions_last_loop(stats::MonodromyStatistics)
     return length(stats.solutions) > 1 ? stats.solutions[end] - stats.solutions[end - 1] : 0
 end
 
-# Number of consecutive finished loop generations without solution growth.
 function loops_no_change(stats::MonodromyStatistics, nsolutions::Int)
     k = 0
     for i in length(stats.solutions):-1:1

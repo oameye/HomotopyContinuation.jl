@@ -1,7 +1,3 @@
-## Membership: whether a point lies on the variety a witness set describes, by
-## moving the witness points to a subspace through it, and the junk removal that
-## drops witness points lying on a higher-dimensional witness set.
-
 """
     MembershipCode
 
@@ -30,7 +26,7 @@ moving the witness points to a subspace through the query point.
   `max(atol, rtol * norm(x, Inf))`. For a projective witness set `x` and `y` are
   representatives on one fixed affine chart, so the test does not depend on the
   scaling of the query. Non-negative.
-* `options...`: the [`CommonOptions`](@ref) keywords. The default
+* `options...`: the `CommonOptions` keywords. The default
   `endgame_options` differ from `EndgameOptions()`: `max_endgame_steps = 100`,
   `max_endgame_extended_steps = 100` and `singular_cond = 1e12`, so a witness move
   that degenerates (the query point is not on the component) fails fast instead
@@ -66,8 +62,6 @@ function check_point_tolerances(atol::Real, rtol::Real)::Nothing
     return nothing
 end
 
-# ── Membership ───────────────────────────────────────────────────────────────
-
 """
     membership(p, W::WitnessSet, alg = Membership(), exec = Threaded())
     membership(P::AbstractVector{<:AbstractVector}, W::WitnessSet, alg = Membership(),
@@ -89,9 +83,7 @@ function membership(
     return first(membership([Vector{ComplexF64}(p)], W, alg, exec))
 end
 
-# Per-task membership state: a cloned evaluator for the cheap residual reject
-# and the subspace worker that moves the witness points. The worker tracks in
-# intrinsic coordinates unconditionally: the extrinsic system `[F; A x − b]` is
+# The worker tracks in intrinsic coordinates unconditionally: the extrinsic system `[F; A x − b]` is
 # singular at the start points when `dim(W.L) <= codim(W.L)` (the junk-removal
 # regime), so its tracks die at the start and report false negatives, while the
 # intrinsic form `x = A(t) v + a(t)` is well conditioned in every regime. For a
@@ -102,9 +94,6 @@ struct MembershipState
     mover::SubspaceWorkerState
     y0::FSVec{ComplexF64}
     y::FSVec{ComplexF64}
-    # per-query scratch: the query point, its FSVec view for the evaluator,
-    # the scale-gauge point, an empty parameter vector, and (projective only)
-    # a witness-point chart-representative buffer
     xc::Vector{ComplexF64}
     xc_fs::FSVec{ComplexF64}
     gauge::FSVec{ComplexF64}
@@ -130,9 +119,7 @@ function MembershipState(
     )
 end
 
-# One membership query: cheap residual reject, then build a subspace L_x through
-# x with the same dimension as W.L, move the witness points there, and check
-# whether x is among the endpoints. In the projective case L_x is linear through
+# In the projective case L_x is linear through
 # the ray of x, and all comparisons happen on the chart.
 # `R` carries this query's pre-drawn rows (drawn in the driver off the seeded
 # rng, so serial and threaded runs are bit-identical). Affinely they are the rows
@@ -155,7 +142,7 @@ function membership_query!(
     # every rescaling of x runs the same query below up to rounding.
     W.geometry == Geometry.PROJECTIVE && on_chart!(st.xc, chart)
 
-    # First check: is x approximately on V(F)? (`x0` gauges the scale of F.)
+    # `x0` gauges the scale of F.
     scale = LA.norm(st.xc, Inf)
     @. st.gauge = scale * x0
     evaluate!(st.y0, st.evaluator, st.gauge, st.p_empty)
@@ -173,7 +160,6 @@ function membership_query!(
     rad = max(atol, LA.norm(st.xc, Inf) * rtol)
     failed = false
     for (k, q0) in enumerate(W.R)
-        # Projective witness points are rescaled onto the chart first.
         q = if W.geometry == Geometry.PROJECTIVE
             copyto!(st.q_chart, q0)
             on_chart!(st.q_chart, chart)
@@ -220,7 +206,6 @@ function membership(
     return run_membership(work, exec, algorithm_show_progress(alg))
 end
 
-# Query `i` tests `points[i]` with the pre-drawn matrix `Rs[i]`.
 struct MembershipWork{S <: System, V} <: PathWork{MembershipCode.T}
     W::WitnessSet{S}
     points::Vector{V}
@@ -243,8 +228,7 @@ MembershipWork(
     x0, Rs, tracker_options, endgame_options, atol, rtol,
 )
 
-# Run every query of `work` on `exec`. Each caller draws the randomness of its
-# queries first, in its own order.
+# Each caller draws the randomness of its queries first, in its own order.
 function run_membership(
         work::MembershipWork, exec::AbstractExecutor, show_progress::Bool,
     )::Vector{MembershipCode.T}
@@ -267,8 +251,7 @@ path_worker(w::MembershipWork)::MembershipState =
     st, w.W, w.route.chart, w.x0, w.points[i], w.Rs[i], w.atol, w.rtol,
 )
 
-# Orthonormalize the rows of `R` in place of a fresh matrix (the rowspace is
-# preserved by the SVD).
+# The SVD preserves the rowspace.
 function orthonormal_rows(R::Matrix{ComplexF64})::Matrix{ComplexF64}
     size(R, 1) == 0 && return R
     return Matrix(LA.svd(R).Vt)
@@ -293,8 +276,6 @@ function orthonormal_rows_through!(
     R .-= (R * x̂) * x̂'
     return Matrix(LA.svd(R).Vt)
 end
-
-# ── Membership within regeneration (structured subspace) ─────────────────────
 
 # How often a pipeline re-asks an undecided membership query with fresh
 # randomness before it sets the point aside as undecided.

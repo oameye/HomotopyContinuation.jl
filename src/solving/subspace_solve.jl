@@ -1,25 +1,6 @@
-## Tracking a set of start solutions from one linear subspace to another.
-#
-# Two regimes, chosen once at `init` (`dim(V) <= codim(V)`, or forced via
-# `intrinsic`):
-#   * extrinsic: `[F(x); A(t)x - a(t)]`, tracked in ambient coordinates, so
-#     start points and endpoints need no conversion;
-#   * intrinsic: `F(A(t)v + a(t))`, tracked in the subspace, so each ambient
-#     start point is converted in at t = 1 and each endpoint converted back out
-#     at the `t` it was reported at.
-# Both regimes report ambient solutions, so `Result` clustering compares ambient
-# points.
-
-"""
-    SubspaceRoute
-
-Moving points from the linear subspace `start` to `target` in the coordinates
-`coords` (`INTRINSIC` or `EXTRINSIC`): `F(A(t)v + a(t))` inside the subspace,
-or `[F(x); A(t)x - a(t)]` in ambient space. For a projective problem `chart` is
-nonempty: an intrinsic route appends the chart row to the system, an extrinsic
-one tracks on `AffineChartHomotopy`. `gamma` is shared across workers so every
-path traces the same perturbed homotopy.
-"""
+# Both coordinate regimes report ambient solutions, so `Result` clustering
+# compares ambient points. `gamma` is shared across workers so every path traces
+# the same perturbed homotopy.
 struct SubspaceRoute <: PathRoute
     system::System
     start::LinearSubspace{ComplexF64}
@@ -59,8 +40,6 @@ function subspace_worker(
     return SubspaceWorkerState(r.coords, intrinsic, extrinsic, eg, u)
 end
 
-# ── One path ───────────────────────────────────────────────────────────────
-
 # `start_solution` is copied, not aliased: the caller's `starts` vector outlives
 # the result and a sweep reuses it for every target.
 function track_path!(
@@ -82,8 +61,6 @@ function track_path!(
     pr = PathResult(ws.tracker; path_number = k, start_solution = copy(x₀))
     return to_ambient(pr, ws.intrinsic)
 end
-
-# ── init: subspace to subspace ─────────────────────────────────────────────
 
 # Both subspaces must live in the ambient space of `F` and have the same
 # dimension: the geodesic connects two points of one Grassmannian. Without this
@@ -142,9 +119,8 @@ function init_subspace(
     return SolveCache(exec, plan, alg, WorkerPool([worker]))
 end
 
-# Fix parameters, materialize the start points, and place them on `chart` when
-# the problem is projective (the chart row is part of the tracked system, so a
-# projective representative off the chart is not a solution of it).
+# The chart row is part of the tracked system, so a projective representative
+# off the chart is not a solution of it.
 function subspace_solve_setup(
         F::System, starts::StartsLike, L_start::LinearSubspace, L_target::LinearSubspace,
         seed::UInt32,
@@ -165,7 +141,6 @@ function subspace_solve_setup(
     return G, points, chart, gamma
 end
 
-# One route; the coordinates and the chart are its data.
 function CommonSolve.init(
         F::CloneableSystem, starts::StartsLike, L_start::LinearSubspace,
         L_target::LinearSubspace, alg::Continuation = Continuation(),

@@ -1,5 +1,3 @@
-## Intersection of a witness set with a hypersurface by one regeneration step.
-
 """
     Intersection(; monodromy, atol, rtol, options...)
 
@@ -10,7 +8,7 @@ by one regeneration step followed by a monodromy fill-up.
 
 * `monodromy`, `atol`, `rtol`: as for [`Regeneration`](@ref), with the same
   defaults; the `Monodromy` runs the fill-up.
-* `options...`: the [`CommonOptions`](@ref) keywords of the regeneration step,
+* `options...`: the `CommonOptions` keywords of the regeneration step,
   with the default
   `endgame_options` of [`Regeneration`](@ref) and `show_progress = false`. One
   regeneration step renders no bar of its own: `show_progress` applies to the
@@ -52,8 +50,6 @@ check_same_ambient_variables(F::System, G::System)::Nothing =
             "witness sets must use the same ambient variables in the same order.",
         ),
     )
-
-# ── Intersecting witness sets (u-homotopy) ───────────────────────────────────
 
 # The u-value `c` such that the appended points `[x; c]` lie on the type-2
 # subspace `flag[1][1]`.

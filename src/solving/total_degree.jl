@@ -1,5 +1,3 @@
-## TotalDegree — Bezout bound start system for homotopy continuation.
-
 """
     TotalDegree(; early_stop_callback, excess_residual_tol, options...)
 
@@ -8,10 +6,10 @@ The number of paths tracked is prod(degrees), the Bezout bound.
 
 ## Options
 
-* `early_stop_callback`: see [`early_stop_callback`](@ref). Stops nothing by
+* `early_stop_callback`: see `early_stop_callback`. Stops nothing by
   default.
 * `excess_residual_tol = 0.0`: see [`excess_residual_tol`](@ref). Non-negative.
-* `options...`: the [`CommonOptions`](@ref) keywords.
+* `options...`: the `CommonOptions` keywords.
 
 # Examples
 ```julia

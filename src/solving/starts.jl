@@ -1,5 +1,3 @@
-## Start-solution input types.
-#
 # `ResultIterator` lives here rather than beside its iteration methods because
 # `StartsLike` names it, and every route that takes start solutions is compiled
 # before those methods are.
@@ -32,19 +30,10 @@ ResultIterator(cache::C, mask::BitVector) where {C} = ResultIterator{C}(cache, m
 ResultIterator(cache::C) where {C} =
     ResultIterator{C}(cache, trues(length(cache.plan.starts)))
 
-"""
-    StartsLike
-
-The start-solution inputs every route accepts: a vector of solution vectors, a
-[`Result`](@ref), or a [`ResultIterator`](@ref). Both pass on their nonsingular endpoints, one start
-per path: two regular endpoints are never merged, however close, so two paths
-ending on one regular root give two starts and track two paths. A singular
-endpoint is not a regular start point, so neither passes one on. They differ in
-one case only. A `Result` passes on what [`solutions`](@ref) returns, so a regular
-endpoint that its clustering merges with an endpoint the endgame flagged singular
-counts as part of a multiple root and is dropped. A `ResultIterator` tracks its
-paths to find them and never clusters, so it keeps such an endpoint.
-"""
+# A `Result` passes on what `solutions` returns, so a regular endpoint that its
+# clustering merges with an endpoint the endgame flagged singular counts as part
+# of a multiple root and is dropped. A `ResultIterator` never clusters, so it
+# keeps such an endpoint.
 const StartsLike = Union{
     AbstractVector{<:AbstractVector{<:Number}}, Result, ResultIterator,
 }

@@ -1,14 +1,5 @@
-## Lazy path tracking: one `PathResult` per iteration step.
-#
-# A `ResultIterator` holds a solve cache and tracks a path only when iterated,
-# so nothing is stored for paths that are never asked for. Iteration is serial
-# by construction (the cache's single tracker is reused), and no clustering or
-# excess-solution reclassification happens; call `Result(ri)` for those.
-
 # The type itself is in `starts.jl`, which `StartsLike` forces to be compiled
 # before every route that takes start solutions.
-
-# ── One path per cache kind ────────────────────────────────────────────────
 
 function path_result_at(cache::SolveCache, i::Int)::PathResult
     return @lock cache.workers.lock begin
@@ -16,8 +7,6 @@ function path_result_at(cache::SolveCache, i::Int)::PathResult
         cache.plan(cache.workers.states[1], i)
     end
 end
-
-# ── Iteration ──────────────────────────────────────────────────────────────
 
 Base.eltype(::Type{<:ResultIterator}) = PathResult
 # `Base.IteratorSize` needs no method: its fallback is `HasLength()`, which is
@@ -47,8 +36,6 @@ function Base.getindex(ri::ResultIterator, k::Int)::PathResult
     return path_result_at(ri.cache, i)
 end
 
-# ── Replay across tasks ────────────────────────────────────────────────────
-#
 # Iterating a `ResultIterator` is serial: it goes through the first state of the
 # cache's worker pool. A replay borrows one pool state per task, so the states
 # are built once per cache and serve every replay of it and of its `restrict`s.
@@ -65,7 +52,6 @@ per-task resources reads it from here rather than from `exec`.
 replay_ntasks(ri::ResultIterator, exec::Union{Serial, Threaded})::Int =
     builds_independent_workers(ri.cache.plan) ? local_ntasks(exec) : 1
 
-# A replay task holds a worker of the cache's pool beside the caller's state.
 struct ReplayState{W, U}
     worker::W
     user::U
@@ -130,8 +116,6 @@ function Base.show(io::IO, ri::ResultIterator)
     )
     return
 end
-
-# ── Accessors ──────────────────────────────────────────────────────────────
 
 """
     seed(ri::ResultIterator)
@@ -246,8 +230,6 @@ function Result(ri::ResultIterator)::Result
     return finalize_result(prs, length(prs), seed(ri), ri.cache.plan.excess_checkers)
 end
 
-
-# ── Entry points ───────────────────────────────────────────────────────────
 
 """
     result_iterator(F, alg = TotalDegree()) -> ResultIterator

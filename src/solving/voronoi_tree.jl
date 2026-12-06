@@ -1,25 +1,19 @@
-## VoronoiTree: nearest-point search tree for solution deduplication.
-#
 # Depth-indexed scratch buffers live on the tree, not per node: case 3 of the
 # search sorts the parent's distances AFTER returning from child recursions,
 # so a single shared buffer would be corrupted by the recursion; one buffer
-# per depth is enough. add! does a plain search, then on miss a plain insert
-# descent that recomputes distances.
+# per depth is enough.
 #
 # Dedup is a cold path; the small allocations from growing the depth scratch
 # are fine.
 
-# Distance callable indirection: InfNorm is a marker struct, custom distances
-# are callables d(x, y).
 @inline vt_distance(::InfNorm, x, y) = inf_distance(x, y)
 @inline vt_distance(::EuclideanNorm, x, y) = euclidean_distance(x, y)
 @inline vt_distance(d, x, y) = d(x, y)
 
 mutable struct VTNode{T}
-    # Mutable: nentries grows as points are inserted; children slots fill in lazily.
     nentries::Int
     const values::Matrix{T}               # d x capacity, filled column by column
-    const ids::Vector{Int}                # length capacity
+    const ids::Vector{Int}
     const children::Vector{VTNode{T}}     # isassigned-sparse slots (standard idiom)
 end
 
@@ -44,30 +38,18 @@ Base.length(node::VTNode) = node.nentries
 Base.isempty(node::VTNode) = length(node) == 0
 capacity(node::VTNode) = length(node.children)
 
-"""
-    VoronoiTree{T}(d::Int; distance = InfNorm(), capacity = 8, triangle_inequality)
-
-A Voronoi tree over points of element type `T` and dimension `d` with `Int`
-identifiers. Distances are measured by `distance` (the default `InfNorm` is a
-metric, so triangle-inequality pruning stays valid; relative to a Euclidean
-distance, tolerances differ by at most `sqrt(2d)`).
-`triangle_inequality` enables triangle-inequality pruning; it defaults to
-[`satisfies_triangle_inequality`](@ref)`(distance)`, which is `false` for a
-distance that has not declared itself a metric.
-"""
 mutable struct VoronoiTree{T, M}
-    # Mutable: nentries counts inserts; root is replaced by empty!.
     root::VTNode{T}
     nentries::Int
     const distance::M
-    const scratch::Vector{Vector{Tuple{Float64, Int}}}   # one buffer per depth
+    const scratch::Vector{Vector{Tuple{Float64, Int}}}
     const triangle_inequality::Bool
 end
 
 """
     satisfies_triangle_inequality(distance) -> Bool
 
-Whether `distance` is a metric, so that a [`VoronoiTree`](@ref) may prune with
+Whether `distance` is a metric, so that a `VoronoiTree` may prune with
 the triangle inequality. `false` unless declared, since pruning with a distance
 that violates it can discard genuine near-duplicates. Add a method for a custom
 metric:
@@ -102,7 +84,6 @@ function Base.empty!(tree::VoronoiTree{T, M}) where {T, M}
     return tree
 end
 
-# One distances buffer per recursion depth (1-based), grown on demand.
 @inline function scratch_at(tree::VoronoiTree, depth::Int)::Vector{Tuple{Float64, Int}}
     while length(tree.scratch) < depth
         push!(tree.scratch, Vector{Tuple{Float64, Int}}(undef, capacity(tree.root)))
@@ -214,11 +195,6 @@ function tree_search_in_radius!(
     return 0
 end
 
-"""
-    insert!(tree::VoronoiTree, v::AbstractVector, id::Int)
-
-Insert the point `v` with identifier `id` into the tree.
-"""
 function Base.insert!(tree::VoronoiTree{T, M}, v::AbstractVector, id::Int) where {T, M}
     insert_point!(tree, tree.root, v, id, 1)
     tree.nentries += 1
@@ -228,7 +204,6 @@ end
 function insert_point!(
         tree::VoronoiTree{T, M}, node::VTNode{T}, v, id::Int, depth::Int,
     )::Nothing where {T, M}
-    # If not filled so far, just add to the current node.
     if length(node) < capacity(node)
         k = (node.nentries += 1)
         node.values[:, k] .= v

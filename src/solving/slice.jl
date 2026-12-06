@@ -1,9 +1,6 @@
-## Slicing a system with a linear subspace, and the solve routes built on it.
-#
-# `V(F) ∩ L` is expressed in AMBIENT coordinates: the linear equations `A x − b`
-# of `L` are appended to `F` rather than substituting intrinsic coordinates
-# `F(A v + b)`. Solutions are therefore ambient points and the ordinary
-# total-degree / polyhedral machinery applies unchanged.
+# `V(F) ∩ L` appends the linear equations `A x − b` of `L` to `F` rather than
+# substituting intrinsic coordinates `F(A v + b)`, so solutions are ambient points
+# and the total-degree and polyhedral routes apply unchanged.
 
 # The full ambient space as a codim-0 subspace (`A` is `0 × n`): witness sets
 # of zero-dimensional varieties slice with the whole space, so the sliced
@@ -11,8 +8,6 @@
 full_subspace(n::Int)::LinearSubspace{ComplexF64} =
     LinearSubspace(zeros(ComplexF64, 0, n), ComplexF64[])
 
-# Build the degree-1 polynomials `A[i,:]·vars - b[i]` describing the extrinsic
-# subspace `L = {x | A x = b}`.
 function linear_equations(L::LinearSubspace, vars)
     E = extrinsic(L)
     A, b = E.A, E.b
@@ -22,17 +17,13 @@ function linear_equations(L::LinearSubspace, vars)
     ]
 end
 
-# Build the chart equation `c·x − 1` fixing the projective scaling on the chart
-# `c`. Homogeneous systems are positive-dimensional in ambient coordinates; the
-# chart row makes the sliced system square.
+# Homogeneous systems are positive-dimensional in ambient coordinates; the chart
+# row makes the sliced system square.
 function chart_equation(chart::AbstractVector, vars::AbstractVector)
     n = length(vars)
     return sum(chart[j] * vars[j] for j in 1:n) - 1
 end
 
-# Build the sliced system `[polys; A x − b]` in ambient coordinates, i.e. the
-# zero set `V(polys) ∩ L`. For a projective (homogeneous) problem a chart
-# equation `c·x − 1` is appended so the system is square.
 function sliced_system(
         polys::AbstractVector, vars::AbstractVector, L::LinearSubspace,
         chart::AbstractVector, params::AbstractVector, compile::CompileMode.T,
@@ -78,8 +69,6 @@ function slice(
     )
 end
 
-# ── solve(F, L) ──────────────────────────────────────────────────────────────
-
 # Every route that charts a projective system draws it here, so one guard covers all.
 function random_affine_chart(
         rng::Random.MersenneTwister, F::CloneableSystem,
@@ -88,7 +77,6 @@ function random_affine_chart(
     return randn(rng, ComplexF64, nvariables(F))
 end
 
-# Draw the affine chart for a projective problem. `seed` makes it reproducible.
 function sliced_solve_setup(F::System, L::LinearSubspace, seed::UInt32)
     check_parameter_free(F, "`solve(F, L)`")
     chart = if is_linear(L) && is_homogeneous(F)
@@ -102,8 +90,6 @@ end
 rebuild_sliced(G::System, L::LinearSubspace, chart::Vector{ComplexF64})::System =
     isempty(chart) ? slice(G, L) : slice(G, L; chart = chart)
 
-# The polynomial sliced system a solve route would track, with the projective
-# chart row appended.
 function sliced_solve_system(F::System, L::LinearSubspace, seed::UInt32)::System
     G, chart = sliced_solve_setup(F, L, seed)
     return rebuild_sliced(G, L, chart)

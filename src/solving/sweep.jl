@@ -1,15 +1,7 @@
-## Many-target sweeps: solve the same start solutions against a sequence of
-## target parameters or target subspaces.
-#
-# One homotopy is built and retargeted per target (`target_parameters!` through
-# the concrete handle stored in the worker state), so N targets cost one
-# construction, not N. Threading runs over the (target, path) product so that a
-# sweep with fewer targets than tasks still saturates the machine; each task owns
-# its own worker state and retargets it when it crosses a target boundary.
-#
-# `transform_parameters(q)` and `transform_result(result, q)` are applied exactly
-# once per target: the caller passes the already-transformed first target in as
-# `first_q`. `transform_result` receives the untransformed `q`.
+# One homotopy is built and retargeted per target, so N targets cost one
+# construction, not N. `transform_parameters(q)` and `transform_result(result, q)`
+# are applied exactly once per target: the caller passes the already-transformed
+# first target in as `first_q`. `transform_result` receives the untransformed `q`.
 
 # `target_parameters!` copies into a fixed-length buffer, so a short target would
 # silently leave stale values behind; check the length on every retarget.
@@ -45,8 +37,6 @@ retarget!(ws::SubspaceWorkerState, q::LinearSubspace)::Nothing =
     ws.coords == SubspaceCoords.INTRINSIC ? retarget_subspace!(ws.intrinsic, q) :
     retarget_subspace!(ws.extrinsic, q)
 
-# ── The (target, path) product ─────────────────────────────────────────────
-
 # A sweep maps over the (target, path) product in target-major order, so a sweep
 # with fewer targets than tasks still fills them. A state remembers the target it
 # holds and retargets only when a claimed index crosses to another one.
@@ -55,14 +45,6 @@ mutable struct SweepState{W}
     targeted::Int
 end
 
-"""
-    SweepWork{P, Q}
-
-The work unit of a [`Sweep`](@ref) block: index `f` of the (target, path) product
-tracks start solution `i` of `plan` towards target `k`, where
-`(k, i) = fldmod1(f, npaths)`. `qs` holds the transformed targets
-`first_target`, `first_target + 1`, ...
-"""
 struct SweepWork{P, Q} <: PathWork{PathResult}
     plan::P
     qs::Vector{Q}
@@ -84,12 +66,6 @@ function (w::SweepWork)(state::SweepState, f::Int)::PathResult
 end
 
 
-"""
-    SweepReport(progress, n_targets, npaths)
-
-Advances `progress` by one solved target once every path of that target has been
-reported, and shows the running target and path counts.
-"""
 mutable struct SweepReport{P}
     const progress::P
     const remaining::Vector{Int}
@@ -109,8 +85,6 @@ function (r::SweepReport)(f::Int, ::PathResult)::Nothing
     update_many_progress!(r.progress, r.solved, r.tracked)
     return nothing
 end
-
-# ── Transformed entries: one per target ────────────────────────────────────
 
 # `Serial` transforms each target before it retargets to the next, so only the
 # transformed entries are held. Every other executor tracks the whole product in
@@ -146,7 +120,6 @@ function track_targets(
     ]
 end
 
-# `results` are those of the block `ks`; the entries from `from` on are written.
 function transform_entries!(
         out::Vector, results::Vector{Result}, ks::UnitRange{Int}, from::Int,
         targets::AbstractVector, idxs::Vector, transform_result::TR,
@@ -206,15 +179,8 @@ function run_sweep(
     return entries
 end
 
-# ── Parameter sweep ────────────────────────────────────────────────────────
-
-"""
-    ParameterRetargetRoute
-
-A parameter homotopy whose target is retargeted between solves. Unlike a
-[`ParameterRoute`](@ref) its worker is an [`AmbientWorkerState`](@ref), so the
-sweep keeps the concrete `ParameterHomotopy` handle.
-"""
+# Unlike a `ParameterRoute` its worker is an `AmbientWorkerState`, so the sweep
+# keeps the concrete `ParameterHomotopy` handle to retarget.
 struct ParameterRetargetRoute <: PathRoute
     system::System
     start_parameters::Vector{ComplexF64}
@@ -308,8 +274,6 @@ function solve(
     )
 end
 
-# ── Subspace sweep ─────────────────────────────────────────────────────────
-
 function solve(
         F::CloneableSystem, starts::StartsLike, L_start::LinearSubspace,
         targets::AbstractVector,
@@ -331,8 +295,6 @@ function solve(
     )
 end
 
-# Keywords are declared only so a bad `starts` reports itself rather than tripping
-# an "unsupported keyword" MethodError first. Nothing is forwarded.
 solve(
     ::CloneableSystem, starts, ::AbstractVector{<:Number}, ::AbstractVector, ::Sweep,
     ::AbstractExecutor = Threaded(),

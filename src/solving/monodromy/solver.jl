@@ -1,10 +1,5 @@
-######################
-## Monodromy solver ##
-######################
-
-# Chart-normalizing wrapper implementing the 2-arg `actions(cb, s)` protocol
-# for UniquePoints: every orbit image is renormalized onto the chart before
-# comparison. Used when tracking on an affine chart (projective problems).
+# Implements the 2-arg `actions(cb, s)` protocol of UniquePoints, so that every
+# orbit image is renormalized onto the affine chart before comparison.
 struct ChartActions{GA <: GroupActions}
     chart::Vector{ComplexF64}
     actions::GA
@@ -17,16 +12,9 @@ function (CA::ChartActions)(cb::CB, s) where {CB}
     end
 end
 
-"""
-    MonodromyWorkerState
-
-Per-worker state for the monodromy solver: the endgame tracker, the base
-parameters, ambient/tracker scratch buffers and the homotopy the worker
-retargets. That homotopy is the exact instance captured in the tracker's
-evaluator closures, so retargeting it retargets the tracker. It sits in exactly
-one of `parameter`, `intrinsic` and `extrinsic`, the route the builder chose;
-`chart` is empty unless the solutions are projective.
-"""
+# The retargeted homotopy is the exact instance captured in the tracker's
+# evaluator closures, so retargeting it retargets the tracker. It sits in exactly
+# one of `parameter`, `intrinsic` and `extrinsic`, the route the builder chose.
 struct MonodromyWorkerState{P}
     tracker::EndgameTracker
     base::P
@@ -38,8 +26,6 @@ struct MonodromyWorkerState{P}
     extrinsic::Vector{ExtrinsicSubspaceHomotopy}
     homotopy_size::Tuple{Int, Int}
 end
-
-## Retargeting through the concrete handle
 
 function retarget!(
         ws::MonodromyWorkerState{Vector{ComplexF64}}, p::Vector{ComplexF64},
@@ -60,12 +46,6 @@ function retarget!(
     return nothing
 end
 
-"""
-    set_loop_segment!(ws, loop::MonodromyLoop, segment::Int)
-
-Retarget the worker's homotopy to the given loop segment. Vector loops have 3
-segments (`p → p₁ → p₂ → p`), subspace loops 4 (`p → p₀₁ → p₁ → p₂ → p`).
-"""
 function set_loop_segment!(
         ws::MonodromyWorkerState, loop::MonodromyLoop{Vector{ComplexF64}}, segment::Int,
     )::Nothing
@@ -85,12 +65,9 @@ function set_loop_segment!(
     throw(ArgumentError("Subspace loops have 4 segments, got $segment."))
 end
 
-## Coordinate transfer between the solver's ambient state and the tracker
-
-# Write the tracker-side start coordinates for the current segment (t = 1)
-# from ws.x_buffer into ws.u_buffer and return it. A projective point is moved
-# onto the chart first: the intrinsic homotopy carries the chart row inside its
-# wrapped system, the others as the extra row of an affine chart homotopy.
+# A projective point is moved onto the chart first: the intrinsic homotopy
+# carries the chart row inside its wrapped system, the others as the extra row
+# of an affine chart homotopy.
 function tracker_input!(ws::MonodromyWorkerState)::Vector{ComplexF64}
     if isempty(ws.intrinsic)
         copyto!(ws.u_buffer, ws.x_buffer)
@@ -102,7 +79,6 @@ function tracker_input!(ws::MonodromyWorkerState)::Vector{ComplexF64}
     return ws.u_buffer
 end
 
-# Convert the tracker's endpoint (t = 0) back into ws.x_buffer (ambient).
 function tracker_output!(
         ws::MonodromyWorkerState, u::AbstractVector{ComplexF64},
     )::Nothing
@@ -114,8 +90,8 @@ function tracker_output!(
     return nothing
 end
 
-# Renormalize a finished ambient solution for dedup. The intrinsic route's
-# ambient points already satisfy the chart row of its wrapped system.
+# The intrinsic route's ambient points already satisfy the chart row of its
+# wrapped system.
 function normalize_solution!(
         ws::MonodromyWorkerState, x::AbstractVector{ComplexF64},
     )::Nothing
@@ -124,7 +100,6 @@ function normalize_solution!(
     return nothing
 end
 
-# Copy of `r` with its solution replaced by the ambient conversion.
 function with_solution(r::PathResult, sol::Vector{ComplexF64})::PathResult
     return PathResult(
         r.return_code, sol, r.t, r.accuracy, r.ω, r.μ, r.residual,
@@ -135,16 +110,12 @@ function with_solution(r::PathResult, sol::Vector{ComplexF64})::PathResult
     )
 end
 
-# Build the solver-facing PathResult from the endgame tracker: convert the
-# endpoint to ambient coordinates and chart-normalize when required.
 function finalize_result(ws::MonodromyWorkerState, r::PathResult)::PathResult
     tracker_output!(ws, r.solution)
     normalize_solution!(ws, ws.x_buffer)
     return with_solution(r, copy(ws.x_buffer))
 end
 
-# Track ws.x_buffer through the current (already retargeted) segment with the
-# RAW inner tracker (no endgame), warm-started, updating ws.x_buffer in place.
 function track_middle_segment!(
         ws::MonodromyWorkerState, ω::Float64, μ::Float64, extended_precision::Bool,
     )::Bool
@@ -156,14 +127,6 @@ function track_middle_segment!(
     return true
 end
 
-"""
-    track_start!(ws, x)
-
-Track `x` at the base parameters (trivial `p → p` retarget, full endgame) and
-return the resulting [`PathResult`](@ref). The result carries the tracker's
-return code, so a caller that wants only converged points filters on
-[`is_success`](@ref). Used to validate and refine start solutions.
-"""
 function track_start!(
         ws::MonodromyWorkerState, x::AbstractVector{ComplexF64},
     )::PathResult
@@ -174,26 +137,13 @@ function track_start!(
     return finalize_result(ws, PathResult(ws.tracker))
 end
 
-"""
-    LoopWork{B}
-
-The [`PathWork`](@ref) of monodromy: a job tracks its solution around its loop
-and returns a [`MonodromyJobResult`](@ref) whose trace columns are left for the
-admitting task to fold in. `builder()` makes a worker.
-"""
+# A job's trace columns are left for the admitting task to fold in.
 struct LoopWork{B} <: PathWork{MonodromyJobResult}
     builder::B
 end
 
-"""
-    MonodromySolver
-
-Shared state of a monodromy computation: the work that builds and runs loop
-trackers, the worker pool they are tracked on (its first state also validates new
-endpoints), the loop list, the
-deduplication structure, options, statistics and the trace matrix for the trace
-test. Only the admitting task writes it.
-"""
+# Only the admitting task writes it. The first pool state also validates new
+# endpoints.
 mutable struct MonodromySolver{
         P, B, UP <: UniquePoints, MO <: MonodromyOptions,
         CS <: DuplicateCheckStore,
@@ -234,10 +184,8 @@ const CertifiedMonodromySolver = MonodromySolver{
     CS <: AbstractCertifiedSolutions,
 }
 
-# Run `f` on the group actions the deduplication compares orbits with: none when
-# the options ask for none or switch them off, and a chart-normalizing wrapper
-# when the solutions are projective. `has_actions` is a constant of the options
-# type, so without actions only `f(GroupActions())` is compiled.
+# `has_actions` is a constant of the options type, so without actions only
+# `f(GroupActions())` is compiled.
 function with_chart_actions(
         f::Fn, options::MonodromyOptions, chart::Vector{ComplexF64}, use_chart::Bool,
     ) where {Fn}
@@ -290,15 +238,8 @@ function monodromy_solver_from_builder(
     )
 end
 
-"""
-    MonodromyBuilder
-
-Data-only recipe for a monodromy worker: the system, the base parameters or
-subspace, the chart (empty unless the solutions are projective), and for a
-subspace the resolved [`SubspaceCoords`](@ref) to track in, `INTRINSIC` or
-`EXTRINSIC`. Every worker tracks the same
-homotopy, so the perturbation `gamma` is drawn once here rather than per worker.
-"""
+# Every worker tracks the same homotopy, so the perturbation `gamma` is drawn
+# once here rather than per worker.
 struct MonodromyBuilder{S <: SystemLike, P}
     system::S
     base::P
@@ -365,7 +306,6 @@ function monodromy_worker_state(
     )
 end
 
-# Smallest normalized alignment |v'x| / (‖v‖‖x‖) over the start solutions.
 function chart_alignment(
         v::Vector{ComplexF64}, S::AbstractVector{<:AbstractVector},
     )::Float64
@@ -426,10 +366,6 @@ with_certified_system(
     ::F, G::SystemLike, ::LinearSubspace{ComplexF64}, ::Vector{ComplexF64},
 ) where {F} = certification_needs_equations(G)
 
-# Run `f` on the accumulator the certified duplicate check files into, or on
-# `NoCertifiedSolutions()` under `DuplicateCheck.HEURISTIC`. A parameter run passes the
-# parameters it certifies at, a witness-set run the subspace it intersects with;
-# `chart` is empty unless the solutions are projective.
 function with_certified_accumulator(
         f::Fn, F::SystemLike, options::MonodromyOptions, p::Vector{ComplexF64},
         chart::Vector{ComplexF64},
@@ -464,21 +400,10 @@ function with_certified_accumulator(
     end
 end
 
-"""
-    with_monodromy_solver(f, F, p, options, tracker_options, rng, start_solutions)
-    with_monodromy_solver(f, F, L, options, tracker_options, coords, rng,
-                          start_solutions)
-
-Run `f` on the monodromy solver for `F` at the parameters `p`, or for the
-parameter-free `F` intersected with the linear subspace `L`, tracked in the
-[`SubspaceCoords`](@ref) `coords` with `AUTO` resolved against `L`.
-
-The solver is handed to `f` rather than returned: its deduplication structure
-and duplicate-check accumulator are chosen from the options, so each branch
-builds a differently parameterized solver. A homogeneous system has projective
-solutions and is tracked on a random affine chart, which all workers share so
-that deduplication is consistent.
-"""
+# The solver is handed to `f` rather than returned: its deduplication structure
+# and duplicate-check accumulator are chosen from the options, so each branch
+# builds a differently parameterized solver. All workers share one affine chart
+# so that deduplication is consistent.
 function with_monodromy_solver(
         f::Fn, F::SystemLike, p::Vector{ComplexF64}, options::MonodromyOptions,
         tracker_options::TrackerOptions, rng::Random.AbstractRNG,
@@ -584,13 +509,7 @@ end
 # The cap `sqrt(accuracy)` can fall below the `1e-14` floor for an extremely
 # accurate endpoint; `max(..., 1e-14)` keeps the clamp bounds ordered (lo ≤ hi)
 # so the floor wins instead of the clamp silently returning a value above the cap.
-"""
-    uniqueness_rtol(res::PathResult)
-
-Relative tolerance for the uniqueness check of a monodromy endpoint, derived
-from the endpoint's Newton certificates: within this radius Newton's method
-contracts to the same solution.
-"""
+# Within this radius Newton's method contracts to the same solution.
 uniqueness_rtol(res::PathResult)::Float64 =
     clamp(0.25 * inv(res.ω)^2, 1.0e-14, max(1.0e-14, sqrt(res.accuracy)))
 
@@ -611,13 +530,11 @@ function accumulate_trace!(
     return nothing
 end
 
-# A path asked for trace columns that never reached the halfway subspace.
 function count_trace_dropped!(MS::MonodromySolver)::Nothing
     MS.trace_dropped += 1
     return nothing
 end
 
-# Fold columns collected elsewhere into the solver's trace matrix.
 function accumulate_trace!(MS::MonodromySolver, columns::Matrix{ComplexF64})::Nothing
     for j in 1:3, i in axes(columns, 1)
         MS.trace[i, j] += columns[i, j]
@@ -626,18 +543,6 @@ function accumulate_trace!(MS::MonodromySolver, columns::Matrix{ComplexF64})::No
     return nothing
 end
 
-"""
-    track_loop!(ws, loop, x, ω, μ, extended_precision, collect_trace, sink::TraceColumns)
-
-Track the point `x` with certificates `ω`, `μ`, `extended_precision` around the
-monodromy loop `loop`. Middle segments run the raw inner tracker warm-started
-with those certificates; the final segment back to the base parameters runs the
-full endgame tracker and produces the returned [`PathResult`](@ref). If a
-segment fails, the returned `PathResult` is the tracker's at the failure and
-carries its failing code. When `collect_trace` (subspace loops only), the
-segment chain goes through the halfway subspace `p₀₁` and the three trace
-columns go to `sink`, which stays empty when a segment before `p₁` fails.
-"""
 function track_loop!(
         ws::MonodromyWorkerState, loop::MonodromyLoop{P},
         x_start::Vector{ComplexF64}, ω::Float64, μ::Float64,
@@ -652,17 +557,17 @@ function track_loop!(
     # filter on `is_success`.
     if P === LinearSubspace{ComplexF64} && collect_trace
         x₀ = copy(x)
-        set_loop_segment!(ws, loop, 1)   # p → p₀₁
+        set_loop_segment!(ws, loop, 1)
         track_middle_segment!(ws, ω, μ, extended_precision) ||
             return PathResult(tr; start_solution = x_start)
         x₀₁ = copy(x)
-        set_loop_segment!(ws, loop, 2)   # p₀₁ → p₁
+        set_loop_segment!(ws, loop, 2)
         track_middle_segment!(ws, tr.state.ω, tr.state.μ, tr.state.extended_prec) ||
             return PathResult(tr; start_solution = x_start)
         x₁ = copy(x)
         accumulate_trace!(sink, x₀, x₀₁, x₁)
     else
-        # p → p₁ directly (the halfway point is skipped without trace).
+        # Without a trace the halfway subspace is skipped.
         retarget!(ws, loop.p, loop.p₁)
         track_middle_segment!(ws, ω, μ, extended_precision) ||
             return PathResult(tr; start_solution = x_start)
@@ -672,7 +577,6 @@ function track_loop!(
     track_middle_segment!(ws, tr.state.ω, tr.state.μ, tr.state.extended_prec) ||
         return PathResult(tr; start_solution = x_start)
 
-    # Final segment back to base: full endgame tracker produces the PathResult.
     retarget!(ws, loop.p₂, loop.p)
     u = tracker_input!(ws)
     track!(

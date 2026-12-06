@@ -1,7 +1,5 @@
 # Trace test (del Campo & Rodriguez 2017; Leykin, Rodriguez & Sottile 2018).
-# Cold diagnostic path.
 
-# Augmented system `[F(x, p + λv); (Σᵢ aᵢxᵢ - 1)λ + t]` used by the trace test.
 # `Expression` variables are keyed by name, so the fresh ones are renamed until
 # they no longer clash with the variables and parameters of `F`.
 function build_verification_system(
@@ -23,10 +21,9 @@ function build_verification_system(
     )
 end
 
-# Parameter sampler for the auxiliary monodromy computation: keeps the first
-# parameter (the trace variable t) fixed at zero. The LinearSubspace method
-# exists only to keep the sampler total over both MonodromyLoop branches; the
-# auxiliary system always has vector parameters, so it is unreachable.
+# The LinearSubspace method exists only to keep the sampler total over both
+# MonodromyLoop branches; the auxiliary system always has vector parameters, so
+# it is unreachable.
 function zero_first_parameter_sampler(
         rng::Random.AbstractRNG, pp::AbstractVector,
     )::Vector{ComplexF64}
@@ -52,7 +49,7 @@ of solutions is the whole fiber.
 * `max_loops_no_progress = 5`: the auxiliary monodromy run that computes witnesses
   on the second component stops after this many loop generations in a row found
   no new witness. Non-negative.
-* `options...`: the [`CommonOptions`](@ref) keywords. `tracker_options` apply to
+* `options...`: the `CommonOptions` keywords. `tracker_options` apply to
   every path, `endgame_options` to the two trace parameter homotopies (the
   auxiliary monodromy run uses the endgame of [`Monodromy`](@ref)), and `seed`
   and `show_progress` to the whole verification.
@@ -150,9 +147,8 @@ function verify_solution_completeness(
         F.polys, collect(F.variables), collect(F.parameters), n, m,
     )
 
-    # Monodromy computation for the additional witnesses: use verify_system
-    # but enforce t = 0 and start with λ ≠ 0 so we stay on a different
-    # irreducible component.
+    # Enforce t = 0 and start with λ ≠ 0 so the monodromy run stays on a
+    # different irreducible component.
     if show_progress
         @info "Compute additional witnesses for completeness check..."
     end
@@ -194,7 +190,6 @@ function verify_solution_completeness(
         @info "Compute trace using two parameter homotopies..."
     end
 
-    # Parameter homotopies for the trace: move t along a random direction γ.
     S = [map(s -> [s; 0], sols); additional_sols]
     γ = randn(rng, ComplexF64)
     res1 = solve(

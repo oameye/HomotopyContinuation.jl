@@ -1,5 +1,3 @@
-## PathResult — per-path outcome from homotopy continuation tracking.
-
 """
     PathResultCode
 
@@ -62,11 +60,6 @@ struct PathResult
     multiplicity::Int
 end
 
-"""
-    add_steps(r, accepted, rejected)
-
-Return a copy of `r` with additional accepted/rejected steps added (e.g. from a prior phase).
-"""
 add_steps(r::PathResult, accepted::Int, rejected::Int)::PathResult = with_fields(
     r,
     (
@@ -159,10 +152,6 @@ as an excess solution (i.e. tracking terminated for a numerical reason).
 """
 is_failed(r::PathResult)::Bool =
     !(is_success(r) || is_at_infinity(r) || is_excess_solution(r))
-
-# ── Diagnostic accessors ────────────────────────────────────────────────────
-# Per-path outcome inspection: the solution and its quality (accuracy, residual,
-# conditioning) plus the tracking effort that produced it (step counts, winding).
 
 """
     solution(r::PathResult)
@@ -275,11 +264,6 @@ function Base.show(io::IO, ::MIME"text/plain", r::PathResult)
     return
 end
 
-"""
-    with_return_code(r, code)
-
-Return a copy of `r` with the return code replaced (used to reclassify excess solutions).
-"""
 function with_return_code(r::PathResult, code::PathResultCode.T)::PathResult
     return PathResult(
         code, r.solution, r.t, r.accuracy, r.ω, r.μ, r.residual,
@@ -290,12 +274,6 @@ function with_return_code(r::PathResult, code::PathResultCode.T)::PathResult
     )
 end
 
-"""
-    with_multiplicity(r, m)
-
-Return a copy of `r` with its `multiplicity` field set to `m` (filled in by the
-`Result` constructor once solutions have been clustered).
-"""
 function with_multiplicity(r::PathResult, m::Int)::PathResult
     return PathResult(
         r.return_code, r.solution, r.t, r.accuracy, r.ω, r.μ, r.residual,
@@ -306,16 +284,8 @@ function with_multiplicity(r::PathResult, m::Int)::PathResult
     )
 end
 
-"""
-    to_ambient(r, H::IntrinsicSubspaceHomotopy)
-
-Return a copy of `r` whose `solution` and `last_path_point` are converted from
-the intrinsic coordinates of `H` to ambient coordinates. Each point is converted
-at the `t` it was reported at, so failed paths (reported at their terminal `t`,
-not at 0) convert on the subspace they actually stopped on. The diagnostics
-(`accuracy`, `residual`, `condition_jacobian`) and `valuation` stay in intrinsic
-coordinates; `start_solution` is already ambient.
-"""
+# Each point converts at the `t` it was reported at, so a failed path converts on
+# the subspace it stopped on. The diagnostics and `valuation` stay intrinsic.
 function to_ambient(r::PathResult, H::IntrinsicSubspaceHomotopy)::PathResult
     n = length(H.x)
     solution = Vector{ComplexF64}(undef, n)
@@ -384,8 +354,7 @@ function endgame_code_to_path_code(code::EndgameCode.T)::PathResultCode.T
     end
 end
 
-# Residual ‖H(x, t)‖∞ of the endpoint, evaluated in-place into `scratch`
-# (reuses the corrector residual buffer — safe at end of path).
+# `scratch` is the corrector residual buffer, which is free once the path has ended.
 function homotopy_residual!(
         scratch::FSVec{ComplexF64}, H::HomotopyEvaluator,
         x::FSVec{ComplexF64}, t::ComplexF64,
@@ -394,7 +363,6 @@ function homotopy_residual!(
     return inf_norm(scratch)
 end
 
-# Tracker-only PathResult — used for polyhedral toric phase failures (no endgame needed)
 function PathResult(
         tracker::Tracker;
         path_number::Int = 0,
@@ -424,7 +392,7 @@ function PathResult(
         t,
         path_number,
         start_solution,
-        Float64[],   # no endgame valuation for a tracker-only result
+        Float64[],
         0,
     )
 end
@@ -438,35 +406,26 @@ function PathResult(
     ts = eg.tracker.state
     success = state.code == EndgameCode.SUCCESS
 
-    # Only successful endgame paths report the extrapolated endpoint at t=0.
-    # Failed or truncated paths report the actual last tracker point.
     solution = if success
         Vector{ComplexF64}(state.solution)
     else
         Vector{ComplexF64}(ts.x)
     end
 
-    # Report t=0 for endgame success, otherwise the tracker's actual terminal t.
     t = if success
         0.0
     else
         real(ts.segment.t)
     end
 
-    # Accuracy: use endgame state (populated by tracking_stopped! or singular path)
-    # Fall back to tracker accuracy if endgame accuracy was never set
     accuracy = isnan(state.accuracy) ? ts.accuracy : state.accuracy
 
-    # Residual of the reported endpoint: evaluate H at the extrapolated solution
-    # (t = 0) for success, otherwise at the tracker's actual terminal point.
     residual = if success
         homotopy_residual!(eg.tracker.corrector.r, eg.tracker.homotopy, state.solution, complex(0.0))
     else
         homotopy_residual!(eg.tracker.corrector.r, eg.tracker.homotopy, ts.x, ts.segment.t)
     end
 
-    # Per-coordinate Puiseux valuation, recorded only once the endgame has taken
-    # enough samples to make `val_x` meaningful (empty otherwise).
     valuation = eg.val.samples > 0 ? Vector{Float64}(eg.val.val_x) : Float64[]
 
     return PathResult(
@@ -484,8 +443,8 @@ function PathResult(
         ts.rejected_steps,
         state.steps_eg,
         ts.used_extended_prec,
-        Vector{ComplexF64}(ts.x),  # last_path_point: tracker's actual position
-        real(ts.segment.t),        # last_path_t: tracker's actual t
+        Vector{ComplexF64}(ts.x),
+        real(ts.segment.t),
         path_number,
         start_solution,
         valuation,

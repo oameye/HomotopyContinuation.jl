@@ -1,6 +1,3 @@
-## Multi-homogeneous total degree: one degree per variable group instead of one
-## total degree.
-#
 # Group j of nⱼ variables contributes kⱼ affine coordinates: nⱼ - 1 when the system
 # is multi-homogeneous (its last variable homogenizes the group), nⱼ otherwise.
 
