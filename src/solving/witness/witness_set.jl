@@ -422,6 +422,7 @@ function solve(
         alg::Witness = Witness(),
         exec::AbstractExecutor = Threaded(),
     )::WitnessSet
+    check_subspace_pair(W.F, W.L, L)
     if W.geometry == Geometry.PROJECTIVE && !is_linear(L)
         error(
             "The given space is an affine linear subspace (b ≠ 0). Expected a " *
