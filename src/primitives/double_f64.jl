@@ -757,8 +757,11 @@ function Base.hypot(x::DoubleF64, y::DoubleF64)::DoubleF64
     (isnan(ax) || isnan(ay)) && return double_nan
     hi, lo = ax >= ay ? (ax, ay) : (ay, ax)
     iszero(hi) && return zero(DoubleF64)
-    r = lo / hi
-    return hi * sqrt(one(DoubleF64) + square(r))
+    # Scale out the common exponent so `hi² + lo²` cannot overflow or flush.
+    e = exponent(hi.hi)
+    hs = ldexp(hi, -e)
+    ls = ldexp(lo, -e)
+    return ldexp(sqrt(square(hs) + square(ls)), e)
 end
 
 Base.log(z::ComplexDF64)::ComplexDF64 =
