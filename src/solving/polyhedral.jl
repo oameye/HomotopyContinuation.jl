@@ -150,8 +150,8 @@ function (plan::TrackingPlan{PolyhedralRoute, PolyhedralStart})(
     return track_polyhedral_path!(ws, r.support, r.lifting, cell, x₀, i)
 end
 
-# A polyhedral plan pairs every start point with the mixed cell it belongs to.
-start_points(starts::Vector{PolyhedralStart})::Vector{Vector{ComplexF64}} = [copy(x) for (_, x) in starts]
+start_points(starts::Vector{PolyhedralStart})::Vector{Vector{ComplexF64}} =
+    [copy(x) for (_, x) in starts]
 
 # ── Helper: randomize support/coefficients for overdetermined systems ───────
 
