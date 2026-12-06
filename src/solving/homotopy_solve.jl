@@ -86,13 +86,7 @@ function CommonSolve.init(
     check_start_length(points, nvariables(F))
     isempty(chart) || place_on_chart!(points, chart)
 
-    builder = StartTargetBuilder(
-        G, F, chart, γ, algorithm_tracker_options(alg), algorithm_endgame_options(alg),
-    )
-    return solve_cache(
-        exec, builder, points, seed, ExcessCheckers(), algorithm_show_progress(alg),
-        early_stop_callback(alg),
-    )
+    return SolveCache(exec, TrackingPlan(StartTargetRoute(G, F, chart, γ), points, alg), alg)
 end
 
 # ── solve(H, starts) ───────────────────────────────────────────────────────
@@ -114,7 +108,7 @@ function place_on_chart!(
 end
 
 function homotopy_cache(
-        exec::E, builder::AbstractPathBuilder, H::AbstractHomotopy, starts,
+        exec::E, route::HomotopyRoute, H::AbstractHomotopy, starts,
         alg::Continuation,
     )::SolveCache{E} where {E <: AbstractExecutor}
     check_no_subspace_coords(alg.coords, "`solve(H, starts)`")
@@ -129,10 +123,7 @@ function homotopy_cache(
     points = start_points(starts)
     check_start_length(points, n)
     place_on_chart!(points, H)
-    return solve_cache(
-        exec, builder, points, algorithm_seed(alg), ExcessCheckers(), algorithm_show_progress(alg),
-        early_stop_callback(alg),
-    )
+    return SolveCache(exec, TrackingPlan(route, points, alg), alg)
 end
 
 """
@@ -169,23 +160,14 @@ function CommonSolve.init(
         alg::Continuation = Continuation(),
         exec::E = Threaded(),
     )::SolveCache{E} where {E <: AbstractExecutor}
-    builder = homotopy_builder(
-        exec, H, algorithm_tracker_options(alg), algorithm_endgame_options(alg),
-    )
-    return homotopy_cache(exec, builder, H, starts, alg)
+    return homotopy_cache(exec, homotopy_route(exec, H), H, starts, alg)
 end
 
-homotopy_builder(
-    ::Serial, H::AbstractHomotopy, tracker_options::TrackerOptions,
-    endgame_options::EndgameOptions,
-) = SharedHomotopyBuilder(H, tracker_options, endgame_options)
+homotopy_route(::Serial, H::AbstractHomotopy)::SharedHomotopyRoute = SharedHomotopyRoute(H)
 
-function homotopy_builder(
-        ::AbstractExecutor, H::AbstractHomotopy, tracker_options::TrackerOptions,
-        endgame_options::EndgameOptions,
-    )
+function homotopy_route(::AbstractExecutor, H::AbstractHomotopy)::ClonedHomotopyRoute
     clone_homotopy(H)   # a homotopy that cannot be rebuilt fails here, not in a task
-    return ClonedHomotopyBuilder(H, tracker_options, endgame_options)
+    return ClonedHomotopyRoute(H)
 end
 
 """
@@ -218,10 +200,7 @@ function CommonSolve.init(
                 "starts, exec)` needs a function returning an `AbstractHomotopy`.",
         ),
     )
-    builder = HomotopyBuilder(
-        build_homotopy, algorithm_tracker_options(alg), algorithm_endgame_options(alg),
-    )
-    return homotopy_cache(exec, builder, H, starts, alg)
+    return homotopy_cache(exec, BuiltHomotopyRoute(build_homotopy), H, starts, alg)
 end
 
 # Passing only an executor selects the default algorithm.

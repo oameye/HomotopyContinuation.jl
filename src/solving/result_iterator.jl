@@ -10,8 +10,12 @@
 
 # ── One path per cache kind ────────────────────────────────────────────────
 
-path_result_at(cache::PathSolveCache, i::Int)::PathResult =
-    @lock cache.pool.lock path_work(cache)(cache.pool.states[1], i)
+function path_result_at(cache::SolveCache, i::Int)::PathResult
+    return @lock cache.workers.lock begin
+        grow!(cache.workers, cache.plan, 1)
+        cache.plan(cache.workers.states[1], i)
+    end
+end
 
 # ── Iteration ──────────────────────────────────────────────────────────────
 
@@ -53,13 +57,13 @@ end
     replay_ntasks(ri::ResultIterator, exec::Union{Serial, Threaded})
 
 The number of tasks [`foreach_path`](@ref) will use to replay `ri` under `exec`.
-One whatever `exec` asks for when the cache's builder cannot hand out independent
+One whatever `exec` asks for when the cache's plan cannot hand out independent
 workers, which is the case for a cache built around a caller's homotopy: the
 alternative is tracking it on several tasks at once. A caller sizing its own
 per-task resources reads it from here rather than from `exec`.
 """
 replay_ntasks(ri::ResultIterator, exec::Union{Serial, Threaded})::Int =
-    builds_independent_workers(ri.cache.pool.builder) ? local_ntasks(exec) : 1
+    builds_independent_workers(ri.cache.plan) ? local_ntasks(exec) : 1
 
 # A replay task holds a worker of the cache's pool beside the caller's state.
 struct ReplayState{W, U}
@@ -67,20 +71,16 @@ struct ReplayState{W, U}
     user::U
 end
 
-struct ReplayBuilder{B, G}
-    builder::B
-    make_state::G
-end
-
-(b::ReplayBuilder)() = ReplayState(b.builder(), b.make_state())
-
-builds_independent_workers(b::ReplayBuilder)::Bool = builds_independent_workers(b.builder)
-
-struct ReplayWork{F, P} <: PathWork{Nothing}
+struct ReplayWork{F, G, P} <: PathWork{Nothing}
     f::F
+    make_state::G
     work::P
     idxs::Vector{Int}
 end
+
+path_worker(w::ReplayWork) = ReplayState(path_worker(w.work), w.make_state())
+
+builds_independent_workers(w::ReplayWork)::Bool = builds_independent_workers(w.work)
 
 function (w::ReplayWork)(state::ReplayState, k::Int)::Nothing
     w.f(state.user, k, w.work(state.worker, w.idxs[k]))
@@ -104,7 +104,7 @@ iterations of one cache from several tasks run one after the other.
 function foreach_path(
         f::F, make_state::G, ri::ResultIterator, exec::Union{Serial, Threaded},
     )::Nothing where {F, G}
-    @lock ri.cache.pool.lock replay_paths(f, make_state, ri, exec)
+    @lock ri.cache.workers.lock replay_paths(f, make_state, ri, exec)
     return nothing
 end
 
@@ -112,13 +112,12 @@ function replay_paths(
         f::F, make_state::G, ri::ResultIterator, exec::Union{Serial, Threaded},
     )::Nothing where {F, G}
     idxs = findall(ri.mask)
-    workers = ri.cache.pool
-    nt = pool_ntasks(local_ntasks(exec), workers, length(idxs))
-    grow!(workers, nt)
-    states = [ReplayState(workers.states[t], make_state()) for t in 1:nt]
-    pool = WorkerPool(ReplayBuilder(workers.builder, make_state), states)
+    plan, workers = ri.cache.plan, ri.cache.workers
+    nt = pool_ntasks(local_ntasks(exec), plan, length(idxs))
+    grow!(workers, plan, nt)
+    pool = WorkerPool([ReplayState(workers.states[t], make_state()) for t in 1:nt])
     map_paths(
-        nt, pool, ReplayWork(f, path_work(ri.cache), idxs), 1:length(idxs),
+        nt, pool, ReplayWork(f, make_state, plan, idxs), 1:length(idxs),
         NoReport(), NoStop(),
     )
     return nothing
@@ -127,7 +126,7 @@ end
 function Base.show(io::IO, ri::ResultIterator)
     print(
         io, "ResultIterator over ", length(ri), " of ",
-        length(ri.cache.start_solutions), " start solutions",
+        length(ri.cache.plan.starts), " start solutions",
     )
     return
 end
@@ -139,7 +138,7 @@ end
 
 The random seed of the underlying solve.
 """
-seed(ri::ResultIterator)::UInt32 = ri.cache.seed
+seed(ri::ResultIterator)::UInt32 = ri.cache.plan.seed
 
 """
     start_solutions(ri::ResultIterator)
@@ -149,7 +148,7 @@ track. Fresh vectors, so writing to one cannot change what a later `collect`
 tracks from.
 """
 start_solutions(ri::ResultIterator)::Vector{Vector{ComplexF64}} =
-    start_points(ri.cache.start_solutions)
+    start_points(ri.cache.plan.starts)
 
 """
     npaths(ri::ResultIterator) -> Int
@@ -244,7 +243,7 @@ reclassification.
 """
 function Result(ri::ResultIterator)::Result
     prs = collect(ri)
-    return finalize_result(prs, length(prs), seed(ri), cache_excess_checkers(ri.cache))
+    return finalize_result(prs, length(prs), seed(ri), ri.cache.plan.excess_checkers)
 end
 
 

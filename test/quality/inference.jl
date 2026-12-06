@@ -1,4 +1,5 @@
 using Test, Random
+using CommonSolve: CommonSolve
 using HomotopyContinuation
 using DynamicPolynomials: @polyvar
 
@@ -23,5 +24,39 @@ using DynamicPolynomials: @polyvar
         @test @inferred(rand_subspace([x, y, z]; dim = 1)) isa LinearSubspace{ComplexF64}
         @test @inferred(rand_subspace(Float64, [x, y, z]; dim = 1)) isa
             LinearSubspace{Float64}
+    end
+end
+
+# Every shape of a total-degree solve (square, squared up, projective, variable
+# groups) tracks one route, so `init` returns one concrete cache type.
+@testset "total-degree init infers" begin
+    @polyvar x y z
+    alg = TotalDegree(; show_progress = false)
+    for F in (
+            System([x^2 + y - 1, x * y - 0.5]),
+            System([x^2 + y - 1, x * y - 0.5, x - y^2]; variables = [x, y]),
+            System([x^2 + y^2 - z^2, x * y - z^2]),
+            System([x * y - 2, x^2 - 4]; variable_groups = [[x], [y]]),
+        )
+        @test @inferred(CommonSolve.init(F, alg, Serial())) !== nothing
+        @test @inferred(CommonSolve.init(F, alg, Threaded())) !== nothing
+    end
+end
+
+# Every coordinate choice, affine or on a chart, tracks one subspace route.
+@testset "subspace init infers" begin
+    @polyvar x y z
+    alg(coords) = Continuation(; coords, show_progress = false)
+    F = System([x^2 + y^2 - 5])
+    L₁, L₂ = rand_subspace(2; codim = 1), rand_subspace(2; codim = 1)
+    starts = solutions(solve(F, L₁, TotalDegree(; show_progress = false), Serial()))
+    G = System([x^2 + y^2 - 2z^2]; variables = [x, y, z])
+    V₁, V₂ = rand_subspace(3; codim = 1, linear = true), rand_subspace(3; codim = 1, linear = true)
+    cone_starts = solutions(solve(G, V₁, TotalDegree(; show_progress = false), Serial()))
+    for coords in (SubspaceCoords.AUTO, SubspaceCoords.INTRINSIC, SubspaceCoords.EXTRINSIC),
+            exec in (Serial(), Threaded())
+        @test @inferred(CommonSolve.init(F, starts, L₁, L₂, alg(coords), exec)) !== nothing
+        @test @inferred(CommonSolve.init(G, cone_starts, V₁, V₂, alg(coords), exec)) !==
+            nothing
     end
 end

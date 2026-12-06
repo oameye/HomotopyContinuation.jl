@@ -277,7 +277,7 @@ end
 
 # ── Internal primitives ──────────────────────────────────────────────────────
 
-@noinline solve_witness_cache(cache::PathSolveCache)::Result = CommonSolve.solve!(cache)
+@noinline solve_witness_cache(cache::SolveCache)::Result = CommonSolve.solve!(cache)
 
 # Initialize witness points: solve `V(F) ∩ L` by appending the linear equations
 # of `L` to `F` and running the ordinary total-degree solve. Returns the
@@ -312,12 +312,12 @@ init_witness_slice(
     solver::Polyhedral, exec::AbstractExecutor,
 ) = CommonSolve.init(F, L, solver, exec)
 
-# One tracker of a witness move: `ExtrinsicSubspaceHomotopy` from `L_start` to
-# `L_target`, on the affine chart `c·x = 1` in the projective setting, where the
-# ambient system is positive-dimensional. The `HomotopyEvaluator` type firewall
-# erases the homotopy type, so both branches build the same concrete
-# `EndgameTracker`.
-struct MoveBuilder{A, B}
+# A witness move: `ExtrinsicSubspaceHomotopy` from `L_start` to `L_target`, on the
+# affine chart `c·x = 1` in the projective setting, where the ambient system is
+# positive-dimensional. The `HomotopyEvaluator` type firewall erases the homotopy
+# type, so both branches build the same concrete `EndgameTracker`. Projective
+# start points are representatives, rescaled onto the chart before tracking.
+struct MoveWork{A, B} <: PathWork{PathResult}
     F::System
     L_start::LinearSubspace{A}
     L_target::LinearSubspace{B}
@@ -326,30 +326,22 @@ struct MoveBuilder{A, B}
     geometry::Geometry.T
     tracker_options::TrackerOptions
     endgame_options::EndgameOptions
+    starts::Vector{Vector{ComplexF64}}
 end
 
-function (b::MoveBuilder)()::EndgameTracker
-    base = ExtrinsicSubspaceHomotopy(b.F, b.L_start, b.L_target; gamma = b.gamma)
-    b.geometry == Geometry.PROJECTIVE || return endgame_tracker(
-        base, b.tracker_options, b.endgame_options,
+function path_worker(w::MoveWork)::EndgameTracker
+    base = ExtrinsicSubspaceHomotopy(w.F, w.L_start, w.L_target; gamma = w.gamma)
+    w.geometry == Geometry.PROJECTIVE || return endgame_tracker(
+        base, w.tracker_options, w.endgame_options,
     )
     return endgame_tracker(
-        AffineChartHomotopy(base, b.chart), b.tracker_options, b.endgame_options,
+        AffineChartHomotopy(base, w.chart), w.tracker_options, w.endgame_options,
     )
-end
-
-builds_independent_workers(::MoveBuilder)::Bool = true
-
-# Projective start points are representatives, rescaled onto the chart before
-# tracking.
-struct MoveWork{A, B} <: PathWork{PathResult}
-    builder::MoveBuilder{A, B}
-    starts::Vector{Vector{ComplexF64}}
 end
 
 function (w::MoveWork)(eg::EndgameTracker, i::Int)::PathResult
     x₀ = FSVec{ComplexF64}(w.starts[i])
-    w.builder.geometry == Geometry.PROJECTIVE && on_chart!(x₀, w.builder.chart)
+    w.geometry == Geometry.PROJECTIVE && on_chart!(x₀, w.chart)
     track!(eg, x₀)
     return PathResult(eg; path_number = 0, start_solution = Vector{ComplexF64}(x₀))
 end
@@ -375,13 +367,12 @@ function move_witness_points(
     c = geometry == Geometry.PROJECTIVE ?
         (isempty(chart) ? randn(rng, ComplexF64, nvariables(F)) : chart) :
         ComplexF64[]
-    builder = MoveBuilder(
+    work = MoveWork(
         F, L_start, L_target, gamma, c, geometry, tracker_options, endgame_options,
+        [ComplexF64.(s) for s in starts],
     )
-    work = MoveWork(builder, [ComplexF64.(s) for s in starts])
     prs = map_paths(
-        exec, WorkerPool{EndgameTracker}(builder), work, 1:length(starts), NoReport(),
-        NoStop(),
+        exec, WorkerPool{EndgameTracker}(), work, 1:length(starts), NoReport(), NoStop(),
     )
     return [solution(pr) for pr in prs if is_success(pr) && is_nonsingular(pr)]
 end
@@ -769,11 +760,11 @@ function membership(
     k = codim(W.L)
     Rs = [randn(rng, ComplexF64, k, n) for _ in eachindex(P)]
 
-    builder = MembershipBuilder(
-        F, W.L, W.geometry, chart, gamma, tracker_options, endgame_options,
+    work = MembershipWork(
+        W, collect(P), chart, x0, Rs, gamma, tracker_options, endgame_options, alg.atol,
+        alg.rtol,
     )
-    work = MembershipWork(builder, W, collect(P), chart, x0, Rs, alg.atol, alg.rtol)
-    pool = WorkerPool{MembershipState}(builder)
+    pool = WorkerPool{MembershipState}()
     # The progress branch is taken once, so each call compiles against one
     # concrete report type instead of a union.
     return if show_progress
@@ -784,33 +775,23 @@ function membership(
     end
 end
 
-struct MembershipBuilder
-    F::System
-    L::LinearSubspace{ComplexF64}
-    geometry::Geometry.T
-    chart::Vector{ComplexF64}
-    gamma::ComplexF64
-    tracker_options::TrackerOptions
-    endgame_options::EndgameOptions
-end
-
-(b::MembershipBuilder)()::MembershipState = MembershipState(
-    b.F, b.L, b.geometry, b.chart, b.gamma, b.tracker_options, b.endgame_options,
-)
-
-builds_independent_workers(::MembershipBuilder)::Bool = true
-
 # Query `i` tests `points[i]` with the pre-drawn matrix `Rs[i]`.
 struct MembershipWork{S <: System, V} <: PathWork{Bool}
-    builder::MembershipBuilder
     W::WitnessSet{S}
     points::Vector{V}
     chart::Vector{ComplexF64}
     x0::Vector{ComplexF64}
     Rs::Vector{Matrix{ComplexF64}}
+    gamma::ComplexF64
+    tracker_options::TrackerOptions
+    endgame_options::EndgameOptions
     atol::Float64
     rtol::Float64
 end
+
+path_worker(w::MembershipWork)::MembershipState = MembershipState(
+    w.W.F, w.W.L, w.W.geometry, w.chart, w.gamma, w.tracker_options, w.endgame_options,
+)
 
 (w::MembershipWork)(st::MembershipState, i::Int)::Bool = membership_query(
     st, w.W, w.chart, w.x0, w.points[i], w.Rs[i], w.atol, w.rtol,

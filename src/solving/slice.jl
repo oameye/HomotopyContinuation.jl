@@ -130,13 +130,8 @@ function init_sliced_total_degree(
     degs = [G.degrees; ones(Int, nrows - m)]
     subspace = convert(LinearSubspace{ComplexF64}, L)
     γ = random_gamma(algorithm_seed(alg))
-    builder = SlicedStraightLineBuilder(
-        degs, G, subspace, chart, γ, algorithm_tracker_options(alg), algorithm_endgame_options(alg),
-    )
-    return solve_cache(
-        exec, builder, total_degree_start_solutions(degs), algorithm_seed(alg),
-        ExcessCheckers(), algorithm_show_progress(alg), early_stop_callback(alg),
-    )
+    route = TotalDegreeRoute(total_degree_startevaluator(degs), G, γ; subspace, chart)
+    return SolveCache(exec, TrackingPlan(route, total_degree_start_solutions(degs), alg), alg)
 end
 
 function CommonSolve.init(
@@ -150,7 +145,7 @@ end
 function CommonSolve.init(
         F::CloneableSystem, L::LinearSubspace, alg::Polyhedral,
         exec::E = Threaded(),
-    )::PolyhedralSolveCache{E} where {E <: AbstractExecutor}
+    )::SolveCache{E} where {E <: AbstractExecutor}
     return CommonSolve.init(
         sliced_solve_system(as_system(F), L, algorithm_seed(alg)), alg, exec,
     )
@@ -177,7 +172,7 @@ function solve(
         F::CloneableSystem, L::LinearSubspace, alg::TotalDegree = TotalDegree(),
         exec::E = Threaded(),
     )::Result where {E <: AbstractExecutor}
-    cache::PathSolveCache = CommonSolve.init(F, L, alg, exec)
+    cache::SolveCache = CommonSolve.init(F, L, alg, exec)
     return CommonSolve.solve!(cache)
 end
 
@@ -185,7 +180,7 @@ function solve(
         F::CloneableSystem, L::LinearSubspace, alg::Polyhedral,
         exec::E = Threaded(),
     )::Result where {E <: AbstractExecutor}
-    cache::PathSolveCache = CommonSolve.init(F, L, alg, exec)
+    cache::SolveCache = CommonSolve.init(F, L, alg, exec)
     return CommonSolve.solve!(cache)
 end
 

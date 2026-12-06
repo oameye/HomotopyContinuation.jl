@@ -89,8 +89,7 @@ function run_batches(
     isready(stopflag) && return nothing
     batch = take!(jobs)
     isempty(batch) && return nothing
-    state = work.builder()
-    pool = HCN.WorkerPool{typeof(state)}(work.builder, state)
+    pool = HCN.WorkerPool([HCN.path_worker(work)])
     while !isempty(batch)
         rs = try
             HCN.map_paths(ntasks, pool, work, batch, HCN.NoReport(), HCN.NoStop())
@@ -126,7 +125,7 @@ end
 # The stop is applied here, so a user callback never crosses to a worker process.
 # Batches are taken in increasing order, so once the stop position is known every
 # batch below it has been taken, and the driver waits for exactly those. The
-# driver's own pool is not used: each process builds one from `work.builder`.
+# driver's own pool is not used: each process builds one from `work`.
 function HCN.map_paths(
         exec::HCN.DistributedExecutor, ::HCN.WorkerPool, work::W, idxs::UnitRange{Int},
         report::P, stop::S,

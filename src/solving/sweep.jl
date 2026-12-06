@@ -26,17 +26,11 @@ function retarget!(
     target_parameters!(ws.homotopy, q)
     return nothing
 end
-# The start subspace of the homotopy being retargeted; for a projective extrinsic
-# problem the subspaces live one wrapper deeper.
-subspace_start(H::SubspaceHomotopy)::LinearSubspace{ComplexF64} = H.start
-subspace_start(H::AffineChartHomotopy{<:SubspaceHomotopy})::LinearSubspace{ComplexF64} =
-    H.homotopy.start
-
 # Every target is retargeted into the same homotopy, so each one must sit in the
 # same Grassmannian as the start subspace. A mismatch would otherwise surface as a
 # `BoundsError` inside the geodesic, or as a silently different problem.
-function retarget_subspace!(H::AbstractHomotopy, q::LinearSubspace)::Nothing
-    V = subspace_start(H)
+function retarget_subspace!(H::SubspaceHomotopy, q::LinearSubspace)::Nothing
+    V = H.start
     dim(V) == dim(q) && ambient_dim(V) == ambient_dim(q) || throw(
         ArgumentError(
             "The target subspace has dimension $(dim(q)) in ambient dimension " *
@@ -47,10 +41,9 @@ function retarget_subspace!(H::AbstractHomotopy, q::LinearSubspace)::Nothing
     return nothing
 end
 
-retarget!(ws::Union{AmbientWorkerState, IntrinsicWorkerState}, q::LinearSubspace)::Nothing =
-    retarget_subspace!(ws.homotopy, q)
-
-retarget!(ws::PathWorker, q)::Nothing = retarget!(ws._inner[], q)::Nothing
+retarget!(ws::SubspaceWorkerState, q::LinearSubspace)::Nothing =
+    ws.coords == SubspaceCoords.INTRINSIC ? retarget_subspace!(ws.intrinsic, q) :
+    retarget_subspace!(ws.extrinsic, q)
 
 # ── The (target, path) product ─────────────────────────────────────────────
 
@@ -62,28 +55,24 @@ mutable struct SweepState{W}
     targeted::Int
 end
 
-struct SweepBuilder{B}
-    builder::B
-end
-
-(b::SweepBuilder)() = SweepState(b.builder(), 0)
-
-builds_independent_workers(b::SweepBuilder)::Bool = builds_independent_workers(b.builder)
-
 """
-    SweepWork{B, Q}
+    SweepWork{P, Q}
 
 The work unit of a [`Sweep`](@ref) block: index `f` of the (target, path) product
-tracks start solution `i` towards target `k`, where `(k, i) = fldmod1(f, npaths)`.
-`qs` holds the transformed targets `first_target`, `first_target + 1`, ...
+tracks start solution `i` of `plan` towards target `k`, where
+`(k, i) = fldmod1(f, npaths)`. `qs` holds the transformed targets
+`first_target`, `first_target + 1`, ...
 """
-struct SweepWork{B, Q} <: PathWork{PathResult}
-    builder::SweepBuilder{B}
-    starts::Vector{Vector{ComplexF64}}
+struct SweepWork{P, Q} <: PathWork{PathResult}
+    plan::P
     qs::Vector{Q}
     npaths::Int
     first_target::Int
 end
+
+path_worker(w::SweepWork) = SweepState(path_worker(w.plan), 0)
+
+builds_independent_workers(w::SweepWork)::Bool = builds_independent_workers(w.plan)
 
 function (w::SweepWork)(state::SweepState, f::Int)::PathResult
     k, i = fldmod1(f, w.npaths)
@@ -91,7 +80,7 @@ function (w::SweepWork)(state::SweepState, f::Int)::PathResult
         retarget!(state.worker, w.qs[k - w.first_target + 1])
         state.targeted = k
     end
-    return track_path!(state.worker, w.starts[i], i)
+    return track_path!(state.worker, w.plan.starts[i], i)
 end
 
 
@@ -140,19 +129,19 @@ end
 # The transformed targets of a block are built before any of its paths runs, so a
 # user closure stays on this task and a randomized one draws in target order.
 function track_targets(
-        cache::WorkerSolveCache, pool::WorkerPool{SweepState{PathWorker}},
+        cache::SolveCache, pool::WorkerPool{<:SweepState},
         targets::AbstractVector, idxs::Vector, ks::UnitRange{Int}, first_q,
         transform_parameters::TP, report::P,
     )::Vector{Result} where {TP, P}
     qs = [k == 1 ? first_q : transform_parameters(targets[idxs[k]]) for k in ks]
-    np = length(cache.start_solutions)
-    work = SweepWork(pool.builder, cache.start_solutions, qs, np, first(ks))
+    np = length(cache.plan.starts)
+    work = SweepWork(cache.plan, qs, np, first(ks))
     prs = map_paths(
         cache.executor, pool, work, ((first(ks) - 1) * np + 1):(last(ks) * np),
         report, NoStop(),
     )
     return [
-        finalize_result(prs[((j - 1) * np + 1):(j * np)], np, cache.seed, ExcessCheckers())
+        finalize_result(prs[((j - 1) * np + 1):(j * np)], np, cache.plan.seed, ExcessCheckers())
             for j in eachindex(ks)
     ]
 end
@@ -169,13 +158,12 @@ function transform_entries!(
 end
 
 function sweep_entries(
-        cache::WorkerSolveCache, targets::AbstractVector, idxs::Vector, first_q,
+        cache::SolveCache, targets::AbstractVector, idxs::Vector, first_q,
         transform_result::TR, transform_parameters::TP, report::P,
     ) where {TR, TP, P}
     n = length(idxs)
-    pool = WorkerPool{SweepState{PathWorker}}(
-        SweepBuilder(cache.pool.builder), SweepState(cache.pool.states[1], 0),
-    )
+    grow!(cache.workers, cache.plan, 1)
+    pool = WorkerPool([SweepState(cache.workers.states[1], 0)])
     block = sweep_block(cache.executor, n)
     ks = 1:min(block, n)
     results = track_targets(
@@ -194,19 +182,19 @@ function sweep_entries(
 end
 
 function run_sweep(
-        cache::WorkerSolveCache, targets::AbstractVector, first_q,
+        cache::SolveCache, targets::AbstractVector, first_q,
         transform_result::TR, transform_parameters::TP,
         show_progress::Bool,
     ) where {TR, TP}
     isempty(targets) && throw(ArgumentError("No targets given."))
     idx = collect(eachindex(targets))
     # The sweep states borrow the cache's first worker state.
-    entries = @lock cache.pool.lock if show_progress
+    entries = @lock cache.workers.lock if show_progress
         sweep_entries(
             cache, targets, idx, first_q, transform_result, transform_parameters,
             SweepReport(
                 make_many_progress(length(targets)), length(targets),
-                length(cache.start_solutions),
+                length(cache.plan.starts),
             ),
         )
     else
@@ -220,10 +208,38 @@ end
 
 # ── Parameter sweep ────────────────────────────────────────────────────────
 
+"""
+    ParameterRetargetRoute
+
+A parameter homotopy whose target is retargeted between solves. Unlike a
+[`ParameterRoute`](@ref) its worker is an [`AmbientWorkerState`](@ref), so the
+sweep keeps the concrete `ParameterHomotopy` handle.
+"""
+struct ParameterRetargetRoute <: PathRoute
+    system::System
+    start_parameters::Vector{ComplexF64}
+    target_parameters::Vector{ComplexF64}
+end
+
+worker_pool(::ParameterRetargetRoute)::WorkerPool{AmbientWorkerState{ParameterHomotopy}} =
+    WorkerPool{AmbientWorkerState{ParameterHomotopy}}()
+
+function path_worker(
+        plan::TrackingPlan{ParameterRetargetRoute},
+    )::AmbientWorkerState{ParameterHomotopy}
+    r = plan.route
+    H = ParameterHomotopy(
+        clone_system_evaluator(r.system), r.start_parameters, r.target_parameters,
+    )
+    return AmbientWorkerState(
+        H, endgame_tracker(H, plan.tracker_options, plan.endgame_options),
+    )
+end
+
 function init_parameter_sweep(
         F::CloneableSystem, starts, first_target::AbstractVector{<:Number}, exec::E,
         p_start::AbstractVector{<:Number}, alg::Sweep,
-    )::WorkerSolveCache{E} where {E <: AbstractExecutor}
+    )::SolveCache{E} where {E <: AbstractExecutor}
     check_square_or_overdetermined(F)
     check_no_subspace_coords(alg.coords, "A parameter sweep")
     F isa FixedParameterSystem && throw(
@@ -247,13 +263,10 @@ function init_parameter_sweep(
     length(first_target) == np || throw(
         ArgumentError("each target must have length $np, the number of parameters."),
     )
-    builder = ParameterRetargetBuilder(
+    route = ParameterRetargetRoute(
         as_system(F), Vector{ComplexF64}(p_start), Vector{ComplexF64}(first_target),
-        algorithm_tracker_options(alg), algorithm_endgame_options(alg),
     )
-    return WorkerSolveCache(
-        exec, builder, builder(), start_points(starts), algorithm_seed(alg), algorithm_show_progress(alg),
-    )
+    return SolveCache(exec, TrackingPlan(route, start_points(starts), alg), alg)
 end
 
 """
@@ -303,7 +316,6 @@ function solve(
         alg::Sweep,
         exec::AbstractExecutor = Threaded(),
     )
-    intrinsic = use_intrinsic(alg.coords, L_start)
     transform_result = alg.transform_result
     transform_parameters = alg.transform_parameters
     show_progress = algorithm_show_progress(alg)
@@ -312,11 +324,7 @@ function solve(
     G, points, chart, gamma = subspace_solve_setup(
         as_system(F), starts, L_start, L_first, algorithm_seed(alg),
     )
-    cache = if intrinsic
-        init_intrinsic_subspace(G, points, L_start, L_first, chart, gamma, exec, alg)
-    else
-        init_extrinsic_subspace(G, points, L_start, L_first, chart, gamma, exec, alg)
-    end
+    cache = init_subspace(G, points, L_start, L_first, chart, gamma, exec, alg)
     return run_sweep(
         cache, targets, L_first, transform_result, transform_parameters,
         show_progress,
