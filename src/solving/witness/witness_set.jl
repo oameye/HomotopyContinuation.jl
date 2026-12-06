@@ -379,6 +379,7 @@ Compute a [`WitnessSet`](@ref) for `F` and the given (affine) linear subspace `L
 Move the witness set `W` to the new linear subspace `L`. A point whose path
 fails, ends singular or ends on the endpoint of another path is lost; the moved
 set keeps one copy of a shared endpoint and a warning counts the lost points.
+The [`undecided_points`](@ref) move along, and a second warning counts those lost.
 
 `F` may be any system input [`solve`](@ref) takes, and must be parameter-free;
 fix the values first with [`fix_parameters`](@ref): the parameters are
@@ -516,6 +517,12 @@ function solve(
         "$lost of $(degree(W)) witness point(s) did not arrive at the new " *
             "subspace as distinct nonsingular solutions: the moved witness set is " *
             "incomplete."
+    )
+    lost_undecided = length(W.undecided) - length(U)
+    lost_undecided > 0 && @warn(
+        "$lost_undecided of $(length(W.undecided)) undecided point(s) did not " *
+            "arrive at the new subspace as distinct nonsingular solutions and were " *
+            "dropped."
     )
     return WitnessSet(
         W.F, convert(LinearSubspace{ComplexF64}, L), R;

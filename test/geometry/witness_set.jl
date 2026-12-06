@@ -302,6 +302,23 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test return_code(trace_test(doubled, alg)) == TraceTestCode.POINT_LOST
     end
 
+    @testset "an undecided point that does not arrive is reported" begin
+        seed = UInt32(0x5eed)
+        W = solve(
+            System(reducible),
+            Witness(; codim = 2, seed, show_progress = false),
+        )
+        off = randn(MersenneTwister(7), ComplexF64, 3)
+        V = WitnessSet(
+            system(W), linear_subspace(W), solutions(W); undecided = [off],
+        )
+        moved = @test_logs (:warn, r"1 of 1 undecided point") solve(
+            V, rand_subspace(3; codim = 2), Witness(; seed, show_progress = false),
+        )
+        @test degree(moved) == degree(W)
+        @test isempty(undecided_points(moved))
+    end
+
     @testset "a regular point next to a singular one arrives" begin
         @var u v
         F = System([(v - 1 - u^2) * (u - 1.0e-9)]; variables = [u, v])
