@@ -286,6 +286,21 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test return_code(trace_test(W, Witness(; seed))) == TraceTestCode.CONCLUSIVE
     end
 
+    @testset "a regular point next to a singular one arrives" begin
+        @var u v
+        F = System([(v - 1 - u^2) * (u - 1.0e-9)]; variables = [u, v])
+        alg = Witness(;
+            seed = UInt32(2), show_progress = false,
+            endgame_options = EndgameOptions(; singular_cond = 1.0e40),
+        )
+        W = solve(F, alg)
+        @test degree(W) == 3
+        tangent = LinearSubspace(ComplexF64[0 1], ComplexF64[1])
+        moved = @test_logs (:warn, r"2 of 3") solve(W, tangent, alg)
+        @test degree(moved) == 1
+        @test solutions(moved)[1] ≈ [1.0e-9, 1] atol = 1.0e-12
+    end
+
     @testset "executors agree on membership and witness moves" begin
         seed = UInt32(0x5eed)
         W = solve(

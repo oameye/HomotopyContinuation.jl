@@ -348,10 +348,11 @@ function move_witness_points(
     return Result(prs, length(points), algorithm_seed(alg))
 end
 
-# The endpoints of a move that arrived as witness points: nonsingular, in start
-# order.
+# The endpoints of a move that arrived as witness points, in start order. An
+# endpoint the endgame did not flag singular is a witness point even when it lies
+# within the cluster tolerance of a singular one.
 arrived_points(res::Result)::Vector{Vector{ComplexF64}} = Vector{ComplexF64}[
-    solution(pr) for pr in path_results(res) if is_success(pr) && is_nonsingular(pr)
+    solution(pr) for pr in path_results(res) if is_success(pr) && !pr.singular
 ]
 
 # ── Constructing witness sets ────────────────────────────────────────────────
