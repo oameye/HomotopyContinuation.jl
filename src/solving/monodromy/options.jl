@@ -86,14 +86,13 @@ end
 
 """
     monodromy_certify_candidate(store::AbstractCertifiedSolutions,
-                                x::Vector{ComplexF64}, tid::Int) -> AbstractCertifiedCandidate
+                                x::Vector{ComplexF64}) -> AbstractCertifiedCandidate
 
-Certify the endpoint `x` against `store` without filing it. `tid` is the index of the
-calling task, at most the count given to [`monodromy_size_caches!`](@ref), so tasks
-with distinct indices may call this concurrently.
+Certify the endpoint `x` against `store` without filing it. Called by one task at a
+time.
 """
 function monodromy_certify_candidate(
-        ::AbstractCertifiedSolutions, ::Vector{ComplexF64}, ::Int,
+        ::AbstractCertifiedSolutions, ::Vector{ComplexF64},
     )::AbstractCertifiedCandidate
     return certification_required()
 end
@@ -125,16 +124,6 @@ condition estimate measured at that point.
 function monodromy_certified_endpoint(
         ::AbstractCertifiedSolutions, ::AbstractCertifiedCandidate,
     )::CertifiedEndpoint
-    return certification_required()
-end
-
-"""
-    monodromy_size_caches!(store::AbstractCertifiedSolutions, ntasks::Int)
-
-Prepare `store` for task indices `1:ntasks`. Called before a threaded solve hands the
-indices out, so [`monodromy_certify_candidate`](@ref) needs no lock for them.
-"""
-function monodromy_size_caches!(::AbstractCertifiedSolutions, ::Int)
     return certification_required()
 end
 
@@ -271,6 +260,14 @@ Run:
 * `warning = true`: warn when none of the given start solutions is valid.
 
 Loops:
+
+The run proceeds in generations: each draws a new loop and tracks every known
+solution along it. In a parameter run the first new solution of generation 1
+also opens a second loop for every known solution, so that generation 1 is not a
+single chain of loops; a run that finds nothing new in generation 1 tracks one
+loop there. A subspace run and `single_loop_per_start_solution` keep one loop per
+generation.
+
 * `parameter_sampler = independent_normal`: a function `sampler(rng, p)` returning
   new random parameters `q` near `p`, see [`independent_normal`](@ref) and
   [`weighted_normal`](@ref). Drawing from the given `rng` is what makes `seed`
@@ -278,7 +275,9 @@ Loops:
 * `reuse_loops = ReuseLoops.ALL`: which existing loops a newly found solution is
   tracked along: `ReuseLoops.ALL`, `ReuseLoops.RANDOM` or `ReuseLoops.NONE`.
 * `permutations = false`: record the permutation of the solutions each loop
-  induces.
+  induces. The target count then stops the run only at the end of a loop
+  generation, so it may return more solutions than `target_solutions_count`, the
+  same ones on every executor.
 * `single_loop_per_start_solution = false`: track every solution along a single
   loop and stop after it.
 * `loop_finished_callback = always_false`: called with all current

@@ -115,7 +115,7 @@ export write_solutions, read_solutions, write_parameters, read_parameters
 @public foreach_path, replay_ntasks
 @public AbstractCertifiedSolutions, AbstractCertifiedCandidate, AddSolutionCode
 @public monodromy_certified_solutions, monodromy_certify_candidate
-@public monodromy_file_certified!, monodromy_certified_endpoint, monodromy_size_caches!
+@public monodromy_file_certified!, monodromy_certified_endpoint
 @public TrackerCode, EndgameCode, start_parameters!, target_parameters!
 @public AbstractSolutionResult
 

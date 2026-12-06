@@ -120,8 +120,3 @@ end
         ),
     )
 end
-
-function distributed_monodromy_solve!(executor, MS, results, seed, progress)
-    Base.@nospecialize executor MS results seed progress
-    return distributed_ext_missing()
-end

@@ -27,132 +27,218 @@ function update_progress!(
 end
 
 """
-    serial_monodromy_solve!(MS, results, seed, progress)
+    generation_stop(MS, results)
 
-Run the monodromy loop generation and job-tracking cycle single-threaded.
+Why the run stops before drawing another loop generation, or
+`MonodromyCode.IN_PROGRESS` to continue. The checks run in one order on every
+executor: callback, conclusive trace, target count, heuristic, single loop.
 """
-function serial_monodromy_solve!(
-        MS::MonodromySolver,
-        results::Vector{PathResult},
-        seed::UInt32,
-        # `NoProgress()` when quiet; `update_progress!` dispatches, so specializing here
-        # keeps both cases concrete.
-        progress::P,
-    )::MonodromyCode.T where {P}
-    rng = Random.MersenneTwister(seed)
-    queue = LoopTrackingJob[]
-    ws = MS.workers[1]
-    t₀ = time()
-    stats = MS.statistics
+function generation_stop(
+        MS::MonodromySolver, results::Vector{PathResult},
+    )::MonodromyCode.T
     opts = MS.options
-    is_subspace = ws.base isa LinearSubspace
+    n = length(results)
+    opts.loop_finished_callback(results) && return MonodromyCode.TERMINATED_CALLBACK
+    opts.trace_test && trace_conclusive(MS) &&
+        trace_colinearity(MS) < opts.trace_test_tol && return MonodromyCode.SUCCESS
+    n >= opts.target_solutions_count && return MonodromyCode.SUCCESS
+    opts.target_solutions_count == typemax(Int) && n >= opts.min_solutions &&
+        loops_no_change(MS.statistics, n) >= opts.max_loops_no_progress &&
+        return MonodromyCode.HEURISTIC_STOP
+    nloops(MS) > 0 && opts.single_loop_per_start_solution && return MonodromyCode.SUCCESS
+    return MonodromyCode.IN_PROGRESS
+end
 
+# Whether a job around loop `loop_id` sums trace columns: only on the newest loop
+# of a subspace run.
+collects_trace(::MonodromySolver{Vector{ComplexF64}}, ::Int)::Bool = false
+collects_trace(MS::MonodromySolver{LinearSubspace{ComplexF64}}, loop_id::Int)::Bool =
+    MS.options.trace_test && nloops(MS) == loop_id
+
+monodromy_job(
+    MS::MonodromySolver, id::Int, loop_id::Int, results::Vector{PathResult},
+) = MonodromyJob(
+    id, loop_id, loop(MS, loop_id), results[id], collects_trace(MS, loop_id),
+)
+
+"""
+    admit!(MS, ws, results, jobs, r::MonodromyJobResult, rng)
+
+File one tracked loop: fold its trace columns, deduplicate and store its
+endpoint, record the permutation, and queue the new solution on its loop and on
+the loops `reuse_loops` selects. `ws` is an idle worker state that validates a
+new endpoint. Every executor admits in job order.
+"""
+function admit!(
+        MS::MonodromySolver{P}, ws::MonodromyWorkerState{P}, results::Vector{PathResult},
+        jobs::Vector{MonodromyJob{P}}, r::MonodromyJobResult,
+        rng::Random.MersenneTwister,
+    )::Nothing where {P}
+    opts = MS.options
+    stats = MS.statistics
+    # Independent of success: the trace sums over the first two segments, which
+    # can land while a later one fails.
+    if !isempty(r.trace)
+        accumulate_trace!(MS, r.trace)
+    elseif collects_trace(MS, r.loop_id)
+        count_trace_dropped!(MS)
+    end
+
+    res = r.result
+    if !is_success(res) || res.singular
+        loop_failed!(stats)
+        opts.permutations && add_permutation!(stats, r.loop_id, r.id, 0)
+        return nothing
+    end
+    loop_tracked!(stats)
+
+    candidate = certify_candidate(MS, res)
+    # An interrupt lands before or after this block, never between the stored
+    # endpoint, its result and its permutation entry.
+    got_added = disable_sigint() do
+        slot, added, accepted = add_tracked_result!(
+            MS, ws, res, length(results) + 1, candidate,
+        )
+        added && push!(results, accepted)
+        opts.permutations && add_permutation!(stats, r.loop_id, r.id, slot)
+        added
+    end
+    got_added || return nothing
+    id = length(results)
+
+    opts.single_loop_per_start_solution ||
+        push!(jobs, monodromy_job(MS, id, r.loop_id, results))
+    if opts.reuse_loops == ReuseLoops.ALL
+        for k in 1:nloops(MS)
+            k != r.loop_id || continue
+            push!(jobs, monodromy_job(MS, id, k, results))
+        end
+    elseif opts.reuse_loops == ReuseLoops.RANDOM && nloops(MS) >= 2
+        k = rand(rng, 2:nloops(MS))
+        if k <= r.loop_id
+            k -= 1
+        end
+        push!(jobs, monodromy_job(MS, id, k, results))
+    end
+    if opens_second_loop(MS)
+        add_loop!(MS, rng, results)
+        for i in eachindex(results)
+            push!(jobs, monodromy_job(MS, i, nloops(MS), results))
+        end
+    end
+    return nothing
+end
+
+# Generation 1 tracks a chain on its one loop: each new solution queues the next
+# job. The first new solution it admits therefore opens a second loop for every
+# known solution, so that two chains run side by side. A subspace run keeps one
+# loop per generation, which its trace test sums over.
+opens_second_loop(MS::MonodromySolver{Vector{ComplexF64}})::Bool =
+    nloops(MS) == 1 && !MS.options.single_loop_per_start_solution
+opens_second_loop(::MonodromySolver{LinearSubspace{ComplexF64}})::Bool = false
+
+path_worker(work::LoopWork) = work.builder()
+
+function (::LoopWork)(
+        ws::MonodromyWorkerState{P}, job::MonodromyJob{P},
+    )::MonodromyJobResult where {P}
+    sink = TraceColumns()
+    res = track_loop!(
+        ws, job.loop, job.x, job.ω, job.μ, job.extended_precision,
+        job.collect_trace, sink,
+    )
+    return MonodromyJobResult(job.id, job.loop_id, res, sink.columns)
+end
+
+"""
+    LoopAdmission
+
+The `admit` of a monodromy generation's [`map_queue!`](@ref): it runs
+[`admit!`](@ref) on each tracked loop in job order and stops the generation at
+the target count or the timeout, recording which in `code`.
+"""
+mutable struct LoopAdmission{P, S <: MonodromySolver{P}, PR}
+    const MS::S
+    const results::Vector{PathResult}
+    const jobs::Vector{MonodromyJob{P}}
+    const rng::Random.MersenneTwister
+    const t₀::Float64
+    const progress::PR
+    code::MonodromyCode.T
+end
+
+function (a::LoopAdmission{P})(
+        ws::MonodromyWorkerState{P}, k::Int, r::MonodromyJobResult,
+    )::Bool where {P}
+    MS = a.MS
+    opts = MS.options
+    admit!(MS, ws, a.results, a.jobs, r, a.rng)
+    update_progress!(
+        a.progress, MS.statistics, length(a.jobs) - k, length(a.results), false,
+    )
+    # With permutations the generation runs to its end, so that every loop
+    # records a full permutation.
+    if length(a.results) >= opts.target_solutions_count && !opts.permutations
+        a.code = MonodromyCode.SUCCESS
+    elseif time() - a.t₀ > opts.timeout
+        a.code = MonodromyCode.TIMEOUT
+    end
+    return a.code != MonodromyCode.IN_PROGRESS
+end
+
+"""
+    with_loop_trackers(f, exec, work::LoopWork)
+
+Run `f(trackers)` on what tracks the loops of one monodromy run: the executor
+itself for `Serial` and `Threaded`, which track on the solver's pool. The
+Distributed extension builds one pool per process from `work` for the run
+instead, so that no generation rebuilds a worker state.
+"""
+with_loop_trackers(f::F, exec::Union{Serial, Threaded}, ::LoopWork) where {F} = f(exec)
+
+# The Distributed extension adds the method for its executor.
+function with_loop_trackers(f, exec::DistributedExecutor, work)
+    Base.@nospecialize f exec work
+    return distributed_ext_missing()
+end
+
+"""
+    run_generations!(trackers, MS, results, seed, progress)
+
+The monodromy loop: draw a loop generation, queue every known solution on it,
+and run the growing queue through [`map_queue!`](@ref) until
+[`generation_stop`](@ref) ends the run. Results are admitted in job order on one
+random stream, so the draws, the filing order and the stop do not depend on the
+executor.
+"""
+function run_generations!(
+        trackers::T, MS::MonodromySolver{P}, results::Vector{PathResult}, seed::UInt32,
+        # `NoProgress()` when quiet; `update_progress!` dispatches, so specializing
+        # here keeps both cases concrete.
+        progress::PR,
+    )::MonodromyCode.T where {T, P, PR}
+    rng = Random.MersenneTwister(seed)
+    jobs = MonodromyJob{P}[]
+    t₀ = time()
     retcode = MonodromyCode.IN_PROGRESS
     while retcode == MonodromyCode.IN_PROGRESS
-        loop_finished!(stats, length(results))
-
-        if opts.loop_finished_callback(results)
-            retcode = MonodromyCode.TERMINATED_CALLBACK
-            break
-        end
-        if is_subspace && nloops(MS) > 0 && opts.trace_test &&
-                trace_conclusive(MS) && trace_colinearity(MS) < opts.trace_test_tol
-            retcode = MonodromyCode.SUCCESS
-            break
-        end
-        if opts.target_solutions_count == typemax(Int) &&
-                length(results) >= opts.min_solutions &&
-                loops_no_change(stats, length(results)) >= opts.max_loops_no_progress
-            retcode = MonodromyCode.HEURISTIC_STOP
-            break
-        end
-        if length(results) == opts.target_solutions_count
-            retcode = MonodromyCode.SUCCESS
-            break
-        end
-        if nloops(MS) > 0 && opts.single_loop_per_start_solution
-            retcode = MonodromyCode.SUCCESS
-            break
-        end
+        loop_finished!(MS.statistics, length(results))
+        retcode = generation_stop(MS, results)
+        retcode == MonodromyCode.IN_PROGRESS || break
 
         add_loop!(MS, rng, results)
         reset_trace!(MS)
-        # schedule all jobs on the fresh loop
-        new_loop_id = nloops(MS)
-        for i in 1:length(results)
-            push!(queue, LoopTrackingJob(i, new_loop_id))
+        empty!(jobs)
+        for i in eachindex(results)
+            push!(jobs, monodromy_job(MS, i, nloops(MS), results))
         end
-
-        while !isempty(queue)
-            job = popfirst!(queue)
-            collect_trace = opts.trace_test && nloops(MS) == job.loop_id
-            res = track_loop!(
-                ws, loop(MS, job.loop_id), results[job.id], collect_trace, MS,
-            )
-            if is_success(res) && !res.singular
-                loop_tracked!(stats)
-
-                # 1) check whether the solution already exists
-                candidate = certify_candidate(MS, res, 1)
-                id, got_added, accepted = add_tracked_result!(
-                    MS, res, length(results) + 1, candidate, 1,
-                )
-
-                if opts.permutations
-                    add_permutation!(stats, job.loop_id, job.id, id)
-                end
-
-                if got_added
-                    # 2) doesn't exist, so add to results
-                    push!(results, accepted)
-
-                    # 3) schedule on the same loop again
-                    if !opts.single_loop_per_start_solution
-                        push!(queue, LoopTrackingJob(id, job.loop_id))
-                    end
-
-                    # 4) schedule on other loops
-                    if opts.reuse_loops == ReuseLoops.ALL
-                        for k in 1:nloops(MS)
-                            k != job.loop_id || continue
-                            push!(queue, LoopTrackingJob(id, k))
-                        end
-                    elseif opts.reuse_loops == ReuseLoops.RANDOM && nloops(MS) >= 2
-                        k = rand(rng, 2:nloops(MS))
-                        if k <= job.loop_id
-                            k -= 1
-                        end
-                        push!(queue, LoopTrackingJob(id, k))
-                    end
-                end
-            else
-                loop_failed!(stats)
-                if opts.permutations
-                    add_permutation!(stats, job.loop_id, job.id, 0)
-                end
-            end
-
-            update_progress!(
-                progress, stats, length(queue), length(results), false,
-            )
-
-            if length(results) == opts.target_solutions_count &&
-                    # only terminate after a completed loop to ensure that we
-                    # collect proper permutation information
-                    !opts.permutations
-                retcode = MonodromyCode.SUCCESS
-                break
-            elseif time() - t₀ > opts.timeout
-                retcode = MonodromyCode.TIMEOUT
-                break
-            end
-        end
+        admission = LoopAdmission(
+            MS, results, jobs, rng, t₀, progress, MonodromyCode.IN_PROGRESS,
+        )
+        map_queue!(trackers, MS.pool, MS.work, jobs, admission)
+        retcode = admission.code
     end
-
-    update_progress!(
-        progress, stats, length(queue), length(results), true,
-    )
-
+    update_progress!(progress, MS.statistics, 0, length(results), true)
     return retcode
 end
 
@@ -208,277 +294,13 @@ end
 end
 
 
-"""
-    threaded_monodromy_solve!(MS, results, seed, progress, ntasks)
-
-Multithreaded variant of [`serial_monodromy_solve!`](@ref): `ntasks` long-lived
-worker tasks consuming a job channel, plus a coordinator task that generates loop
-generations and waits for quiescence (all workers idle, channel empty, no job in
-flight).
-"""
-function threaded_monodromy_solve!(
-        MS::MonodromySolver,
-        results::Vector{PathResult},
-        seed::UInt32,
-        progress::P,
-        nthr::Int = Threads.nthreads(),
-    )::MonodromyCode.T where {P}
-    # `MersenneTwister` is not thread-safe, so the loop-generating coordinator and
-    # every worker task get their own stream, all derived from `seed`.
-    loop_rng = Random.MersenneTwister(seed)
-    queue = Channel{LoopTrackingJob}(Inf)
-
-    # Grow the worker states to one per task via the builder (never deepcopy), and
-    # the certification caches with them, so no task grows either later.
-    while length(MS.workers) < nthr
-        push!(MS.workers, MS.builder())
-    end
-    size_certified_caches!(MS, nthr)
-
-    data_lock = MS.unique_points_lock
-    t0 = time()
-    retcode = Ref(MonodromyCode.IN_PROGRESS)
-    stats = MS.statistics
-    opts = MS.options
-    is_subspace = MS.workers[1].base isa LinearSubspace
-    target_count = opts.target_solutions_count
-    notify_lock = ReentrantLock()
-    cond_queue_emptied = Threads.Condition(notify_lock)
-    workers_idle = fill(true, nthr)
-    interrupted = Ref(false)
-    queued = Ref(0)
-    inflight_count = Threads.Atomic{Int}(0)  # in-flight counter to check termination
-    # Number of jobs sitting in the channel, tracked manually because the
-    # channel's own count (Base.n_avail) is not public API. Incremented before
-    # every push!, decremented when a worker receives a job.
-    queued_count = Threads.Atomic{Int}(0)
-    # Torn-read-free mirror of length(results). `results` is mutated only under
-    # data_lock, but the progress and heuristic checks below read the count
-    # without holding it; reading this atomic instead avoids racing with push!.
-    n_results = Threads.Atomic{Int}(length(results))
-    enqueue! = job -> begin
-        Threads.atomic_add!(queued_count, 1)
-        return push!(queue, job)
-    end
-
-    # Quiescence is decided by two checks: all(workers_idle) and
-    # inflight_count[] == 0. One is probably enough; it is safe to have both.
-    try
-        for tid in 1:nthr
-            let ws = MS.workers[tid], tid = tid,
-                    job_rng = Random.MersenneTwister(seed + UInt32(tid))
-                Threads.@spawn begin
-                    for job in queue
-                        Threads.atomic_add!(queued_count, -1)
-                        stop_queue = false
-                        Base.@lock notify_lock begin
-                            if interrupted[]
-                                workers_idle[tid] = true
-                                if all(workers_idle)
-                                    notify(cond_queue_emptied)
-                                end
-                                stop_queue = true
-                            else
-                                workers_idle[tid] = false
-                            end
-                        end
-                        if stop_queue
-                            break
-                        end
-                        Threads.atomic_add!(inflight_count, 1)
-
-                        try
-                            start_res = Base.@lock data_lock results[job.id]
-                            collect_trace = opts.trace_test && nloops(MS) == job.loop_id
-                            res = track_loop!(
-                                ws, loop(MS, job.loop_id), start_res, collect_trace, MS,
-                            )
-
-                            if is_success(res) && !res.singular
-                                loop_tracked!(stats)
-
-                                candidate = n_results[] < target_count ?
-                                    certify_candidate(MS, res, tid) : NoCandidate()
-                                got_added = false
-                                id = 0
-                                Base.@lock data_lock begin
-                                    accepted = res
-                                    if length(results) < target_count
-                                        id, got_added, accepted = add_tracked_result!(
-                                            MS, res, length(results) + 1, candidate, tid,
-                                        )
-                                        if opts.permutations
-                                            add_permutation!(
-                                                stats, job.loop_id, job.id, id,
-                                            )
-                                        end
-                                    end
-                                    if got_added
-                                        # 2) doesn't exist, so add to results
-                                        push!(results, accepted)
-                                        Threads.atomic_add!(n_results, 1)
-                                    end
-                                end
-                                if got_added
-                                    # 3) schedule on the same loop again
-                                    if !opts.single_loop_per_start_solution
-                                        enqueue!(LoopTrackingJob(id, job.loop_id))
-                                    end
-                                    # 4) schedule on other loops
-                                    if opts.reuse_loops == ReuseLoops.ALL
-                                        for k in 1:nloops(MS)
-                                            k != job.loop_id || continue
-                                            enqueue!(LoopTrackingJob(id, k))
-                                        end
-                                    elseif opts.reuse_loops == ReuseLoops.RANDOM &&
-                                            nloops(MS) >= 2
-                                        k = rand(job_rng, 2:nloops(MS))
-                                        if k <= job.loop_id
-                                            k -= 1
-                                        end
-                                        enqueue!(LoopTrackingJob(id, k))
-                                    end
-                                end
-                            else
-                                loop_failed!(stats)
-                                if opts.permutations
-                                    Base.@lock data_lock add_permutation!(
-                                        stats, job.loop_id, job.id, 0,
-                                    )
-                                end
-                            end
-
-                            update_progress!(
-                                progress, stats, max(queued_count[], 0), n_results[],
-                                false,
-                            )
-
-                            # mark worker as idle
-                            Base.@lock notify_lock begin
-                                workers_idle[tid] = true
-                                # if the queue is empty, check whether all
-                                # others are also waiting
-                                if !isready(queue) && all(workers_idle)
-                                    notify(cond_queue_emptied)
-                                end
-                            end
-
-                            if n_results[] >=
-                                    opts.target_solutions_count &&
-                                    # only terminate after a completed loop to ensure
-                                    # that we collect proper permutation information
-                                    !opts.permutations
-                                retcode[] = MonodromyCode.SUCCESS
-                                Base.@lock notify_lock begin
-                                    interrupted[] = true
-                                end
-                            elseif time() - t0 > opts.timeout
-                                retcode[] = MonodromyCode.TIMEOUT
-                                Base.@lock notify_lock begin
-                                    interrupted[] = true
-                                end
-                            end
-                        finally
-                            Threads.atomic_add!(inflight_count, -1)
-                            Base.@lock notify_lock begin
-                                if !isready(queue) && inflight_count[] == 0
-                                    notify(cond_queue_emptied)
-                                end
-                            end
-                        end
-                    end
-                end
-            end
-        end
-
-        t = Threads.@spawn begin
-            Base.@lock notify_lock begin
-                while true
-                    if interrupted[]
-                        break
-                    end
-                    loop_finished!(stats, n_results[])
-
-                    if opts.loop_finished_callback(results)
-                        retcode[] = MonodromyCode.TERMINATED_CALLBACK
-                        break
-                    end
-
-                    if opts.target_solutions_count == typemax(Int) &&
-                            n_results[] >= opts.min_solutions &&
-                            loops_no_change(stats, n_results[]) >=
-                            opts.max_loops_no_progress
-                        retcode[] = MonodromyCode.HEURISTIC_STOP
-                        break
-                    end
-
-                    if n_results[] >=
-                            opts.target_solutions_count
-                        retcode[] = MonodromyCode.SUCCESS
-                        break
-                    end
-
-                    if is_subspace && nloops(MS) > 0 && opts.trace_test &&
-                            trace_conclusive(MS) &&
-                            trace_colinearity(MS) < opts.trace_test_tol
-                        retcode[] = MonodromyCode.SUCCESS
-                        break
-                    end
-
-                    add_loop!(MS, loop_rng, results)
-                    reset_trace!(MS)
-                    # schedule all jobs
-                    new_loop_id = nloops(MS)
-                    for i in 1:length(results)
-                        enqueue!(LoopTrackingJob(i, new_loop_id))
-                    end
-
-                    wait(cond_queue_emptied)
-                    if opts.single_loop_per_start_solution
-                        retcode[] = MonodromyCode.SUCCESS
-                        break
-                    end
-                    retcode[] == MonodromyCode.IN_PROGRESS || break
-                end
-            end
-        end
-
-        wait(t)
-    catch e
-        close(queue)
-        interrupted[] = true
-        rethrow(e)
-    finally
-        queued[] = max(queued_count[], 0)
-        close(queue)
-    end
-
-    update_progress!(
-        progress, stats, queued[], length(results), true,
-    )
-
-    return retcode[]
-end
-
 function run_monodromy_loop!(
-        ::Serial, MS::MonodromySolver, results::Vector{PathResult},
-        seed::UInt32, progress,
-    )::MonodromyCode.T
-    return serial_monodromy_solve!(MS, results, seed, progress)
-end
-
-function run_monodromy_loop!(
-        exec::Threaded, MS::MonodromySolver, results::Vector{PathResult},
-        seed::UInt32, progress,
-    )::MonodromyCode.T
-    return threaded_monodromy_solve!(MS, results, seed, progress, exec.ntasks)
-end
-
-function run_monodromy_loop!(
-        executor::DistributedExecutor, MS::MonodromySolver,
-        results::Vector{PathResult}, seed::UInt32, progress,
-    )::MonodromyCode.T
-    return distributed_monodromy_solve!(executor, MS, results, seed, progress)
+        exec::E, MS::MonodromySolver, results::Vector{PathResult}, seed::UInt32,
+        progress::PR,
+    )::MonodromyCode.T where {E <: AbstractExecutor, PR}
+    return with_loop_trackers(exec, MS.work) do trackers
+        run_generations!(trackers, MS, results, seed, progress)
+    end
 end
 
 function monodromy_solve_body!(
@@ -663,7 +485,7 @@ function monodromy_subspace(
         F, cp, alg.options, algorithm_tracker_options(alg),
         alg.coords, rng, S,
     ) do MS
-        mH, nH = MS.workers[1].homotopy_size
+        mH, nH = MS.pool.states[1].homotopy_size
         mH < nH && throw(
             ArgumentError(
                 "The homotopy for the subspace intersection is underdetermined " *
