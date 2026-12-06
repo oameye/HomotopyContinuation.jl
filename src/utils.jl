@@ -1,6 +1,13 @@
 fast_abs(z::Complex) = sqrt(abs2(z))
 fast_abs(x::Real) = abs(x)
 
+"""
+    DEFAULT_REAL_TOL
+
+The default `real_tol` of [`is_real`](@ref), [`real_solutions`](@ref) and the other
+realness filters, the relative size of an imaginary part below which a
+coordinate counts as real.
+"""
 const DEFAULT_REAL_TOL = 1.0e-6
 const DEFAULT_CLUSTER_ATOL = 1.0e-14
 const DEFAULT_CLUSTER_RTOL = 1.0e-8

@@ -1,3 +1,10 @@
+"""
+    AbstractExecutor
+
+Supertype of the executors that decide where paths are tracked: [`Serial`](@ref),
+[`Threaded`](@ref) and [`DistributedExecutor`](@ref). Every executor returns the
+same results for one seeded problem.
+"""
 abstract type AbstractExecutor end
 
 """

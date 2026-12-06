@@ -2,16 +2,14 @@ using Test
 using ExplicitImports
 using HomotopyContinuation
 using Distributed: Distributed
-using Serialization: Serialization
+using SemialgebraicSets: SemialgebraicSets
 
-const DISTRIBUTED_EXT = Base.get_extension(
-    HomotopyContinuation, :DistributedExt,
+# Both extensions are loaded here, so the checks below cover them too: an extension
+# uses the main package through its public interface only.
+const EXTENSIONS = (
+    Base.get_extension(HomotopyContinuation, :DistributedExt),
+    Base.get_extension(HomotopyContinuation, :SemialgebraicSetsExt),
 )
-
-# An extension reaches into its parent by design, and whether one is loaded here
-# depends on what else the worker imported, so the rules below must not turn on it.
-_is_extension(m::Module)::Bool =
-    Base.get_extension(HomotopyContinuation, nameof(m)) === m
 
 # Allow non-public but necessary accesses:
 const QUALIFIED_ACCESS_IGNORE = (
@@ -89,8 +87,6 @@ const QUALIFIED_ACCESS_IGNORE = (
                     row.public_access && continue
                     row.accessing_from === Base &&
                         ExplicitImports.public_or_exported(Core, row.name) && continue
-                    _is_extension(submodule) &&
-                        row.accessing_from === HomotopyContinuation && continue
                     push!(offenders, (nameof(submodule), row.name, row.accessing_from))
                 end
             end
@@ -101,15 +97,14 @@ const QUALIFIED_ACCESS_IGNORE = (
 
     @test check_no_self_qualified_accesses(HomotopyContinuation) == nothing
 
-    @testset "Distributed extension" begin
-        @test DISTRIBUTED_EXT !== nothing
-        @test check_no_implicit_imports(DISTRIBUTED_EXT) == nothing
-        @test check_no_stale_explicit_imports(DISTRIBUTED_EXT) == nothing
+    @testset "$(nameof(ext))" for ext in EXTENSIONS
+        @test check_no_implicit_imports(ext) == nothing
+        @test check_no_stale_explicit_imports(ext) == nothing
         @static if VERSION >= v"1.11"
-            @test check_all_explicit_imports_are_public(DISTRIBUTED_EXT) == nothing
+            @test check_all_explicit_imports_are_public(ext) == nothing
         end
-        @test check_all_explicit_imports_via_owners(DISTRIBUTED_EXT) == nothing
-        @test check_all_qualified_accesses_via_owners(DISTRIBUTED_EXT) == nothing
-        @test check_no_self_qualified_accesses(DISTRIBUTED_EXT) == nothing
+        @test check_all_explicit_imports_via_owners(ext) == nothing
+        @test check_all_qualified_accesses_via_owners(ext) == nothing
+        @test check_no_self_qualified_accesses(ext) == nothing
     end
 end

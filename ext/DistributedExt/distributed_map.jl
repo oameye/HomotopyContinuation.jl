@@ -76,10 +76,10 @@ function run_batches(
     isready(stopflag) && return nothing
     batch = take!(jobs)
     isempty(batch) && return nothing
-    pool = HCN.WorkerPool([HCN.path_worker(work)])
+    pool = HCN.WorkerPool(work)
     while !isempty(batch)
         rs = try
-            HCN.map_paths(ntasks, pool, work, batch, HCN.NoReport(), HCN.NoStop())
+            HCN.map_paths(ntasks, pool, work, batch)
         catch
             below = results_below_failure(pool, work, batch)
             isempty(below) || put!(out, (first(batch):(first(batch) + length(below) - 1), below))
@@ -100,7 +100,7 @@ function results_below_failure(
     below = R[]
     try
         for i in batch
-            push!(below, only(HCN.map_paths(1, pool, work, i:i, HCN.NoReport(), HCN.NoStop())))
+            push!(below, only(HCN.map_paths(1, pool, work, i:i)))
         end
     catch
     end

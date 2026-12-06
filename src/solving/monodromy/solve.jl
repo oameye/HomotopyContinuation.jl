@@ -158,10 +158,19 @@ function (a::LoopAdmission{P})(
     return a.code != MonodromyCode.IN_PROGRESS
 end
 
-with_loop_trackers(f::F, exec::Union{Serial, Threaded}, ::LoopWork) where {F} = f(exec)
+"""
+    with_loop_trackers(f, exec, work::PathWork, ::Type{J})
 
-function with_loop_trackers(f, exec::DistributedExecutor, work)
-    Base.@nospecialize f exec work
+`f(trackers)` with the trackers that [`map_queue!`](@ref) runs queues of jobs of
+type `J` on for the executor `exec`: the executor itself for `Serial` and
+`Threaded`. An executor that tracks elsewhere extends this function to set up its
+processes for the duration of `f`.
+"""
+with_loop_trackers(f::F, exec::Union{Serial, Threaded}, ::PathWork, ::Type) where {F} =
+    f(exec)
+
+function with_loop_trackers(f, exec::DistributedExecutor, work, J)
+    Base.@nospecialize f exec work J
     return distributed_ext_missing()
 end
 
@@ -244,10 +253,10 @@ end
 
 
 function run_monodromy_loop!(
-        exec::E, MS::MonodromySolver, results::Vector{PathResult}, seed::UInt32,
+        exec::E, MS::MonodromySolver{P}, results::Vector{PathResult}, seed::UInt32,
         progress::PR,
-    )::MonodromyCode.T where {E <: AbstractExecutor, PR}
-    return with_loop_trackers(exec, MS.work) do trackers
+    )::MonodromyCode.T where {E <: AbstractExecutor, P, PR}
+    return with_loop_trackers(exec, MS.work, MonodromyJob{P}) do trackers
         run_generations!(trackers, MS, results, seed, progress)
     end
 end
