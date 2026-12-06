@@ -3,6 +3,21 @@
 ## drops witness points lying on a higher-dimensional witness set.
 
 """
+    MembershipCode
+
+The answer of one membership query, see [`membership`](@ref):
+`MembershipCode.MEMBER` when a moved witness point reaches the query point,
+`MembershipCode.NOT_MEMBER` when the point is off the system or every move ends
+elsewhere, and `MembershipCode.UNDECIDED` when no move reaches it and at least one
+failed (`is_failed`), so the query cannot rule it out.
+"""
+@enumx MembershipCode::Int8 begin
+    MEMBER
+    NOT_MEMBER
+    UNDECIDED
+end
+
+"""
     Membership(; atol, rtol, options...)
 
 Decide whether a point lies on the variety a [`WitnessSet`](@ref) describes, by
@@ -59,7 +74,10 @@ end
                exec = Threaded())
 
 Test whether the point `p` (resp. each point in `P`) lies on the algebraic set
-encoded by the witness set `W`. Returns a `Bool` (resp. a `Vector{Bool}`).
+encoded by the witness set `W`. Returns a [`MembershipCode`](@ref) (resp. one
+per point): `MEMBER`, `NOT_MEMBER`, or `UNDECIDED` when a witness-point move
+failed and none reached the point, so the query neither confirms nor rules it
+out. Asking again with another `seed` usually decides it.
 For a projective witness set the query points are projective representatives
 (any scaling). `alg` carries every setting, the point tolerances included; see
 [`Membership`](@ref).
@@ -67,7 +85,7 @@ For a projective witness set the query points are projective representatives
 function membership(
         p::AbstractVector{<:Number}, W::WitnessSet,
         alg::Membership = Membership(), exec::AbstractExecutor = Threaded(),
-    )::Bool
+    )::MembershipCode.T
     return first(membership([Vector{ComplexF64}(p)], W, alg, exec))
 end
 
@@ -127,7 +145,7 @@ function membership_query!(
         st::MembershipState, W::WitnessSet, chart::Vector{ComplexF64},
         x0::Vector{ComplexF64}, x::AbstractVector{<:Number},
         R::Matrix{ComplexF64}, atol::Float64, rtol::Float64,
-    )::Bool
+    )::MembershipCode.T
     n = length(st.xc)
     length(x) == n || throw(
         DimensionMismatch("query point has length $(length(x)), expected $n"),
@@ -143,7 +161,7 @@ function membership_query!(
     evaluate!(st.y0, st.evaluator, st.gauge, st.p_empty)
     copyto!(st.xc_fs, st.xc)
     evaluate!(st.y, st.evaluator, st.xc_fs, st.p_empty)
-    LA.norm(st.y, Inf) > 1.0e-2 * LA.norm(st.y0, Inf) && return false
+    LA.norm(st.y, Inf) > 1.0e-2 * LA.norm(st.y0, Inf) && return MembershipCode.NOT_MEMBER
 
     L_x = if W.geometry == Geometry.PROJECTIVE
         LinearSubspace(solution_space(orthonormal_rows_through!(R, st.xc), zeros(ComplexF64, size(R, 1))))
@@ -153,6 +171,7 @@ function membership_query!(
     set_subspaces!(st.mover.intrinsic, W.L, L_x)
 
     rad = max(atol, LA.norm(st.xc, Inf) * rtol)
+    failed = false
     for (k, q0) in enumerate(W.R)
         # Projective witness points are rescaled onto the chart first.
         q = if W.geometry == Geometry.PROJECTIVE
@@ -163,18 +182,22 @@ function membership_query!(
             q0
         end
         pr = track_path!(st.mover, q, k)
-        is_success(pr) || continue
-        vt_distance(InfNorm(), solution(pr), st.xc) < rad && return true
+        if is_failed(pr)
+            failed = true
+        elseif is_success(pr) && vt_distance(InfNorm(), solution(pr), st.xc) < rad
+            return MembershipCode.MEMBER
+        end
     end
-    return false
+    return failed ? MembershipCode.UNDECIDED : MembershipCode.NOT_MEMBER
 end
+
 
 function membership(
         P::AbstractVector{<:AbstractVector},
         W::WitnessSet{S},
         alg::Membership = Membership(),
         exec::AbstractExecutor = Threaded(),
-    )::Vector{Bool} where {S <: System}
+    )::Vector{MembershipCode.T} where {S <: System}
     rng = Random.MersenneTwister(algorithm_seed(alg))
     n = size(W.F)[2]
     # A single chart shared by all queries so the compared representatives are
@@ -198,7 +221,7 @@ function membership(
 end
 
 # Query `i` tests `points[i]` with the pre-drawn matrix `Rs[i]`.
-struct MembershipWork{S <: System, V} <: PathWork{Bool}
+struct MembershipWork{S <: System, V} <: PathWork{MembershipCode.T}
     W::WitnessSet{S}
     points::Vector{V}
     route::SubspaceRoute
@@ -224,7 +247,7 @@ MembershipWork(
 # queries first, in its own order.
 function run_membership(
         work::MembershipWork, exec::AbstractExecutor, show_progress::Bool,
-    )::Vector{Bool}
+    )::Vector{MembershipCode.T}
     P = work.points
     pool = WorkerPool{MembershipState}()
     # The progress branch is taken once, so each call compiles against one
@@ -240,7 +263,7 @@ end
 path_worker(w::MembershipWork)::MembershipState =
     MembershipState(w.route, w.tracker_options, w.endgame_options)
 
-(w::MembershipWork)(st::MembershipState, i::Int)::Bool = membership_query!(
+(w::MembershipWork)(st::MembershipState, i::Int)::MembershipCode.T = membership_query!(
     st, w.W, w.route.chart, w.x0, w.points[i], w.Rs[i], w.atol, w.rtol,
 )
 
@@ -273,30 +296,58 @@ end
 
 # ── Membership within regeneration (structured subspace) ─────────────────────
 
+# How often a pipeline re-asks an undecided membership query with fresh
+# randomness before it sets the point aside as undecided.
+const MEMBERSHIP_RETRIES = 2
+
+# Re-ask the undecided entries of `codes`: `query(idx)` answers the points at
+# `idx` with fresh randomness. A query that decides on the first attempt draws
+# nothing here, so seeded runs without a failed path are unchanged.
+function decide_membership!(query::Q, codes::Vector{MembershipCode.T})::Vector{MembershipCode.T} where {Q}
+    for _ in 1:MEMBERSHIP_RETRIES
+        idx = findall(==(MembershipCode.UNDECIDED), codes)
+        isempty(idx) && break
+        codes[idx] = query(idx)
+    end
+    return codes
+end
+
 # Whether each point of X lies on Y's variety. The query subspace through each
 # point reuses X's linear equations (plus random rows) affinely; projectively its
 # rows are drawn fresh per point and projected off it.
 function is_contained(
         X::WitnessPoints, Y::WitnessSet, state::RegenerationState,
         exec::AbstractExecutor, atol::Float64, rtol::Float64,
-    )::Vector{Bool}
+    )::Vector{MembershipCode.T}
+    P = solutions(X)
+    (isempty(solutions(Y)) || isempty(P)) &&
+        return fill(MembershipCode.NOT_MEMBER, length(P))
+    codes = contained_codes(P, linear_subspace(X), Y, state, exec, atol, rtol)
+    return decide_membership!(codes) do idx
+        contained_codes(P[idx], linear_subspace(X), Y, state, exec, atol, rtol)
+    end
+end
+
+function contained_codes(
+        P::Vector{Vector{ComplexF64}}, LX::LinearSubspace, Y::WitnessSet,
+        state::RegenerationState, exec::AbstractExecutor, atol::Float64, rtol::Float64,
+    )::Vector{MembershipCode.T}
     rng = state.rng
-    (isempty(solutions(Y)) || isempty(solutions(X))) && return fill(false, degree(X))
     n = ambient_dim(linear_subspace(Y))
     cY = codim(linear_subspace(Y))
     projective = Y.geometry == Geometry.PROJECTIVE
     Rs = if projective
-        [randn(rng, ComplexF64, cY, n) for _ in solutions(X)]
+        [randn(rng, ComplexF64, cY, n) for _ in P]
     else
-        A = membership_matrix(linear_subspace(X), linear_subspace(Y), rng)
-        fill(A, degree(X))
+        A = membership_matrix(LX, linear_subspace(Y), rng)
+        fill(A, length(P))
     end
     chart = projective ? randn(rng, ComplexF64, n) : ComplexF64[]
     x0 = LA.normalize!(randn(rng, ComplexF64, n))
     gamma = random_gamma(rng)
     work = MembershipWork(
-        Y, solutions(X), chart, x0, Rs, gamma, state.tracker_options,
-        state.endgame_options, atol, rtol,
+        Y, P, chart, x0, Rs, gamma, state.tracker_options, state.endgame_options,
+        atol, rtol,
     )
     return run_membership(work, exec, false)
 end
@@ -326,7 +377,9 @@ function membership_matrix(
 end
 
 # For witness sets sorted by decreasing dimension, drop from each set the points
-# that are contained in any higher-dimensional set (junk points).
+# that are contained in any higher-dimensional set (junk points). A point no query
+# can place is neither dropped nor kept as a witness point: it moves to the
+# undecided points of its set.
 function remove_contained_points!(
         out::Vector{<:WitnessSet}, rng::Random.MersenneTwister,
         exec::AbstractExecutor, atol::Float64, rtol::Float64,
@@ -336,17 +389,27 @@ function remove_contained_points!(
         Wi = out[i]
         isempty(Wi.R) && continue
         keep = trues(length(Wi.R))
+        undecided = falses(length(Wi.R))
         for j in 1:(i - 1)
             dim(out[j]) > dim(Wi) || continue
             idx = findall(keep)
             isempty(idx) && break
-            alg = Membership(;
-                atol, rtol, show_progress = false, seed = rand(rng, UInt32),
+            query(sub) = membership(
+                Wi.R[sub], out[j],
+                Membership(; atol, rtol, show_progress = false, seed = rand(rng, UInt32)),
+                exec,
             )
-            keep[idx[membership(Wi.R[idx], out[j], alg, exec)]] .= false
+            codes = decide_membership!(query(idx)) do k
+                query(idx[k])
+            end
+            for (k, code) in zip(idx, codes)
+                code == MembershipCode.MEMBER && (keep[k] = false)
+                code == MembershipCode.UNDECIDED && (undecided[k] = true)
+            end
         end
         out[i] = WitnessSet(
-            Wi.F, Wi.L, Wi.R[keep]; geometry = Wi.geometry,
+            Wi.F, Wi.L, Wi.R[keep .& .!undecided]; geometry = Wi.geometry,
+            undecided = [Wi.undecided; Wi.R[keep .& undecided]],
         )
     end
     return nothing

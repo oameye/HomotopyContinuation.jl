@@ -99,11 +99,14 @@ witness_rand_poly(vars, d; homogeneous = false) =
         witness = solutions(W)[1]
         alg = Membership(; show_progress = false)
 
-        @test membership(pt, W, alg, Serial())
-        @test membership(scaled, W, alg, Serial())
-        @test !membership(off, W, alg, Serial())
-        @test membership([scaled, off, witness], W, alg, Serial()) == [true, false, true]
-        @test membership([scaled, off, witness], W, alg, Threaded()) == [true, false, true]
+        MEMBER, NOT_MEMBER = MembershipCode.MEMBER, MembershipCode.NOT_MEMBER
+        @test membership(pt, W, alg, Serial()) == MEMBER
+        @test membership(scaled, W, alg, Serial()) == MEMBER
+        @test membership(off, W, alg, Serial()) == NOT_MEMBER
+        @test membership([scaled, off, witness], W, alg, Serial()) ==
+            [MEMBER, NOT_MEMBER, MEMBER]
+        @test membership([scaled, off, witness], W, alg, Threaded()) ==
+            [MEMBER, NOT_MEMBER, MEMBER]
     end
 
     @testset "zero-dimensional witness sets" begin
@@ -126,7 +129,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
             affine,
             Membership(; show_progress = false),
             Serial(),
-        ) == [true, false]
+        ) == [MembershipCode.MEMBER, MembershipCode.NOT_MEMBER]
         @test degree(solve(F, Witness(; dim = 0, show_progress = false))) == 4
     end
 
@@ -204,14 +207,33 @@ witness_rand_poly(vars, d; homogeneous = false) =
         on = solutions(W)[1]
         alg = Membership(; seed, show_progress = false)
 
-        @test !membership(off, W, alg)
-        @test membership(on, W, alg)
-        @test membership([off, on], W, alg) == [false, true]
+        MEMBER, NOT_MEMBER = MembershipCode.MEMBER, MembershipCode.NOT_MEMBER
+        @test membership(off, W, alg) == NOT_MEMBER
+        @test membership(on, W, alg) == MEMBER
+        @test membership([off, on], W, alg) == [NOT_MEMBER, MEMBER]
         @test membership(
             [off, on],
             W,
             Membership(; seed, show_progress = true),
-        ) == [false, true]
+        ) == [NOT_MEMBER, MEMBER]
+    end
+
+    # A query whose moves fail cannot rule the point out: a point on the variety
+    # must not come back as a non-member.
+    @testset "a failed membership query is undecided" begin
+        seed = UInt32(0x5eed)
+        W = solve(
+            System(reducible),
+            Witness(; codim = 2, seed, show_progress = false),
+        )
+        on = solutions(solve(W, rand_subspace(3; codim = 2), Witness(; seed)))[1]
+        starved = Membership(;
+            seed, show_progress = false, tracker_options = TrackerOptions(; max_steps = 1),
+        )
+        @test membership(on, W, starved) == MembershipCode.UNDECIDED
+        @test membership(randn(3), W, starved) == MembershipCode.NOT_MEMBER
+        @test membership(on, W, Membership(; seed, show_progress = false)) ==
+            MembershipCode.MEMBER
     end
 
     @testset "executors agree on membership and witness moves" begin
@@ -223,7 +245,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
         P = [solutions(W); [randn(3) for _ in 1:3]]
         alg = Membership(; seed, show_progress = false)
         expected = membership(P, W, alg, Serial())
-        @test count(expected) == degree(W)
+        @test count(==(MembershipCode.MEMBER), expected) == degree(W)
         L = rand_subspace(3; codim = 2)
         moved = solutions(solve(W, L, Witness(; seed, show_progress = false), Serial()))
         trace = trace_test(W, Witness(; seed), Serial())
@@ -374,7 +396,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
             Membership(; seed, show_progress = false),
         )
         m1, m2 = from_two_states(membership_route)
-        @test m1 == m2 == true
+        @test m1 == m2 == MembershipCode.MEMBER
         @test !advances_ambient(membership_route)
     end
 end

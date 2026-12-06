@@ -24,7 +24,9 @@ decomposition_regeneration() = Regeneration(; endgame_options = DECOMPOSITION_EN
 
 Compute the numerical irreducible decomposition of a variety: run the
 equation-by-equation stage `regeneration` to obtain witness supersets, then split
-each into irreducible components.
+each into irreducible components. The [`undecided_points`](@ref) of a witness
+superset are not split: each set of them is returned as one unresolved witness
+set, counted by [`unresolved_degree`](@ref).
 
 Applied to a [`WitnessSet`](@ref) it runs only the splitting stage.
 
@@ -119,6 +121,15 @@ function decompose(
             )
             append!(out, dec)
         end
+        # Points no membership query could place are not split into components:
+        # they stay visible as one unresolved set.
+        isempty(witness.undecided) || push!(
+            out,
+            WitnessSet(
+                witness.F, witness.L, copy(witness.undecided);
+                geometry = witness.geometry, irreducibility = Irreducibility.UNKNOWN,
+            ),
+        )
     end
     return out
 end

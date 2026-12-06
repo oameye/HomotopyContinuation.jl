@@ -149,8 +149,9 @@ function intersect_all!(
     return nothing
 end
 
-# Points of `W` already contained in `H` stay; the rest are removed from `W` and
-# returned, to go up a codimension. The containment test must move H's own witness
+# Points of `W` already contained in `H` stay; the points off `H` are removed
+# from `W` and returned, to go up a codimension; the points no query can place
+# move to the undecided points of `W`. The containment test must move H's own witness
 # points along `system(H)` and check whether x lies on V(H). Passing the
 # accumulated `state.Fᵢ` is wrong: H's points are not on V(Fᵢ), so the move starts
 # off-variety and can land spuriously near x (false positive), mis-routing a point
@@ -159,8 +160,12 @@ function points_off_hypersurface!(
         W::WitnessPoints, H::WitnessSet, state::RegenerationState,
         exec::AbstractExecutor, atol::Float64, rtol::Float64,
     )
-    m = .!(is_contained(W, H, state, exec, atol, rtol))
-    return manage_initial_points!(solutions(W), m)
+    codes = is_contained(W, H, state, exec, atol, rtol)
+    P = solutions(W)
+    append!(W.undecided, P[codes .== MembershipCode.UNDECIDED])
+    P_next = P[codes .== MembershipCode.NOT_MEMBER]
+    keepat!(P, codes .== MembershipCode.MEMBER)
+    return P_next
 end
 
 # The largest codimension has no next witness set, so its points off `H` are
@@ -224,12 +229,6 @@ path_worker(w::UWork)::EndgameTracker =
 
 (w::UWork)(eg::EndgameTracker, i::Int)::Vector{ComplexF64} =
     track_u_root(eg, w.starts[i])
-
-function manage_initial_points!(P, m)
-    P_next = P[m]
-    deleteat!(P, m)
-    return P_next
-end
 
 # Track one (point, root-of-unity) start through the u-homotopy. Returns the
 # endpoint when it is a valid isolated intersection point, else an empty vector.

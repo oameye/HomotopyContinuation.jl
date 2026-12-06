@@ -93,7 +93,7 @@ export independent_normal, weighted_normal
 export slice
 export ResultIterator, result_iterator, selection, select_paths, restrict, start_solutions
 export total_degree_start_solutions
-export WitnessSet, trace_test, membership
+export WitnessSet, trace_test, membership, MembershipCode, undecided_points
 export system, linear_subspace, irreducibility, Irreducibility, degree
 export NumericalIrreducibleDecomposition
 export ncomponents, witness_sets, degrees

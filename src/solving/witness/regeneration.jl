@@ -22,13 +22,19 @@
 
 Internal container used by [`Regeneration`](@ref). Stores witness points `R`
 together with the two flag subspaces used by u-regeneration: `L` sets `u = c`
-(type 2), `Lᵤ` leaves `u` free (type 1).
+(type 2), `Lᵤ` leaves `u` free (type 1), and the points no membership query
+could place.
 """
 mutable struct WitnessPoints
     L::LinearSubspace{ComplexF64}
     Lᵤ::LinearSubspace{ComplexF64}
     R::Vector{Vector{ComplexF64}}
+    # Points whose containment in the next hypersurface no query could decide.
+    undecided::Vector{Vector{ComplexF64}}
 end
+
+WitnessPoints(L::LinearSubspace{ComplexF64}, Lᵤ::LinearSubspace{ComplexF64}, R::Vector{Vector{ComplexF64}}) =
+    WitnessPoints(L, Lᵤ, R, Vector{ComplexF64}[])
 
 linear_subspace(W::WitnessPoints) = W.L
 linear_subspace_u(W::WitnessPoints) = W.Lᵤ
@@ -38,17 +44,19 @@ dim(W::WitnessPoints)::Int = codim(W.L)
 degree(W::WitnessPoints)::Int = length(W.R)
 Base.push!(W::WitnessPoints, p::Vector{ComplexF64}) = push!(W.R, p)
 
+# A set is kept while it holds witness points or points no query could place.
+has_points(W::Union{WitnessPoints, WitnessSet})::Bool =
+    degree(W) > 0 || !isempty(W.undecided)
+
 # Strip the u coordinate from the points and the u-column from the subspace,
 # projecting a WitnessPoints in (n+1)-space back to an n-space WitnessSet.
-function u_transform(
-        W::WitnessPoints,
-    )::Tuple{Vector{Vector{ComplexF64}}, LinearSubspace{ComplexF64}}
-    L = W.Lᵤ
-    E = extrinsic(L)
-    A, b = E.A, E.b
-    E2 = ExtrinsicDescription(A[:, 1:(end - 1)], b; orthonormal = false)
-    P = [p[1:(end - 1)] for p in W.R]
-    return P, LinearSubspace(E2)
+function u_transform(W::WitnessPoints, F::System, geometry::Geometry.T)::WitnessSet
+    E = extrinsic(W.Lᵤ)
+    E2 = ExtrinsicDescription(E.A[:, 1:(end - 1)], E.b; orthonormal = false)
+    strip(P) = Vector{ComplexF64}[p[1:(end - 1)] for p in P]
+    return WitnessSet(
+        F, LinearSubspace(E2), strip(W.R); geometry, undecided = strip(W.undecided),
+    )
 end
 
 # ── Flag construction ────────────────────────────────────────────────────────
@@ -385,20 +393,15 @@ function solve(
         pop!(out)   # drop the extra codim used to remove spurious points
     end
 
-    filter!(W -> degree(W) > 0, out)
+    filter!(has_points, out)
     isempty(out) && return WitnessSet{S}[]
 
-    result = Vector{WitnessSet{S}}(undef, length(out))
-    for i in eachindex(out)
-        W = out[i]
-        P, L = u_transform(W)
-        result[i] = WitnessSet(F, L, P; geometry = geometry)
-    end
+    result = WitnessSet{S}[u_transform(W, F, geometry) for W in out]
     # Junk removal: a codim-k witness superset can pick up points where its
     # slice crosses a higher-dimensional component; those points lie on that
     # higher-dimensional witness set and are removed here.
     remove_contained_points!(result, rng, exec, atol, rtol)
-    filter!(W -> degree(W) > 0, result)
+    filter!(has_points, result)
     return result
 end
 

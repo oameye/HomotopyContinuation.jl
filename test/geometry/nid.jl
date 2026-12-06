@@ -147,8 +147,8 @@ decomposition_regeneration(; options...) = Regeneration(;
         @test ncomponents(N) == 1
         W = first(witness_sets(N)[1])
         @test degree(W) == 4
-        @test !membership(randn(3), W)
-        @test membership(solutions(W)[1], W)
+        @test membership(randn(3), W) == MembershipCode.NOT_MEMBER
+        @test membership(solutions(W)[1], W) == MembershipCode.MEMBER
         U = intersect(W, x / (y - 1) + y + z - 1)
         @test degree(only(U)) == 4
         V = intersect(W, x * y^3 - z^4 + x^3 - 8)
@@ -288,14 +288,14 @@ decomposition_regeneration(; options...) = Regeneration(;
         scales = (2.0 + 1.0im, 1.0, 1.0e-8, 1.0e8, 1.0e-8im, -3.7e5 + 2.0e5im)
         for seed in (0x00000002, 0x00000005), W in (W1, W2), q in solutions(W)
             alg = Membership(; seed, show_progress = false)
-            @test all(membership([s .* q for s in scales], W, alg))
-            @test all(s -> membership(s .* q, W, alg), scales)
+            @test all(==(MembershipCode.MEMBER), membership([s .* q for s in scales], W, alg))
+            @test all(s -> membership(s .* q, W, alg) == MembershipCode.MEMBER, scales)
         end
         # A generic point of the quartic surface is not on the sextic curve,
         # at any scale.
         p = first(solutions(W1))
         alg = Membership(; seed = 0x00000002, show_progress = false)
-        @test !any(membership([s .* p for s in scales], W2, alg))
+        @test !any(==(MembershipCode.MEMBER), membership([s .* p for s in scales], W2, alg))
 
         # `EquationSorting.RANDOMIZED` combines equations of different degrees,
         # which does not stay homogeneous.

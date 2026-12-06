@@ -160,13 +160,12 @@ function Base.intersect(
     G = System([eqs; h]; parameters = empty(vars), variables = vars)
     out = WitnessSet{typeof(G)}[]
     for Wi in Ws
-        P, L = u_transform(Wi)
-        push!(out, WitnessSet(G, L, P; geometry = geometry))
+        push!(out, u_transform(Wi, G, geometry))
     end
     # Remove spurious witness points of a lower-dimensional set that actually
     # lie on a higher-dimensional component (they are junk from the u-homotopy).
     remove_contained_points!(out, rng, exec, atol, rtol)
-    filter!(X -> degree(X) > 0, out)
+    filter!(has_points, out)
     return out
 end
 

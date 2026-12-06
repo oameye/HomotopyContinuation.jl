@@ -61,8 +61,10 @@ function sphere_and_plane()
     return System([(x^2 + y^2 + z^2 - 1) * (x - 0.5), (x^2 + y^2 + z^2 - 1) * (y - 0.5)]; variables = [x, y, z])
 end
 
-run(::Val{:regeneration}) =
-    solve(sphere_and_plane(), Regeneration(; seed = SEED, show_progress = false), Serial())
+run(::Val{:regeneration}) = map(
+    undecided_points,
+    solve(sphere_and_plane(), Regeneration(; seed = SEED, show_progress = false), Serial()),
+)
 run(::Val{:regeneration_unsorted}) = solve(
     sphere_and_plane(),
     Regeneration(; sorted = EquationSorting.UNSORTED, seed = SEED, show_progress = false),
