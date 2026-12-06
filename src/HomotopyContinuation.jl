@@ -15,7 +15,6 @@ using ProgressMeter: ProgressMeter
 using SciMLPublic: @public
 
 using EnumX: @enumx
-using Moshi.Match: @match
 
 using MultivariatePolynomials: MultivariatePolynomials
 import MultivariatePolynomials: coefficients, degree, differentiate, monomials
@@ -156,9 +155,9 @@ using .ModelKit: @var, @unique_var, Expression, subs, to_number,
     exponents_coefficients, poly_from_exponents_coefficients,
     dense_poly, rand_poly, coeffs_as_dense_poly,
     TaylorVector, InstructionSequence, Interpreter, execute!,
-    SymExpr, is_variable, variable, variable_array, polynomial_variable,
+    is_variable, variable, variable_array, polynomial_variable,
     unique_variable, map_subscripts,
-    eadd, emul, split_coefficient, expression_scale, has_real_coefficients,
+    divide_coefficients, expression_scale, has_real_coefficients,
     expression_degrees, weighted_degrees, default_variables,
     rational_variables, effective_variables_excluding,
     TruncatedTaylorSeries, vectors, taylor_op_pow_int,

@@ -13,7 +13,7 @@ end
 const SparseMonomial = Vector{Tuple{Int, Int32}}
 
 function monomial_coefficient!(
-        exps::SparseMonomial, e::Expression, index::Dict{Symbol, Int},
+        exps::SparseMonomial, e::SymExprT, index::Dict{Symbol, Int},
     )::ExprNumber
     return @match e begin
         SymExpr.ENum(val) => ExprNumber(true, val)
@@ -64,10 +64,11 @@ end
 not_a_monomial_sum()::MonomialSum = MonomialSum(false, SparseMonomial[], ComplexF64[])
 
 function monomial_sum(e::Expression, index::Dict{Symbol, Int})::MonomialSum
+    root = e.node
     scale = one(ComplexF64)
-    body = e
+    body = root
     nsums = 0
-    for a in expression_factors(e)
+    for a in expression_factors(root)
         v = expr_number(a)
         if v.found
             scale *= v.val
@@ -79,7 +80,7 @@ function monomial_sum(e::Expression, index::Dict{Symbol, Int})::MonomialSum
         end
     end
     if nsums != 1
-        body = e
+        body = root
         scale = one(ComplexF64)
     end
     terms = expression_summands(body)
@@ -183,7 +184,7 @@ function build_instruction_sequence_from_expressions(
     for i in eachindex(exprs)
         s = sums[i]
         all_exprs[i] = s.found ? monomial_sum_sexpr(g, s, nvars) :
-            expression_to_sexpr(g, exprs[i], var_to_idx, param_to_idx)
+            expression_to_sexpr(g, exprs[i].node, var_to_idx, param_to_idx)
     end
 
     if include_jacobian
@@ -198,7 +199,7 @@ function build_instruction_sequence_from_expressions(
                     all_exprs, if sums[i].found
                         monomial_sum_sexpr(g, derivatives[i][j], nvars)
                     else
-                        expression_to_sexpr(g, differentiate_expression(f, sym), var_to_idx, param_to_idx)
+                        expression_to_sexpr(g, differentiate_node(f.node, sym), var_to_idx, param_to_idx)
                     end,
                 )
             end

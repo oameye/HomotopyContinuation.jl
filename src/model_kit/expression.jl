@@ -1,7 +1,7 @@
 # Trees are canonicalized on construction, so structurally equal expressions are `==`
 # and hash equal.
 
-@data SymExpr <: Number begin
+@data SymExpr begin
     struct ENum
         val::ComplexF64
     end
@@ -39,6 +39,10 @@ end
 
 @derive SymExpr[Eq]
 
+const SymExprT = typeof(SymExpr.ENum(zero(ComplexF64)))
+const ZERO_NODE = SymExpr.ENum(zero(ComplexF64))
+const ONE_NODE = SymExpr.ENum(one(ComplexF64))
+
 """
     Expression
 
@@ -55,13 +59,18 @@ structurally equal expressions are `==` and hash alike.
 [`variables`](@ref), [`parameters`](@ref) and [`expressions`](@ref) report
 them as expressions.
 """
-const Expression = typeof(SymExpr.ENum(zero(ComplexF64)))
+struct Expression <: Number
+    node::SymExprT
+    Expression(node::SymExprT) = new(node)
+end
+
+Base.:(==)(a::Expression, b::Expression)::Bool = a.node == b.node
 
 # Compound nodes are hashed structurally and used as Dict keys, so these take
 # ownership of `args`; the caller must not touch it again.
-@inline eadd_owned(args::Vector{Expression})::Expression =
+@inline eadd_owned(args::Vector{SymExprT})::SymExprT =
     invoke(SymExpr.EAdd, Tuple{Any}, args)
-@inline emul_owned(args::Vector{Expression})::Expression =
+@inline emul_owned(args::Vector{SymExprT})::SymExprT =
     invoke(SymExpr.EMul, Tuple{Any}, args)
 
 function fold_expr_hash(seed, args)::UInt
@@ -78,7 +87,7 @@ end
     complex(canonical_zero(real(v)), canonical_zero(imag(v)))
 @inline canonical_zero(x::Float64)::Float64 = iszero(x) ? zero(Float64) : x
 
-function Base.hash(e::Expression, h::UInt)::UInt
+function Base.hash(e::SymExprT, h::UInt)::UInt
     return @match e begin
         SymExpr.ENum(val) => hash(canonical_zeros(val), hash(:ENum, h))
         SymExpr.EVar(name) => hash(name, hash(:EVar, h))
@@ -92,76 +101,76 @@ function Base.hash(e::Expression, h::UInt)::UInt
     end
 end
 
-expr_lt(a::Expression, b::Expression)::Bool = hash(a) < hash(b)
+Base.hash(e::Expression, h::UInt)::UInt = hash(e.node, h)
+
+expr_lt(a::SymExprT, b::SymExprT)::Bool = hash(a) < hash(b)
 
 struct ExprNumber
     found::Bool
     val::ComplexF64
 end
 
-@inline function expr_number(e::Expression)::ExprNumber
+@inline function expr_number(e::SymExprT)::ExprNumber
     return @match e begin
         SymExpr.ENum(val) => ExprNumber(true, val)
         _ => ExprNumber(false, zero(ComplexF64))
     end
 end
 
-is_variable(e::Expression)::Bool = isa_variant(e, SymExpr.EVar)
+@inline expr_number(e::Expression)::ExprNumber = expr_number(e.node)
+
+is_variable(e::Expression)::Bool = isa_variant(e.node, SymExpr.EVar)
 
 function Base.Symbol(e::Expression)::Symbol
-    return @match e begin
+    return @match e.node begin
         SymExpr.EVar(name) => name
         _ => throw(ArgumentError("expression $(e) is not a variable"))
     end
 end
 
-Base.iszero(e::Expression)::Bool = @match e begin
+@inline iszero_node(e::SymExprT)::Bool = @match e begin
     SymExpr.ENum(val) => iszero(val)
     _ => false
 end
-Base.isone(e::Expression)::Bool = @match e begin
+
+Base.iszero(e::Expression)::Bool = iszero_node(e.node)
+Base.isone(e::Expression)::Bool = @match e.node begin
     SymExpr.ENum(val) => isone(val)
     _ => false
 end
 
-Base.zero(::Type{Expression})::Expression = SymExpr.ENum(zero(ComplexF64))
-Base.one(::Type{Expression})::Expression = SymExpr.ENum(one(ComplexF64))
+Base.zero(::Type{Expression})::Expression = Expression(ZERO_NODE)
+Base.one(::Type{Expression})::Expression = Expression(ONE_NODE)
 Base.zero(::Expression)::Expression = zero(Expression)
 Base.one(::Expression)::Expression = one(Expression)
 
 # Numeric literals are conjugated; variables stand for real symbols, since the
 # tape has no conjugation instruction.
-function Base.conj(e::Expression)::Expression
+function conj_node(e::SymExprT)::SymExprT
     return @match e begin
         SymExpr.ENum(val) => SymExpr.ENum(conj(val))
         SymExpr.EVar(_) => e
-        SymExpr.EAdd(args) => eadd(Expression[conj(a) for a in args])
-        SymExpr.EMul(args) => emul(Expression[conj(a) for a in args])
-        SymExpr.EPow(base, exp) => epow(conj(base), exp)
-        SymExpr.ERPow(base, exp) => erpow(conj(base), conj(exp))
-        SymExpr.EFn(kind, arg) => efn(kind, conj(arg))
+        SymExpr.EAdd(args) => eadd_node(SymExprT[conj_node(a) for a in args])
+        SymExpr.EMul(args) => emul_node(SymExprT[conj_node(a) for a in args])
+        SymExpr.EPow(base, exp) => epow_node(conj_node(base), exp)
+        SymExpr.ERPow(base, exp) => erpow_node(conj_node(base), conj(exp))
+        SymExpr.EFn(kind, arg) => efn_node(kind, conj_node(arg))
     end
 end
 
+Base.conj(e::Expression)::Expression = Expression(conj_node(e.node))
 Base.adjoint(e::Expression)::Expression = conj(e)
 Base.transpose(e::Expression)::Expression = e
 
 Base.promote_rule(::Type{Expression}, ::Type{<:Real}) = Expression
 Base.promote_rule(::Type{Expression}, ::Type{<:Complex}) = Expression
-Base.convert(::Type{Expression}, x::Expression)::Expression = x
-Base.convert(::Type{Expression}, x::Number)::Expression =
-    SymExpr.ENum(ComplexF64(x))
-Expression(x::Number)::Expression = SymExpr.ENum(ComplexF64(x))
-
-# `Expression <: Number` puts Moshi's untyped inner constructor in conflict with
-# Base's `(::Type{T})(::AbstractChar)` and `(::Type{T})(::TwicePrecision)`.
-Expression(x::AbstractChar)::Expression = SymExpr.ENum(ComplexF64(x))
-Expression(x::Base.TwicePrecision)::Expression = SymExpr.ENum(ComplexF64(x))
+Expression(x::Expression)::Expression = x
+Expression(x::Number)::Expression = Expression(SymExpr.ENum(ComplexF64(x)))
 
 # Beyond this many distinct keys a linear scan stops beating a hash lookup.
 const LINEAR_SCAN_MAX = 8
 
-@inline function find_expr(keys::Vector{Expression}, e::Expression)::Int
+@inline function find_expr(keys::Vector{SymExprT}, e::SymExprT)::Int
     for i in eachindex(keys)
         @inbounds keys[i] == e && return i
     end
@@ -169,7 +178,7 @@ const LINEAR_SCAN_MAX = 8
 end
 
 function flatten_eadd!(
-        terms::Vector{Expression}, const_sum::ComplexF64, e::Expression,
+        terms::Vector{SymExprT}, const_sum::ComplexF64, e::SymExprT,
     )::ComplexF64
     @match e begin
         SymExpr.EAdd(args) => for child in args
@@ -182,18 +191,18 @@ function flatten_eadd!(
 end
 
 struct LinearScan end
-const BaseIndex = Dict{Expression, Int}
+const BaseIndex = Dict{SymExprT, Int}
 
-find_base(::LinearScan, bases::Vector{Expression}, base::Expression)::Int =
+find_base(::LinearScan, bases::Vector{SymExprT}, base::SymExprT)::Int =
     find_expr(bases, base)
-find_base(index::BaseIndex, ::Vector{Expression}, base::Expression)::Int =
+find_base(index::BaseIndex, ::Vector{SymExprT}, base::SymExprT)::Int =
     get(index, base, 0)
-index_base!(::LinearScan, ::Expression, ::Int)::Nothing = nothing
-index_base!(index::BaseIndex, base::Expression, k::Int)::Nothing = (index[base] = k; nothing)
+index_base!(::LinearScan, ::SymExprT, ::Int)::Nothing = nothing
+index_base!(index::BaseIndex, base::SymExprT, k::Int)::Nothing = (index[base] = k; nothing)
 
 function tally!(
-        split::F, bases::Vector{Expression}, vals::Vector{T},
-        terms::Vector{Expression},
+        split::F, bases::Vector{SymExprT}, vals::Vector{T},
+        terms::Vector{SymExprT},
     )::Nothing where {F, T}
     length(terms) > LINEAR_SCAN_MAX ?
         tally!(split, bases, vals, terms, BaseIndex()) :
@@ -202,8 +211,8 @@ function tally!(
 end
 
 function tally!(
-        split::F, bases::Vector{Expression}, vals::Vector{T},
-        terms::Vector{Expression}, index::Union{LinearScan, BaseIndex},
+        split::F, bases::Vector{SymExprT}, vals::Vector{T},
+        terms::Vector{SymExprT}, index::Union{LinearScan, BaseIndex},
     )::Nothing where {F, T}
     for t in terms
         (base, v) = split(t)
@@ -219,7 +228,7 @@ function tally!(
     return nothing
 end
 
-function split_coefficient(e::Expression)::Tuple{Expression, ComplexF64}
+function split_coefficient(e::SymExprT)::Tuple{SymExprT, ComplexF64}
     @match e begin
         SymExpr.EMul(args) => begin
             xs = args
@@ -236,18 +245,18 @@ function split_coefficient(e::Expression)::Tuple{Expression, ComplexF64}
     return e, one(ComplexF64)
 end
 
-function eadd(args::Vector{Expression})::Expression
-    terms = Expression[]
+function eadd_node(args::Vector{SymExprT})::SymExprT
+    terms = SymExprT[]
     const_sum = zero(ComplexF64)
     for a in args
         const_sum = flatten_eadd!(terms, const_sum, a)
     end
 
-    bases = Expression[]
+    bases = SymExprT[]
     coeffs = ComplexF64[]
     tally!(split_coefficient, bases, coeffs, terms)
 
-    collected = Expression[]
+    collected = SymExprT[]
     nested = false
     for i in eachindex(bases)
         @inbounds (base, c) = (bases[i], coeffs[i])
@@ -258,23 +267,25 @@ function eadd(args::Vector{Expression})::Expression
             nested |= isa_variant(base, SymExpr.EAdd)
             push!(collected, base)
         else
-            push!(collected, emul(Expression[SymExpr.ENum(c), base]))
+            push!(collected, emul_node(SymExprT[SymExpr.ENum(c), base]))
         end
     end
     if nested
         !iszero(const_sum) && push!(collected, SymExpr.ENum(const_sum))
-        return eadd(collected)
+        return eadd_node(collected)
     end
 
     stable_sort!(collected, expr_lt)
     !iszero(const_sum) && pushfirst!(collected, SymExpr.ENum(const_sum))
-    isempty(collected) && return zero(Expression)
+    isempty(collected) && return ZERO_NODE
     length(collected) == 1 && return @inbounds collected[1]
     return eadd_owned(collected)
 end
 
+eadd(args::Vector{Expression})::Expression = Expression(eadd_node(SymExprT[a.node for a in args]))
+
 function flatten_emul!(
-        factors::Vector{Expression}, coeff::ComplexF64, e::Expression,
+        factors::Vector{SymExprT}, coeff::ComplexF64, e::SymExprT,
     )::ComplexF64
     @match e begin
         SymExpr.EMul(args) => for child in args
@@ -286,7 +297,7 @@ function flatten_emul!(
     return coeff
 end
 
-@inline function split_power(e::Expression)::Tuple{Expression, ComplexF64}
+@inline function split_power(e::SymExprT)::Tuple{SymExprT, ComplexF64}
     return @match e begin
         SymExpr.EPow(base, exp) => (base, ComplexF64(exp))
         SymExpr.ERPow(base, exp) => (base, exp)
@@ -294,25 +305,25 @@ end
     end
 end
 
-function emul(args::Vector{Expression})::Expression
-    factors = Expression[]
+function emul_node(args::Vector{SymExprT})::SymExprT
+    factors = SymExprT[]
     coeff = one(ComplexF64)
     for a in args
         coeff = flatten_emul!(factors, coeff, a)
     end
-    iszero(coeff) && return zero(Expression)
+    iszero(coeff) && return ZERO_NODE
 
-    bases = Expression[]
+    bases = SymExprT[]
     exps = ComplexF64[]
     tally!(split_power, bases, exps, factors)
 
-    # `erpow` can fold a base to a literal (e.g. (1/2)^-1), so re-absorb them, and
+    # `erpow_node` can fold a base to a literal (e.g. (1/2)^-1), so re-absorb them, and
     # returns an `EPow` for an integer sum, which keeps `x * x` an integer power.
-    kept = Expression[]
+    kept = SymExprT[]
     for i in eachindex(bases)
         @inbounds k = exps[i]
         iszero(k) && continue
-        @inbounds p = erpow(bases[i], k)
+        @inbounds p = erpow_node(bases[i], k)
         v = expr_number(p)
         if !v.found
             push!(kept, p)
@@ -320,36 +331,42 @@ function emul(args::Vector{Expression})::Expression
             coeff *= v.val
         end
     end
-    iszero(coeff) && return zero(Expression)
+    iszero(coeff) && return ZERO_NODE
 
     stable_sort!(kept, expr_lt)
     isone(coeff) || pushfirst!(kept, SymExpr.ENum(coeff))
-    isempty(kept) && return one(Expression)
+    isempty(kept) && return ONE_NODE
     length(kept) == 1 && return @inbounds kept[1]
     return emul_owned(kept)
 end
 
-function epow(base::Expression, k::Int)::Expression
-    k == 0 && return one(Expression)
+emul(args::Vector{Expression})::Expression = Expression(emul_node(SymExprT[a.node for a in args]))
+
+function epow_node(base::SymExprT, k::Int)::SymExprT
+    k == 0 && return ONE_NODE
     k == 1 && return base
     return @match base begin
         SymExpr.ENum(val) => SymExpr.ENum(op_pow_int(val, k))
-        SymExpr.EPow(b, exp) => epow(b, exp * k)
+        SymExpr.EPow(b, exp) => epow_node(b, exp * k)
         # (a*b)^k = a^k * b^k keeps powers next to their base for CSE.
         SymExpr.EMul(args) =>
-            emul(Expression[epow(a, k) for a in args])
+            emul_node(SymExprT[epow_node(a, k) for a in args])
         _ => SymExpr.EPow(base, k)
     end
 end
 
-function erpow(base::Expression, r::ComplexF64)::Expression
+epow(base::Expression, k::Int)::Expression = Expression(epow_node(base.node, k))
+
+function erpow_node(base::SymExprT, r::ComplexF64)::SymExprT
     # An integer-valued exponent belongs in `EPow`, which the degree, numerator
     # and power-collection paths all read.
-    iszero(imag(r)) && isinteger(real(r)) && return epow(base, Int(real(r)))
+    iszero(imag(r)) && isinteger(real(r)) && return epow_node(base, Int(real(r)))
     v = expr_number(base)
     v.found && return SymExpr.ENum(v.val^r)
     return SymExpr.ERPow(base, r)
 end
+
+erpow(base::Expression, r::ComplexF64)::Expression = Expression(erpow_node(base.node, r))
 
 function unary_name(kind::SUnaryKind.T)::String
     kind == SUnaryKind.UNARY_SQRT && return "sqrt"
@@ -365,45 +382,53 @@ function unary_name(kind::SUnaryKind.T)::String
     return "tanh"
 end
 
-function efn(kind::SUnaryKind.T, arg::Expression)::Expression
+function efn_node(kind::SUnaryKind.T, arg::SymExprT)::SymExprT
     v = expr_number(arg)
     v.found && return SymExpr.ENum(apply_unary(kind, v.val))
     return SymExpr.EFn(kind, arg)
 end
 
-Base.:+(a::Expression, b::Expression)::Expression = eadd(Expression[a, b])
-Base.:*(a::Expression, b::Expression)::Expression = emul(Expression[a, b])
-Base.:-(a::Expression)::Expression = emul(Expression[SymExpr.ENum(-one(ComplexF64)), a])
-Base.:-(a::Expression, b::Expression)::Expression = eadd(Expression[a, -b])
-Base.:/(a::Expression, b::Expression)::Expression = emul(Expression[a, epow(b, -1)])
-Base.inv(a::Expression)::Expression = epow(a, -1)
-Base.:^(a::Expression, k::Integer)::Expression = epow(a, Int(k))
-Base.literal_pow(::typeof(^), a::Expression, ::Val{K}) where {K} = epow(a, Int(K))
-Base.sqrt(a::Expression)::Expression = efn(SUnaryKind.UNARY_SQRT, a)
-Base.sin(a::Expression)::Expression = efn(SUnaryKind.UNARY_SIN, a)
-Base.cos(a::Expression)::Expression = efn(SUnaryKind.UNARY_COS, a)
+efn(kind::SUnaryKind.T, arg::Expression)::Expression = Expression(efn_node(kind, arg.node))
+
+Base.:+(a::Expression, b::Expression)::Expression =
+    Expression(eadd_node(SymExprT[a.node, b.node]))
+Base.:*(a::Expression, b::Expression)::Expression =
+    Expression(emul_node(SymExprT[a.node, b.node]))
+Base.:-(a::Expression)::Expression =
+    Expression(emul_node(SymExprT[SymExpr.ENum(-one(ComplexF64)), a.node]))
+Base.:-(a::Expression, b::Expression)::Expression =
+    Expression(eadd_node(SymExprT[a.node, (-b).node]))
+Base.:/(a::Expression, b::Expression)::Expression =
+    Expression(emul_node(SymExprT[a.node, epow_node(b.node, -1)]))
+Base.inv(a::Expression)::Expression = Expression(epow_node(a.node, -1))
+Base.:^(a::Expression, k::Integer)::Expression = Expression(epow_node(a.node, Int(k)))
+Base.literal_pow(::typeof(^), a::Expression, ::Val{K}) where {K} =
+    Expression(epow_node(a.node, Int(K)))
+Base.sqrt(a::Expression)::Expression = Expression(efn_node(SUnaryKind.UNARY_SQRT, a.node))
+Base.sin(a::Expression)::Expression = Expression(efn_node(SUnaryKind.UNARY_SIN, a.node))
+Base.cos(a::Expression)::Expression = Expression(efn_node(SUnaryKind.UNARY_COS, a.node))
 # The coupled sin/cos Taylor recurrence asks for both at once, and Base's generic
 # `sincos` would route a symbolic argument through `float`.
 Base.sincos(a::Expression)::Tuple{Expression, Expression} = (sin(a), cos(a))
-Base.exp(a::Expression)::Expression = efn(SUnaryKind.UNARY_EXP, a)
-Base.log(a::Expression)::Expression = efn(SUnaryKind.UNARY_LOG, a)
-Base.tan(a::Expression)::Expression = efn(SUnaryKind.UNARY_TAN, a)
-Base.asin(a::Expression)::Expression = efn(SUnaryKind.UNARY_ASIN, a)
-Base.acos(a::Expression)::Expression = efn(SUnaryKind.UNARY_ACOS, a)
-Base.sinh(a::Expression)::Expression = efn(SUnaryKind.UNARY_SINH, a)
-Base.cosh(a::Expression)::Expression = efn(SUnaryKind.UNARY_COSH, a)
-Base.tanh(a::Expression)::Expression = efn(SUnaryKind.UNARY_TANH, a)
+Base.exp(a::Expression)::Expression = Expression(efn_node(SUnaryKind.UNARY_EXP, a.node))
+Base.log(a::Expression)::Expression = Expression(efn_node(SUnaryKind.UNARY_LOG, a.node))
+Base.tan(a::Expression)::Expression = Expression(efn_node(SUnaryKind.UNARY_TAN, a.node))
+Base.asin(a::Expression)::Expression = Expression(efn_node(SUnaryKind.UNARY_ASIN, a.node))
+Base.acos(a::Expression)::Expression = Expression(efn_node(SUnaryKind.UNARY_ACOS, a.node))
+Base.sinh(a::Expression)::Expression = Expression(efn_node(SUnaryKind.UNARY_SINH, a.node))
+Base.cosh(a::Expression)::Expression = Expression(efn_node(SUnaryKind.UNARY_COSH, a.node))
+Base.tanh(a::Expression)::Expression = Expression(efn_node(SUnaryKind.UNARY_TANH, a.node))
 
-Base.:^(a::Expression, r::Real)::Expression = erpow(a, ComplexF64(r))
-Base.:^(a::Expression, r::Complex)::Expression = erpow(a, ComplexF64(r))
+Base.:^(a::Expression, r::Real)::Expression = Expression(erpow_node(a.node, ComplexF64(r)))
+Base.:^(a::Expression, r::Complex)::Expression = Expression(erpow_node(a.node, ComplexF64(r)))
 # Disambiguates against `^(::Number, ::Rational)`.
-Base.:^(a::Expression, r::Rational)::Expression = erpow(a, ComplexF64(r))
+Base.:^(a::Expression, r::Rational)::Expression = Expression(erpow_node(a.node, ComplexF64(r)))
 
 # The exponent has to be numeric: the tape has no instruction for a symbolic one.
 function Base.:^(a::Expression, b::Expression)::Expression
-    v = expr_number(b)
+    v = expr_number(b.node)
     v.found || throw(ArgumentError("only numeric exponents are supported, got $(b)"))
-    return erpow(a, v.val)
+    return Expression(erpow_node(a.node, v.val))
 end
 
 # Laplace expansion along the first row: the generic `det` needs `abs` to pick a
@@ -416,17 +441,17 @@ function LinearAlgebra.det(A::AbstractMatrix{Expression})::Expression
     if n == 2
         @inbounds return A[1, 1] * A[2, 2] - A[2, 1] * A[1, 2]
     end
-    terms = Expression[]
+    terms = SymExprT[]
     rows = 2:n
     for j in 1:n
         @inbounds a = A[1, j]
         iszero(a) && continue
         cols = [k for k in 1:n if k != j]
         minor = LinearAlgebra.det(@view A[rows, cols])
-        push!(terms, isodd(j) ? a * minor : -(a * minor))
+        push!(terms, (isodd(j) ? a * minor : -(a * minor)).node)
     end
     isempty(terms) && return zero(Expression)
-    return eadd(terms)
+    return Expression(eadd_node(terms))
 end
 
 const SUBSCRIPTS = ('₀', '₁', '₂', '₃', '₄', '₅', '₆', '₇', '₈', '₉')
@@ -435,9 +460,10 @@ const SUBSCRIPT_TO_INT = Dict{Char, Int}(SUBSCRIPTS[i + 1] => i for i in 0:9)
 
 map_subscripts(index)::String = join(SUBSCRIPT_MAP[c] for c in string(index))
 
-variable(name::Union{Symbol, AbstractString})::Expression = SymExpr.EVar(Symbol(name))
+variable(name::Union{Symbol, AbstractString})::Expression =
+    Expression(SymExpr.EVar(Symbol(name)))
 function variable(name::Union{Symbol, AbstractString}, indices::Integer...)::Expression
-    return SymExpr.EVar(Symbol(name, join(map_subscripts.(indices), "₋")))
+    return Expression(SymExpr.EVar(Symbol(name, join(map_subscripts.(indices), "₋"))))
 end
 
 function variable_array(prefix::Union{Symbol, AbstractString}, indices...)
@@ -542,12 +568,12 @@ variable_lt(a::Expression, b::Expression)::Bool =
     isless(variable_sort_key(a), variable_sort_key(b))
 
 function collect_expr_variables!(
-        acc::Vector{Expression}, seen::Set{Symbol}, e::Expression,
+        acc::Vector{Expression}, seen::Set{Symbol}, e::SymExprT,
     )::Nothing
     @match e begin
         SymExpr.EVar(name) => if !(name in seen)
             push!(seen, name)
-            push!(acc, e)
+            push!(acc, Expression(e))
         end
         SymExpr.EAdd(args) => for a in args
             collect_expr_variables!(acc, seen, a)
@@ -583,7 +609,7 @@ function variables(
     acc = Expression[]
     seen = Set{Symbol}()
     for e in exprs
-        collect_expr_variables!(acc, seen, e)
+        collect_expr_variables!(acc, seen, e.node)
     end
     if !isempty(parameters)
         param_names = Set{Symbol}(Symbol(p) for p in parameters)
@@ -599,95 +625,99 @@ default_variables(
     exprs::AbstractVector{Expression}, params::Vector{Expression},
 )::Vector{Expression} = variables(exprs; parameters = params)
 
-function differentiate_expression(e::Expression, v::Symbol)::Expression
+function differentiate_node(e::SymExprT, v::Symbol)::SymExprT
     return @match e begin
-        SymExpr.ENum(_) => zero(Expression)
-        SymExpr.EVar(name) => name === v ? one(Expression) : zero(Expression)
+        SymExpr.ENum(_) => ZERO_NODE
+        SymExpr.EVar(name) => name === v ? ONE_NODE : ZERO_NODE
         SymExpr.EAdd(args) =>
-            eadd(Expression[differentiate_expression(a, v) for a in args])
+            eadd_node(SymExprT[differentiate_node(a, v) for a in args])
         SymExpr.EMul(args) => begin
             xs = args
-            terms = Expression[]
+            terms = SymExprT[]
             for i in eachindex(xs)
-                da = differentiate_expression(xs[i], v)
-                iszero(da) && continue
-                factors = Expression[da]
+                da = differentiate_node(xs[i], v)
+                iszero_node(da) && continue
+                factors = SymExprT[da]
                 for j in eachindex(xs)
                     j == i && continue
                     push!(factors, xs[j])
                 end
-                push!(terms, emul(factors))
+                push!(terms, emul_node(factors))
             end
-            eadd(terms)
+            eadd_node(terms)
         end
         SymExpr.EPow(base, exp) => begin
             b = base
-            db = differentiate_expression(b, v)
-            iszero(db) && return zero(Expression)
-            emul(Expression[SymExpr.ENum(ComplexF64(exp)), epow(b, exp - 1), db])
+            db = differentiate_node(b, v)
+            iszero_node(db) && return ZERO_NODE
+            emul_node(SymExprT[SymExpr.ENum(ComplexF64(exp)), epow_node(b, exp - 1), db])
         end
         SymExpr.ERPow(base, exp) => begin
             b = base
-            db = differentiate_expression(b, v)
-            iszero(db) && return zero(Expression)
-            emul(
-                Expression[
-                    SymExpr.ENum(exp), erpow(b, exp - one(ComplexF64)), db,
+            db = differentiate_node(b, v)
+            iszero_node(db) && return ZERO_NODE
+            emul_node(
+                SymExprT[
+                    SymExpr.ENum(exp), erpow_node(b, exp - one(ComplexF64)), db,
                 ],
             )
         end
         SymExpr.EFn(kind, arg) => begin
             a = arg
-            da = differentiate_expression(a, v)
-            iszero(da) && return zero(Expression)
-            emul(Expression[unary_derivative(kind, a), da])
+            da = differentiate_node(a, v)
+            iszero_node(da) && return ZERO_NODE
+            emul_node(SymExprT[unary_derivative(kind, a), da])
         end
     end
 end
 
-function unary_derivative(kind::SUnaryKind.T, a::Expression)::Expression
+differentiate_expression(e::Expression, v::Symbol)::Expression =
+    Expression(differentiate_node(e.node, v))
+
+function unary_derivative(kind::SUnaryKind.T, a::SymExprT)::SymExprT
+    neg_one = SymExpr.ENum(-one(ComplexF64))
     if kind == SUnaryKind.UNARY_SQRT
-        return emul(
-            Expression[
-                SymExpr.ENum(ComplexF64(0.5)), epow(efn(SUnaryKind.UNARY_SQRT, a), -1),
+        return emul_node(
+            SymExprT[
+                SymExpr.ENum(ComplexF64(0.5)), epow_node(efn_node(SUnaryKind.UNARY_SQRT, a), -1),
             ],
         )
     elseif kind == SUnaryKind.UNARY_SIN
-        return efn(SUnaryKind.UNARY_COS, a)
+        return efn_node(SUnaryKind.UNARY_COS, a)
     elseif kind == SUnaryKind.UNARY_COS
-        return emul(Expression[-one(Expression), efn(SUnaryKind.UNARY_SIN, a)])
+        return emul_node(SymExprT[neg_one, efn_node(SUnaryKind.UNARY_SIN, a)])
     elseif kind == SUnaryKind.UNARY_EXP
-        return efn(SUnaryKind.UNARY_EXP, a)
+        return efn_node(SUnaryKind.UNARY_EXP, a)
     elseif kind == SUnaryKind.UNARY_LOG
-        return epow(a, -1)
+        return epow_node(a, -1)
     elseif kind == SUnaryKind.UNARY_TAN
-        return eadd(
-            Expression[one(Expression), epow(efn(SUnaryKind.UNARY_TAN, a), 2)],
+        return eadd_node(
+            SymExprT[ONE_NODE, epow_node(efn_node(SUnaryKind.UNARY_TAN, a), 2)],
         )
     elseif kind == SUnaryKind.UNARY_ASIN
-        return epow(efn(SUnaryKind.UNARY_SQRT, one_minus_square(a)), -1)
+        return epow_node(efn_node(SUnaryKind.UNARY_SQRT, one_minus_square(a)), -1)
     elseif kind == SUnaryKind.UNARY_ACOS
-        return emul(
-            Expression[
-                -one(Expression),
-                epow(efn(SUnaryKind.UNARY_SQRT, one_minus_square(a)), -1),
+        return emul_node(
+            SymExprT[
+                neg_one,
+                epow_node(efn_node(SUnaryKind.UNARY_SQRT, one_minus_square(a)), -1),
             ],
         )
     elseif kind == SUnaryKind.UNARY_SINH
-        return efn(SUnaryKind.UNARY_COSH, a)
+        return efn_node(SUnaryKind.UNARY_COSH, a)
     elseif kind == SUnaryKind.UNARY_COSH
-        return efn(SUnaryKind.UNARY_SINH, a)
+        return efn_node(SUnaryKind.UNARY_SINH, a)
     end
-    return eadd(
-        Expression[
-            one(Expression),
-            emul(Expression[-one(Expression), epow(efn(SUnaryKind.UNARY_TANH, a), 2)]),
+    return eadd_node(
+        SymExprT[
+            ONE_NODE,
+            emul_node(SymExprT[neg_one, epow_node(efn_node(SUnaryKind.UNARY_TANH, a), 2)]),
         ],
     )
 end
 
-one_minus_square(a::Expression)::Expression =
-    eadd(Expression[one(Expression), emul(Expression[-one(Expression), epow(a, 2)])])
+one_minus_square(a::SymExprT)::SymExprT =
+    eadd_node(SymExprT[ONE_NODE, emul_node(SymExprT[SymExpr.ENum(-one(ComplexF64)), epow_node(a, 2)])])
 
 """
     differentiate(f::Expression, v::Expression) -> Expression
@@ -713,32 +743,35 @@ function differentiate(
     return Expression[differentiate_expression(f[i], Symbol(v[j])) for i in eachindex(f), j in eachindex(v)]
 end
 
-function substitute_symbols(e::Expression, map::Dict{Symbol, Expression})::Expression
+function substitute_node(e::SymExprT, map::Dict{Symbol, SymExprT})::SymExprT
     return @match e begin
         SymExpr.ENum(_) => e
         SymExpr.EVar(name) => get(map, name, e)
         SymExpr.EAdd(args) =>
-            eadd(Expression[substitute_symbols(a, map) for a in args])
+            eadd_node(SymExprT[substitute_node(a, map) for a in args])
         SymExpr.EMul(args) =>
-            emul(Expression[substitute_symbols(a, map) for a in args])
-        SymExpr.EPow(base, exp) => epow(substitute_symbols(base, map), exp)
-        SymExpr.ERPow(base, exp) => erpow(substitute_symbols(base, map), exp)
-        SymExpr.EFn(kind, arg) => efn(kind, substitute_symbols(arg, map))
+            emul_node(SymExprT[substitute_node(a, map) for a in args])
+        SymExpr.EPow(base, exp) => epow_node(substitute_node(base, map), exp)
+        SymExpr.ERPow(base, exp) => erpow_node(substitute_node(base, map), exp)
+        SymExpr.EFn(kind, arg) => efn_node(kind, substitute_node(arg, map))
     end
 end
 
-function substitution_map(pairs)::Dict{Symbol, Expression}
-    map = Dict{Symbol, Expression}()
+substitute_symbols(e::Expression, map::Dict{Symbol, SymExprT})::Expression =
+    Expression(substitute_node(e.node, map))
+
+function substitution_map(pairs)::Dict{Symbol, SymExprT}
+    map = Dict{Symbol, SymExprT}()
     for pair in pairs
         lhs = first(pair)
         rhs = last(pair)
         if lhs isa Expression
-            map[Symbol(lhs)] = convert(Expression, rhs)
+            map[Symbol(lhs)] = convert(Expression, rhs).node
         else
             length(lhs) == length(rhs) ||
                 throw(ArgumentError("substitution lhs and rhs must have equal length"))
             for (l, r) in zip(lhs, rhs)
-                map[Symbol(l)] = convert(Expression, r)
+                map[Symbol(l)] = convert(Expression, r).node
             end
         end
     end
@@ -774,13 +807,21 @@ function subs(f::AbstractArray{Expression}, pairs::AbstractDict)
     return Base.map(fi -> substitute_symbols(fi, map), f)
 end
 
-# Denominators built here are products of powers, so every factor splits into `base^k`.
-function den_powers(d::Expression)::Tuple{ComplexF64, Dict{Expression, Int}}
+@inline function split_int_power(e::SymExprT)::Tuple{SymExprT, Int}
+    return @match e begin
+        SymExpr.EPow(base, exp) => (base, exp)
+        _ => (e, 1)
+    end
+end
+
+# Denominators built here are products of integer powers of atomic factors (including
+# non-integer powers like `x^1.5`), so only `EPow` splits into `base^k`.
+function den_powers(d::SymExprT)::Tuple{ComplexF64, Dict{SymExprT, Int}}
     coeff = one(ComplexF64)
-    powers = Dict{Expression, Int}()
+    powers = Dict{SymExprT, Int}()
     factors = @match d begin
         SymExpr.EMul(args) => args
-        _ => Expression[d]
+        _ => SymExprT[d]
     end
     for f in factors
         v = expr_number(f)
@@ -788,36 +829,60 @@ function den_powers(d::Expression)::Tuple{ComplexF64, Dict{Expression, Int}}
             coeff *= v.val
             continue
         end
-        (base, k) = split_power(f)
+        (base, k) = split_int_power(f)
         powers[base] = get(powers, base, 0) + k
     end
     return coeff, powers
 end
 
-function num_den_add(args::Vector{Expression})::Tuple{Expression, Expression}
-    nums = Vector{Expression}(undef, length(args))
-    dens = Vector{Dict{Expression, Int}}(undef, length(args))
-    max_powers = Dict{Expression, Int}()
+function num_den_add(args::Vector{SymExprT})::Tuple{SymExprT, SymExprT}
+    nums = Vector{SymExprT}(undef, length(args))
+    dens = Vector{Dict{SymExprT, Int}}(undef, length(args))
+    max_powers = Dict{SymExprT, Int}()
     for (i, a) in enumerate(args)
-        (p, q) = num_den(a)
+        (p, q) = num_den_node(a)
         (c, powers) = den_powers(q)
-        nums[i] = isone(c) ? p : emul(Expression[SymExpr.ENum(inv(c)), p])
+        nums[i] = isone(c) ? p : emul_node(SymExprT[SymExpr.ENum(inv(c)), p])
         dens[i] = powers
         for (base, k) in powers
             max_powers[base] = max(get(max_powers, base, 0), k)
         end
     end
-    isempty(max_powers) && return eadd(nums), one(Expression)
+    isempty(max_powers) && return eadd_node(nums), ONE_NODE
 
     for i in eachindex(nums)
-        factors = Expression[nums[i]]
+        factors = SymExprT[nums[i]]
         for (base, k) in max_powers
             missing_power = k - get(dens[i], base, 0)
-            missing_power > 0 && push!(factors, epow(base, missing_power))
+            missing_power > 0 && push!(factors, epow_node(base, missing_power))
         end
-        nums[i] = emul(factors)
+        nums[i] = emul_node(factors)
     end
-    return eadd(nums), emul(Expression[epow(b, k) for (b, k) in max_powers])
+    return eadd_node(nums), emul_node(SymExprT[epow_node(b, k) for (b, k) in max_powers])
+end
+
+function num_den_node(f::SymExprT)::Tuple{SymExprT, SymExprT}
+    return @match f begin
+        SymExpr.EAdd(args) => num_den_add(args)
+        SymExpr.EMul(args) => begin
+            num = ONE_NODE
+            den = ONE_NODE
+            for a in args
+                (p, q) = num_den_node(a)
+                num = emul_node(SymExprT[num, p])
+                den = emul_node(SymExprT[den, q])
+            end
+            (num, den)
+        end
+        SymExpr.EPow(base, exp) => begin
+            (p, q) = num_den_node(base)
+            exp > 0 ? (epow_node(p, exp), epow_node(q, exp)) :
+                (epow_node(q, -exp), epow_node(p, -exp))
+        end
+        # Literals, variables, a non-integer power and the unary functions have no
+        # rational normal form, so they are their own numerator.
+        _ => (f, ONE_NODE)
+    end
 end
 
 """
@@ -835,26 +900,8 @@ num_den(x / (y - 1) + y)   # (x + y*(-1 + y), -1 + y)
 ```
 """
 function num_den(f::Expression)::Tuple{Expression, Expression}
-    return @match f begin
-        SymExpr.EAdd(args) => num_den_add(args)
-        SymExpr.EMul(args) => begin
-            num = one(Expression)
-            den = one(Expression)
-            for a in args
-                (p, q) = num_den(a)
-                num = emul(Expression[num, p])
-                den = emul(Expression[den, q])
-            end
-            (num, den)
-        end
-        SymExpr.EPow(base, exp) => begin
-            (p, q) = num_den(base)
-            exp > 0 ? (epow(p, exp), epow(q, exp)) : (epow(q, -exp), epow(p, -exp))
-        end
-        # Literals, variables, a non-integer power and the unary functions have no
-        # rational normal form, so they are their own numerator.
-        _ => (f, one(Expression))
-    end
+    num, den = num_den_node(f.node)
+    return Expression(num), Expression(den)
 end
 
 # `NOT_POLYNOMIAL` marks an expression not polynomial in the weighted variables or using
@@ -862,7 +909,7 @@ end
 const NOT_POLYNOMIAL = (-1, -1)
 
 function degree_bounds(
-        e::Expression, weights::Dict{Symbol, Int},
+        e::SymExprT, weights::Dict{Symbol, Int},
     )::Tuple{Int, Int}
     return @match e begin
         SymExpr.ENum(_) => (0, 0)
@@ -922,7 +969,7 @@ Whether `f` is a polynomial in `vars`, whose coefficients may be any expressions
 free of `vars`. [`degree`](@ref) is defined exactly when this holds.
 """
 is_polynomial(f::Expression, vars::AbstractVector{Expression})::Bool =
-    degree_bounds(f, unit_weights(vars)) != NOT_POLYNOMIAL
+    degree_bounds(f.node, unit_weights(vars)) != NOT_POLYNOMIAL
 
 """
     degree(f::Expression, vars) -> Int
@@ -931,7 +978,7 @@ Upper bound on the total degree of `f` in `vars`. Throws an `ArgumentError` when
 `f` is not polynomial in `vars`; [`is_polynomial`](@ref) tests for that.
 """
 function degree(f::Expression, vars::AbstractVector{Expression})::Int
-    bounds = degree_bounds(f, unit_weights(vars))
+    bounds = degree_bounds(f.node, unit_weights(vars))
     bounds == NOT_POLYNOMIAL &&
         throw(ArgumentError("`$f` is not polynomial in $(join(vars, ", "))."))
     return bounds[2]
@@ -947,7 +994,7 @@ function weighted_degrees(
     degs = Vector{Int}(undef, length(exprs))
     homogeneous = true
     for i in eachindex(exprs)
-        bounds = degree_bounds(exprs[i], weights)
+        bounds = degree_bounds(exprs[i].node, weights)
         if bounds == NOT_POLYNOMIAL
             degs[i] = -1
             homogeneous = false
@@ -959,43 +1006,65 @@ function weighted_degrees(
     return degs, homogeneous
 end
 
-function has_real_coefficients(e::Expression)::Bool
+function has_real_coefficients_node(e::SymExprT)::Bool
     return @match e begin
         SymExpr.ENum(val) => iszero(imag(val))
         SymExpr.EVar(_) => true
-        SymExpr.EAdd(args) => all(has_real_coefficients, args)
-        SymExpr.EMul(args) => all(has_real_coefficients, args)
-        SymExpr.EPow(base, _) => has_real_coefficients(base)
+        SymExpr.EAdd(args) => all(has_real_coefficients_node, args)
+        SymExpr.EMul(args) => all(has_real_coefficients_node, args)
+        SymExpr.EPow(base, _) => has_real_coefficients_node(base)
         SymExpr.ERPow(base, exp) =>
-            isreal(exp) && has_real_coefficients(base)
-        SymExpr.EFn(_, arg) => has_real_coefficients(arg)
+            isreal(exp) && has_real_coefficients_node(base)
+        SymExpr.EFn(_, arg) => has_real_coefficients_node(arg)
     end
 end
 
+has_real_coefficients(e::Expression)::Bool = has_real_coefficients_node(e.node)
+
 # Bounds the ℓ1 norm of the coefficients of a polynomial from above, exactly when nothing cancels.
-function expression_scale(e::Expression)::Float64
+function expression_scale_node(e::SymExprT)::Float64
     return @match e begin
         SymExpr.ENum(val) => abs(val)
         SymExpr.EVar(_) => 1.0
         SymExpr.EAdd(args) => begin
             s = 0.0
             for a in args
-                s += expression_scale(a)
+                s += expression_scale_node(a)
             end
             s
         end
         SymExpr.EMul(args) => begin
             s = 1.0
             for a in args
-                s *= expression_scale(a)
+                s *= expression_scale_node(a)
             end
             s
         end
-        SymExpr.EPow(base, exp) => expression_scale(base)^exp
-        SymExpr.ERPow(base, exp) => expression_scale(base)^real(exp)
+        SymExpr.EPow(base, exp) => expression_scale_node(base)^exp
+        SymExpr.ERPow(base, exp) => expression_scale_node(base)^real(exp)
         SymExpr.EFn(kind, arg) =>
-            kind == SUnaryKind.UNARY_SQRT ? sqrt(expression_scale(arg)) : 1.0
+            kind == SUnaryKind.UNARY_SQRT ? sqrt(expression_scale_node(arg)) : 1.0
     end
+end
+
+expression_scale(e::Expression)::Float64 = expression_scale_node(e.node)
+
+function divide_coefficient_node(term::SymExprT, scale::Float64)::SymExprT
+    @match term begin
+        SymExpr.ENum(val) => return SymExpr.ENum(val / scale)
+        _ => nothing
+    end
+    base, c = split_coefficient(term)
+    return emul_node(SymExprT[SymExpr.ENum(c / scale), base])
+end
+
+function divide_coefficients(e::Expression, scale::Float64)::Expression
+    isone(scale) && return e
+    terms = @match e.node begin
+        SymExpr.EAdd(args) => args::Vector{SymExprT}
+        _ => SymExprT[e.node]
+    end
+    return Expression(eadd_node(SymExprT[divide_coefficient_node(t, scale) for t in terms]))
 end
 
 function show_number(io::IO, val::ComplexF64)::Nothing
@@ -1009,7 +1078,7 @@ function show_number(io::IO, val::ComplexF64)::Nothing
     return nothing
 end
 
-function show_expr(io::IO, e::Expression, prec::Int)::Nothing
+function show_expr(io::IO, e::SymExprT, prec::Int)::Nothing
     @match e begin
         SymExpr.ENum(val) => show_number(io, val)
         SymExpr.EVar(name) => print(io, name)
@@ -1047,12 +1116,11 @@ function show_expr(io::IO, e::Expression, prec::Int)::Nothing
     return nothing
 end
 
-Base.show(io::IO, e::Expression) = show_expr(io, e, 0)
-Base.show(io::IO, ::Type{Expression}) = print(io, "Expression")
+Base.show(io::IO, e::Expression) = show_expr(io, e.node, 0)
 
 function expression_to_sexpr(
         g::SGraph,
-        e::Expression,
+        e::SymExprT,
         var_to_idx::Dict{Symbol, Int},
         param_to_idx::Dict{Symbol, Int},
     )::Int32
@@ -1082,19 +1150,19 @@ end
 
 function Expression(poly::MP.AbstractPolynomialLike)::Expression
     Base.@nospecialize poly
-    terms = Expression[]
+    terms = SymExprT[]
     for term in MP.terms(poly)
         coeff = ComplexF64(MP.coefficient(term))
         iszero(coeff) && continue
-        factors = Expression[SymExpr.ENum(coeff)]
+        factors = SymExprT[SymExpr.ENum(coeff)]
         mono = MP.monomial(term)
         for (var, exp) in zip(MP.variables(mono), MP.exponents(mono))
             exp == 0 && continue
-            push!(factors, epow(polynomial_variable(var), exp))
+            push!(factors, epow_node(polynomial_variable(var).node, exp))
         end
-        push!(terms, emul(factors))
+        push!(terms, emul_node(factors))
     end
-    return eadd(terms)
+    return Expression(eadd_node(terms))
 end
 
 Expression(v::MP.AbstractVariable)::Expression = polynomial_variable(v)
