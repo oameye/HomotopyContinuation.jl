@@ -403,8 +403,12 @@ function skeel_row_scaling!(
         end
     end
 
-    # Exponents on both sides: `maximum(d)` is a row sum, not a binary order.
-    s = scaling_threshold + last(frexp(maximum(d)))
+    # Exponents on both sides: `dmax` is a row sum, not a binary order.
+    dmax = n > 0 ? @inbounds(d[1]) : 0.0
+    @inbounds for i in 2:n
+        dmax = max(dmax, d[i])
+    end
+    s = scaling_threshold + last(frexp(dmax))
     @inbounds for i in 1:n
         d[i] = exp2(-max(Float64(last(frexp(d[i]))), s))
     end

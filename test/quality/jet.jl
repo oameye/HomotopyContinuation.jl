@@ -26,7 +26,39 @@ errors(result) = filter(r -> !moshi_binding(r) && !extension_contract(r), JET.ge
 foreach(name -> Workloads.run(Val(name)), Workloads.workloads())
 const SPECIALIZATIONS = compiled_specializations(TARGETS)
 
+# Negative control: verify `unexempted_dispatch` catches dynamic dispatch and
+# respects callee-narrowed exemptions in an isolated local module. Run after
+# `compiled_specializations` so JET's own inference does not pollute `SPECIALIZATIONS`.
+module JETNegativeControl
+    clean_add(x::Float64, y::Float64) = x + y
+    dynamic_box(r::Base.RefValue{Any}) = r[] + 1.0
+end
+
 @static if isempty(VERSION.prerelease)
+    @testset "JET negative controls" begin
+        owners = (JETNegativeControl,)
+        pattern = r"^test/quality/jet\.jl$"
+        empty_ex = Dict{Tuple{Symbol, String, String}, String}()
+
+        @test isempty(
+            unexempted_dispatch(
+                Tuple{typeof(JETNegativeControl.clean_add), Float64, Float64},
+                owners, empty_ex; source_pattern = pattern,
+            )
+        )
+
+        tt_dyn = Tuple{typeof(JETNegativeControl.dynamic_box), Base.RefValue{Any}}
+        @test !isempty(unexempted_dispatch(tt_dyn, owners, empty_ex; source_pattern = pattern))
+
+        wrong_callee = Dict((:dynamic_box, "test/quality/jet.jl", "Base.error") => "wrong callee")
+        @test !isempty(unexempted_dispatch(tt_dyn, owners, wrong_callee; source_pattern = pattern))
+
+        exact_ex = Dict((:dynamic_box, "test/quality/jet.jl", ":self") => "expected box")
+        hit = Set{Tuple}()
+        @test isempty(unexempted_dispatch(tt_dyn, owners, exact_ex, hit; source_pattern = pattern))
+        @test (:dynamic_box, "test/quality/jet.jl", ":self") in hit
+    end
+
     @testset "JET report_package" begin
         test_no_reports(errors(JET.report_package(HC; target_modules = PACKAGE)))
         @testset "$ext" for ext in EXTENSIONS
