@@ -269,7 +269,7 @@ function format_markdown(rows::Vector{ComparisonRow}, opts::CompareOptions)::Str
         sol_str = "$(r.base_sols)/$(r.head_sols)"
         status = if r.base_sols != r.head_sols
             "SOL_MISMATCH"
-        elseif r.ratio >= opts.fail_threshold
+        elseif !isfinite(r.ratio) || r.ratio >= opts.fail_threshold
             "FAIL"
         elseif r.ratio >= opts.alert_threshold
             "WARN"
@@ -381,7 +381,7 @@ function main(args::Vector{String})
 
         if opts.fail_on_regression
             bad = filter(
-                r -> r.base_sols != r.head_sols || r.ratio >= opts.fail_threshold,
+                r -> r.base_sols != r.head_sols || !isfinite(r.ratio) || r.ratio >= opts.fail_threshold,
                 rows,
             )
             if !isempty(bad)
