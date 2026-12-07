@@ -18,6 +18,41 @@ end
 
 const SPECIALIZATIONS = compiled_specializations(PACKAGE)
 
+# Negative control: verify StrictModeTest proofs actually catch allocation,
+# type instability, and boxing in an isolated local module without touching HC.
+module StrictModeNegativeControl
+    clean_kernel(x::Float64, y::Float64) = x * y + 1.0
+    alloc_kernel(n::Int) = zeros(Float64, n)
+    unstable_kernel(r::Base.RefValue{Any}) = r[]
+    boxing_kernel(r::Base.RefValue{Any}) = r[] + 1.0
+end
+
+@testset "StrictMode negative controls" begin
+    clean = StrictModeTest.proof_findings(
+        StrictModeNegativeControl.clean_kernel, (Float64, Float64);
+        guarantees = (:typestable, :noalloc, :noboxing, :trim_compatible),
+    )
+    @test all(f -> f.status !== :fail, clean)
+
+    alloc = StrictModeTest.proof_findings(
+        StrictModeNegativeControl.alloc_kernel, (Int,);
+        guarantees = (:noalloc,),
+    )
+    @test any(f -> f.guarantee === :noalloc && f.status === :fail, alloc)
+
+    unstable = StrictModeTest.proof_findings(
+        StrictModeNegativeControl.unstable_kernel, (Base.RefValue{Any},);
+        guarantees = (:typestable,),
+    )
+    @test any(f -> f.guarantee === :typestable && f.status === :fail, unstable)
+
+    boxing = StrictModeTest.proof_findings(
+        StrictModeNegativeControl.boxing_kernel, (Base.RefValue{Any},);
+        guarantees = (:noboxing,),
+    )
+    @test any(f -> f.guarantee === :noboxing && f.status === :fail, boxing)
+end
+
 # A specialization that always throws infers `Union{}`, the exact type of a call that
 # never returns. Dispatch is accepted when JET charges all of it to `EXEMPTIONS`.
 # A callable struct has no instance to analyse it by; `test/quality/jet.jl` covers it.
@@ -44,7 +79,9 @@ end
     @test isempty(failures)
 end
 
-# The allocation-free kernels.
+# The allocation-free kernel files proved for `(:noalloc, :noboxing, :trim_compatible)`.
+# `tracking/endgame_tracker/types.jl` holds only constructors and `show` methods, so it
+# has no runtime kernels to sweep.
 const STATIC_CORE = Set(
     [
         "core/abstract_types.jl",
@@ -52,15 +89,27 @@ const STATIC_CORE = Set(
         "core/symbolic_homotopy.jl",
         "core/system_evaluate.jl",
         "core/toric_homotopy.jl",
+        "model_kit/interpreter.jl",
         "model_kit/taylor.jl",
         "primitives/double_f64.jl",
+        "primitives/linear_algebra.jl",
         "primitives/norms.jl",
+        "tracking/endgame_tracker/classification.jl",
+        "tracking/endgame_tracker/lifecycle.jl",
+        "tracking/endgame_tracker/numerics.jl",
+        "tracking/endgame_tracker/singular.jl",
+        "tracking/endgame_tracker/tracking.jl",
+        "tracking/newton_corrector.jl",
+        "tracking/predictor.jl",
+        "tracking/tracker.jl",
+        "tracking/valuation.jl",
     ]
 )
 
 function in_static_core(f)
     files = String[]
     for m in methods(f)
+        m.module in PACKAGE || continue
         file = String(m.file)
         i = findlast("/src/", file)
         i === nothing || push!(files, file[(last(i) + 1):end])
@@ -68,15 +117,39 @@ function in_static_core(f)
     return !isempty(files) && all(in(STATIC_CORE), files)
 end
 
+function static_core_exemptions(mod)
+    exempt = Symbol[]
+    haskey(NOT_KERNELS, mod) && append!(exempt, keys(NOT_KERNELS[mod]))
+    haskey(EVALUATOR_BOUNDARY_KERNELS, mod) &&
+        append!(exempt, keys(EVALUATOR_BOUNDARY_KERNELS[mod]))
+    return exempt
+end
+
+# Pure methods of functions (`init!`, `update!`) whose other methods live in
+# `NOT_KERNELS` or `EVALUATOR_BOUNDARY_KERNELS` are proved directly so they never
+# lose coverage.
+const MIXED_STATIC_SIGNATURES = [
+    (HC.init!, (HC.WeightedNorm, HC.FSVec{ComplexF64})),
+    (HC.init!, (HC.Jacobian,)),
+    (HC.init!, (HC.Valuation,)),
+    (HC.update!, (HC.WeightedNorm, HC.FSVec{ComplexF64})),
+    (HC.update!, (HC.Valuation, HC.Predictor, Float64)),
+]
+
 # Outside the log call: an exception raised while a log record is built is caught
 # by the logger and would not fail the gate.
-const STATIC_CORE_PROOFS = mapreduce(vcat, PACKAGE) do mod
-    exempt = haskey(NOT_KERNELS, mod) ? collect(keys(NOT_KERNELS[mod])) : Symbol[]
-    StrictModeTest.test_compiled(
-        mod;
+const STATIC_CORE_PROOFS = vcat(
+    mapreduce(vcat, PACKAGE) do mod
+        StrictModeTest.test_compiled(
+            mod;
+            guarantees = (:noalloc, :noboxing, :trim_compatible),
+            only = in_static_core,
+            exempt = static_core_exemptions(mod),
+        )
+    end,
+    StrictModeTest.test_signatures(
+        MIXED_STATIC_SIGNATURES;
         guarantees = (:noalloc, :noboxing, :trim_compatible),
-        only = in_static_core,
-        exempt,
-    )
-end
+    ),
+)
 @info "STATIC_CORE proved $(length(STATIC_CORE_PROOFS)) signature(s)"
