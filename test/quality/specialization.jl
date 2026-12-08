@@ -8,6 +8,7 @@
 
 using Test
 using HomotopyContinuation
+using LinearAlgebra: cond
 using Random: MersenneTwister
 
 include(joinpath(dirname(dirname(@__DIR__)), "workloads", "workloads.jl"))
@@ -22,6 +23,7 @@ const BASE_TRACKING_EXTS = (
     Base.IteratorSize,
     Base.eltype,
     Base.IndexStyle,
+    cond,
 )
 
 function tracking_specializations()::Set{Core.MethodInstance}
