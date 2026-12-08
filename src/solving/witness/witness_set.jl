@@ -308,6 +308,7 @@ end
 
 function checked_dimension(k::Integer, name::Symbol)::Int
     check_option(k >= 0, name, k, "non-negative")
+    check_option(k <= typemax(Int), name, k, "at most $(typemax(Int))")
     return Int(k)
 end
 
