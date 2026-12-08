@@ -63,7 +63,6 @@ tagged_rng(seed::UInt32, tag::UInt32)::Random.MersenneTwister =
     Random.MersenneTwister(UInt32[seed, tag])
 
 nanmin(a, b) = isnan(a) ? b : (isnan(b) ? a : min(a, b))
-nanmax(a, b) = isnan(a) ? b : (isnan(b) ? a : max(a, b))
 
 # Base's `sort!` compiles its algorithm selection for every comparator, a first-use
 # cost System construction would pay for each of its orderings.
