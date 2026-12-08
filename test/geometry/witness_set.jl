@@ -190,6 +190,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test_throws ArgumentError Witness(; dim = 1, codim = 1)
         @test_throws ArgumentError Witness(; dim = -1)
         @test_throws ArgumentError Witness(; codim = -1)
+        @test_throws ArgumentError Witness(; dim = big(typemax(Int)) + 1)
     end
 
     @testset "tracker options reach the intersection" begin
