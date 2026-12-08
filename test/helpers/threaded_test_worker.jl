@@ -1,10 +1,10 @@
 # Workers are single-threaded, since the parallelism of a run comes from its
-# worker processes. A test file whose subject is multi-threaded execution asserts
-# `THREADED_MARKER`, and that assertion is what routes it to a worker with
-# `TEST_THREADS` threads, so a file cannot need threads without being routed.
+# worker processes. Files that call `Threaded(...)` or assert that multiple
+# threads are present run on a worker with `TEST_THREADS` threads.
 using ParallelTestRunner: addworker
 
 const THREADED_MARKER = "@test Threads.nthreads() > 1"
+const THREADED_CALL = r"\bThreaded\s*\("
 
 # Two threads are enough for tasks to interleave, and each routed file adds one
 # thread to a run for as long as it is running.
@@ -15,7 +15,8 @@ const TEST_THREADS = 2
 function threaded_test_worker(testdir::String)
     return function (test::String)
         source = read(joinpath(testdir, test * ".jl"), String)
-        occursin(THREADED_MARKER, source) || return nothing
+        (occursin(THREADED_MARKER, source) || occursin(THREADED_CALL, source)) ||
+            return nothing
         return addworker(;
             exeflags = ["--threads=$TEST_THREADS"], color = get(stdout, :color, false),
         )
