@@ -223,6 +223,46 @@ function taylor!(u, ::Val{K}, ::RejectedSalvageThenAtInfinity, tx, t) where {K}
     return nothing
 end
 
+# QR of the finite endpoint Jacobian overflows on the fourth endpoint check.
+# A NaN condition estimate must not be hidden by the unweighted Jacobian norm.
+mutable struct NaNQRAtEndpoint <: AbstractHomotopy
+    endpoint_evals::Int
+end
+Base.size(::NaNQRAtEndpoint) = (8, 2)
+function evaluate!(u, ::NaNQRAtEndpoint, x, t)
+    a = (x[1] - 1)^2 - t
+    b = x[2] - 1
+    for i in 1:4
+        u[i] = a
+        u[i + 4] = b
+    end
+    return nothing
+end
+function evaluate_and_jacobian!(u, U, H::NaNQRAtEndpoint, x, t)
+    evaluate!(u, H, x, t)
+    iszero(t) && (H.endpoint_evals += 1)
+    a = iszero(t) && H.endpoint_evals >= 4 ? 1.0e154 : 2 * (x[1] - 1)
+    b = iszero(t) && H.endpoint_evals >= 4 ? 1.0e154 : 1.0
+    for i in 1:4
+        U[i, 1] = a
+        U[i, 2] = 0
+        U[i + 4, 1] = 0
+        U[i + 4, 2] = b
+    end
+    return nothing
+end
+function taylor!(u, ::Val{K}, ::NaNQRAtEndpoint, tx, t) where {K}
+    a = K == 1 ? -1 : sum(
+            (i == 0 ? tx[1][0] - 1 : tx[1][i]) *
+            (K - i == 0 ? tx[1][0] - 1 : tx[1][K - i]) for i in 0:K
+        )
+    for i in 1:4
+        u[i] = a
+        u[i + 4] = 0
+    end
+    return nothing
+end
+
 track_cube(H, tracker_options = TrackerOptions()) = only(
     path_results(
         solve(
@@ -302,5 +342,16 @@ track_cube(H, tracker_options = TrackerOptions()) = only(
         @test H.endpoint_evals == 3
         @test is_at_infinity(path)
         @test condition_jacobian(path) > 1.0e6
+    end
+
+    @testset "a NaN QR condition cannot make singular salvage succeed" begin
+        H = NaNQRAtEndpoint(0)
+        eg = EndgameTracker(
+            H;
+            options = EndgameOptions(; endgame_start = 1.0, max_endgame_steps = 8),
+        )
+        path = track(eg, [2.0, 1.0])
+        @test H.endpoint_evals >= 4
+        @test !is_success(path)
     end
 end
