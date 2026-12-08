@@ -256,6 +256,7 @@ the same solution. The default `unique_points_rtol` of [`Monodromy`](@ref).
 struct EndpointRtol end
 
 rtol_rule(::EndpointRtol)::Tuple{Bool, Float64} = (true, 0.0)
+rtol_rule(rtol) = throw(ArgumentError("`unique_points_rtol` must be non-negative or `EndpointRtol()`, got $(repr(rtol))"))
 function rtol_rule(rtol::Real)::Tuple{Bool, Float64}
     check_option(rtol >= 0, :unique_points_rtol, rtol, "non-negative or `EndpointRtol()`")
     return (false, Float64(rtol))
