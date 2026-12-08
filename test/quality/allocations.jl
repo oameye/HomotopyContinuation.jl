@@ -57,7 +57,10 @@ function _is_exempt_functionwrapper_boundary(a)::Bool
     # If a package frame appears inside (before) the FunctionWrappers frame, the
     # allocation happened in our code, not inside FunctionWrappers.
     hc_idx !== nothing && hc_idx < fw_idx && return false
-    hc_idx === nothing && return false
+    if hc_idx === nothing
+        m = _frame_method(bt[fw_idx])
+        return m !== nothing && m.name === :reinit_wrapper
+    end
     m = _frame_method(bt[hc_idx])
     path = relpath(string(m.file), REPOSITORY)
     return (m.name, path) in FUNCTION_WRAPPER_BOUNDARIES
