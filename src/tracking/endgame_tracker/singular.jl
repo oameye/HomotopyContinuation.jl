@@ -89,7 +89,7 @@ function accept_singular_from_workspace!(eg::EndgameTracker, strict::Bool)::Bool
 
     κ_0 = scaled_cond(ws, state.col_scaling)
     J0_norm = inf_norm_matrix(ws.A, unit_weight)
-    κ_end = nanmax(κ_0, inv(J0_norm))
+    κ_end = max(κ_0, inv(J0_norm))
     isnan(κ_end) && return false
 
     if strict
