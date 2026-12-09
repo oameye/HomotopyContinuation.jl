@@ -18,8 +18,8 @@ struct EvaluatorKernels
     mode::CompileMode.T
     eval_instructions::Vector{ExecInstructionT}
     jacobian_instructions::Vector{ExecInstructionT}
-    evaluate::SysEvalFW
-    jacobian::SysEvalJacFW
+    evaluate::SysEvalFactoryFW
+    jacobian::SysEvalJacFactoryFW
     taylor::TaylorKernels
 end
 
@@ -29,7 +29,7 @@ end
 
 function lower(spec::SystemSpec, mode::CompileMode.T)::EvaluatorKernels
     evaluate, jacobian = mode == CompileMode.INTERPRETED ?
-        (SysEvalFW(uncompiled_kernel!), SysEvalJacFW(uncompiled_kernel!)) :
+        (SysEvalFactoryFW(uncompiled_kernel!), SysEvalJacFactoryFW(uncompiled_kernel!)) :
         compiled_evaluation_kernels(spec.eval_sequence, spec.jacobian_sequence)
     taylor = mode == CompileMode.COMPILED_ALL ?
         compiled_taylor_kernels(spec.eval_sequence) : uncompiled_taylor_kernels()
@@ -52,8 +52,7 @@ function (kernels::EvaluatorKernels)()::SystemEvaluator
     interp_df64 = Interpreter(
         Vector{ComplexDF64}, spec.eval_sequence, kernels.eval_instructions,
     )
-    evaluate, jacobian = kernels.mode == CompileMode.INTERPRETED ?
-        interpreted_evaluation_kernels(kernels) : (kernels.evaluate, kernels.jacobian)
+    evaluate, jacobian = evaluation_kernels(kernels)
     taylor = kernels.mode == CompileMode.COMPILED_ALL ?
         kernels.taylor : interpreted_taylor_kernels(kernels)
     return SystemEvaluator(
@@ -91,13 +90,13 @@ function evaluate_once!(
         u::FSVec{ComplexF64}, kernels::EvaluatorKernels,
         x::FSVec{ComplexF64}, p::FSVec{ComplexF64},
     )::Nothing
+    interp = Interpreter(
+        Vector{ComplexF64}, kernels.spec.eval_sequence, kernels.eval_instructions,
+    )
     if kernels.mode == CompileMode.INTERPRETED
-        interp = Interpreter(
-            Vector{ComplexF64}, kernels.spec.eval_sequence, kernels.eval_instructions,
-        )
         execute_eval_fw!(u, interp, x, p)
     else
-        kernels.evaluate(u, x, p)
+        kernels.evaluate(interp)(u, x, p)
     end
     return nothing
 end
@@ -106,14 +105,13 @@ function evaluate_and_jacobian_once!(
         u::FSVec{ComplexF64}, U::FSMat{ComplexF64}, kernels::EvaluatorKernels,
         x::FSVec{ComplexF64}, p::FSVec{ComplexF64},
     )::Nothing
+    interp = Interpreter(
+        Vector{ComplexF64}, kernels.spec.jacobian_sequence, kernels.jacobian_instructions,
+    )
     if kernels.mode == CompileMode.INTERPRETED
-        interp = Interpreter(
-            Vector{ComplexF64}, kernels.spec.jacobian_sequence,
-            kernels.jacobian_instructions,
-        )
         execute_jac_fw!(u, U, interp, x, p)
     else
-        kernels.jacobian(u, U, x, p)
+        kernels.jacobian(interp)(u, U, x, p)
     end
     return nothing
 end
@@ -125,9 +123,7 @@ function interpreted_df64_fws(interp_df64::Interpreter{Vector{ComplexDF64}})
     )
 end
 
-function interpreted_evaluation_kernels(
-        kernels::EvaluatorKernels,
-    )::Tuple{SysEvalFW, SysEvalJacFW}
+function evaluation_kernels(kernels::EvaluatorKernels)::Tuple{SysEvalFW, SysEvalJacFW}
     spec = kernels.spec
     interp_f64 = Interpreter(
         Vector{ComplexF64}, spec.eval_sequence, kernels.eval_instructions,
@@ -135,11 +131,12 @@ function interpreted_evaluation_kernels(
     interp_jac = Interpreter(
         Vector{ComplexF64}, spec.jacobian_sequence, kernels.jacobian_instructions,
     )
+    kernels.mode == CompileMode.INTERPRETED ||
+        return (kernels.evaluate(interp_f64), kernels.jacobian(interp_jac))
+    # Built here rather than through a factory, so that precompilation caches them.
     return (
         SysEvalFW((u, x, p) -> (execute_eval_fw!(u, interp_f64, x, p); nothing)),
-        SysEvalJacFW(
-            (u, U, x, p) -> (execute_jac_fw!(u, U, interp_jac, x, p); nothing),
-        ),
+        SysEvalJacFW((u, U, x, p) -> (execute_jac_fw!(u, U, interp_jac, x, p); nothing)),
     )
 end
 

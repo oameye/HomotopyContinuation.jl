@@ -21,6 +21,13 @@ const SysEvalJacFW = FunctionWrapper{
         FSVec{ComplexF64}, FSVec{ComplexF64},
     },
 }
+# Binds an evaluator's own interpreter into its evaluation closure. A generated kernel
+# takes the fast path of `op_inv` for every divisor and reports whether each stayed in
+# its window; when one did not, the interpreter recomputes the outputs.
+const SysEvalFactoryFW = FunctionWrapper{SysEvalFW, Tuple{Interpreter{Vector{ComplexF64}}}}
+const SysEvalJacFactoryFW = FunctionWrapper{
+    SysEvalJacFW, Tuple{Interpreter{Vector{ComplexF64}}},
+}
 const SysTaylor1FW = FunctionWrapper{
     Nothing, Tuple{
         FSVec{ComplexF64}, TaylorVector{2, ComplexF64}, FSVec{ComplexF64},

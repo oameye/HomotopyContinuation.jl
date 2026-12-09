@@ -75,7 +75,32 @@ end
 @inline op_cos(x) = cos(x)
 @inline op_identity(x) = identity(x)
 @inline op_inv(x) = inv(x)
-@inline op_inv(x::Complex) = Base.FastMath.inv_fast(x)
+# `inv_fast` forms `abs2(z)`, which overflows or flushes to subnormals outside this
+# window. Inside it no NaN or Inf arises, the result is within two ulps in norm, and
+# fast math only leaves the sign of a zero component unspecified.
+# The window [2^-996, 2^996) is one unsigned compare on the bits of `abs2(z)`, which also
+# rejects NaN and Inf.
+const FAST_WINDOW_LOW = reinterpret(UInt64, 0x1p-996)
+const FAST_WINDOW_SPAN = reinterpret(UInt64, 0x1p996) - FAST_WINDOW_LOW
+@inline in_fast_window(z::ComplexF64)::Bool =
+    reinterpret(UInt64, abs2(z)) - FAST_WINDOW_LOW < FAST_WINDOW_SPAN
+@inline function op_inv(z::ComplexF64)
+    in_fast_window(z) || return inv(z)
+    return Base.FastMath.inv_fast(z)
+end
+# Base's generic complex `inv` and `/` divide by `abs2(z)`, which flushes the low limb
+# below about 1e-276. Scaling by a power of two is exact and keeps the divisor in [1, 8).
+@inline max_hi(z::ComplexDF64) = max(abs(real(z).hi), abs(imag(z).hi))
+@inline is_scalable(m::Float64) = !iszero(m) && isfinite(m)
+@inline scale_out(z::ComplexDF64, k::Int) = (ldexp(real(z), -k), ldexp(imag(z), -k))
+@inline function op_inv(z::ComplexDF64)
+    m = max_hi(z)
+    is_scalable(m) || return inv(z)
+    k = exponent(m)
+    xs, ys = scale_out(z, k)
+    d = square(xs) + square(ys)
+    return Complex(ldexp(xs / d, -k), ldexp(-ys / d, -k))
+end
 
 @inline op_invsqr(x) = op_sqr(op_inv(x))
 @inline op_neg(x) = -x
@@ -90,12 +115,42 @@ end
 @inline op_sqrt(x) = sqrt(x)
 
 @inline op_add(a, b) = a + b
-@inline op_div(a, b) = Base.FastMath.div_fast(a, b)
+@inline op_div(a, b) = a / b
+# `div_fast` forms `w * conj(z)`, which overflows or flushes even when the quotient is
+# representable. Inside the window of `op_inv` every product in `w * inv_fast(z)` is
+# bounded by the quotient.
+@inline function op_div(w::ComplexF64, z::ComplexF64)
+    in_fast_window(z) || return w / z
+    return w * Base.FastMath.inv_fast(z)
+end
+# The numerator is scaled too, so that its products neither overflow nor flush.
+@inline function op_div(w::ComplexDF64, z::ComplexDF64)
+    mz, mw = max_hi(z), max_hi(w)
+    (is_scalable(mz) && isfinite(mw)) || return w / z
+    k = exponent(mz)
+    j = iszero(mw) ? 0 : exponent(mw)
+    xs, ys = scale_out(z, k)
+    a, b = scale_out(w, j)
+    d = square(xs) + square(ys)
+    return Complex(ldexp((a * xs + b * ys) / d, j - k), ldexp((b * xs - a * ys) / d, j - k))
+end
 @inline op_mul(a, b) = a * b
 @inline op_sub(a, b) = a - b
 
 @inline op_pow_int(x, p::Integer) =
     p > 0 ? Base.power_by_squaring(x, p) : op_inv(Base.power_by_squaring(x, -p))
+
+# Generated kernels take the fast path unconditionally and fold the window test of
+# every divisor into one flag, so that no branch splits the straight-line kernel. A
+# kernel that reports a divisor outside the window is rerun by the interpreter.
+@inline windowed_op_inv(z::ComplexF64, ok::Bool) =
+    (Base.FastMath.inv_fast(z), ok & in_fast_window(z))
+@inline windowed_op_invsqr(z::ComplexF64, ok::Bool) =
+    (op_sqr(Base.FastMath.inv_fast(z)), ok & in_fast_window(z))
+@inline windowed_op_div(w::ComplexF64, z::ComplexF64, ok::Bool) =
+    (w * Base.FastMath.inv_fast(z), ok & in_fast_window(z))
+@inline windowed_op_pow_int(x::ComplexF64, p::Integer, ok::Bool) =
+    windowed_op_inv(Base.power_by_squaring(x, -p), ok)
 
 @inline op_add3(x, y, z) = x + y + z
 @inline op_mul3(x, y, z) = x * y * z

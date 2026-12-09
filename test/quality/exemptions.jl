@@ -23,6 +23,7 @@ const EXEMPTIONS = Dict(
     (:evaluate_and_jacobian!, "src/core/system_evaluator.jl") => FUNCTION_WRAPPER,
     (:taylor!, "src/core/system_evaluator.jl") => FUNCTION_WRAPPER,
     (:build_zero_parameter_taylor_fws, "src/core/lowering.jl") => FUNCTION_WRAPPER,
+    (:evaluation_kernels, "src/core/lowering.jl") => FUNCTION_WRAPPER,
     (:evaluate_once!, "src/core/lowering.jl") => FUNCTION_WRAPPER,
     (:evaluate_and_jacobian_once!, "src/core/lowering.jl") => FUNCTION_WRAPPER,
     (:factorize!, "src/primitives/linear_algebra.jl") => FUNCTION_WRAPPER,

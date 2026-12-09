@@ -2,6 +2,17 @@ function op_globalref(op::OpType.T)::GlobalRef
     return GlobalRef(parentmodule(OpType), op_call(op))
 end
 
+# A negative integer power inverts, a positive one does not.
+function divides(instr::Instruction)::Bool
+    op = instruction_op(instr)
+    op == OpType.OP_POW_INT && return instruction_input(instr)[2] < 0
+    return op == OpType.OP_INV || op == OpType.OP_INVSQR || op == OpType.OP_DIV
+end
+
+function windowed_op_globalref(op::OpType.T)::GlobalRef
+    return GlobalRef(parentmodule(OpType), Symbol(:windowed_, op_call(op)))
+end
+
 function taylor_op_globalref(op::OpType.T)::GlobalRef
     return GlobalRef(parentmodule(OpType), Symbol(:taylor_, op_call(op)))
 end
@@ -74,7 +85,8 @@ function emit_instruction_body!(
         body::Vector{Any},
         tape_sym::Dict{Int32, Any},
         instructions::Vector{Instruction},
-        globalref_fn::F = op_globalref,
+        globalref_fn::F = op_globalref;
+        windowed::Bool = false,
     )::Nothing where {F}
     for instr in instructions
         op = instruction_op(instr)
@@ -88,7 +100,11 @@ function emit_instruction_body!(
             should_use_index_not_reference(op, k) ? Int(inp[k]) : tape_sym[inp[k]]
                 for k in 1:arity(op)
         ]
-        push!(body, :($sym = $(Expr(:call, globalref_fn(op), operands...))))
+        if windowed && divides(instr)
+            push!(body, :(($sym, ok) = $(Expr(:call, windowed_op_globalref(op), operands..., :ok))))
+        else
+            push!(body, :($sym = $(Expr(:call, globalref_fn(op), operands...))))
+        end
     end
     return nothing
 end
@@ -142,8 +158,8 @@ end
 
 function instruction_sequence_to_eval_expr(seq::InstructionSequence)::Expr
     tape_sym = build_tape_symbol_map(seq)
-    body = Any[]
-    emit_instruction_body!(body, tape_sym, seq.instructions)
+    body = Any[:(ok = true)]
+    emit_instruction_body!(body, tape_sym, seq.instructions; windowed = true)
 
     ref(k::Int32) = tape_sym[k]
     if !seq.all_u_assigned
@@ -152,7 +168,7 @@ function instruction_sequence_to_eval_expr(seq::InstructionSequence)::Expr
     for (i, k) in seq.u_assignments
         push!(body, :(u[$i] = $(ref(Int32(k)))))
     end
-    push!(body, :(return nothing))
+    push!(body, :(return ok))
 
     return :(
         (u, x, p) -> @inbounds begin
@@ -163,8 +179,8 @@ end
 
 function instruction_sequence_to_jac_expr(seq::InstructionSequence)::Expr
     tape_sym = build_tape_symbol_map(seq)
-    body = Any[]
-    emit_instruction_body!(body, tape_sym, seq.instructions)
+    body = Any[:(ok = true)]
+    emit_instruction_body!(body, tape_sym, seq.instructions; windowed = true)
 
     ref(k::Int32) = tape_sym[k]
 
@@ -183,7 +199,7 @@ function instruction_sequence_to_jac_expr(seq::InstructionSequence)::Expr
     for (i, k) in seq.u_assignments
         push!(body, :(u[$i] = $(ref(Int32(k)))))
     end
-    push!(body, :(return nothing))
+    push!(body, :(return ok))
 
     return :(
         (u, U, x, p) -> @inbounds begin
@@ -217,8 +233,27 @@ function compiled_evaluation_kernels(
     )
     eval_fn = @RuntimeGeneratedFunction(instruction_sequence_to_eval_expr(seq_eval))
     jac_fn = @RuntimeGeneratedFunction(instruction_sequence_to_jac_expr(seq_jac))
-    return (
-        SysEvalFW((u, x, p) -> (eval_fn(u, x, p); nothing)),
-        SysEvalJacFW((u, U, x, p) -> (jac_fn(u, U, x, p); nothing)),
-    )
+    eval_factory = if any(divides, seq_eval.instructions)
+        SysEvalFactoryFW(
+            interp -> SysEvalFW(
+                (u, x, p) -> (eval_fn(u, x, p) || execute_eval_fw!(u, interp, x, p); nothing),
+            ),
+        )
+    else
+        shared_eval = SysEvalFW((u, x, p) -> (eval_fn(u, x, p); nothing))
+        SysEvalFactoryFW(_ -> shared_eval)
+    end
+    jac_factory = if any(divides, seq_jac.instructions)
+        SysEvalJacFactoryFW(
+            interp -> SysEvalJacFW(
+                (u, U, x, p) -> (
+                    jac_fn(u, U, x, p) || execute_jac_fw!(u, U, interp, x, p); nothing
+                ),
+            ),
+        )
+    else
+        shared_jac = SysEvalJacFW((u, U, x, p) -> (jac_fn(u, U, x, p); nothing))
+        SysEvalJacFactoryFW(_ -> shared_jac)
+    end
+    return eval_factory, jac_factory
 end
