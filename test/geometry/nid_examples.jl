@@ -88,13 +88,14 @@ decomposition_regeneration(; options...) = Regeneration(;
             variables = [z2x, z2y, z2z, z3x, z3y, z3z, z4x, z4y, z4z, z5x, z5y, z5z],
         )
 
-        N_Bricard6R = solve(Bricard6R, Decomposition(decomposition_regeneration()))
+        seed = UInt32(0x1234)
+        N_Bricard6R = solve(Bricard6R, Decomposition(decomposition_regeneration(); seed))
         @test degrees(N_Bricard6R) == Dict(1 => [8])
         @test ncomponents(N_Bricard6R) == 1
 
         N_Bricard6R_c4 = solve(
             Bricard6R,
-            Decomposition(decomposition_regeneration(; max_codim = 4)),
+            Decomposition(decomposition_regeneration(; max_codim = 4); seed),
         )
         @test ncomponents(N_Bricard6R_c4) == 0
     end
