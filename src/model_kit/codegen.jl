@@ -2,16 +2,9 @@ function op_globalref(op::OpType.T)::GlobalRef
     return GlobalRef(parentmodule(OpType), op_call(op))
 end
 
-# A negative integer power inverts, a positive one does not.
-function divides(instr::Instruction)::Bool
-    op = instruction_op(instr)
-    op == OpType.OP_POW_INT && return instruction_input(instr)[2] < 0
-    return op == OpType.OP_INV || op == OpType.OP_INVSQR || op == OpType.OP_DIV
-end
+inverts(instr::Instruction)::Bool = instruction_op(instr) == OpType.OP_INV
 
-function windowed_op_globalref(op::OpType.T)::GlobalRef
-    return GlobalRef(parentmodule(OpType), Symbol(:windowed_, op_call(op)))
-end
+const WINDOWED_OP_INV = GlobalRef(parentmodule(OpType), :windowed_op_inv)
 
 function taylor_op_globalref(op::OpType.T)::GlobalRef
     return GlobalRef(parentmodule(OpType), Symbol(:taylor_, op_call(op)))
@@ -100,8 +93,8 @@ function emit_instruction_body!(
             should_use_index_not_reference(op, k) ? Int(inp[k]) : tape_sym[inp[k]]
                 for k in 1:arity(op)
         ]
-        if windowed && divides(instr)
-            push!(body, :(($sym, ok) = $(Expr(:call, windowed_op_globalref(op), operands..., :ok))))
+        if windowed && inverts(instr)
+            push!(body, :(($sym, ok) = $(Expr(:call, WINDOWED_OP_INV, operands..., :ok))))
         else
             push!(body, :($sym = $(Expr(:call, globalref_fn(op), operands...))))
         end
@@ -233,7 +226,7 @@ function compiled_evaluation_kernels(
     )
     eval_fn = @RuntimeGeneratedFunction(instruction_sequence_to_eval_expr(seq_eval))
     jac_fn = @RuntimeGeneratedFunction(instruction_sequence_to_jac_expr(seq_jac))
-    eval_factory = if any(divides, seq_eval.instructions)
+    eval_factory = if any(inverts, seq_eval.instructions)
         SysEvalFactoryFW(
             interp -> SysEvalFW(
                 (u, x, p) -> (eval_fn(u, x, p) || execute_eval_fw!(u, interp, x, p); nothing),
@@ -243,7 +236,7 @@ function compiled_evaluation_kernels(
         shared_eval = SysEvalFW((u, x, p) -> (eval_fn(u, x, p); nothing))
         SysEvalFactoryFW(_ -> shared_eval)
     end
-    jac_factory = if any(divides, seq_jac.instructions)
+    jac_factory = if any(inverts, seq_jac.instructions)
         SysEvalJacFactoryFW(
             interp -> SysEvalJacFW(
                 (u, U, x, p) -> (

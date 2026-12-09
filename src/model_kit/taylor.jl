@@ -183,27 +183,6 @@ end
     end
 end
 
-# c[k] = (a[k] - Σ_{j<k} c[j] b[k-j]) / b[0]
-@generated function taylor_op_div(a::TTS{N, T}, b::TTS{N, T}) where {N, T}
-    stmts = Expr[]
-    push!(stmts, :(c1 = op_div(a.val[1], b.val[1])))
-    N >= 2 && push!(stmts, :(ib = op_inv(b.val[1])))
-    for k in 2:N
-        sum_terms = Expr[]
-        for j in 1:(k - 1)
-            push!(sum_terms, :($(Symbol(:c, j)) * b.val[$(k + 1 - j)]))
-        end
-        sum_expr = expr_sum(sum_terms)
-        push!(stmts, :($(Symbol(:c, k)) = (a.val[$k] - $sum_expr) * ib))
-    end
-    cvars = Symbol[Symbol(:c, k) for k in 1:N]
-    return quote
-        Base.@_inline_meta
-        $(stmts...)
-        TTS($(Expr(:tuple, cvars...)))
-    end
-end
-
 # c[k] = -(Σ_{j<k} c[j] a[k-j]) / a[0] for k ≥ 1
 @generated function taylor_op_inv(a::TTS{N, T}) where {N, T}
     stmts = Expr[]
@@ -266,10 +245,6 @@ end
 
 @inline function taylor_op_cb(a::TTS{N, T}) where {N, T}
     return taylor_op_mul(taylor_op_sqr(a), a)
-end
-
-@inline function taylor_op_invsqr(a::TTS{N, T}) where {N, T}
-    return taylor_op_inv(taylor_op_sqr(a))
 end
 
 # c[k] = (a[k] - Σ_{j=1}^{k-1} c[j] c[k-j]) / (2c[0]) for k ≥ 1

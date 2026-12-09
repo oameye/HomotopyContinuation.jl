@@ -120,8 +120,7 @@ function compile_funcsym!(
         c::TapeCompiler, g::SGraph, kind::SFuncKind.T, args::Vector{Int32},
     )::Int32
     kind == SFuncKind.SFUNC_ADD && return compile_sum!(c, g, args)
-    kind == SFuncKind.SFUNC_MUL && return compile_mul!(c, g, args)
-    throw(ArgumentError("the tape compiler has no lowering for an `SFuncSym` power"))
+    return compile_mul!(c, g, args)
 end
 
 function compile_node!(c::TapeCompiler, g::SGraph, expr::Int32)::Int32
@@ -178,11 +177,7 @@ end
 function compile_mul!(c::TapeCompiler, g::SGraph, args::Vector{Int32})::Int32
     (m, args2) = split_off_minus_one(g, args)
     m_slot = get_constant_slot!(c, ComplexF64(m))
-    if isempty(args2)
-        return m_slot
-    elseif length(args2) == 1
-        return tape_mul!(c, m_slot, compile_node!(c, g, args2[1]))
-    end
+    isempty(args2) && return m_slot
     factors = Int32[compile_node!(c, g, arg) for arg in args2]
     return tape_mul!(c, m_slot, compile_prod_parts!(c, factors))
 end
