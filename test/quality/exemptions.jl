@@ -127,6 +127,7 @@ const EVALUATOR_BOUNDARY_KERNELS = Dict(
         :refine_current_solution! => EVALUATOR_BOUNDARY,
         :step! => EVALUATOR_BOUNDARY,
         :verify_endpoint_residual! => EVALUATOR_BOUNDARY,
+        :verify_endpoint! => EVALUATOR_BOUNDARY,
         :try_accept_singular! => EVALUATOR_BOUNDARY,
         :predict_and_finalize! => EVALUATOR_BOUNDARY,
         :give_up! => EVALUATOR_BOUNDARY,
