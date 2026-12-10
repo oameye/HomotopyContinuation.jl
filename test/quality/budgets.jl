@@ -125,10 +125,11 @@ alloc_sweep(F, starts, p0, targets, alg) = @allocated solve(F, starts, p0, targe
             if VERSION >= v"1.11"
                 @test alloc_target_parameters(H_gamma, L2) == 0
             end
-            # `set_subspaces!` with non-unit gamma rebuilds the rotated start subspace on
-            # every call but reuses the cached geodesic, which a new pair of subspaces cannot.
-            @test alloc_set_subspaces(H_gamma, L0, L1) <
-                alloc_set_subspaces(H_gamma, L0, rand_subspace(rng, 3; codim = 2))
+            # `set_subspaces!` with non-unit gamma reuses the rotated start subspace and
+            # the cached geodesic.
+            if VERSION >= v"1.11"
+                @test alloc_set_subspaces(H_gamma, L0, L1) == 0
+            end
             # An uncached retarget costs the same however many retargets came before, so
             # the geodesic cache stays bounded. Both measurements find the cache full.
             L_fresh = rand_subspace(rng, 3; codim = 2)
