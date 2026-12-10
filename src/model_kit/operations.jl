@@ -73,18 +73,20 @@ end
 @inline op_cos(x) = cos(x)
 @inline op_identity(x) = identity(x)
 @inline op_inv(x) = inv(x)
-# `inv_fast` forms `abs2(z)`, which overflows or flushes to subnormals outside this
-# window. Inside it no NaN or Inf arises, the result is within two ulps in norm, and
-# fast math only leaves the sign of a zero component unspecified.
-# The window [2^-996, 2^996) is one unsigned compare on the bits of `abs2(z)`, which also
-# rejects NaN and Inf.
+# The in-window inverse `conj(z) / abs2(z)` forms `abs2(z)`, which overflows or flushes
+# to subnormals outside this window. Inside it no NaN or Inf arises and the result is
+# within two ulps in norm. The window [2^-996, 2^996) is one unsigned compare on the
+# bits of `abs2(z)`, which also rejects NaN and Inf.
 const FAST_WINDOW_LOW = reinterpret(UInt64, 0x1p-996)
 const FAST_WINDOW_SPAN = reinterpret(UInt64, 0x1p996) - FAST_WINDOW_LOW
-@inline in_fast_window(z::ComplexF64)::Bool =
-    reinterpret(UInt64, abs2(z)) - FAST_WINDOW_LOW < FAST_WINDOW_SPAN
+@inline in_fast_window(d::Float64)::Bool =
+    reinterpret(UInt64, d) - FAST_WINDOW_LOW < FAST_WINDOW_SPAN
+@inline inverse_in_window(z::ComplexF64, d::Float64)::ComplexF64 =
+    Complex(real(z) / d, -imag(z) / d)
 @inline function op_inv(z::ComplexF64)
-    in_fast_window(z) || return inv(z)
-    return Base.FastMath.inv_fast(z)
+    d = abs2(z)
+    in_fast_window(d) || return inv(z)
+    return inverse_in_window(z, d)
 end
 
 @inline op_neg(x) = -x
@@ -105,17 +107,14 @@ end
 @inline op_pow_int(x, p::Integer) =
     p > 0 ? Base.power_by_squaring(x, p) : op_inv(Base.power_by_squaring(x, -p))
 
-# Generated kernels take the fast path unconditionally and fold the window test of
-# every inverse into one flag, so that no branch splits the straight-line kernel. A
-# kernel that reports an inverse outside the window is rerun by the interpreter.
-# The arithmetic of `inv_fast` is spelled out without fast-math flags, because a NaN or
-# Inf from an operand outside the window would be LLVM poison there and would make the
-# flag itself undefined.
+# Generated kernels take the in-window inverse unconditionally and fold the window
+# test of every inverse into one flag, so that no branch splits the straight-line
+# kernel. A kernel that reports an inverse outside the window is rerun by the
+# interpreter. No fast-math flags are used, because a NaN or Inf from an operand outside
+# the window would be LLVM poison there and would make the flag itself undefined.
 @inline function windowed_op_inv(z::ComplexF64, ok::Bool)
-    x, y = reim(z)
-    d = x * x + y * y
-    inside = reinterpret(UInt64, d) - FAST_WINDOW_LOW < FAST_WINDOW_SPAN
-    return (Complex(x / d, -y / d), ok & inside)
+    d = abs2(z)
+    return (inverse_in_window(z, d), ok & in_fast_window(d))
 end
 
 @inline op_add3(x, y, z) = x + y + z

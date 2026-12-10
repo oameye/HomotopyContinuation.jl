@@ -1,4 +1,5 @@
 using Test
+using Random: Random
 using HomotopyContinuation
 using HomotopyContinuation: DoubleF64, ComplexDF64, Interpreter, execute!, instruction_sequences
 
@@ -23,6 +24,19 @@ relerr(a, b) = Float64(abs(a - b) / abs(b))
         for (j, d) in dexact(X, Y)
             @test relerr(J[1, j], d) < 1.0e-14
         end
+    end
+end
+
+@testset "compiled and interpreted division agree bit for bit" begin
+    @var x y
+    f = [x / (1 + x * y) - y^-3, (x + y) / (x - y)]
+    I = System(f; variables = [x, y], compile = CompileMode.INTERPRETED)
+    C = System(f; variables = [x, y], compile = CompileMode.COMPILED)
+    rng = Random.Xoshiro(0x5d17)
+    for _ in 1:100
+        v = randn(rng, ComplexF64, 2)
+        @test evaluate(C, v) == evaluate(I, v)
+        @test jacobian(C, v) == jacobian(I, v)
     end
 end
 

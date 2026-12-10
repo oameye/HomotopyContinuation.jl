@@ -15,7 +15,7 @@ const EXTENSIONS = (
 const QUALIFIED_ACCESS_IGNORE = (
     :RefValue, :decompose, :qrfactUnblocked!, :literal_pow, :TwicePrecision,
     Symbol("@_inline_meta"), Symbol("@_propagate_inbounds_meta"),
-    :FastMath, :div_fast, :inv_fast, :power_by_squaring,
+    :power_by_squaring,
     :init, Symbol("solve!"), :solve,
     :checked_add, :checked_mul,
     :broadcastable,
