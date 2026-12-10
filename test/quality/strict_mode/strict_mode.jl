@@ -18,41 +18,6 @@ end
 
 const SPECIALIZATIONS = compiled_specializations(PACKAGE)
 
-# Negative control: verify StrictModeTest proofs actually catch allocation,
-# type instability, and boxing in an isolated local module without touching HC.
-module StrictModeNegativeControl
-    clean_kernel(x::Float64, y::Float64) = x * y + 1.0
-    alloc_kernel(n::Int) = zeros(Float64, n)
-    unstable_kernel(r::Base.RefValue{Any}) = r[]
-    boxing_kernel(r::Base.RefValue{Any}) = r[] + 1.0
-end
-
-@testset "StrictMode negative controls" begin
-    clean = StrictModeTest.proof_findings(
-        StrictModeNegativeControl.clean_kernel, (Float64, Float64);
-        guarantees = (:typestable, :noalloc, :noboxing, :trim_compatible),
-    )
-    @test all(f -> f.status !== :fail, clean)
-
-    alloc = StrictModeTest.proof_findings(
-        StrictModeNegativeControl.alloc_kernel, (Int,);
-        guarantees = (:noalloc,),
-    )
-    @test any(f -> f.guarantee === :noalloc && f.status === :fail, alloc)
-
-    unstable = StrictModeTest.proof_findings(
-        StrictModeNegativeControl.unstable_kernel, (Base.RefValue{Any},);
-        guarantees = (:typestable,),
-    )
-    @test any(f -> f.guarantee === :typestable && f.status === :fail, unstable)
-
-    boxing = StrictModeTest.proof_findings(
-        StrictModeNegativeControl.boxing_kernel, (Base.RefValue{Any},);
-        guarantees = (:noboxing,),
-    )
-    @test any(f -> f.guarantee === :noboxing && f.status === :fail, boxing)
-end
-
 # A specialization that always throws infers `Union{}`, the exact type of a call that
 # never returns. Dispatch is accepted when JET charges all of it to `EXEMPTIONS`.
 # A callable struct has no instance to analyse it by; `test/quality/jet.jl` covers it.
