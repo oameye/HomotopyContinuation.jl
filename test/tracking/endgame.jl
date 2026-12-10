@@ -1,6 +1,7 @@
 using Test
 using HomotopyContinuation
 using DynamicPolynomials: @polyvar
+using LinearAlgebra: norm
 
 include("../helpers/test_systems.jl")
 
@@ -308,6 +309,18 @@ include("../helpers/test_systems.jl")
             @test is_singular(path)
             @test !isnan(condition_jacobian(path))
             @test isinf(condition_jacobian(path))
+        end
+    end
+
+    @testset "a converged singular estimate survives a tracker give-up" begin
+        @polyvar x y z
+        # The root (1, 2, 0) has multiplicity 9. Some of its paths stop on the tracker's
+        # accuracy limit after a converged singular estimate.
+        F = System([(x - 1)^3 + (y - 2) * z, (y - 2)^2 - z^3 + (x - 1) * z, z^2 + (x - 1) * (y - 2)])
+        at_root(p) = norm(solution(p) - [1, 2, 0], Inf) < 1.0e-6
+        for seed in UInt32.(1:3)
+            paths = path_results(solve(F, TotalDegree(; seed, show_progress = false)))
+            @test count(p -> is_success(p) && is_singular(p) && at_root(p), paths) == 9
         end
     end
 

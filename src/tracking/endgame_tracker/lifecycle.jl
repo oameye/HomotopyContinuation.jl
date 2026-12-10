@@ -76,6 +76,21 @@ function init!(
     return eg.state.code
 end
 
+# The tracker's Jacobian is at its last t > 0; classification needs it at t = 0.
+function verify_endpoint!(eg::EndgameTracker)::EndgameCode.T
+    state = eg.state
+    opts = eg.options
+    res = verify_endpoint_residual!(eg)
+    (isfinite(state.accuracy) && isfinite(res)) || return EndgameCode.TERMINATED_ACCURACY_LIMIT
+    if res > opts.max_residual
+        return opts.at_infinity_check ? EndgameCode.AT_INFINITY :
+            EndgameCode.TERMINATED_ACCURACY_LIMIT
+    end
+    state.cond = scaled_cond(eg.tracker.state.jacobian.workspace, state.col_scaling)
+    isnan(state.cond) && return EndgameCode.TERMINATED_ACCURACY_LIMIT
+    return EndgameCode.SUCCESS
+end
+
 function tracking_stopped!(eg::EndgameTracker)::Nothing
     state = eg.state
     ts = eg.tracker.state
@@ -93,46 +108,37 @@ function tracking_stopped!(eg::EndgameTracker)::Nothing
         )
     end
     state.accuracy = regular_accuracy
-
     copyto!(state.solution, ts.x)
+    @inbounds for i in eachindex(state.col_scaling)
+        state.col_scaling[i] = ts.norm.weights[i]
+    end
 
     # The singular endgame hands a path back before its acceptance test fires, so a
-    # better singular prediction beats the tracker's endpoint.
-    if state.best_singular_accuracy < state.accuracy
+    # better singular prediction beats the tracker's endpoint, provided it passes the
+    # endpoint checks; otherwise the tracker's endpoint is checked on its own.
+    code = EndgameCode.TERMINATED_ACCURACY_LIMIT
+    if state.best_singular_accuracy < regular_accuracy
         copyto!(state.solution, state.best_singular)
         state.accuracy = state.best_singular_accuracy
         state.winding_number = state.best_singular_winding
         state.singular = true
+        code = verify_endpoint!(eg)
+        if code != EndgameCode.SUCCESS
+            copyto!(state.solution, ts.x)
+            state.accuracy = regular_accuracy
+            state.winding_number = 0
+            state.singular = false
+        end
     end
-
-    @inbounds for i in eachindex(state.col_scaling)
-        state.col_scaling[i] = ts.norm.weights[i]
+    if code != EndgameCode.SUCCESS
+        code = verify_endpoint!(eg)
     end
-    # The tracker's Jacobian is at its last t > 0; classification needs it at t = 0.
-    res = verify_endpoint_residual!(eg)
-    if !isfinite(state.accuracy) || !isfinite(res)
-        state.accuracy = regular_accuracy
-        state.singular = false
+    if code != EndgameCode.SUCCESS
         state.winding_number = 0
-        state.code = EndgameCode.TERMINATED_ACCURACY_LIMIT
-        return nothing
-    elseif res > opts.max_residual
-        state.accuracy = regular_accuracy
-        state.singular = false
-        state.winding_number = 0
-        state.code = opts.at_infinity_check ? EndgameCode.AT_INFINITY :
-            EndgameCode.TERMINATED_ACCURACY_LIMIT
+        state.code = code
         return nothing
     end
 
-    state.cond = scaled_cond(ts.jacobian.workspace, state.col_scaling)
-    if isnan(state.cond)
-        state.accuracy = regular_accuracy
-        state.singular = false
-        state.winding_number = 0
-        state.code = EndgameCode.TERMINATED_ACCURACY_LIMIT
-        return nothing
-    end
     if state.cond > opts.singular_cond || state.accuracy > opts.singular_accuracy
         state.singular = true
     end

@@ -136,6 +136,10 @@ end
 struct CustomHomotopyRoute <: HomotopyRoute
     factory::Base.RefValue{Any}
     independent::Bool
+
+    CustomHomotopyRoute(factory::SharedHomotopyFactory) = new(Ref{Any}(factory), false)
+    CustomHomotopyRoute(factory::Union{ClonedHomotopyFactory, BuiltHomotopyFactory}) =
+        new(Ref{Any}(factory), true)
 end
 
 builds_independent_workers(r::CustomHomotopyRoute)::Bool = r.independent
