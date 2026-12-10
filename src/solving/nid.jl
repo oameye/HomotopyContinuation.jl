@@ -68,7 +68,6 @@ function Decomposition(
 end
 
 algorithm_seed(alg::Decomposition)::UInt32 = alg.seed
-seed(alg::Decomposition)::UInt32 = alg.seed
 
 reseed(alg::Decomposition, seed::UInt32) = Decomposition(
     seed, alg.regeneration, alg.monodromy, alg.max_iters, alg.warning, alg.atol,

@@ -279,8 +279,9 @@ witness_rand_poly(vars, d; homogeneous = false) =
             System(reducible),
             Witness(; codim = 2, seed, show_progress = false),
         )
-        starved = Witness(;
-            seed, show_progress = false, tracker_options = TrackerOptions(; max_steps = 1),
+        starved = Witness(
+            TotalDegree(; tracker_options = TrackerOptions(; max_steps = 1));
+            seed, show_progress = false,
         )
         t = trace_test(W, starved)
         @test return_code(t) == TraceTestCode.POINT_LOST
@@ -330,9 +331,9 @@ witness_rand_poly(vars, d; homogeneous = false) =
     @testset "a regular point next to a singular one arrives" begin
         @var u v
         F = System([(v - 1 - u^2) * (u - 1.0e-9)]; variables = [u, v])
-        alg = Witness(;
+        alg = Witness(
+            TotalDegree(; endgame_options = EndgameOptions(; singular_cond = 1.0e40));
             seed = UInt32(2), show_progress = false,
-            endgame_options = EndgameOptions(; singular_cond = 1.0e40),
         )
         W = solve(F, alg)
         @test degree(W) == 3

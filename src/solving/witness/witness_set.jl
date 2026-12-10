@@ -161,17 +161,17 @@ corank(F::System, rng::Random.AbstractRNG = Random.default_rng())::Int =
 const SliceSolver = Union{TotalDegree, Polyhedral}
 
 # Rounding leaves the condition number of a slice point on a higher-dimensional
-# component near 1e15, inside the default `singular_cond = 1/eps`; genuine witness
-# points are assumed well below 1e12. The step limits let a move that degenerates
-# fail fast. `Witness()` keeps the default limits for its slice solve, because some
-# nonsingular slice points need more steps.
+# component near 1e15, inside the default `singular_cond = 1/eps`. A witness point
+# conditioned worse than 1e12 is dropped with them, the price of telling the two apart
+# in working precision. The step limits let a move that degenerates fail fast.
+# `Witness()` keeps the default limits for its slice solve, because some nonsingular
+# slice points need more steps.
 const WITNESS_ENDGAME = EndgameOptions(;
     max_endgame_steps = 100, max_endgame_extended_steps = 100, singular_cond = 1.0e12,
 )
 
 """
-    Witness(solver = TotalDegree(); dim, codim, seed, show_progress, tracker_options,
-            endgame_options)
+    Witness(solver = TotalDegree(); dim, codim, seed, show_progress)
 
 Compute a [`WitnessSet`](@ref) for a system by intersecting it with a random
 linear subspace of complementary dimension, or move an existing witness set to a
@@ -179,9 +179,11 @@ new subspace.
 
 `solver` is the algorithm of the underlying intersection, [`TotalDegree`](@ref)
 or [`Polyhedral`](@ref), and carries the tracker and endgame options of that
-intersection. An endpoint of the intersection whose condition number exceeds
-`1e12` is not a witness point, whatever the `singular_cond` of `solver`, so that
-points of the slice on a higher-dimensional component are dropped. With a
+intersection and of every move `solve(W, L, alg)` and [`trace_test`](@ref); with a
+[`Monodromy`](@ref) solver, which runs no endgame, neither do the moves. An endpoint
+of the intersection whose condition number exceeds `1e12` is not a witness point,
+whatever the `singular_cond` of `solver`, so that points of the slice on a
+higher-dimensional component are dropped. With a
 [`Monodromy`](@ref) solver the witness points are found by tracking loops of
 subspaces from one point of the component, which avoids the paths of a full solve.
 This needs `dim` or `codim`, since the rank only bounds the dimension. The loops
@@ -196,12 +198,10 @@ afterwards.
 * `seed`: the `UInt32` every random choice descends from, including the seed of
   `solver`. Random by default.
 * `show_progress = true`: let `solver` draw its progress bar; `false` silences it.
-* `tracker_options = TrackerOptions()`, `endgame_options = EndgameOptions()`: the
-  options of the move `solve(W, L, alg)` of an existing witness set, the only route
-  that tracks with them; the intersection tracks with those of `solver`.
 """
 struct Witness{S <: Union{SliceSolver, Monodromy}} <: AbstractAlgorithm
-    common::CommonOptions
+    seed::UInt32
+    show_progress::Bool
     dim::Int
     codim::Int
     solver::S
@@ -213,8 +213,6 @@ function Witness(
         codim::Int = -1,
         seed::UInt32 = rand(Random.RandomDevice(), UInt32),
         show_progress::Bool = true,
-        tracker_options::TrackerOptions = TrackerOptions(),
-        endgame_options::EndgameOptions = EndgameOptions(),
     )
     solver isa Monodromy && dim < 0 && codim < 0 && throw(
         ArgumentError(
@@ -222,14 +220,18 @@ function Witness(
                 "the component of interest.",
         ),
     )
-    return Witness(
-        CommonOptions(tracker_options, endgame_options, seed, show_progress),
-        dim, codim, solver,
-    )
+    return Witness(seed, show_progress, dim, codim, solver)
 end
 
+algorithm_tracker_options(alg::Witness)::TrackerOptions =
+    algorithm_tracker_options(alg.solver)
+algorithm_endgame_options(alg::Witness)::EndgameOptions =
+    algorithm_endgame_options(alg.solver)
+algorithm_seed(alg::Witness)::UInt32 = alg.seed
+algorithm_show_progress(alg::Witness)::Bool = alg.show_progress
+
 reseed(alg::Witness, seed::UInt32) =
-    Witness(with_seed(alg.common, seed), alg.dim, alg.codim, alg.solver)
+    Witness(seed, alg.show_progress, alg.dim, alg.codim, alg.solver)
 
 @noinline solve_witness_cache(cache::SolveCache)::Result = CommonSolve.solve!(cache)
 
@@ -545,8 +547,8 @@ nonzero, so compare it against a tolerance. When a witness point does not reach 
 translate as a distinct nonsingular solution, nothing shows the set complete: the return code is
 `TraceTestCode.POINT_LOST` and there is no residual.
 
-`alg` supplies the `tracker_options`, `endgame_options` and `seed` of the moves;
-the same seed reproduces the same trace regardless of the state of the global
+`alg` supplies the `seed` of the moves, and its solver their tracker and endgame
+options; the same seed reproduces the same trace regardless of the state of the global
 random number generator. Throws an `ArgumentError` for a witness set without
 points.
 

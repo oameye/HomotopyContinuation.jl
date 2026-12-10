@@ -172,14 +172,12 @@ function Base.intersect(
     return intersect(W, H, reseed(alg, rand(rng, UInt32)), exec)
 end
 
-hypersurface_witness(alg::Intersection, seed::UInt32)::Witness{TotalDegree} =
-    Witness(
-    with_seed(alg.common, seed), -1, -1,
+hypersurface_witness(alg::Intersection, seed::UInt32)::Witness{TotalDegree} = Witness(
     TotalDegree(;
         tracker_options = algorithm_tracker_options(alg),
         endgame_options = algorithm_endgame_options(alg),
-        seed = seed, show_progress = algorithm_show_progress(alg),
-    ),
+    );
+    seed, show_progress = algorithm_show_progress(alg),
 )
 
 # Matches the flag the regeneration step builds.
