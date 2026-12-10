@@ -41,6 +41,7 @@ function switch_to_singular!(eg::EndgameTracker, t::Float64)::Nothing
 
     state.in_singular_endgame = true
     state.singular_steps = 0
+    state.accuracy = NaN
     fill!(state.sample_times, 0.0)
     fill!(state.sample_conds, 0.0)
     fill!(state.prediction, zero(ComplexF64))
@@ -77,6 +78,8 @@ function switch_to_regular!(eg::EndgameTracker)::Nothing
 
     state.in_singular_endgame = false
     state.winding_number = 0
+    state.singular_steps = 0
+    state.accuracy = NaN
     tracker.predictor.winding_number = 1
     resume_from!(tracker, complex(0.0))
     return nothing
