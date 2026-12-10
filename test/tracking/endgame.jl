@@ -311,6 +311,31 @@ include("../helpers/test_systems.jl")
         end
     end
 
+    @testset "a give-up salvages a singular estimate only at a singular endpoint" begin
+        @polyvar x y
+        # The origin has intersection multiplicity 5, so five of the six total-degree paths
+        # end there; two of them stop on the step-size limit after a converged estimate.
+        # With singular_cond = Inf no endpoint counts as singular, so those two must fail.
+        F = System([x^2 - y^3, x * y])
+        for seed in UInt32.(1:3)
+            paths = path_results(solve(F, TotalDegree(; seed, show_progress = false)))
+            @test count(p -> is_success(p) && is_singular(p), paths) == 5
+
+            strict = path_results(
+                solve(
+                    F,
+                    TotalDegree(;
+                        seed,
+                        endgame_options = EndgameOptions(; singular_cond = Inf),
+                        show_progress = false,
+                    ),
+                ),
+            )
+            @test count(is_success, strict) < 5
+            @test all(p -> !is_success(p) || winding_number(p) == 3, strict)
+        end
+    end
+
     @testset "cyclic 7 has 924 solutions" begin
         polys, vars, _ = cyclic_system(7)
         F = System(polys; variables = vars)
