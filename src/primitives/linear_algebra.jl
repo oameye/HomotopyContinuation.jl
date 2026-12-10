@@ -495,20 +495,18 @@ function refinement_step!(
     return relative_correction(M.δx, x, norm)
 end
 
-@inline relative_correction(
-    δx::AbstractVector{ComplexF64}, x::AbstractVector{ComplexF64}, norm::WeightedNorm,
-)::Float64 = weighted_norm(δx, norm) / weighted_norm(x, norm)
+@inline function relative_correction(
+        δx::AbstractVector{ComplexF64}, x::AbstractVector{ComplexF64}, norm::WeightedNorm,
+    )::Float64
+    norm_x = weighted_norm(x, norm)
+    return iszero(norm_x) ? weighted_norm(δx, norm) : weighted_norm(δx, norm) / norm_x
+end
 
 @inline function relative_correction(
         δx::AbstractVector{ComplexF64}, x::AbstractVector{ComplexF64}, ::InfNorm,
     )::Float64
-    norm_δx = 0.0
-    norm_x = 0.0
-    @inbounds for i in eachindex(x)
-        norm_δx = max(norm_δx, fast_abs(δx[i]))
-        norm_x = max(norm_x, fast_abs(x[i]))
-    end
-    return iszero(norm_x) ? norm_δx : norm_δx / norm_x
+    norm_x = inf_norm(x)
+    return iszero(norm_x) ? inf_norm(δx) : inf_norm(δx) / norm_x
 end
 
 function iterative_refinement!(
@@ -552,7 +550,8 @@ Improve an approximate solution `x` of `WS * x = b` in place by mixed-precision
 iterative refinement, with residuals computed in double-double precision. Stops
 once the relative correction in the infinity norm is below `tol`, when it stops
 decreasing, or after `max_iters` rounds, and returns `(accuracy, diverged)`: the
-last relative correction and whether the refinement stopped because it grew.
+last relative correction and whether the refinement stopped because it grew or
+became non-finite.
 """
 function iterative_refinement!(
         x::AbstractVector{ComplexF64},

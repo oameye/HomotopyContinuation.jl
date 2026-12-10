@@ -153,7 +153,7 @@ function newton!(
 
         norm_Δx = weighted_norm(Δx, norm)
 
-        if !isfinite(norm_Δx)
+        if isnan(norm_Δx)
             return NewtonCorrectorResult(
                 NewtonCode.NEWT_SINGULARITY, norm_Δx, k + 1, ω, θ, μ_low, norm_Δx₀,
             )
@@ -208,7 +208,7 @@ function newton!(
             end
             norm_Δx_next = weighted_norm(Δx, norm)
 
-            if !isfinite(norm_Δx_next)
+            if isnan(norm_Δx_next)
                 return NewtonCorrectorResult(
                     NewtonCode.NEWT_SINGULARITY, norm_Δx_next, k + 2, ω, θ, μ_low, norm_Δx₀,
                 )
@@ -237,7 +237,7 @@ function newton!(
             else
                 μ = norm_Δx_next
             end
-            if !isfinite(μ)
+            if isnan(μ)
                 return NewtonCorrectorResult(
                     NewtonCode.NEWT_SINGULARITY, μ, k + 2, ω, θ, μ_low, norm_Δx₀,
                 )

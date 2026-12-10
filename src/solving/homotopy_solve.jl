@@ -155,11 +155,11 @@ function CommonSolve.init(
 end
 
 homotopy_route(::Serial, H::AbstractHomotopy)::CustomHomotopyRoute =
-    CustomHomotopyRoute(Ref{Any}(SharedHomotopyFactory(H)), false)
+    CustomHomotopyRoute(SharedHomotopyFactory(H))
 
 function homotopy_route(::AbstractExecutor, H::AbstractHomotopy)::CustomHomotopyRoute
     clone_homotopy(H)   # a homotopy that cannot be rebuilt fails here, not in a task
-    return CustomHomotopyRoute(Ref{Any}(ClonedHomotopyFactory(H)), true)
+    return CustomHomotopyRoute(ClonedHomotopyFactory(H))
 end
 
 """
@@ -193,7 +193,7 @@ function CommonSolve.init(
         ),
     )
     return homotopy_cache(
-        exec, CustomHomotopyRoute(Ref{Any}(BuiltHomotopyFactory(build_homotopy)), true),
+        exec, CustomHomotopyRoute(BuiltHomotopyFactory(build_homotopy)),
         H, starts, alg,
     )
 end

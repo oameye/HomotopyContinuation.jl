@@ -519,6 +519,7 @@ end
         x::AbstractVector{ComplexF64},
     )::Nothing
     m, n = size(A)
+    @boundscheck (length(y) == m && length(x) == n) || throw(DimensionMismatch())
     @inbounds for i in 1:m
         y[i] = zero(ComplexF64)
     end
@@ -536,6 +537,7 @@ end
         x::AbstractVector{ComplexF64},
     )::Nothing
     m, n = size(A)
+    @boundscheck (length(y) == m && length(x) == n) || throw(DimensionMismatch())
     @inbounds for j in 1:n
         xj = x[j]
         for i in 1:m
@@ -550,6 +552,7 @@ end
         x::AbstractVector{ComplexF64},
     )::Nothing
     m, n = size(A)
+    @boundscheck (length(y) == n && length(x) == m) || throw(DimensionMismatch())
     @inbounds for j in 1:n
         acc = zero(ComplexF64)
         for i in 1:m
@@ -565,6 +568,7 @@ end
         x::AbstractVector{ComplexF64},
     )::Nothing
     m, n = size(A)
+    @boundscheck (length(y) == n && length(x) == m) || throw(DimensionMismatch())
     @inbounds for j in 1:n
         acc = y[j]
         for i in 1:m

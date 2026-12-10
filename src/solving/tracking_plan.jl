@@ -138,6 +138,12 @@ struct CustomHomotopyRoute <: HomotopyRoute
     independent::Bool
 end
 
+CustomHomotopyRoute(factory::SharedHomotopyFactory)::CustomHomotopyRoute =
+    CustomHomotopyRoute(Ref{Any}(factory), false)
+CustomHomotopyRoute(
+    factory::Union{ClonedHomotopyFactory, BuiltHomotopyFactory},
+)::CustomHomotopyRoute = CustomHomotopyRoute(Ref{Any}(factory), true)
+
 builds_independent_workers(r::CustomHomotopyRoute)::Bool = r.independent
 
 @noinline route_tracker(

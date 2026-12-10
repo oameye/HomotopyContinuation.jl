@@ -366,8 +366,6 @@ function erpow_node(base::SymExprT, r::ComplexF64)::SymExprT
     return SymExpr.ERPow(base, r)
 end
 
-erpow(base::Expression, r::ComplexF64)::Expression = Expression(erpow_node(base.node, r))
-
 function unary_name(kind::SUnaryKind.T)::String
     kind == SUnaryKind.UNARY_SQRT && return "sqrt"
     kind == SUnaryKind.UNARY_SIN && return "sin"
@@ -387,8 +385,6 @@ function efn_node(kind::SUnaryKind.T, arg::SymExprT)::SymExprT
     v.found && return SymExpr.ENum(apply_unary(kind, v.val))
     return SymExpr.EFn(kind, arg)
 end
-
-efn(kind::SUnaryKind.T, arg::Expression)::Expression = Expression(efn_node(kind, arg.node))
 
 Base.:+(a::Expression, b::Expression)::Expression =
     Expression(eadd_node(SymExprT[a.node, b.node]))
