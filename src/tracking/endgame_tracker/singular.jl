@@ -78,9 +78,7 @@ function clamp_singular_solution!(eg::EndgameTracker)::Float64
     return state.accuracy + (norm_sol > 1.0e-8 ? clamped / norm_sol : clamped)
 end
 
-function accept_singular_from_workspace!(
-        eg::EndgameTracker, strict::Bool, singular_endpoint::Bool,
-    )::Bool
+function accept_singular_from_workspace!(eg::EndgameTracker, strict::Bool)::Bool
     state = eg.state
     opts = eg.options
     ws = eg.tracker.state.jacobian.workspace
@@ -93,7 +91,6 @@ function accept_singular_from_workspace!(
     J0_norm = inf_norm_matrix(ws.A, unit_weight)
     κ_end = max(κ_0, inv(J0_norm))
     isnan(κ_end) && return false
-    singular_endpoint && !(κ_end > opts.min_cond) && return false
 
     if strict
         κ_sample = state.sample_conds[min(state.singular_steps + 1, 3)]
@@ -109,13 +106,13 @@ function accept_singular_from_workspace!(
     return true
 end
 
-function try_accept_singular!(eg::EndgameTracker, singular_endpoint::Bool)::Bool
+function try_accept_singular!(eg::EndgameTracker, strict::Bool)::Bool
     state = eg.state
     opts = eg.options
     state.accuracy < opts.singular_max_accuracy || return false
     res = verify_endpoint_residual!(eg)
     (isfinite(res) && res <= opts.max_residual) || return false
-    return accept_singular_from_workspace!(eg, false, singular_endpoint)
+    return accept_singular_from_workspace!(eg, strict)
 end
 
 function predict_and_finalize!(eg::EndgameTracker)::Nothing
@@ -126,7 +123,7 @@ function predict_and_finalize!(eg::EndgameTracker)::Nothing
     if state.accuracy < opts.singular_max_accuracy
         res = verify_endpoint_residual!(eg)
         if isfinite(res) && res <= opts.max_residual
-            accept_singular_from_workspace!(eg, true, false) && return nothing
+            accept_singular_from_workspace!(eg, true) && return nothing
             latch_best_singular!(state, opts, acc_clamped)
         end
     end
@@ -140,19 +137,10 @@ function give_up!(eg::EndgameTracker, failure_code::EndgameCode.T)::Nothing
     ts = eg.tracker.state
     ws_clobbered = false
 
-    # An exhausted step budget leaves a converged singular estimate standing. A tracker that
-    # hit its accuracy or step-size limit may have left the path, so its estimate counts
-    # only where the Jacobian at t = 0 is as ill-conditioned as a singular classification
-    # requires.
-    singular_endpoint = !(
-        failure_code == EndgameCode.TERMINATED_MAX_STEPS ||
-            failure_code == EndgameCode.TERMINATED_MAX_EXTENDED_STEPS
-    )
-
     if state.in_singular_endgame && state.singular_steps >= 2
         clamp_singular_solution!(eg)
         if state.accuracy < opts.singular_max_accuracy
-            try_accept_singular!(eg, singular_endpoint) && return nothing
+            try_accept_singular!(eg, false) && return nothing
             ws_clobbered = true
         end
     end
@@ -162,7 +150,7 @@ function give_up!(eg::EndgameTracker, failure_code::EndgameCode.T)::Nothing
         copyto!(state.solution, state.best_singular)
         state.accuracy = state.best_singular_accuracy
         state.winding_number = state.best_singular_winding
-        try_accept_singular!(eg, singular_endpoint) && return nothing
+        try_accept_singular!(eg, false) && return nothing
         state.winding_number = prev_winding
         ws_clobbered = true
     end
