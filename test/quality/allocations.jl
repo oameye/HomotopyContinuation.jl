@@ -81,7 +81,7 @@ end
                 HC.compute_local_error!, (Predictor, FSVec{ComplexF64}, FSVec{ComplexF64}, WeightedNorm, Float64),
             )
         )
-        # Predictor.update! goes through HomotopyEvaluator (FunctionWrappers boundary)
+        # Predictor.update! goes through HomotopyEvaluator
         @test isempty(
             _real_allocs(
                 HC.update!, (Predictor, HomotopyEvaluator, FSVec{ComplexF64}, ComplexF64, Jacobian, WeightedNorm),
@@ -92,7 +92,7 @@ end
     # ── Newton corrector ─────────────────────────────────────────────────
 
     @testset "Newton corrector" begin
-        # newton! goes through HomotopyEvaluator (FunctionWrappers boundary)
+        # newton! goes through HomotopyEvaluator
         @test isempty(
             _real_allocs(
                 HC.newton!,
