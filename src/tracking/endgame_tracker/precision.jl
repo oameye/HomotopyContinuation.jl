@@ -4,16 +4,17 @@
 # the endpoint in double-double precision and measures the condition number there.
 const HIGH_PRECISION_COND = 1.0e8
 
-# Refinement has converged when it cut the residual by this factor, from
-# double-precision rounding to the double-double level.
+# Refinement has converged when it cut the residual by `RESIDUAL_REDUCTION`, from
+# double-precision rounding to the double-double level, or when the residual relative
+# to the size of the terms reached `REFINED_RESIDUAL`.
 const RESIDUAL_REDUCTION = 1.0e-12
+const REFINED_RESIDUAL = 1.0e-28
 
 # Newton on `H(x, 0)` with the residual in double-double and the factorization `ws` at
-# the double-precision endpoint. A step that does not halve the residual ends it: the
-# factorization cannot refine the point, which happens at a multiple root.
+# the double-precision endpoint. A step that does not halve the residual ends it.
 function refine_in_double_double!(
         B::PrecisionBuffers, H::HomotopyEvaluator, x::FSVec{ComplexF64},
-        ws::MatrixWorkspace,
+        ws::MatrixWorkspace, col_scaling::FSVec{Float64},
     )::Bool
     @inbounds for i in eachindex(x)
         B.x[i] = ComplexDF64(x[i])
@@ -30,6 +31,7 @@ function refine_in_double_double!(
         evaluate!(B.r, H, B.x, complex(0.0))
         current = maximum(abs, B.r)
         current <= RESIDUAL_REDUCTION * initial && return true
+        max_relative_residual(B.r, ws.A, col_scaling) <= REFINED_RESIDUAL && return true
         current < previous / 2 || return false
         previous = current
     end
@@ -67,14 +69,14 @@ const MAX_STABILITY_STEPS = 10
 
 # Refines the endpoint in double-double and measures there the condition number
 # `scaled_cond` measures. The endpoint takes the refined point and, as its accuracy,
-# the size of the last refinement step. An endpoint that refinement does not converge
-# to, or whose condition number below `singular_cond` grows under Newton, is not a
-# regular root.
+# the size of the last step. An endpoint that refinement does not converge to, or whose
+# condition number below `singular_cond` does not settle under Newton, is not a regular
+# root.
 function classify_in_double_double!(
         state::EndgameState, B::PrecisionBuffers, H::HomotopyEvaluator,
         ws::MatrixWorkspace, norm::WeightedNorm, singular_cond::Float64,
     )::Nothing
-    if !refine_in_double_double!(B, H, state.solution, ws)
+    if !refine_in_double_double!(B, H, state.solution, ws, state.col_scaling)
         state.cond = Inf
         return nothing
     end

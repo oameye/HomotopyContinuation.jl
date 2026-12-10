@@ -38,9 +38,11 @@ algorithm as `endgame_options`.
   singular. Positive. When it exceeds `1e8` at an endpoint the endgame has not
   already found singular, the condition number is measured again at the endpoint
   refined in double-double precision, where an exactly singular Jacobian is
-  separated from an ill-conditioned regular one; it is `Inf` when the refinement
-  does not converge, as at a multiple root. A `NaN` condition number or accuracy
-  makes the endpoint singular.
+  separated from an ill-conditioned regular one. There a multiple root is told from
+  a regular one by Newton steps with the double-double Jacobian, under which only
+  the condition number of a multiple root grows. It is `Inf` when the refinement does
+  not converge or the condition number does not settle. A `NaN` condition number or
+  accuracy makes the endpoint singular.
 * `singular_accuracy = 1e-12`: an endpoint whose accuracy, the norm of the last
   Newton update, exceeds this is singular. Positive. An endpoint refined in
   double-double for its condition number takes the refined point, and the last

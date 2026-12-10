@@ -204,7 +204,8 @@ winding_number(r::PathResult)::Int = r.winding_number
 
 Estimated condition number of the Jacobian at the endpoint. Above `1e8`, unless the
 endgame already found the endpoint singular, it is measured at the endpoint refined
-in double-double precision, and is `Inf` when that refinement does not converge.
+in double-double precision, and is `Inf` when that refinement does not converge or
+the condition number keeps growing under Newton, as at a multiple root.
 """
 condition_jacobian(r::PathResult)::Float64 = r.condition_jacobian
 

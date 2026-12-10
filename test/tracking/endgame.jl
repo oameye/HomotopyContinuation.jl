@@ -239,17 +239,30 @@ include("../helpers/test_systems.jl")
     end
 
     # Both paths stay smooth to the double root, so the endpoints lie within rounding of
-    # it and their double-precision condition numbers sit near `1/eps`.
+    # it and their double-precision condition numbers sit near `1/eps`. In the second
+    # case the regular equation in `y` hides the degenerate residual in `x`.
     @testset "a double root reached by two smooth paths is singular" begin
         @var x y p
         F = System([(x - 1)^2 - p^2, (y - 1) - (x - 1) / 2]; variables = [x, y], parameters = [p])
-        c = 0.7 + 0.3im
+        for (c, seed) in ((0.7 + 0.3im, 1), (0.4906654828297057 + 0.8367326214332934im, 219))
+            result = solve(
+                F, [[1 + c, 1 + c / 2], [1 - c, 1 - c / 2]], [c], [0.0],
+                Continuation(; seed = UInt32(seed), show_progress = false),
+            )
+            @test nsingular(result) == 1
+            @test nsolutions(result) == 0
+        end
+    end
+
+    # Roots `2e-15` apart are conditioned near 5e14, below `1/eps`, and their
+    # double-precision residual is already near the double-double level.
+    @testset "two regular roots close together stay regular" begin
+        @var x
         result = solve(
-            F, [[1 + c, 1 + c / 2], [1 - c, 1 - c / 2]], [c], [0.0],
-            Continuation(; seed = UInt32(1), show_progress = false),
+            System([(x - 1) * (x - 1 - 2.0e-15)]),
+            TotalDegree(; seed = UInt32(1), show_progress = false),
         )
-        @test nsingular(result) == 1
-        @test nsolutions(result) == 0
+        @test nnonsingular(result) == 2
     end
 
     @testset "cyclic 7 has 924 solutions" begin
