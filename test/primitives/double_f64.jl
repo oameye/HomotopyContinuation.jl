@@ -291,6 +291,13 @@ end
         end
     end
 
+    @testset "exp retains low-limb accuracy" begin
+        for (hi, lo) in ((0.3, 0x1p-56), (-0.7, -0x1p-57), (10.0, 0x1p-50))
+            x = DoubleF64(hi, lo)
+            @test relerr(BigFloat(exp(x)), exp(BigFloat(x))) < 1.0e-29
+        end
+    end
+
     @test sincos(DoubleF64(0.7)) == (sin(DoubleF64(0.7)), cos(DoubleF64(0.7)))
     @test exp(DoubleF64(0.0)) == DoubleF64(1.0)
     @test iszero(sinh(DoubleF64(0.0)))

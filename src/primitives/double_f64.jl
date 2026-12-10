@@ -526,8 +526,8 @@ const LOG2_F64 = 0.6931471805599453
 const EXP_MAX = 709.79
 const EXP_MIN = -745.2
 
-# The reduced argument in [-log2/2, log2/2] is scaled by 2⁻⁹ so the Taylor series
-# converges in a few terms, then squared back up nine times.
+# The reduced argument in [-log2/2, log2/2] is scaled by 2⁻⁶ so the Taylor series
+# converges in a few terms, then squared back up six times.
 function Base.exp(a::DoubleF64)::DoubleF64
     isnan(a) && return double_nan
     a.hi >= EXP_MAX && return double_inf
@@ -535,7 +535,7 @@ function Base.exp(a::DoubleF64)::DoubleF64
     iszero(a) && return one(DoubleF64)
 
     m = round(a.hi / LOG2_F64)
-    r = mul_pwr2(a - double_log2 * m, 1 / 512)
+    r = mul_pwr2(a - double_log2 * m, 1 / 64)
 
     r2 = r * r
     s = r + mul_pwr2(r2, 0.5)
@@ -544,8 +544,8 @@ function Base.exp(a::DoubleF64)::DoubleF64
         s += p * INV_FACTORIAL[n]
         p = p * r
     end
-    # Undo the 1/512 scaling: exp(2r) - 1 = 2(exp(r) - 1) + (exp(r) - 1)².
-    for _ in 1:9
+    # Undo the 1/64 scaling: exp(2r) - 1 = 2(exp(r) - 1) + (exp(r) - 1)².
+    for _ in 1:6
         s = mul_pwr2(s, 2.0) + s * s
     end
     return ldexp(s + 1.0, Int(m))
