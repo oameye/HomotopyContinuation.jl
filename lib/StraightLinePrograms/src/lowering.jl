@@ -20,11 +20,43 @@ when one system is solved many times. All modes evaluate the same function.
     COMPILED_ALL
 end
 
+"""
+    EMPTY_PARAMS
+
+The empty parameter vector, passed to a kernel of a program without parameters.
+"""
 const EMPTY_PARAMS = FSVec{ComplexF64}(ComplexF64[])
 
+"""
+    evaluate!(u, E::Evaluator, x, p) -> nothing
+
+Write the values of the program of `E` at the variables `x` and parameters `p` into `u`.
+`x` may hold `ComplexDF64` entries.
+"""
 function evaluate! end
+
+"""
+    evaluate_and_jacobian!(u, U, E::Evaluator, x, p) -> nothing
+
+Write the values of the program of `E` at `x` and `p` into `u` and their Jacobian in
+`x` into `U`.
+"""
 function evaluate_and_jacobian! end
+
+"""
+    taylor!(u, Val(K), E::Evaluator, tx, p) -> nothing
+
+Write into `u` the coefficient of `s^K` of the program of `E` along the series `tx`
+of the variables, for `K = 1, 2, 3`. `p` is a parameter vector or a
+[`TaylorVector`](@ref) of parameter series.
+"""
 function taylor! end
+
+"""
+    nparameters(x) -> Int
+
+The number of parameters of `x`.
+"""
 function nparameters end
 
 # A generated evaluation kernel returns whether every divisor stayed in the window
@@ -71,6 +103,15 @@ const SysTaylor3ParamFW = FunctionWrapper{
     },
 }
 
+"""
+    SystemSpec(exprs, variables, parameters)
+    SystemSpec(support::Vector{Matrix{Int32}})
+
+The two straight-line programs of a map, one for its values and one for its values
+and Jacobian, with its size and parameter count. Built from expressions in
+`variables` and `parameters`, or from the supports of polynomials whose coefficients
+are the parameters, one per column of a support. [`lower`](@ref) turns it into kernels.
+"""
 struct SystemSpec
     eval_sequence::InstructionSequence
     jacobian_sequence::InstructionSequence
@@ -104,6 +145,13 @@ const TaylorKernels = Tuple{
     SysTaylor1ParamFW, SysTaylor2ParamFW, SysTaylor3ParamFW,
 }
 
+"""
+    EvaluatorKernels
+
+The kernels [`lower`](@ref) builds from a [`SystemSpec`](@ref): the executable
+instructions and, in the compiled modes, the generated code. Immutable and shared by
+every [`Evaluator`](@ref) built from it.
+"""
 struct EvaluatorKernels
     spec::SystemSpec
     mode::CompileMode.T
@@ -116,7 +164,17 @@ end
 
 Base.size(kernels::EvaluatorKernels)::Tuple{Int, Int} = kernels.spec.size
 nparameters(kernels::EvaluatorKernels)::Int = kernels.spec.nparameters
+"""
+    compile_mode(kernels::EvaluatorKernels) -> CompileMode.T
+
+The backend `kernels` were lowered for.
+"""
 compile_mode(kernels::EvaluatorKernels)::CompileMode.T = kernels.mode
+"""
+    instruction_sequences(kernels::EvaluatorKernels) -> (; evaluate, jacobian)
+
+The two programs `kernels` were lowered from. They are shared and must not be mutated.
+"""
 instruction_sequences(
     kernels::EvaluatorKernels,
 )::@NamedTuple{evaluate::InstructionSequence, jacobian::InstructionSequence} =
@@ -126,6 +184,12 @@ instruction_sequences(
     throw(ArgumentError("this kernel is interpreted and has no compiled form"))
 end
 
+"""
+    lower(spec::SystemSpec, mode::CompileMode.T) -> EvaluatorKernels
+
+The kernels of `spec` for the backend `mode`. The compiled modes generate code here,
+once per program.
+"""
 function lower(spec::SystemSpec, mode::CompileMode.T)::EvaluatorKernels
     evaluate, jacobian = mode == CompileMode.INTERPRETED ?
         (SysEvalFW(uncompiled_kernel!), SysEvalJacFW(uncompiled_kernel!)) :
@@ -198,6 +262,12 @@ end
     return nothing
 end
 
+"""
+    evaluate_once!(u, kernels::EvaluatorKernels, x, p) -> nothing
+
+[`evaluate!`](@ref) without an [`Evaluator`](@ref): builds the one tape it needs,
+for a single evaluation.
+"""
 function evaluate_once!(
         u::FSVec{ComplexF64}, kernels::EvaluatorKernels,
         x::FSVec{ComplexF64}, p::FSVec{ComplexF64},
@@ -216,6 +286,12 @@ function evaluate_once!(
     return nothing
 end
 
+"""
+    evaluate_and_jacobian_once!(u, U, kernels::EvaluatorKernels, x, p) -> nothing
+
+[`evaluate_and_jacobian!`](@ref) without an [`Evaluator`](@ref): builds the one tape
+it needs, for a single evaluation.
+"""
 function evaluate_and_jacobian_once!(
         u::FSVec{ComplexF64}, U::FSMat{ComplexF64}, kernels::EvaluatorKernels,
         x::FSVec{ComplexF64}, p::FSVec{ComplexF64},
@@ -236,6 +312,14 @@ function evaluate_and_jacobian_once!(
     return nothing
 end
 
+"""
+    Evaluator(kernels::EvaluatorKernels)
+
+The mutable evaluation state of a lowered program: one tape per number type, owned
+by one task. Runs the generated kernels of `kernels` where its mode compiled them and
+the interpreter otherwise, also when a compiled kernel leaves the window of its
+divisors.
+"""
 struct Evaluator
     kernels::EvaluatorKernels
     interp_f64::Interpreter{Vector{ComplexF64}}

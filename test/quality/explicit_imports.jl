@@ -33,18 +33,11 @@ const QUALIFIED_ACCESS_IGNORE = (
 
 @testset "ExplicitImports" begin
     allow_unanalyzable = (
-        HomotopyContinuation.ModelKit.OpType,
-        HomotopyContinuation.ModelKit.SFuncKind,
         HomotopyContinuation.NewtonCode,
         HomotopyContinuation.NewtonReturnCode,
         HomotopyContinuation.PredictionMethod,
         HomotopyContinuation.TrackerCode,
         HomotopyContinuation.PathResultCode,
-        HomotopyContinuation.ModelKit.CompileMode,
-        HomotopyContinuation.ModelKit.SKind,
-        HomotopyContinuation.ModelKit.SUnaryKind,
-        HomotopyContinuation.ModelKit.SymExpr,
-        HomotopyContinuation.ModelKit.ExecInstruction,
         HomotopyContinuation.EndgameCode,
         HomotopyContinuation.MonodromyCode,
         HomotopyContinuation.ReuseLoops,

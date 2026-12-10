@@ -278,6 +278,11 @@ exponents_coefficients(
 )::Tuple{Matrix{Int32}, Vector{ComplexF64}} =
     exponents_coefficients(f, Expression[var])
 
+"""
+    support_coefficients(polys, variables) -> (supports, coefficients)
+
+[`exponents_coefficients`](@ref) of each polynomial in `polys`.
+"""
 function support_coefficients(
         polys::AbstractVector{Expression},
         variables::AbstractVector{Expression},

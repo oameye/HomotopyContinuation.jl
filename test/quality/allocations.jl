@@ -2,6 +2,7 @@ using Test
 using AllocCheck: check_allocs
 import HomotopyContinuation
 import HomotopyContinuation as HC
+using StraightLinePrograms: StraightLinePrograms
 using HomotopyContinuation: System, StraightLineHomotopy, HomotopyEvaluator,
     Tracker, TrackerCode, TrackerOptions,
     NewtonCorrector, NewtonCode, NewtonCorrectorResult,
@@ -21,7 +22,7 @@ end
 include(joinpath(@__DIR__, "exemptions.jl"))
 
 const REPOSITORY = dirname(dirname(@__DIR__))
-const PACKAGE = (HC, HC.ModelKit)
+const PACKAGE = (HC, StraightLinePrograms)
 const FUNCTION_WRAPPERS_DIR = dirname(pathof(parentmodule(HC.FunctionWrapper)))
 
 # ---------------------------------------------------------------------------
@@ -167,14 +168,14 @@ end
         @test isempty(
             _unexempted_allocs(
                 HC.evaluate!,
-                (FSVec{ComplexF64}, HC.ModelKit.Evaluator, FSVec{ComplexF64}, FSVec{ComplexF64});
+                (FSVec{ComplexF64}, StraightLinePrograms.Evaluator, FSVec{ComplexF64}, FSVec{ComplexF64});
                 ignore_throw = true,
             )
         )
         @test isempty(
             _unexempted_allocs(
                 HC.evaluate!,
-                (FSVec{ComplexF64}, HC.ModelKit.Evaluator, FSVec{ComplexDF64}, FSVec{ComplexF64});
+                (FSVec{ComplexF64}, StraightLinePrograms.Evaluator, FSVec{ComplexDF64}, FSVec{ComplexF64});
                 ignore_throw = true,
             )
         )
@@ -182,7 +183,7 @@ end
             _unexempted_allocs(
                 HC.evaluate_and_jacobian!,
                 (
-                    FSVec{ComplexF64}, FSMat{ComplexF64}, HC.ModelKit.Evaluator,
+                    FSVec{ComplexF64}, FSMat{ComplexF64}, StraightLinePrograms.Evaluator,
                     FSVec{ComplexF64}, FSVec{ComplexF64},
                 );
                 ignore_throw = true,
@@ -193,7 +194,7 @@ end
                 _unexempted_allocs(
                     HC.taylor!,
                     (
-                        FSVec{ComplexF64}, V, HC.ModelKit.Evaluator,
+                        FSVec{ComplexF64}, V, StraightLinePrograms.Evaluator,
                         TaylorVector{N, ComplexF64}, FSVec{ComplexF64},
                     );
                     ignore_throw = true,

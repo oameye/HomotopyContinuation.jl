@@ -1,13 +1,14 @@
 using Test
 using CheckConcreteStructs: all_concrete
 using HomotopyContinuation
+using StraightLinePrograms: StraightLinePrograms
 using DynamicPolynomials: @polyvar
 
 include(joinpath(dirname(dirname(@__DIR__)), "workloads", "workloads.jl"))
 
 # Types from other packages (e.g. FunctionWrapper aliases) are filtered by parentmodule.
 const _CONCRETE_SKIP = Set{Symbol}()
-const PACKAGE = (HomotopyContinuation, HomotopyContinuation.ModelKit)
+const PACKAGE = (HomotopyContinuation, StraightLinePrograms)
 
 # Concrete instantiations of package parametric structs reachable from a type:
 # its parameters, union members and, for package types, its field types.

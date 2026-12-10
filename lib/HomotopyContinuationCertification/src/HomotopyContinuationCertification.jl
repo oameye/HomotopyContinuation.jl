@@ -38,7 +38,7 @@ using HomotopyContinuation:
     Serial, Threaded
 
 # The arbitrary-precision interpreter mirrors the tape's operation vocabulary.
-using HomotopyContinuation.ModelKit:
+using StraightLinePrograms:
     ExecInstruction, ExecInstructionT, OpType, op_call, generate_execute_arms,
     compile_exec_instructions
 

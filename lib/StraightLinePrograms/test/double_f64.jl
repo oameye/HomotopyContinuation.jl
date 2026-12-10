@@ -1,6 +1,6 @@
 using Test
 using Random: Random
-using HomotopyContinuation: DoubleF64, ComplexDF64
+using StraightLinePrograms: DoubleF64, ComplexDF64
 
 setprecision(BigFloat, 256)
 
