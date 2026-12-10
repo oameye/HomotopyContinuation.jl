@@ -225,8 +225,9 @@ dimension without decomposing into irreducible components (a witness
 *superset*). Based on the u-regeneration algorithm of Duff, Leykin and
 Rodriguez (https://arxiv.org/abs/2206.02869).
 
-`F` may be a [`System`](@ref), a single polynomial or a vector of polynomials,
-and must be parameter-free; fix the values first with [`fix_parameters`](@ref).
+`F` may be a [`System`](@ref), a [`CompositionSystem`](@ref) or a
+[`FixedParameterSystem`](@ref), and must be parameter-free; fix the values first
+with [`fix_parameters`](@ref).
 Every equation must be polynomial or rational in the variables of `F`. A rational
 equation is handled through its numerator, and the zeros of the numerator that
 are poles of the equation are dropped.

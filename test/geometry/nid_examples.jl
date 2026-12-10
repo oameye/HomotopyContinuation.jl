@@ -133,7 +133,7 @@ decomposition_regeneration(; options...) = Regeneration(;
         # assertion on an unseeded run is flaky. Seed for a deterministic
         # check; reproducibility relies on regeneration/decompose drawing
         # their randomness from the (seeded) global RNG.
-        N_ACR = solve(F_ACR, Decomposition(decomposition_regeneration(); seed = UInt32(0x1234)))
+        N_ACR = solve(System(F_ACR), Decomposition(decomposition_regeneration(); seed = UInt32(0x1234)))
         @test degrees(N_ACR) == Dict(4 => [7])
     end
 
@@ -157,7 +157,7 @@ decomposition_regeneration(; options...) = Regeneration(;
     # stream on the way.
     @testset "seeds determine the result" begin
         @polyvar x y z
-        F = [x * y, x * z]
+        F = System([x * y, x * z])
         s = UInt32(0xBEEF)
 
         function from_two_states(f)

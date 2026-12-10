@@ -42,19 +42,9 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test_throws MethodError trace_test(W; seed = UInt32(1))
     end
 
-    @testset "polynomial input forms" begin
-        @polyvar x y
-        f = x^2 + y^2 - 5
-        @test degree(solve(f, Witness(; show_progress = false))) == 2
-        @test degree(solve([f], Witness(; show_progress = false))) == 2
-
+    @testset "a parametric system has no witness set" begin
+        @polyvar x y p
         L = LinearSubspace([1 1], [-1])
-        for input in (f, [f])
-            W = solve(input, L, Witness(; show_progress = false))
-            @test sort(real.(solutions(W))) ≈ [[-2, 1], [1, -2]]
-        end
-
-        @polyvar p
         Fpar = System([x^2 + y^2 - p]; variables = [x, y], parameters = [p])
         @test_throws ArgumentError WitnessSet(Fpar, L, Vector{Vector{ComplexF64}}())
     end
@@ -473,7 +463,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
         sphere = a1^2 + a2^2 + a3^2 - 1
         parabola = a2 - a1^2
         L = rand_subspace(3; codim = 1)
-        four_points = solve([sphere, parabola], L, Witness(; show_progress = false))
+        four_points = solve(System([sphere, parabola]), L, Witness(; show_progress = false))
         @test degree(four_points) == 4
         for pt in solutions(four_points)
             @test abs(sphere([a1, a2, a3] => pt)) < 1.0e-8

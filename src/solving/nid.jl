@@ -703,7 +703,8 @@ Compute the numerical irreducible decomposition of `V(F)`, returned as a
 [`NumericalIrreducibleDecomposition`](@ref): run the [`Regeneration`](@ref) stage
 to obtain witness supersets, then split each into irreducible components.
 
-`F` may be a [`System`](@ref), a single polynomial or a vector of polynomials. See
+`F` may be a [`System`](@ref), a [`CompositionSystem`](@ref) or a
+[`FixedParameterSystem`](@ref). See
 [`Decomposition`](@ref) for the options. Both stages draw from `seed`, so the same
 `seed` gives the same decomposition regardless of the state of the global random
 number generator.
