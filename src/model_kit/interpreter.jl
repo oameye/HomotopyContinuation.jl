@@ -65,7 +65,7 @@ end
     $(
         nested_ifs(
             compile_exec_instruction_branches(),
-            :(error("Unknown instruction op: ", op)),
+            :(throw(ArgumentError("Unknown instruction op"))),
         )
     )
 end
