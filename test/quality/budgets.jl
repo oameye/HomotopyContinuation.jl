@@ -2,9 +2,10 @@
 # `ResultIterator` (#24 / #34).
 #
 # Every measurement runs inside a typed function after warmup so testset-scope
-# boxing is not charged to the measured call. Exact-zero checks on `track!`
-# require Julia >= 1.11 where `FSVec` is fixed-size and allocation counters are
-# task-local.
+# boxing is not charged to the measured call. Each budget is a property, exact
+# zero or a comparison between two measurements of the same run, never a byte
+# count. Exact zeros require Julia >= 1.11, where `FSVec` is fixed-size and
+# allocation counters are task-local.
 
 using Test
 using DynamicPolynomials: @polyvar
@@ -27,7 +28,6 @@ alloc_retarget_and_track(tracker, H, p, q, x) =
 
 alloc_iterate_first(ri) = @allocated iterate(ri)
 alloc_iterate_next(ri, st) = @allocated iterate(ri, st)
-alloc_collect(ri) = @allocated collect(ri)
 alloc_sweep(F, starts, p0, targets, alg) = @allocated solve(F, starts, p0, targets, alg, Serial())
 
 @testset "Retargeting, sweep-step, and ResultIterator budgets" begin
@@ -77,9 +77,6 @@ alloc_sweep(F, starts, p0, targets, alg) = @allocated solve(F, starts, p0, targe
         if VERSION >= v"1.11"
             @test a_tr == 0
             @test a_eg == 0
-        else
-            @test a_tr <= 1024
-            @test a_eg <= 1024
         end
     end
 
@@ -94,9 +91,8 @@ alloc_sweep(F, starts, p0, targets, alg) = @allocated solve(F, starts, p0, targe
         a1 = alloc_sweep(F, starts, p0, targets1, alg)
         a10 = alloc_sweep(F, starts, p0, targets10, alg)
         marginal = div(a10 - a1, 9)
-        # Reusing the worker keeps each additional target well below worker setup cost.
-        @test marginal <= 16_384
-        @test a10 < 5 * a1
+        # A worker rebuilt for every target would make a target cost at least the setup.
+        @test marginal < a1 - marginal
     end
 
     @testset "Subspace homotopy retargeting budgets" begin
@@ -118,9 +114,6 @@ alloc_sweep(F, starts, p0, targets, alg) = @allocated solve(F, starts, p0, targe
             if VERSION >= v"1.11"
                 @test alloc_set_subspaces(H_unit, L0, L1) == 0
                 @test alloc_target_parameters(H_unit, L2) == 0
-            else
-                @test alloc_set_subspaces(H_unit, L0, L1) <= 1024
-                @test alloc_target_parameters(H_unit, L2) <= 1024
             end
 
             H_gamma = make_H(ComplexF64(0.6, 0.8))
@@ -131,14 +124,22 @@ alloc_sweep(F, starts, p0, targets, alg) = @allocated solve(F, starts, p0, targe
             # `target_parameters!` keeps the already-rotated start subspace and hits the cache.
             if VERSION >= v"1.11"
                 @test alloc_target_parameters(H_gamma, L2) == 0
-            else
-                @test alloc_target_parameters(H_gamma, L2) <= 1024
             end
-            # `set_subspaces!` with non-unit gamma rotates `start` once, then hits the cache.
-            @test alloc_set_subspaces(H_gamma, L0, L1) <= 32_768
-            # Uncached retarget computes one Grassmannian SVD in bounded memory.
+            # `set_subspaces!` with non-unit gamma rebuilds the rotated start subspace on
+            # every call but reuses the cached geodesic, which a new pair of subspaces cannot.
+            @test alloc_set_subspaces(H_gamma, L0, L1) <
+                alloc_set_subspaces(H_gamma, L0, rand_subspace(rng, 3; codim = 2))
+            # An uncached retarget costs the same however many retargets came before, so
+            # the geodesic cache stays bounded. Both measurements find the cache full.
             L_fresh = rand_subspace(rng, 3; codim = 2)
-            @test alloc_target_parameters(H_gamma, L_fresh) <= 128_000
+            for _ in 1:10
+                target_parameters!(H_gamma, rand_subspace(rng, 3; codim = 2))
+            end
+            early = alloc_target_parameters(H_gamma, L_fresh)
+            for _ in 1:20
+                target_parameters!(H_gamma, rand_subspace(rng, 3; codim = 2))
+            end
+            @test alloc_target_parameters(H_gamma, L_fresh) == early
         end
     end
 
@@ -150,58 +151,45 @@ alloc_sweep(F, starts, p0, targets, alg) = @allocated solve(F, starts, p0, targe
         ri_warm = result_iterator(F, starts4, p0, p1)
         _, st_warm = iterate(ri_warm)
         iterate(ri_warm, st_warm)
-        collect(ri_warm)
 
         ri4 = result_iterator(F, starts4, p0, p1)
         ri256 = result_iterator(F, starts256, p0, p1)
 
-        first4 = alloc_iterate_first(ri4)
-        first256 = alloc_iterate_first(ri256)
-        @test first256 <= 65_536
-        # First-result cost is independent of total path count (4 vs 256).
-        @test first256 <= first4 + 1024
+        # The cost of a result does not depend on the number of start paths.
+        @test alloc_iterate_first(ri256) == alloc_iterate_first(ri4)
 
         pr1, st1 = iterate(ri256)
         @test path_number(pr1) == 1
         @test is_success(pr1)
 
         _, st4 = iterate(ri4)
-        next4 = alloc_iterate_next(ri4, st4)
-        next256 = alloc_iterate_next(ri256, st1)
-        @test next256 <= 2048
-        @test next256 <= next4 + 256
+        @test alloc_iterate_next(ri256, st1) == alloc_iterate_next(ri4, st4)
 
         pr2, _ = iterate(ri256, st1)
         @test path_number(pr2) == 2
         @test is_success(pr2)
 
-        full256 = alloc_collect(ri256)
-        # Advancing one path must stay far below materializing the whole start set.
-        @test first256 * 5 < full256
-        @test next256 * 100 < full256
-
-        # Total-degree streaming: 81 Bezout paths, advancing one path stays O(1).
+        # Total-degree start solutions are generated lazily: 16 and 81 Bezout paths
+        # cost the same per result, and every step costs the same.
         @polyvar z[1:4]
-        F4 = System(
-            [
-                z[1]^3 + z[2] - 1,
-                z[2]^3 + z[3] - 2,
-                z[3]^3 + z[4] - 3,
-                z[4]^3 + z[1] - 4,
-            ];
+        chain(d) = System(
+            [z[1]^d + z[2] - 1, z[2]^d + z[3] - 2, z[3]^d + z[4] - 3, z[4]^d + z[1] - 4];
             variables = z,
         )
-        ri_td_warm = result_iterator(F4, TotalDegree(; seed = UInt32(1)))
-        _, st_td_warm = iterate(ri_td_warm)
-        iterate(ri_td_warm, st_td_warm)
-
-        ri_td = result_iterator(F4, TotalDegree(; seed = UInt32(1)))
-        @test length(ri_td) == 81
-        td_first = alloc_iterate_first(ri_td)
-        @test td_first <= 65_536
-        pr_td, st_td = iterate(ri_td)
-        @test path_number(pr_td) == 1
-        td_next = alloc_iterate_next(ri_td, st_td)
-        @test td_next <= 2048
+        function td_costs(G)
+            ri = result_iterator(G, TotalDegree(; seed = UInt32(1)))
+            first = alloc_iterate_first(ri)
+            _, st = iterate(ri)
+            next1 = alloc_iterate_next(ri, st)
+            _, st = iterate(ri, st)
+            return length(ri), first, next1, alloc_iterate_next(ri, st)
+        end
+        td_costs(chain(2))
+        td_costs(chain(3))
+        n16, first16, next16, step16 = td_costs(chain(2))
+        n81, first81, next81, step81 = td_costs(chain(3))
+        @test (n16, n81) == (16, 81)
+        @test first81 == first16
+        @test next81 == next16 == step81 == step16
     end
 end

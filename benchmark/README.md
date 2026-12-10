@@ -69,20 +69,18 @@ Measured on `using HomotopyContinuation` after preloading all direct dependencie
 
 ### Retargeting, Sweep-Step, and `ResultIterator` Budgets (`test/quality/budgets.jl`)
 
-Measured on Julia `1.13.4` inside typed functions after warmup:
+Each budget is exact zero or a comparison between two measurements of the same run. Measured on Julia `1.13.4` inside typed functions after warmup:
 
-| Operation | Measured (bytes) | Enforced Ceiling |
-| --- | ---: | ---: |
+| Operation | Measured (bytes) | Enforced Property |
+| --- | ---: | --- |
 | `start_parameters!` / `target_parameters!` / `set_parameters!` (`ParameterHomotopy` & `AffineChartHomotopy`) | 0 | `== 0` |
 | `set_parameters!` + `track!` on `Tracker` and `EndgameTracker` | 0 | `== 0` (Julia >= 1.11) |
-| `Sweep` marginal allocation per extra target (2 paths, 1 vs 10 targets) | 7,823 | `<= 16,384` (and `a10 < 5 * a1`) |
-| `target_parameters!` on cached `IntrinsicSubspaceHomotopy` / `ExtrinsicSubspaceHomotopy` | 0 | `== 0` (Julia >= 1.11) |
-| `set_subspaces!` on cached subspace homotopy (`gamma = 1`) | 0 | `== 0` (Julia >= 1.11) |
-| `set_subspaces!` on cached subspace homotopy (non-unit `gamma`) | 13,304 | `<= 32,768` |
-| `target_parameters!` on uncached subspace homotopy (Grassmannian SVD, 3D codim-2) | 72,072 / 75,248 | `<= 128,000` |
-| `ResultIterator` first `iterate` (`N = 4` vs `N = 256` start paths) | 15,472 / 15,472 | `<= 65,536` and `<= first4 + 1,024` |
-| `ResultIterator` subsequent `iterate` (`N = 4` vs `N = 256` start paths) | 496 / 496 | `<= 2,048` and `<= next4 + 256` |
-| `ResultIterator` first / next `iterate` on 81-path `TotalDegree` system | 21,056 / 656 | `<= 65,536` / `<= 2,048` |
+| `Sweep` extra target vs worker setup (2 paths) | 7,823 vs 17,225 | target `<` setup |
+| `target_parameters!` / `set_subspaces!` on cached subspace homotopy (`gamma = 1`) | 0 | `== 0` (Julia >= 1.11) |
+| `set_subspaces!` on cached subspace homotopy (non-unit `gamma`) vs new subspace pair | 13,304 vs 85,376 | cached `<` uncached |
+| `target_parameters!` on uncached subspace homotopy, before vs after 20 more retargets | 72,072 / 75,248 | equal |
+| `ResultIterator` first / next `iterate`, `N = 4` vs `N = 256` start paths | 15,472 / 496 | equal across `N` |
+| `ResultIterator` first / next `iterate`, 16 vs 81 `TotalDegree` paths | 21,056 / 656 | equal across path counts and steps |
 
 ### Code-Size Contracts
 
