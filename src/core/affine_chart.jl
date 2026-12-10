@@ -37,57 +37,61 @@ function on_chart!(x::AbstractVector{ComplexF64}, H::AffineChartHomotopy)::Nothi
     return nothing
 end
 
-function evaluate!(
-        u::FSVec{ComplexF64}, H::AffineChartHomotopy,
+# The chart row of `[H(x, t); chart'x - 1]` for an inner homotopy that writes only its
+# own rows. `HomotopyEvaluator` reuses these for its affine-chart variant.
+@inline function evaluate_on_chart!(
+        u::FSVec{ComplexF64}, inner, chart::Vector{ComplexF64},
+        x::Union{FSVec{ComplexF64}, FSVec{ComplexDF64}}, t::ComplexF64,
+    )::Nothing
+    evaluate!(u, inner, x, t)
+    u[size(inner)[1] + 1] = ComplexF64(evaluate_chart(chart, x))
+    return nothing
+end
+
+@inline function evaluate_and_jacobian_on_chart!(
+        u::FSVec{ComplexF64}, U::FSMat{ComplexF64}, inner, chart::Vector{ComplexF64},
         x::FSVec{ComplexF64}, t::ComplexF64,
     )::Nothing
-    evaluate!(u, H.homotopy, x, t)
-    u[size(H.homotopy)[1] + 1] = evaluate_chart(H.chart, x)
-    return nothing
-end
-
-function evaluate!(
-        u::FSVec{ComplexF64}, H::AffineChartHomotopy,
-        x::FSVec{ComplexDF64}, t::ComplexF64,
-    )::Nothing
-    evaluate!(u, H.homotopy, x, t)
-    u[size(H.homotopy)[1] + 1] = ComplexF64(evaluate_chart(H.chart, x))
-    return nothing
-end
-
-function evaluate_and_jacobian!(
-        u::FSVec{ComplexF64}, U::FSMat{ComplexF64},
-        H::AffineChartHomotopy, x::FSVec{ComplexF64}, t::ComplexF64,
-    )::Nothing
-    # The wrapped homotopy writes only its own rows; the chart row follows.
-    evaluate_and_jacobian!(u, U, H.homotopy, x, t)
-    m = size(H.homotopy)[1]
-    u[m + 1] = evaluate_chart(H.chart, x)
-    n = size(H.homotopy)[2]
+    evaluate_and_jacobian!(u, U, inner, x, t)
+    m, n = size(inner)
+    u[m + 1] = evaluate_chart(chart, x)
     @inbounds for j in 1:n
-        U[m + 1, j] = H.chart[j]
+        U[m + 1, j] = chart[j]
     end
     return nothing
 end
 
 # Zero here: a homotopy is the outermost wrapper and the predictor zeroes the
 # highest-order row of `tx` before each call.
-function taylor!(
-        u::FSVec{ComplexF64}, ::Val{1}, H::AffineChartHomotopy,
-        x::FSVec{ComplexF64}, t::ComplexF64,
+@inline function taylor_on_chart!(
+        u::FSVec{ComplexF64}, v::Val, inner,
+        tx::Union{FSVec{ComplexF64}, TaylorVector}, t::ComplexF64,
     )::Nothing
-    taylor!(u, Val(1), H.homotopy, x, t)
-    u[size(H.homotopy)[1] + 1] = zero(ComplexF64)
+    taylor!(u, v, inner, tx, t)
+    u[size(inner)[1] + 1] = zero(ComplexF64)
     return nothing
 end
+
+evaluate!(
+    u::FSVec{ComplexF64}, H::AffineChartHomotopy,
+    x::Union{FSVec{ComplexF64}, FSVec{ComplexDF64}}, t::ComplexF64,
+)::Nothing = evaluate_on_chart!(u, H.homotopy, H.chart, x, t)
+
+evaluate_and_jacobian!(
+    u::FSVec{ComplexF64}, U::FSMat{ComplexF64},
+    H::AffineChartHomotopy, x::FSVec{ComplexF64}, t::ComplexF64,
+)::Nothing = evaluate_and_jacobian_on_chart!(u, U, H.homotopy, H.chart, x, t)
+
+taylor!(
+    u::FSVec{ComplexF64}, ::Val{1}, H::AffineChartHomotopy,
+    x::FSVec{ComplexF64}, t::ComplexF64,
+)::Nothing = taylor_on_chart!(u, Val(1), H.homotopy, x, t)
 
 function taylor!(
         u::FSVec{ComplexF64}, v::Val{K}, H::AffineChartHomotopy,
         tx::TaylorVector{N, ComplexF64}, t::ComplexF64,
     )::Nothing where {K, N}
-    taylor!(u, v, H.homotopy, tx, t)
-    u[size(H.homotopy)[1] + 1] = zero(ComplexF64)
-    return nothing
+    return taylor_on_chart!(u, v, H.homotopy, tx, t)
 end
 
 # Without these passthroughs retargeting falls through to the `AbstractHomotopy` no-op
