@@ -130,6 +130,8 @@ homotopy built without `gamma`.
 mutable struct IntrinsicSubspaceHomotopy <: AbstractHomotopy
     const system::SystemEvaluator
     start::LinearSubspace{ComplexF64}
+    # The caller's equations of `start` before the γ rotation.
+    rotated_from::ExtrinsicDescription{ComplexF64}
     target::LinearSubspace{ComplexF64}
     path::GrassmannianGeodesic
     const geodesics::GeodesicCache
@@ -176,7 +178,8 @@ function IntrinsicSubspaceHomotopy(
         gamma::Number = DEFAULT_GAMMA,
     )
     g = normalize_gamma(gamma)
-    start_c = apply_gamma(g, convert(LinearSubspace{ComplexF64}, start))
+    start_in = convert(LinearSubspace{ComplexF64}, start)
+    start_c = apply_gamma(g, start_in)
     target_c = convert(LinearSubspace{ComplexF64}, target)
     geodesics = GeodesicCache()
     path = cached_geodesic!(geodesics, intrinsic(start_c), intrinsic(target_c))
@@ -189,6 +192,7 @@ function IntrinsicSubspaceHomotopy(
     return IntrinsicSubspaceHomotopy(
         system,
         start_c,
+        copy(extrinsic(start_in)),
         target_c,
         path,
         geodesics,
@@ -235,6 +239,8 @@ interpolates linearly.
 mutable struct ExtrinsicSubspaceHomotopy <: AbstractHomotopy
     const system::SystemEvaluator
     start::LinearSubspace{ComplexF64}
+    # The caller's equations of `start` before the γ rotation.
+    rotated_from::ExtrinsicDescription{ComplexF64}
     target::LinearSubspace{ComplexF64}
     path::GrassmannianGeodesic
     const geodesics::GeodesicCache
@@ -265,7 +271,8 @@ function ExtrinsicSubspaceHomotopy(
         gamma::Number = DEFAULT_GAMMA,
     )
     g = normalize_gamma(gamma)
-    start_c = apply_gamma(g, convert(LinearSubspace{ComplexF64}, start))
+    start_in = convert(LinearSubspace{ComplexF64}, start)
+    start_c = apply_gamma(g, start_in)
     target_c = convert(LinearSubspace{ComplexF64}, target)
 
     geodesics = GeodesicCache()
@@ -279,6 +286,7 @@ function ExtrinsicSubspaceHomotopy(
     return ExtrinsicSubspaceHomotopy(
         system,
         start_c,
+        copy(extrinsic(start_in)),
         target_c,
         path,
         geodesics,
@@ -319,8 +327,20 @@ a stale γ if the first query after a retarget is exactly t = 0).
 set_subspaces!(
     H::SubspaceHomotopy, start::LinearSubspace, target::LinearSubspace,
 )::Nothing = update_subspaces!(
-    H, apply_gamma(H.gamma, convert(LinearSubspace{ComplexF64}, start)), target,
+    H, rotated_start!(H, convert(LinearSubspace{ComplexF64}, start)), target,
 )
+
+# `apply_gamma` reads only the extrinsic equations, so equal equations give a
+# bitwise equal rotation and the previous one is reused instead of a new SVD.
+# With `gamma = 1` the caller's subspace is used as is, intrinsic frame included.
+function rotated_start!(
+        H::SubspaceHomotopy, start::LinearSubspace{ComplexF64},
+    )::LinearSubspace{ComplexF64}
+    isone(H.gamma) && return start
+    extrinsic(start) == H.rotated_from && return H.start
+    H.rotated_from = copy(extrinsic(start))
+    return apply_gamma(H.gamma, start)
+end
 
 # `start_c` is already γ-rotated: γ belongs to the caller's start subspace, not to
 # each retarget.
