@@ -306,20 +306,6 @@ end
     return out
 end
 
-@noinline function variable_group_degrees(
-        polys::Vector{Expression}, variables::Vector{Expression},
-        groups::Vector{Vector{Int}},
-    )::Tuple{Matrix{Int}, Bool}
-    D = Matrix{Int}(undef, length(groups), length(polys))
-    homogeneous = true
-    for (j, group) in enumerate(groups)
-        degs, hom = expression_degrees(polys, variables[group])
-        D[j, :] .= degs
-        homogeneous &= hom
-    end
-    return D, homogeneous
-end
-
 # Dividing an equation by a constant leaves `V(F)` unchanged, so scales outside this band
 # are brought towards unity; a zero or non-finite scale is left alone.
 const MIN_NORM_SCALE = 1.0e-6

@@ -22,6 +22,7 @@ using MultivariatePolynomials: MultivariatePolynomials
 import MultivariatePolynomials: coefficients, degree, differentiate, monomials
 import FunctionWrappers: FunctionWrapper
 using RuntimeGeneratedFunctions: RuntimeGeneratedFunctions, @RuntimeGeneratedFunction
+using SciMLPublic: @public
 
 using ..HomotopyContinuation: FSVec, FSMat, ComplexDF64, stable_sort!, stable_sort_by!,
     isgreater_than
@@ -58,12 +59,17 @@ export TaylorVector, InstructionSequence, Interpreter, execute!, CompileMode
 export is_variable, variable, variable_array
 export unique_variable, map_subscripts, as_variables, as_expressions
 export divide_coefficients, expression_scale, has_real_coefficients
-export expression_degrees, weighted_degrees, default_variables
+export expression_degrees, weighted_degrees, variable_group_degrees, default_variables
+export support_coefficients
 export rational_variables, effective_variables_excluding
 export vectors, taylor_op_pow_int
 export SystemSpec, EvaluatorKernels, Evaluator, lower, EMPTY_PARAMS
 export evaluate!, evaluate_and_jacobian!, taylor!, nparameters
 export evaluate_once!, evaluate_and_jacobian_once!
 export compile_mode, instruction_sequences
+
+# The tape vocabulary, for interpreters over other number types.
+@public OpType, op_call, ExecInstruction, ExecInstructionT
+@public generate_execute_arms, compile_exec_instructions
 
 end # module

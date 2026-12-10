@@ -984,6 +984,20 @@ expression_degrees(
     exprs::AbstractVector{Expression}, vars::AbstractVector{Expression},
 )::Tuple{Vector{Int}, Bool} = weighted_degrees(exprs, unit_weights(vars))
 
+@noinline function variable_group_degrees(
+        polys::Vector{Expression}, variables::Vector{Expression},
+        groups::Vector{Vector{Int}},
+    )::Tuple{Matrix{Int}, Bool}
+    D = Matrix{Int}(undef, length(groups), length(polys))
+    homogeneous = true
+    for (j, group) in enumerate(groups)
+        degs, hom = expression_degrees(polys, variables[group])
+        D[j, :] .= degs
+        homogeneous &= hom
+    end
+    return D, homogeneous
+end
+
 function weighted_degrees(
         exprs::AbstractVector{Expression}, weights::Dict{Symbol, Int},
     )::Tuple{Vector{Int}, Bool}
@@ -1016,6 +1030,13 @@ function has_real_coefficients_node(e::SymExprT)::Bool
 end
 
 has_real_coefficients(e::Expression)::Bool = has_real_coefficients_node(e.node)
+
+function has_real_coefficients(exprs::AbstractVector{Expression})::Bool
+    for e in exprs
+        has_real_coefficients(e) || return false
+    end
+    return true
+end
 
 # Bounds the ℓ1 norm of the coefficients of a polynomial from above, exactly when nothing cancels.
 function expression_scale_node(e::SymExprT)::Float64

@@ -139,14 +139,14 @@ using .ModelKit: @var, @unique_var, Expression, subs, to_number,
     is_variable, variable, variable_array,
     unique_variable, map_subscripts, as_variables, as_expressions,
     divide_coefficients, expression_scale, has_real_coefficients,
-    expression_degrees, weighted_degrees, default_variables,
+    expression_degrees, weighted_degrees, variable_group_degrees, default_variables,
     rational_variables, effective_variables_excluding,
     vectors, taylor_op_pow_int,
     SystemSpec, EvaluatorKernels, Evaluator, lower, EMPTY_PARAMS
 # The systems and homotopies of the core add their own methods.
 import .ModelKit: evaluate, variables, evaluate!, evaluate_and_jacobian!, taylor!,
     nparameters, compile_mode, instruction_sequences,
-    evaluate_once!, evaluate_and_jacobian_once!
+    evaluate_once!, evaluate_and_jacobian_once!, support_coefficients
 
 include("core/abstract_types.jl")
 include("solving/support.jl")
