@@ -93,7 +93,7 @@ function accept_singular_from_workspace!(
     J0_norm = inf_norm_matrix(ws.A, unit_weight)
     κ_end = max(κ_0, inv(J0_norm))
     isnan(κ_end) && return false
-    singular_endpoint && !(κ_end > opts.singular_cond) && return false
+    singular_endpoint && !(κ_end > opts.min_cond) && return false
 
     if strict
         κ_sample = state.sample_conds[min(state.singular_steps + 1, 3)]
@@ -142,7 +142,8 @@ function give_up!(eg::EndgameTracker, failure_code::EndgameCode.T)::Nothing
 
     # An exhausted step budget leaves a converged singular estimate standing. A tracker that
     # hit its accuracy or step-size limit may have left the path, so its estimate counts
-    # only at a Jacobian that is numerically singular at t = 0.
+    # only where the Jacobian at t = 0 is as ill-conditioned as a singular classification
+    # requires.
     singular_endpoint = !(
         failure_code == EndgameCode.TERMINATED_MAX_STEPS ||
             failure_code == EndgameCode.TERMINATED_MAX_EXTENDED_STEPS
