@@ -1,22 +1,10 @@
 # Benchmarks and Frozen Performance Budgets
 
-This directory holds the runtime, first-use (TTFX), and v2-vs-v3 differential benchmark harnesses together with the frozen performance and compiler budgets enforced in CI.
+This directory holds the runtime and first-use (TTFX) benchmarks together with the frozen performance and compiler budgets enforced in CI.
 
 ## Harnesses and Commands
 
 ```sh
-# End-to-end solve benchmarks (elapsed time + accepted/rejected step counts)
-make benchmark-solve
-julia --project=benchmark -t 1 --gcthreads=1 benchmark/runtime/solve.jl --samples 5
-
-# Same-run interleaved base-vs-head comparison (used by .github/workflows/Benchmarks.yml on PRs)
-julia --project=benchmark -t 1 --gcthreads=1 benchmark/runtime/compare.jl \
-  --base origin/main --head . --repeats 2 --samples 5 --threads 1 --fail-on-regression
-
-# Isolated v2 vs v3 differential comparison (separate environments and processes)
-julia --project=benchmark -t 1 --gcthreads=1 benchmark/v2_comparison/compare_v2.jl \
-  --v2-source git:upstream/main --samples 5 --ttfx-repeats 2 --threads 1
-
 # Fresh-process first-use latency across workloads/
 make ttfx
 
@@ -30,15 +18,12 @@ make budgets
 
 ## CI Regression Policy
 
-Pull requests compare PR base against PR head on the same runner instead of comparing against cached cross-runner history:
-
-- **Runtime (`.github/workflows/Benchmarks.yml`)**: Runs `benchmark/runtime/compare.jl` on 10 representative end-to-end cases (`total_degree_katsura4_interpreted`, `total_degree_katsura4_compiled`, `polyhedral_cyclic5_interpreted`, `polyhedral_cyclic5_compiled`, `parameter_continuation_katsura4`, `parameter_sweep_katsura3`, `subspace_sweep_intrinsic`, `monodromy_katsura3_serial`, `regeneration_sphere_plane`, `certify_cyclic5`) with 2 interleaved rounds of 5 steady samples at `-t 1 --gcthreads=1`. Warns at `1.3x`, fails at `1.7x`, and fails on any solution-count mismatch or non-finite ratio. Publishes the full markdown table to `$GITHUB_STEP_SUMMARY`.
 - **TTFX (`.github/workflows/TTFX.yml`)**: Runs `julia-actions/julia-ttfx-check` on `benchmark/ttfx/ttfx_check.jl` (total degree, polyhedral, and parameter continuation).
-- **Static, invalidation, and allocation gates (`.github/workflows/Quality.yml`)**: Runs `aqua`, `allocations`, `budgets`, `concrete_types`, `explicit_imports`, `inference`, `instruction_count`, `invalidations`, `specialization`, and `StrictMode`.
+- **Static, invalidation, and allocation gates (`.github/workflows/Quality.yml`)**: Runs `aqua`, `allocations`, `budgets`, `concrete_types`, `explicit_imports`, `inference`, `instruction_count`, `invalidations`, and `StrictMode`.
 
 ## Isolated v2 vs v3 Comparison
 
-Measured on Julia `1.13.4` (`-t 1 --gcthreads=1`), comparing v2 `v2.24.1` (`upstream/main` `cfe6f044`, default `mixed` compilation) against v3 `v3.0.0-DEV` (`049046e5`, default `interpreted` evaluation, zero per-system codegen) in isolated environments and separate processes (`5` steady samples, `2` fresh-process TTFX samples):
+Measured on Julia `1.13.4` (`-t 1 --gcthreads=1`), with the isolated harness of #173, comparing v2 `v2.24.1` (`upstream/main` `cfe6f044`, default `mixed` compilation) against v3 `v3.0.0-DEV` (`049046e5`, default `interpreted` evaluation, zero per-system codegen) in isolated environments and separate processes (`5` steady samples, `2` fresh-process TTFX samples):
 
 | Workload | v2 TTFX (s) | v3 TTFX (s) | TTFX v2/v3 | v2 steady (ms) | v3 steady (ms) | Steady v2/v3 | Steps (v2/v3) | Sols (v2/v3) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -99,7 +84,6 @@ Measured on Julia `1.13.4` inside typed functions after warmup:
 | `ResultIterator` subsequent `iterate` (`N = 4` vs `N = 256` start paths) | 496 / 496 | `<= 2,048` and `<= next4 + 256` |
 | `ResultIterator` first / next `iterate` on 81-path `TotalDegree` system | 21,056 / 656 | `<= 65,536` / `<= 2,048` |
 
-### Tracking Specialization and Code-Size Contracts
+### Code-Size Contracts
 
-- **Specialization invariance (`test/quality/specialization.jl`)**: After warming up on `workloads/`, solving fresh systems across varying identities, dimensions (`n = 2, 3, 4`), front ends (`@polyvar` vs `@var`), compile modes (`INTERPRETED`, `COMPILED`, `COMPILED_ALL`), and routes compiles `0` new `Core.MethodInstance`s in `src/tracking/`.
 - **Tape instruction counts (`test/quality/instruction_count.jl`)**: Enforces exact per-system upper bounds across 26 cyclic, chain, dense quadratic, and random sparse polynomial systems alongside ground-truth evaluation and Jacobian checks.

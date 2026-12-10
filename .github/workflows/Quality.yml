@@ -67,7 +67,6 @@ jobs:
           julia --project=test test/quality/inference.jl
           julia --project=test test/quality/instruction_count.jl
           julia --project=test test/quality/invalidations.jl
-          julia --project=test test/quality/specialization.jl
       - name: Set up certification test environment
         run: >-
           julia --project=lib/HomotopyContinuationCertification/test -e

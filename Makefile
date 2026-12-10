@@ -10,7 +10,7 @@ TEST_LOG ?= test-run.log
 CERT_LOG ?= test-cert.log
 EXTENSIVE_LOG ?= test-extensive.log
 
-.PHONY: test test-serial test-cert test-extensive jet invalidations budgets benchmark benchmark-solve ttfx format deps update help
+.PHONY: test test-serial test-cert test-extensive jet invalidations budgets benchmark ttfx format deps update help
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-24s\033[0m %s\n", $$1, $$2}'
@@ -44,9 +44,6 @@ budgets: ## Run retargeting, sweep-step, and ResultIterator allocation budgets
 benchmark: ## Run runtime benchmarks
 	$(JULIA) --project=benchmark benchmark/runtime/runbenchmarks.jl
 
-benchmark-solve: ## Run end-to-end solve benchmarks with step counts
-	$(JULIA) --project=benchmark benchmark/runtime/solve.jl
-
 ttfx: ## Measure first-call latency per workload in fresh Julia sessions
 	$(JULIA) --project=benchmark benchmark/ttfx/runttfx.jl $(WORKLOADS)
 
@@ -60,7 +57,7 @@ deps: ## Instantiate all development environments
 	$(JULIA) --project=$(CERT) -e 'using Pkg; Pkg.develop(path="."); Pkg.instantiate()'
 	$(JULIA) --project=$(CERT)/test -e 'using Pkg; Pkg.develop([Pkg.PackageSpec(path="."), Pkg.PackageSpec(path="$(CERT)")]); Pkg.instantiate()'
 	$(JULIA) --project=test/extensive -e 'using Pkg; Pkg.develop([Pkg.PackageSpec(path="."), Pkg.PackageSpec(path="$(CERT)")]); Pkg.instantiate()'
-	$(JULIA) --project=benchmark -e 'using Pkg; Pkg.develop([Pkg.PackageSpec(path="."), Pkg.PackageSpec(path="$(CERT)")]); Pkg.instantiate()'
+	$(JULIA) --project=benchmark -e 'using Pkg; Pkg.develop(path="."); Pkg.instantiate()'
 
 update: ## Update all development environments
 	$(JULIA) --project -e 'using Pkg; Pkg.update()'
