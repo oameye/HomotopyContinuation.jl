@@ -34,14 +34,16 @@ algorithm as `endgame_options`.
   coordinate of valuation `v` must grow by `256^(-v)`, at least `20`;
   `max_coord_growth` bounds that demand from above, the floor of `20` included.
   Non-negative.
-* `singular_cond = 1e18`: an endpoint whose condition number exceeds this is
+* `singular_cond = 1/eps()`: an endpoint whose condition number exceeds this is
   singular. Positive. When it exceeds `1e8` at an endpoint the endgame has not
   already found singular, the condition number is measured again at the endpoint
   refined in double-double precision, where an exactly singular Jacobian is
   separated from an ill-conditioned regular one; it is `Inf` when the refinement
   does not converge.
 * `singular_accuracy = 1e-12`: an endpoint whose accuracy, the norm of the last
-  Newton update, exceeds this is singular. Positive.
+  Newton update, exceeds this is singular. Positive. An endpoint refined in
+  double-double for its condition number takes the refined point, and the last
+  update of that refinement as its accuracy.
 * `max_residual = 1e-3`: a regular endpoint whose relative residual at `t = 0`
   exceeds this is at infinity. Positive.
 * `refine_steps = 3`: Newton steps in extended precision at the endpoint, after a
@@ -86,11 +88,10 @@ function EndgameOptions(;
         min_cond::Real = 1.0e6,
         min_cond_growth::Real = 1.0e4,
         max_coord_growth::Real = 100.0,
-        # Double precision refines no root conditioned much worse than `1/eps ≈ 4.5e15`.
-        # At the points of positive-dimensional solution sets measured so far, the
-        # double-double value is at least 5e21, below the finite-difference noise
-        # near 1e23. The default lies between.
-        singular_cond::Real = 1.0e18,
+        # Double precision refines no regular root conditioned worse than about `1/eps`,
+        # and a multiple root it locates lies within rounding of the root, where the
+        # double-double condition number is about `1/eps` or more.
+        singular_cond::Real = inv(eps(Float64)),
         singular_accuracy::Real = 1.0e-12,
         max_residual::Real = 1.0e-3,
         refine_steps::Int = 3,
@@ -215,6 +216,30 @@ function EndgameState(n::Int)
         FSVec{Float64}(zeros(n)),
     )
 end
+
+struct PrecisionBuffers
+    x::FSVec{ComplexDF64}
+    y::FSVec{ComplexDF64}
+    u::FSVec{ComplexDF64}
+    r::FSVec{ComplexF64}
+    δ::FSVec{ComplexF64}
+    J::FSMat{ComplexDF64}
+    col::FSVec{ComplexDF64}
+    row_sums::FSVec{Float64}
+    piv::Vector{Int}
+end
+
+PrecisionBuffers(m::Int, n::Int) = PrecisionBuffers(
+    FSVec{ComplexDF64}(zeros(ComplexDF64, n)),
+    FSVec{ComplexDF64}(zeros(ComplexDF64, n)),
+    FSVec{ComplexDF64}(zeros(ComplexDF64, m)),
+    FSVec{ComplexF64}(zeros(ComplexF64, m)),
+    FSVec{ComplexF64}(zeros(ComplexF64, n)),
+    FSMat{ComplexDF64}(zeros(ComplexDF64, m, n)),
+    FSVec{ComplexDF64}(zeros(ComplexDF64, max(m, n))),
+    FSVec{Float64}(zeros(max(m, n))),
+    zeros(Int, n),
+)
 
 """
     EndgameTracker(H; options = EndgameOptions(), tracker_options = TrackerOptions())

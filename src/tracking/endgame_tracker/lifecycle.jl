@@ -98,7 +98,7 @@ function tracking_stopped!(eg::EndgameTracker)::Nothing
         copyto!(state.solution, state.best_singular)
         state.accuracy = state.best_singular_accuracy
         state.winding_number = state.best_singular_winding
-        state.singular = true
+        state.singular = state.best_singular_winding > 1
     end
 
     if ts.code == TrackerCode.TRACKER_SUCCESS
@@ -124,14 +124,7 @@ function tracking_stopped!(eg::EndgameTracker)::Nothing
         updated!(ws)
         factorize!(ws)
         state.cond = scaled_cond(ws, state.col_scaling)
-        if !state.singular && state.cond > HIGH_PRECISION_COND
-            state.cond = high_precision_cond!(
-                eg.precision, eg.tracker.homotopy, state.solution, ws, state.col_scaling,
-            )
-        end
-        if state.cond > opts.singular_cond || state.accuracy > opts.singular_accuracy
-            state.singular = true
-        end
+        state.singular || classify_endpoint!(eg, ws)
     end
 
     if ts.code == TrackerCode.TERMINATED_MAX_STEPS && check_at_infinity_at_giveup!(eg)
@@ -139,5 +132,21 @@ function tracking_stopped!(eg::EndgameTracker)::Nothing
     end
 
     state.code = tracker_code_to_endgame_code(ts.code)
+    return nothing
+end
+
+# Decides whether an endpoint not shown singular by its winding number is singular,
+# with `state.cond` its double-precision condition number at `ws`.
+function classify_endpoint!(eg::EndgameTracker, ws::MatrixWorkspace)::Nothing
+    state = eg.state
+    opts = eg.options
+    if state.cond > HIGH_PRECISION_COND
+        factorize!(ws)
+        classify_in_double_double!(
+            state, eg.precision, eg.tracker.homotopy, ws, eg.tracker.state.norm,
+        )
+    end
+    state.singular = !(state.cond <= opts.singular_cond) ||
+        !(state.accuracy <= opts.singular_accuracy)
     return nothing
 end

@@ -5,30 +5,6 @@
 # where the two separate by about sixteen orders of magnitude.
 const HIGH_PRECISION_COND = 1.0e8
 
-struct PrecisionBuffers
-    x::FSVec{ComplexDF64}
-    y::FSVec{ComplexDF64}
-    u::FSVec{ComplexDF64}
-    r::FSVec{ComplexF64}
-    δ::FSVec{ComplexF64}
-    J::FSMat{ComplexDF64}
-    col::FSVec{ComplexDF64}
-    row_sums::FSVec{Float64}
-    piv::Vector{Int}
-end
-
-PrecisionBuffers(m::Int, n::Int) = PrecisionBuffers(
-    FSVec{ComplexDF64}(zeros(ComplexDF64, n)),
-    FSVec{ComplexDF64}(zeros(ComplexDF64, n)),
-    FSVec{ComplexDF64}(zeros(ComplexDF64, m)),
-    FSVec{ComplexF64}(zeros(ComplexF64, m)),
-    FSVec{ComplexF64}(zeros(ComplexF64, n)),
-    FSMat{ComplexDF64}(zeros(ComplexDF64, m, n)),
-    FSVec{ComplexDF64}(zeros(ComplexDF64, max(m, n))),
-    FSVec{Float64}(zeros(max(m, n))),
-    zeros(Int, n),
-)
-
 # Refinement has converged when it cut the residual by `RESIDUAL_REDUCTION`, from
 # double-precision rounding to the double-double level, or when the residual relative
 # to the size of the terms reached `REFINED_RESIDUAL`. The point then lies on the
@@ -87,20 +63,29 @@ function jacobian_column!(
     return nothing
 end
 
-# The condition number `scaled_cond` measures, at the endpoint refined in double-double.
-# An endpoint that refinement does not converge to is not a regular root.
-function high_precision_cond!(
-        B::PrecisionBuffers, H::HomotopyEvaluator, x::FSVec{ComplexF64},
-        ws::MatrixWorkspace, col_scaling::FSVec{Float64},
-    )::Float64
-    refine_in_double_double!(B, H, x, ws, col_scaling) || return Inf
+# Refines the endpoint in double-double and measures there the condition number
+# `scaled_cond` measures. The endpoint takes the refined point and, as its accuracy,
+# the size of the last refinement step. An endpoint that refinement does not converge
+# to is not a regular root.
+function classify_in_double_double!(
+        state::EndgameState, B::PrecisionBuffers, H::HomotopyEvaluator,
+        ws::MatrixWorkspace, norm::WeightedNorm,
+    )::Nothing
+    if !refine_in_double_double!(B, H, state.solution, ws, state.col_scaling)
+        state.cond = Inf
+        return nothing
+    end
+    @inbounds for i in eachindex(state.solution)
+        state.solution[i] = ComplexF64(B.x[i])
+    end
+    state.accuracy = weighted_norm(B.δ, norm)
     m, n = size(B.J)
     @inbounds for j in 1:n
         B.y[j] = B.x[j]
     end
     fill!(B.J, zero(ComplexDF64))
     for j in 1:n
-        jacobian_column!(B, H, j, col_scaling[j])
+        jacobian_column!(B, H, j, state.col_scaling[j])
     end
     κ = if m == n == 1
         inv(dd_abs(B.J[1, 1]))
@@ -109,7 +94,8 @@ function high_precision_cond!(
     else
         qr_diagonal_cond!(B)
     end
-    return isnan(κ) ? Inf : κ
+    state.cond = isnan(κ) ? Inf : κ
+    return nothing
 end
 
 dd_abs(z::ComplexDF64)::Float64 = abs(ComplexF64(z))
