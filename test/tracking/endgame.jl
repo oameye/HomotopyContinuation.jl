@@ -239,7 +239,7 @@ include("../helpers/test_systems.jl")
     end
 
     # Both paths stay smooth to the double root, so the endpoints lie within rounding of
-    # it and their double-double condition numbers sit just above `1/eps`.
+    # it and their double-precision condition numbers sit near `1/eps`.
     @testset "a double root reached by two smooth paths is singular" begin
         @var x y p
         F = System([(x - 1)^2 - p^2, (y - 1) - (x - 1) / 2]; variables = [x, y], parameters = [p])

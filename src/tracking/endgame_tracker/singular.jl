@@ -106,7 +106,7 @@ function predict_and_finalize!(eg::EndgameTracker, max_steps::Bool)::Nothing
     if accepted
         state.cond = max(κ_0, inv(J0_norm))
         state.code = EndgameCode.SUCCESS
-        # A prediction accepted only because the step budget ran out is unverified.
+        # A prediction accepted when the step budget ran out is unverified.
         if m > 1 || max_steps
             state.singular = true
         else

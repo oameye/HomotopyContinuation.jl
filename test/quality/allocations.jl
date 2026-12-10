@@ -357,7 +357,7 @@ end
                 HC.classify_in_double_double!,
                 (
                     EndgameState, HC.PrecisionBuffers, HomotopyEvaluator,
-                    MatrixWorkspace, WeightedNorm,
+                    MatrixWorkspace, WeightedNorm, Float64,
                 ),
             )
         )

@@ -1,23 +1,19 @@
 # A Jacobian that is exactly singular at the endpoint still has a double-precision
 # condition number near 1/eps, because the endpoint is rounded; a regular root keeps
 # its condition number whatever the precision. Above this bound the endgame refines
-# the endpoint in double-double precision and measures the condition number there,
-# where the two separate by about sixteen orders of magnitude.
+# the endpoint in double-double precision and measures the condition number there.
 const HIGH_PRECISION_COND = 1.0e8
 
-# Refinement has converged when it cut the residual by `RESIDUAL_REDUCTION`, from
-# double-precision rounding to the double-double level, or when the residual relative
-# to the size of the terms reached `REFINED_RESIDUAL`. The point then lies on the
-# solution set to that accuracy, whatever the condition number there.
+# Refinement has converged when it cut the residual by this factor, from
+# double-precision rounding to the double-double level.
 const RESIDUAL_REDUCTION = 1.0e-12
-const REFINED_RESIDUAL = 1.0e-28
 
 # Newton on `H(x, 0)` with the residual in double-double and the factorization `ws` at
-# the double-precision endpoint. A step that does not halve the residual ends it, since
-# then the double-precision factorization cannot refine the point.
+# the double-precision endpoint. A step that does not halve the residual ends it: the
+# factorization cannot refine the point, which happens at a multiple root.
 function refine_in_double_double!(
         B::PrecisionBuffers, H::HomotopyEvaluator, x::FSVec{ComplexF64},
-        ws::MatrixWorkspace, col_scaling::FSVec{Float64},
+        ws::MatrixWorkspace,
     )::Bool
     @inbounds for i in eachindex(x)
         B.x[i] = ComplexDF64(x[i])
@@ -34,7 +30,6 @@ function refine_in_double_double!(
         evaluate!(B.r, H, B.x, complex(0.0))
         current = maximum(abs, B.r)
         current <= RESIDUAL_REDUCTION * initial && return true
-        max_relative_residual(B.r, ws.A, col_scaling) <= REFINED_RESIDUAL && return true
         current < previous / 2 || return false
         previous = current
     end
@@ -63,54 +58,105 @@ function jacobian_column!(
     return nothing
 end
 
+# A multiple root located in double precision lies within rounding of the root, where
+# its condition number in double-double is near 1/eps, as a regular root's can be. A
+# Newton step with the double-double Jacobian halves the distance to a double root and
+# so multiplies its condition number, while a regular root's stays put.
+const STABLE_COND_RATIO = 1.5
+const MAX_STABILITY_STEPS = 10
+
 # Refines the endpoint in double-double and measures there the condition number
 # `scaled_cond` measures. The endpoint takes the refined point and, as its accuracy,
 # the size of the last refinement step. An endpoint that refinement does not converge
-# to is not a regular root.
+# to, or whose condition number below `singular_cond` grows under Newton, is not a
+# regular root.
 function classify_in_double_double!(
         state::EndgameState, B::PrecisionBuffers, H::HomotopyEvaluator,
-        ws::MatrixWorkspace, norm::WeightedNorm,
+        ws::MatrixWorkspace, norm::WeightedNorm, singular_cond::Float64,
     )::Nothing
-    if !refine_in_double_double!(B, H, state.solution, ws, state.col_scaling)
+    if !refine_in_double_double!(B, H, state.solution, ws)
         state.cond = Inf
         return nothing
+    end
+    κ = jacobian_cond!(B, H, state.col_scaling)
+    stable = false
+    for _ in 1:MAX_STABILITY_STEPS
+        κ <= singular_cond || break
+        newton_step!(B, H, state.col_scaling)
+        κ_next = jacobian_cond!(B, H, state.col_scaling)
+        stable = κ_next < STABLE_COND_RATIO * κ
+        κ = κ_next
+        stable && break
     end
     @inbounds for i in eachindex(state.solution)
         state.solution[i] = ComplexF64(B.x[i])
     end
     state.accuracy = weighted_norm(B.δ, norm)
-    m, n = size(B.J)
-    @inbounds for j in 1:n
-        B.y[j] = B.x[j]
-    end
-    fill!(B.J, zero(ComplexDF64))
-    for j in 1:n
-        jacobian_column!(B, H, j, state.col_scaling[j])
-    end
-    κ = if m == n == 1
-        inv(dd_abs(B.J[1, 1]))
-    elseif m == n
-        lu_inf_cond!(B)
-    else
-        qr_diagonal_cond!(B)
-    end
-    state.cond = isnan(κ) ? Inf : κ
+    state.cond = stable || κ > singular_cond ? κ : Inf
     return nothing
 end
 
 dd_abs(z::ComplexDF64)::Float64 = abs(ComplexF64(z))
 
-# ‖J‖∞ ‖J⁻¹‖∞ with the inverse formed column by column from an LU with partial pivoting.
-function lu_inf_cond!(B::PrecisionBuffers)::Float64
-    J, n = B.J, size(B.J, 1)
-    norm_J = 0.0
-    @inbounds for i in 1:n
-        s = 0.0
-        for j in 1:n
-            s += dd_abs(J[i, j])
-        end
-        norm_J = max(norm_J, s)
+# The condition number `scaled_cond` measures, of the Jacobian at `B.x` with columns
+# scaled by `col_scaling`. Its factorization stays in `B` for `newton_step!`.
+function jacobian_cond!(
+        B::PrecisionBuffers, H::HomotopyEvaluator, col_scaling::FSVec{Float64},
+    )::Float64
+    J = B.J
+    m, n = size(J)
+    @inbounds for j in 1:n
+        B.y[j] = B.x[j]
     end
+    fill!(J, zero(ComplexDF64))
+    for j in 1:n
+        jacobian_column!(B, H, j, col_scaling[j])
+    end
+    κ = if m == n
+        norm_J = 0.0
+        @inbounds for i in 1:n
+            s = 0.0
+            for j in 1:n
+                s += dd_abs(J[i, j])
+            end
+            norm_J = max(norm_J, s)
+        end
+        lu_factor!(B) || return Inf
+        n == 1 ? inv(dd_abs(J[1, 1])) : norm_J * inverse_inf_norm!(B)
+    else
+        qr_factor!(B) || return Inf
+        rmax, rmin = 0.0, Inf
+        @inbounds for k in 1:n
+            r = dd_abs(B.rdiag[k])
+            rmax = max(rmax, r)
+            rmin = min(rmin, r)
+        end
+        rmax / rmin
+    end
+    return isnan(κ) ? Inf : κ
+end
+
+# Newton step in double-double with the factorization `jacobian_cond!` left in `B`.
+function newton_step!(
+        B::PrecisionBuffers, H::HomotopyEvaluator, col_scaling::FSVec{Float64},
+    )::Nothing
+    evaluate!(B.u, H, B.x, complex(0.0))
+    m, n = size(B.J)
+    @inbounds for i in 1:m
+        B.col[i] = B.u[i]
+    end
+    m == n ? lu_solve!(B) : qr_solve!(B)
+    @inbounds for j in 1:n
+        δ = col_scaling[j] * B.col[j]
+        B.x[j] -= δ
+        B.δ[j] = ComplexF64(δ)
+    end
+    return nothing
+end
+
+# LU with partial pivoting of `B.J` in place, `false` on an exactly zero pivot.
+function lu_factor!(B::PrecisionBuffers)::Bool
+    J, n = B.J, size(B.J, 1)
     @inbounds for k in 1:n
         p = k
         for i in (k + 1):n
@@ -122,7 +168,7 @@ function lu_inf_cond!(B::PrecisionBuffers)::Float64
                 J[k, j], J[p, j] = J[p, j], J[k, j]
             end
         end
-        iszero(J[k, k]) && return Inf
+        iszero(J[k, k]) && return false
         d = inv(J[k, k])
         for i in (k + 1):n
             J[i, k] *= d
@@ -131,10 +177,13 @@ function lu_inf_cond!(B::PrecisionBuffers)::Float64
             end
         end
     end
-    fill!(B.row_sums, 0.0)
-    @inbounds for k in 1:n
-        fill!(B.col, zero(ComplexDF64))
-        B.col[k] = one(ComplexDF64)
+    return true
+end
+
+# Solves with the LU of `lu_factor!` in place on `B.col`.
+function lu_solve!(B::PrecisionBuffers)::Nothing
+    J, n = B.J, size(B.J, 1)
+    @inbounds begin
         for i in 1:n
             p = B.piv[i]
             B.col[i], B.col[p] = B.col[p], B.col[i]
@@ -148,6 +197,18 @@ function lu_inf_cond!(B::PrecisionBuffers)::Float64
             end
             B.col[i] /= J[i, i]
         end
+    end
+    return nothing
+end
+
+# ‖J⁻¹‖∞ with the inverse formed column by column from the LU of `lu_factor!`.
+function inverse_inf_norm!(B::PrecisionBuffers)::Float64
+    n = size(B.J, 1)
+    fill!(B.row_sums, 0.0)
+    @inbounds for k in 1:n
+        fill!(B.col, zero(ComplexDF64))
+        B.col[k] = one(ComplexDF64)
+        lu_solve!(B)
         for i in 1:n
             B.row_sums[i] += dd_abs(B.col[i])
         end
@@ -156,44 +217,64 @@ function lu_inf_cond!(B::PrecisionBuffers)::Float64
     @inbounds for i in 1:n
         norm_inv = max(norm_inv, B.row_sums[i])
     end
-    return norm_J * norm_inv
+    return norm_inv
 end
 
-# The spread of the diagonal of R from a Householder QR, as `scaled_cond` measures an
-# overdetermined Jacobian.
-function qr_diagonal_cond!(B::PrecisionBuffers)::Float64
+# Householder QR of `B.J` in place: the reflectors below and on the diagonal, the
+# diagonal of R in `B.rdiag`, `false` on an exactly zero column.
+function qr_factor!(B::PrecisionBuffers)::Bool
     J = B.J
     m, n = size(J)
-    rmax, rmin = 0.0, Inf
     @inbounds for k in 1:n
         α = zero(DoubleF64)
         for i in k:m
             α += abs2(J[i, k])
         end
         α = sqrt(α)
-        rkk = Float64(α)
-        rmax = max(rmax, rkk)
-        rmin = min(rmin, rkk)
-        iszero(rkk) && return Inf
+        iszero(α) && return false
         phase = iszero(J[k, k]) ? one(ComplexDF64) : J[k, k] / sqrt(abs2(J[k, k]))
-        for i in k:m
-            B.col[i] = J[i, k]
-        end
-        B.col[k] += phase * α
+        J[k, k] += phase * α
+        B.rdiag[k] = -phase * α
         vnorm2 = zero(DoubleF64)
         for i in k:m
-            vnorm2 += abs2(B.col[i])
+            vnorm2 += abs2(J[i, k])
         end
+        B.β[k] = 2 / vnorm2
         for j in (k + 1):n
             s = zero(ComplexDF64)
             for i in k:m
-                s += conj(B.col[i]) * J[i, j]
+                s += conj(J[i, k]) * J[i, j]
             end
-            s = (s + s) / vnorm2
+            s *= B.β[k]
             for i in k:m
-                J[i, j] -= s * B.col[i]
+                J[i, j] -= s * J[i, k]
             end
         end
     end
-    return rmax / rmin
+    return true
+end
+
+# Least-squares solve with the QR of `qr_factor!`, from `B.col[1:m]` into `B.col[1:n]`.
+function qr_solve!(B::PrecisionBuffers)::Nothing
+    J = B.J
+    m, n = size(J)
+    @inbounds begin
+        for k in 1:n
+            s = zero(ComplexDF64)
+            for i in k:m
+                s += conj(J[i, k]) * B.col[i]
+            end
+            s *= B.β[k]
+            for i in k:m
+                B.col[i] -= s * J[i, k]
+            end
+        end
+        for i in n:-1:1
+            for j in (i + 1):n
+                B.col[i] -= J[i, j] * B.col[j]
+            end
+            B.col[i] /= B.rdiag[i]
+        end
+    end
+    return nothing
 end

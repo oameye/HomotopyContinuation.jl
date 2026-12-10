@@ -144,6 +144,7 @@ function classify_endpoint!(eg::EndgameTracker, ws::MatrixWorkspace)::Nothing
         factorize!(ws)
         classify_in_double_double!(
             state, eg.precision, eg.tracker.homotopy, ws, eg.tracker.state.norm,
+            opts.singular_cond,
         )
     end
     state.singular = !(state.cond <= opts.singular_cond) ||

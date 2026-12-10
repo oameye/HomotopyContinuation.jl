@@ -39,7 +39,8 @@ algorithm as `endgame_options`.
   already found singular, the condition number is measured again at the endpoint
   refined in double-double precision, where an exactly singular Jacobian is
   separated from an ill-conditioned regular one; it is `Inf` when the refinement
-  does not converge.
+  does not converge, as at a multiple root. A `NaN` condition number or accuracy
+  makes the endpoint singular.
 * `singular_accuracy = 1e-12`: an endpoint whose accuracy, the norm of the last
   Newton update, exceeds this is singular. Positive. An endpoint refined in
   double-double for its condition number takes the refined point, and the last
@@ -88,9 +89,7 @@ function EndgameOptions(;
         min_cond::Real = 1.0e6,
         min_cond_growth::Real = 1.0e4,
         max_coord_growth::Real = 100.0,
-        # Double precision refines no regular root conditioned worse than about `1/eps`,
-        # and a multiple root it locates lies within rounding of the root, where the
-        # double-double condition number is about `1/eps` or more.
+        # Double precision refines no regular root conditioned worse than `1/eps`.
         singular_cond::Real = inv(eps(Float64)),
         singular_accuracy::Real = 1.0e-12,
         max_residual::Real = 1.0e-3,
@@ -227,6 +226,8 @@ struct PrecisionBuffers
     col::FSVec{ComplexDF64}
     row_sums::FSVec{Float64}
     piv::Vector{Int}
+    rdiag::FSVec{ComplexDF64}
+    β::FSVec{DoubleF64}
 end
 
 PrecisionBuffers(m::Int, n::Int) = PrecisionBuffers(
@@ -239,6 +240,8 @@ PrecisionBuffers(m::Int, n::Int) = PrecisionBuffers(
     FSVec{ComplexDF64}(zeros(ComplexDF64, max(m, n))),
     FSVec{Float64}(zeros(max(m, n))),
     zeros(Int, n),
+    FSVec{ComplexDF64}(zeros(ComplexDF64, n)),
+    FSVec{DoubleF64}(zeros(DoubleF64, n)),
 )
 
 """
