@@ -47,9 +47,9 @@ export dense_poly, rand_poly, coeffs_as_dense_poly
 export TaylorVector, InstructionSequence, Interpreter, execute!
 
 # What the layers above build on.
-export SymExpr, is_variable, variable, variable_array, polynomial_variable
+export is_variable, variable, variable_array, polynomial_variable
 export unique_variable, map_subscripts
-export eadd, emul, split_coefficient, expression_scale, has_real_coefficients
+export divide_coefficients, expression_scale, has_real_coefficients
 export expression_degrees, weighted_degrees, default_variables
 export rational_variables, effective_variables_excluding
 export TruncatedTaylorSeries, vectors, taylor_op_pow_int

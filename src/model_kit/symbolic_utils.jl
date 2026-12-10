@@ -1,46 +1,59 @@
-expression_summands(e::Expression)::Vector{Expression} = @match e begin
-    SymExpr.EAdd(args) => args::Vector{Expression}
-    _ => Expression[e]
+expression_summands(e::SymExprT)::Vector{SymExprT} = @match e begin
+    SymExpr.EAdd(args) => args::Vector{SymExprT}
+    _ => SymExprT[e]
 end
 
-expression_factors(e::Expression)::Vector{Expression} = @match e begin
-    SymExpr.EMul(args) => args::Vector{Expression}
-    _ => Expression[e]
+expression_factors(e::SymExprT)::Vector{SymExprT} = @match e begin
+    SymExpr.EMul(args) => args::Vector{SymExprT}
+    _ => SymExprT[e]
 end
 
 function distribute(
-        terms::Vector{Expression}, factor::Vector{Expression},
-    )::Vector{Expression}
-    next = Vector{Expression}(undef, length(terms) * length(factor))
+        terms::Vector{SymExprT}, factor::Vector{SymExprT},
+    )::Vector{SymExprT}
+    next = Vector{SymExprT}(undef, length(terms) * length(factor))
     k = 0
     for t in terms, f in factor
-        next[k += 1] = emul(Expression[t, f])
+        next[k += 1] = emul_node(SymExprT[t, f])
     end
     return next
 end
 
 # Collecting after every stage keeps the working set at the number of distinct monomials;
 # distributing all stages first is exponential in the number of factors.
-distribute_collected(terms::Vector{Expression}, factor::Vector{Expression}) =
-    expression_summands(eadd(distribute(terms, factor)))
+distribute_collected(terms::Vector{SymExprT}, factor::Vector{SymExprT}) =
+    expression_summands(eadd_node(distribute(terms, factor)))
 
-function expand_product(args::Vector{Expression})::Expression
-    terms = Expression[one(Expression)]
+function expand_product(args::Vector{SymExprT})::SymExprT
+    terms = SymExprT[ONE_NODE]
     for a in args
-        terms = distribute_collected(terms, expression_summands(expand(a)))
+        terms = distribute_collected(terms, expression_summands(expand_node(a)))
     end
-    return eadd(terms)
+    return eadd_node(terms)
 end
 
 # Splits the summands once, not once per exponent as `expand_product` would.
-function expand_power(base::Expression, k::Int)::Expression
-    k > 0 && isa_variant(base, SymExpr.EAdd) || return epow(base, k)
+function expand_power(base::SymExprT, k::Int)::SymExprT
+    k > 0 && isa_variant(base, SymExpr.EAdd) || return epow_node(base, k)
     factor = expression_summands(base)
     terms = factor
     for _ in 2:k
         terms = distribute_collected(terms, factor)
     end
-    return eadd(terms)
+    return eadd_node(terms)
+end
+
+function expand_node(e::SymExprT)::SymExprT
+    return @match e begin
+        SymExpr.ENum(_) => e
+        SymExpr.EVar(_) => e
+        SymExpr.EAdd(args) =>
+            eadd_node(SymExprT[expand_node(a) for a in args])
+        SymExpr.EMul(args) => expand_product(args)
+        SymExpr.EPow(base, exp) => expand_power(expand_node(base), exp)
+        SymExpr.ERPow(base, exp) => erpow_node(expand_node(base), exp)
+        SymExpr.EFn(kind, arg) => efn_node(kind, expand_node(arg))
+    end
 end
 
 """
@@ -54,18 +67,7 @@ A negative power, or a sum under one, is left alone.
 expand((x + y)^2)   # 2*x*y + x^2 + y^2
 ```
 """
-function expand(e::Expression)::Expression
-    return @match e begin
-        SymExpr.ENum(_) => e
-        SymExpr.EVar(_) => e
-        SymExpr.EAdd(args) =>
-            eadd(Expression[expand(a) for a in args])
-        SymExpr.EMul(args) => expand_product(args)
-        SymExpr.EPow(base, exp) => expand_power(expand(base), exp)
-        SymExpr.ERPow(base, exp) => erpow(expand(base), exp)
-        SymExpr.EFn(kind, arg) => efn(kind, expand(arg))
-    end
-end
+expand(e::Expression)::Expression = Expression(expand_node(e.node))
 
 expand(exprs::AbstractArray{Expression}) = map(expand, exprs)
 
@@ -74,7 +76,7 @@ const ExprTermDict = Dict{Vector{Int}, Expression}
 var_index(vars::AbstractVector{Expression})::Dict{Symbol, Int} =
     Dict{Symbol, Int}(Symbol(v) => i for (i, v) in enumerate(vars))
 
-function depends_on(e::Expression, var_to_idx::Dict{Symbol, Int})::Bool
+function depends_on(e::SymExprT, var_to_idx::Dict{Symbol, Int})::Bool
     return @match e begin
         SymExpr.EVar(name) => haskey(var_to_idx, name)
         SymExpr.EAdd(args) => any_depends_on(args, var_to_idx)
@@ -86,7 +88,7 @@ function depends_on(e::Expression, var_to_idx::Dict{Symbol, Int})::Bool
     end
 end
 
-function any_depends_on(args::Vector{Expression}, var_to_idx::Dict{Symbol, Int})::Bool
+function any_depends_on(args::Vector{SymExprT}, var_to_idx::Dict{Symbol, Int})::Bool
     for a in args
         depends_on(a, var_to_idx) && return true
     end
@@ -122,9 +124,9 @@ const NOT_POLYNOMIAL_TERMS = ExprTerms(false, ExprTermDict())
 polynomial_terms(t::ExprTermDict)::ExprTerms = ExprTerms(true, t)
 
 function expr_terms(
-        e::Expression, var_to_idx::Dict{Symbol, Int}, n::Int,
+        e::SymExprT, var_to_idx::Dict{Symbol, Int}, n::Int,
     )::ExprTerms
-    constant() = polynomial_terms(ExprTermDict(zeros(Int, n) => e))
+    constant() = polynomial_terms(ExprTermDict(zeros(Int, n) => Expression(e)))
     return @match e begin
         SymExpr.ENum(_) => constant()
         SymExpr.EVar(name) => begin
@@ -188,7 +190,7 @@ function clean_terms!(terms::ExprTermDict)::ExprTermDict
 end
 
 function terms_or_throw(f::Expression, vars::AbstractVector{Expression})::ExprTermDict
-    terms = expr_terms(f, var_index(vars), length(vars))
+    terms = expr_terms(f.node, var_index(vars), length(vars))
     terms.found || throw(
         ArgumentError("`" * string(f) * "` is not polynomial in the given variables"),
     )
@@ -551,7 +553,7 @@ horner(f)   # c₁ + v*(c₂ + u^3*c₃ + u^2*v*c₃)
 function horner(
         f::Expression, vars::AbstractVector{Expression} = variables(f),
     )::Expression
-    raw = expr_terms(f, var_index(vars), length(vars))
+    raw = expr_terms(f.node, var_index(vars), length(vars))
     raw.found || return f
     terms = clean_terms!(raw.terms)
     isempty(terms) && return zero(Expression)
@@ -572,10 +574,28 @@ function to_number(e::Expression)::ComplexF64
     return v.val
 end
 
-# `Expression <: Number`, so `convert(Number, e)` must stay the identity `Base.convert`
-# guarantees; only a target `e` does not satisfy asks for the numeric value.
-Base.convert(::Type{T}, e::Expression) where {T <: Number} =
-    e isa T ? e : convert(T, to_number(e))
+# A broad `convert(::Type{T}, ::Expression) where T <: Number` invalidates
+# `Base.convert(::Type{T}, ::Number)`, so conversions go through concrete constructors.
+Base.Float64(e::Expression) = Float64(to_number(e))
+Base.Float32(e::Expression) = Float32(to_number(e))
+Base.Float16(e::Expression) = Float16(to_number(e))
+Base.BigFloat(e::Expression) = BigFloat(to_number(e))
+Base.Int8(e::Expression) = Int8(to_number(e))
+Base.Int16(e::Expression) = Int16(to_number(e))
+Base.Int32(e::Expression) = Int32(to_number(e))
+Base.Int64(e::Expression) = Int64(to_number(e))
+Base.Int128(e::Expression) = Int128(to_number(e))
+Base.UInt8(e::Expression) = UInt8(to_number(e))
+Base.UInt16(e::Expression) = UInt16(to_number(e))
+Base.UInt32(e::Expression) = UInt32(to_number(e))
+Base.UInt64(e::Expression) = UInt64(to_number(e))
+Base.UInt128(e::Expression) = UInt128(to_number(e))
+Base.BigInt(e::Expression) = BigInt(to_number(e))
+Base.Integer(e::Expression) = Int64(e)
+Base.Signed(e::Expression) = Int64(e)
+Base.Unsigned(e::Expression) = UInt64(e)
+Base.Complex{T}(e::Expression) where {T <: Real} = Complex{T}(to_number(e))
+Base.Complex(e::Expression) = to_number(e)
 
 """
     evaluate(f, subs...)

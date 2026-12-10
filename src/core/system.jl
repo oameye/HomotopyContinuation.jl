@@ -368,24 +368,6 @@ function normalize_expressions(
     return normalized, scales
 end
 
-function divide_coefficients(e::Expression, scale::Float64)::Expression
-    isone(scale) && return e
-    terms = @match e begin
-        SymExpr.EAdd(args) => args::Vector{Expression}
-        _ => Expression[e]
-    end
-    return eadd(Expression[divide_coefficient(t, scale) for t in terms])
-end
-
-function divide_coefficient(term::Expression, scale::Float64)::Expression
-    @match term begin
-        SymExpr.ENum(val) => return SymExpr.ENum(val / scale)
-        _ => nothing
-    end
-    base, c = split_coefficient(term)
-    return emul(Expression[SymExpr.ENum(c / scale), base])
-end
-
 function build_system(
         kernels::EvaluatorKernels, polys::Vector{Expression},
         parameters::Vector{Expression}, variables::Vector{Expression},

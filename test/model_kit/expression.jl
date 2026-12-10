@@ -143,8 +143,9 @@ using LinearAlgebra: det, dot
         @test q == (x - 1)^2 * y
         @test p == (x - 1) * y + y + (x - 1)^2
         @test num_den((1 + 1 / x)^-2) == (x^2, (x + 1)^2)
+        @test num_den(1 / x^1.5 + y) == (1 + y * x^1.5, x^1.5)
 
-        for f in (x / (y - 1) + y, (1 + 1 / x)^-2 * y, a / (x * y) + 1 / (x + y))
+        for f in (x / (y - 1) + y, (1 + 1 / x)^-2 * y, a / (x * y) + 1 / (x + y), 1 / x^1.5 + y)
             numerator, denominator = num_den(f)
             values = Dict(x => 0.3 + 0.7im, y => -1.1 + 0.2im, a => 2.0 - 0.5im)
             @test to_number(subs(f, values)) ≈

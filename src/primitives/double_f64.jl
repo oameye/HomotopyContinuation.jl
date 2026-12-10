@@ -145,11 +145,6 @@ Base.Integer(a::DoubleF64) = Int64(a)
 Base.Signed(a::DoubleF64) = Int64(a)
 Base.Unsigned(a::DoubleF64) = UInt64(a)
 
-Base.convert(::Type{DoubleF64}, x::DoubleF64) = x
-Base.convert(::Type{DoubleF64}, x::AbstractFloat) = DoubleF64(x)
-Base.convert(::Type{DoubleF64}, x::Irrational) = DoubleF64(x)
-Base.convert(::Type{DoubleF64}, x::Integer) = DoubleF64(x)
-
 Base.promote_rule(::Type{DoubleF64}, ::Type{<:Integer}) = DoubleF64
 Base.promote_rule(::Type{DoubleF64}, ::Type{BigInt}) = BigFloat
 Base.promote_rule(::Type{DoubleF64}, ::Type{BigFloat}) = BigFloat
@@ -380,7 +375,7 @@ end
 
 # Without this the fallback is `===`, which separates `0.0` from `-0.0` in either
 # limb and equates two NaNs.
-function Base.:(==)(a::DoubleF64, b::DoubleF64)
+@inline function Base.:(==)(a::DoubleF64, b::DoubleF64)
     a_hi, a_lo = limbs(a)
     b_hi, b_lo = limbs(b)
     return a_hi == b_hi && a_lo == b_lo
@@ -423,8 +418,9 @@ Base.floatmin(::Type{DoubleF64}) = 2.0041683600089728e-292  # = 2^(-1022 + 53)
 Base.floatmax(::Type{DoubleF64}) =
     DoubleF64(1.79769313486231570815e+308, 9.97920154767359795037e+291)
 
-# Exactly one of `isnan`, `isinf` and `isfinite` holds, matching `limbs`.
-Base.isnan(a::DoubleF64) = isnan(a.hi) | (isfinite(a.hi) & !isfinite(a.lo))
+# `Base.isnan(x::AbstractFloat) = x != x` already matches `limbs` without
+# invalidating `isnan(::AbstractFloat)`. Exactly one of `isnan`, `isinf` and
+# `isfinite` holds.
 Base.isinf(a::DoubleF64) = isinf(a.hi)
 Base.isfinite(a::DoubleF64) = isfinite(a.hi) & isfinite(a.lo)
 
