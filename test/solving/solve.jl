@@ -92,19 +92,19 @@ include("../helpers/solution_sets.jl")
         @test nsolutions(CommonSolve.solve!(parameter_cache)) == 2
     end
 
-    @testset "init takes an expression vector in every form solve does" begin
+    @testset "init takes an expression vector followed by a package type" begin
         @var u v
         circle = [u^2 + v^2 - 1, u - v]
-        @test nsolutions(CommonSolve.solve!(CommonSolve.init(circle))) == 2
+        @test nsolutions(CommonSolve.solve!(CommonSolve.init(circle, TotalDegree()))) == 2
         @test nsolutions(CommonSolve.solve!(CommonSolve.init(circle, Serial()))) == 2
-        @test nsolutions(CommonSolve.solve!(CommonSolve.init(u^2 - 1))) == 2
+        @test nsolutions(CommonSolve.solve!(CommonSolve.init(u^2 - 1, TotalDegree()))) == 2
 
         L₁ = rand_subspace(2; codim = 1)
         L₂ = rand_subspace(2; codim = 1)
         @test nsolutions(CommonSolve.solve!(CommonSolve.init(circle[1], L₁))) == 2
         @test nsolutions(CommonSolve.solve!(CommonSolve.init(circle[1:1], L₁, Serial()))) == 2
         starts = solutions(solve(circle[1:1], L₁, TotalDegree(; show_progress = false)))
-        moved = CommonSolve.solve!(CommonSolve.init(circle[1:1], starts, L₁, L₂))
+        moved = CommonSolve.solve!(CommonSolve.init(System(circle[1:1]), starts, L₁, L₂))
         @test nsolutions(moved) == 2
     end
 
