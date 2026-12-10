@@ -111,6 +111,14 @@ function predict_and_finalize!(eg::EndgameTracker, max_steps::Bool)::Nothing
             state.singular = true
         else
             refine_prediction!(eg)
+            evaluate_and_jacobian!(
+                tracker.corrector.r, ws.A, tracker.homotopy,
+                state.solution, complex(0.0),
+            )
+            updated!(ws)
+            state.cond = max(
+                scaled_cond(ws, state.col_scaling), inv(inf_norm_matrix(ws.A, unit_weight)),
+            )
             classify_endpoint!(eg, ws)
         end
     elseif !max_steps

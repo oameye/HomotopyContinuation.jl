@@ -93,9 +93,12 @@ function tracking_stopped!(eg::EndgameTracker)::Nothing
 
     # The singular endgame hands a path back before its acceptance test fires, so a
     # better singular prediction beats the tracker's endpoint. A winding-number-one
-    # prediction is better only once Newton has refined it.
+    # prediction is better only once Newton has refined it, and never better than an
+    # endpoint the tracker refined to `singular_accuracy`, since Newton from the
+    # prediction may have converged to a neighbouring root.
     if ts.code == TrackerCode.TRACKER_SUCCESS &&
-            state.best_singular_accuracy < state.accuracy
+            state.best_singular_accuracy < state.accuracy &&
+            (state.best_singular_winding > 1 || !(state.accuracy <= opts.singular_accuracy))
         tracker_accuracy = state.accuracy
         tracker_winding = state.winding_number
         copyto!(state.solution, state.best_singular)
@@ -148,14 +151,17 @@ end
 
 # A prediction's accuracy estimates its extrapolation error, which Newton at `t = 0`
 # replaces with the size of its last update. The prediction can start outside the
-# region where Newton converges quadratically, hence more steps than `refine_steps`.
+# region where Newton converges quadratically, where an update need not shrink, so
+# every step is taken.
 const PREDICTION_REFINE_STEPS = 10
 
 function refine_prediction!(eg::EndgameTracker)::Nothing
-    eg.state.accuracy = refine!(
-        eg.tracker, eg.state.solution, complex(0.0), Inf, 1.0e-14,
-        PREDICTION_REFINE_STEPS,
-    )
+    μ = Inf
+    for _ in 1:PREDICTION_REFINE_STEPS
+        μ = refine!(eg.tracker, eg.state.solution, complex(0.0), Inf, 1.0e-14, 0)
+        isfinite(μ) && μ > 1.0e-14 || break
+    end
+    eg.state.accuracy = μ
     return nothing
 end
 

@@ -50,7 +50,9 @@ algorithm as `endgame_options`.
 * `max_residual = 1e-3`: a regular endpoint whose relative residual at `t = 0`
   exceeds this is at infinity. Positive.
 * `refine_steps = 3`: Newton steps in extended precision at the endpoint, after a
-  first one that always runs. Non-negative.
+  first one that always runs. Non-negative. An endpoint the singular endgame
+  predicted with winding number one is refined until Newton converges, in at most
+  10 steps.
 * `λ = 0.25`: factor by which the singular endgame shrinks `t` per sample.
   In `(0, 1)`.
 

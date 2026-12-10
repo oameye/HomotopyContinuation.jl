@@ -263,7 +263,10 @@ include("../helpers/test_systems.jl")
             TotalDegree(; seed = UInt32(2), show_progress = false),
         )
         @test nnonsingular(result) == 4
-        @test sort(real.(first.(solutions(result))))[3:4] ≈ [1 - 1.0e-5, 1 + 1.0e-5] rtol = 1.0e-12
+        @test nsolutions(result) == 4 && isapprox(
+            sort(real.(first.(solutions(result))))[3:4], [1 - 1.0e-5, 1 + 1.0e-5];
+            rtol = 1.0e-12,
+        )
     end
 
     # Roots `2e-15` apart are conditioned near 5e14, below `1/eps`, and their
