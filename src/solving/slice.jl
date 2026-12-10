@@ -108,7 +108,7 @@ function init_sliced_total_degree(
 end
 
 function CommonSolve.init(
-        F::CloneableSystem, L::LinearSubspace, alg::TotalDegree,
+        F::CloneableSystem, L::LinearSubspace, alg::TotalDegree = TotalDegree(),
         exec::E = Threaded(),
     )::SolveCache{E} where {E <: AbstractExecutor}
     G, chart = sliced_solve_setup(as_system(F), L, algorithm_seed(alg))
@@ -159,4 +159,10 @@ end
 
 function solve(F::CloneableSystem, L::LinearSubspace, exec::E)::Result where {E <: AbstractExecutor}
     return solve(F, L, TotalDegree(), exec)
+end
+
+function CommonSolve.init(
+        F::CloneableSystem, L::LinearSubspace, exec::E,
+    )::SolveCache{E} where {E <: AbstractExecutor}
+    return CommonSolve.init(F, L, TotalDegree(), exec)
 end

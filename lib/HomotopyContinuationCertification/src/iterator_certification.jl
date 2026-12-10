@@ -245,7 +245,14 @@ iterator tracks fewer paths than this.
 """
 nstart_solutions(R::IteratorCertificationResult)::Int = R.nstart_solutions
 
+"""
+    ntracked(R::IteratorCertificationResult)
+
+Return the number of paths tracked over all passes. A refinement pass tracks the
+paths of one leaf again, so a path can count more than once.
+"""
 ntracked(R::IteratorCertificationResult)::Int = R.stats.ntracked
+
 
 # A leaf left oversized and uncertified holds certified candidates that are neither
 # distinct solutions nor duplicates.

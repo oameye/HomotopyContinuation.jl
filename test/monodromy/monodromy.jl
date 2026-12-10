@@ -155,6 +155,7 @@ include("../helpers/solution_sets.jl")
         @test W isa WitnessSet
         @test degree(W) == 2
         @test dim(W) == 2
+        @test return_code(W) == WitnessSetCode.SUCCESS
         @test trace_residual(trace_test(W)) < 1.0e-8
         for x in solutions(W)
             @test abs(x[1]^2 + 2x[2]^2 + 3x[3]^2 + x[1] * x[2] - 1) < 1.0e-8
@@ -163,6 +164,8 @@ include("../helpers/solution_sets.jl")
 
         @test_throws ArgumentError solve(Q, by_monodromy(; dim = 1), Serial())
         @test_throws ArgumentError Witness(Monodromy())
+        @test_throws ArgumentError Monodromy(; unique_points_rtol = NaN)
+        @test_throws ArgumentError Monodromy(; unique_points_rtol = "invalid")
         @test_throws ArgumentError solve(Q, Monodromy(; show_progress = false), Serial())
     end
 
@@ -184,6 +187,7 @@ include("../helpers/solution_sets.jl")
         for exec in (Serial(), Threaded())
             W = @test_logs (:warn, r"HEURISTIC_STOP") solve(Q, algorithm, exec)
             @test degree(W) == 1
+            @test return_code(W) == WitnessSetCode.MONODROMY_STOPPED
         end
     end
 
@@ -339,6 +343,13 @@ include("../helpers/solution_sets.jl")
         # A non-solution cannot be continued, so the trace is short a summand
         # and no verdict is possible.
         @test verdict([s[1], s[1] .+ 0.3]) == Completeness.INCONCLUSIVE
+        # Paths that cannot reach the auxiliary fiber leave no witnesses to test.
+        starved = TraceTest(;
+            seed = UInt32(1), show_progress = false,
+            tracker_options = TrackerOptions(; max_steps = 1),
+        )
+        @test verify_solution_completeness(F, s, q0, starved, Serial()) ==
+            Completeness.INCONCLUSIVE
     end
 
     @testset "the default completeness verdict holds the trace to 1e-14" begin

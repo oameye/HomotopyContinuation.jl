@@ -42,18 +42,15 @@ function check_pids(pids::Vector{Int})::Nothing
     return nothing
 end
 
-# `tasks_per_process == 0` resolves on each process, so it is asked once.
-function task_counts(exec::HCN.DistributedExecutor, pids::Vector{Int})::Vector{Int}
-    exec.tasks_per_process > 0 && return fill(exec.tasks_per_process, length(pids))
-    return [transport_query(Threads.nthreads, pid) for pid in pids]
-end
+# A process's thread count is known only there, so it is asked once.
+task_counts(exec::HCN.DistributedExecutor, pids::Vector{Int})::Vector{Int} =
+    [min(exec.ntasks, transport_query(Threads.nthreads, pid)) for pid in pids]
 
 # Enough batches per process that a run of expensive paths cannot hold up the
 # solve, but never fewer paths than a process has tasks.
 function batch_size(exec::HCN.DistributedExecutor, n::Int, ntasks::Vector{Int})::Int
-    exec.batch_size > 0 && return exec.batch_size
     nprocs = length(ntasks)
-    return max(cld(n, 8 * nprocs), min(maximum(ntasks), cld(n, nprocs)))
+    return min(exec.batch_size, max(cld(n, 8 * nprocs), min(maximum(ntasks), cld(n, nprocs))))
 end
 
 # `@sync` wraps a worker failure in nested task/capture layers; report the error
@@ -70,16 +67,19 @@ end
 # Only this task touches the channels. A stop is checked before each take, so a taken
 # batch is always tracked; a failing batch still sends the results below the failure.
 function run_batches(
-        work::W, jobs::Distributed.RemoteChannel, out::Distributed.RemoteChannel,
-        ntasks::Int, stopflag::Distributed.RemoteChannel,
-    )::Nothing where {W}
+        work::W,
+        jobs::Distributed.RemoteChannel{Channel{UnitRange{Int}}},
+        out::Distributed.RemoteChannel{Channel{Tuple{UnitRange{Int}, Vector{R}}}},
+        ntasks::Int,
+        stopflag::Distributed.RemoteChannel{Channel{Bool}},
+    )::Nothing where {R, W <: HCN.PathWork{R}}
     isready(stopflag) && return nothing
     batch = take!(jobs)
     isempty(batch) && return nothing
-    pool = HCN.WorkerPool([HCN.path_worker(work)])
+    pool = HCN.WorkerPool(work)
     while !isempty(batch)
         rs = try
-            HCN.map_paths(ntasks, pool, work, batch, HCN.NoReport(), HCN.NoStop())
+            HCN.map_paths(ntasks, pool, work, batch)
         catch
             below = results_below_failure(pool, work, batch)
             isempty(below) || put!(out, (first(batch):(first(batch) + length(below) - 1), below))
@@ -100,7 +100,7 @@ function results_below_failure(
     below = R[]
     try
         for i in batch
-            push!(below, only(HCN.map_paths(1, pool, work, i:i, HCN.NoReport(), HCN.NoStop())))
+            push!(below, only(HCN.map_paths(1, pool, work, i:i)))
         end
     catch
     end

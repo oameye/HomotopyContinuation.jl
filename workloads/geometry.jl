@@ -62,7 +62,7 @@ function sphere_and_plane()
 end
 
 run(::Val{:regeneration}) = map(
-    W -> (undecided_points(W), undecided_queries(W)),
+    W -> (undecided_points(W), undecided_queries(W), nlost_paths(W), return_code(W)),
     solve(sphere_and_plane(), Regeneration(; seed = SEED, show_progress = false), Serial()),
 )
 run(::Val{:regeneration_unsorted}) = solve(
@@ -80,10 +80,13 @@ function run(::Val{:intersection})
     return intersect(W, x + y + z - 1, Intersection(; seed = SEED, show_progress = false), Serial())
 end
 
-run(::Val{:decomposition}) = solve(
-    sphere_and_plane(), Decomposition(Regeneration(; show_progress = false); seed = SEED),
-    Serial(),
-)
+function run(::Val{:decomposition})
+    N = solve(
+        sphere_and_plane(), Decomposition(Regeneration(; show_progress = false); seed = SEED),
+        Serial(),
+    )
+    return N, return_code(N), nlost_paths(N)
+end
 
 function run(::Val{:subspace_geometry})
     Random.seed!(15)

@@ -61,7 +61,8 @@ u-regeneration step, one per dimension.
 
 Always a `Vector`, including when the intersection has a single dimension:
 unwrapping that case would make the return type depend on the result rather than on
-the arguments.
+the arguments. As for [`Regeneration`](@ref), a witness set that may miss points
+says so in its [`return_code`](@ref) and is returned even without points.
 
     intersect(W::WitnessSet, f, alg = Intersection(), exec = Threaded())
 

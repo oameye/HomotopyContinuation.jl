@@ -45,6 +45,15 @@ include("../helpers/solution_sets.jl")
         @test_throws ArgumentError ga ∘ gc
     end
 
+    @testset "a composition with fewer equations than unknowns is underdetermined" begin
+        @var x y
+        inner = System([y^2 + 2x + 3, x - 1]; variables = [x, y])
+        C = System([x + y]; variables = [x, y]) ∘ inner
+        @test size(C) == (1, 2)
+        @test_throws r"positive-dimensional" solve(C, TotalDegree(; show_progress = false))
+        @test_throws r"positive-dimensional" npaths(C)
+    end
+
     @testset "composition equals symbolic substitution" begin
         rng = MersenneTwister(0x5cbb)
         @var x y a b
