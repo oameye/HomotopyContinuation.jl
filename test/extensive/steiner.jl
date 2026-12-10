@@ -54,7 +54,7 @@ const REAL_CONICS = [
     @test nsolutions(generic) == 3264
     @test nsolutions(certify(F, generic, p)) == 3264
 
-    # Five of the 3264 conics sit at scaled condition ~1e14, three orders under
+    # Five of the 3264 conics sit at scaled condition ~1e14, four orders under
     # `singular_cond`; certification confirms all 3264 are regular, distinct and real.
     @testset "tracked to the real conics" begin
         real_res = solve(

@@ -127,7 +127,6 @@ function tracking_stopped!(eg::EndgameTracker)::Nothing
         if !state.singular && state.cond > HIGH_PRECISION_COND
             state.cond = high_precision_cond!(
                 eg.precision, eg.tracker.homotopy, state.solution, ws, state.col_scaling,
-                state.cond,
             )
         end
         if state.cond > opts.singular_cond || state.accuracy > opts.singular_accuracy

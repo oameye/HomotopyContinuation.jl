@@ -357,7 +357,7 @@ end
                 HC.high_precision_cond!,
                 (
                     HC.PrecisionBuffers, HomotopyEvaluator, FSVec{ComplexF64},
-                    MatrixWorkspace, FSVec{Float64}, Float64,
+                    MatrixWorkspace, FSVec{Float64},
                 ),
             )
         )

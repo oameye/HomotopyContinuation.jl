@@ -34,10 +34,12 @@ algorithm as `endgame_options`.
   coordinate of valuation `v` must grow by `256^(-v)`, at least `20`;
   `max_coord_growth` bounds that demand from above, the floor of `20` included.
   Non-negative.
-* `singular_cond = 1/eps()`: an endpoint whose condition number exceeds this is
-  singular. Positive. Above `1e8` the condition number is measured at the endpoint
+* `singular_cond = 1e18`: an endpoint whose condition number exceeds this is
+  singular. Positive. When it exceeds `1e8` at an endpoint the endgame has not
+  already found singular, the condition number is measured again at the endpoint
   refined in double-double precision, where an exactly singular Jacobian is
-  separated from an ill-conditioned regular one.
+  separated from an ill-conditioned regular one; it is `Inf` when the refinement
+  does not converge.
 * `singular_accuracy = 1e-12`: an endpoint whose accuracy, the norm of the last
   Newton update, exceeds this is singular. Positive.
 * `max_residual = 1e-3`: a regular endpoint whose relative residual at `t = 0`
@@ -84,9 +86,11 @@ function EndgameOptions(;
         min_cond::Real = 1.0e6,
         min_cond_growth::Real = 1.0e4,
         max_coord_growth::Real = 100.0,
-        # Regular roots of 3264 conics have condition numbers between 1e14 and `1/eps`,
-        # so a smaller default would drop them.
-        singular_cond::Real = inv(eps(Float64)),
+        # Double precision refines no root conditioned much worse than `1/eps ≈ 4.5e15`.
+        # At the points of positive-dimensional solution sets measured so far, the
+        # double-double value is at least 5e21, below the finite-difference noise
+        # near 1e23. The default lies between.
+        singular_cond::Real = 1.0e18,
         singular_accuracy::Real = 1.0e-12,
         max_residual::Real = 1.0e-3,
         refine_steps::Int = 3,

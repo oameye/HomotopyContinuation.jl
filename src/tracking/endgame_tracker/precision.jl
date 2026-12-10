@@ -29,40 +29,40 @@ PrecisionBuffers(m::Int, n::Int) = PrecisionBuffers(
     zeros(Int, n),
 )
 
-@enumx Refinement::Int8 begin
-    CONVERGED
-    STALLED
-    DIVERGED
-end
-
-# Refinement converged when it cut the residual by this factor: from double-precision
-# rounding to the double-double level. The point then lies on the solution set to
-# that accuracy, whatever the condition number there.
+# Refinement has converged when it cut the residual by `RESIDUAL_REDUCTION`, from
+# double-precision rounding to the double-double level, or when the residual relative
+# to the size of the terms reached `REFINED_RESIDUAL`. The point then lies on the
+# solution set to that accuracy, whatever the condition number there.
 const RESIDUAL_REDUCTION = 1.0e-12
+const REFINED_RESIDUAL = 1.0e-28
 
 # Newton on `H(x, 0)` with the residual in double-double and the factorization `ws` at
-# the double-precision endpoint. A non-finite update means the factorization is
-# singular already in double precision.
+# the double-precision endpoint. A step that does not halve the residual ends it, since
+# then the double-precision factorization cannot refine the point.
 function refine_in_double_double!(
         B::PrecisionBuffers, H::HomotopyEvaluator, x::FSVec{ComplexF64},
-        ws::MatrixWorkspace,
-    )::Refinement.T
+        ws::MatrixWorkspace, col_scaling::FSVec{Float64},
+    )::Bool
     @inbounds for i in eachindex(x)
         B.x[i] = ComplexDF64(x[i])
     end
     evaluate!(B.r, H, B.x, complex(0.0))
     initial = maximum(abs, B.r)
-    for _ in 1:3
+    previous = initial
+    for _ in 1:10
         LA.ldiv!(B.δ, ws, B.r)
-        all(isfinite, B.δ) || return Refinement.DIVERGED
+        all(isfinite, B.δ) || return false
         @inbounds for i in eachindex(B.x)
             B.x[i] -= B.δ[i]
         end
         evaluate!(B.r, H, B.x, complex(0.0))
+        current = maximum(abs, B.r)
+        current <= RESIDUAL_REDUCTION * initial && return true
+        max_relative_residual(B.r, ws.A, col_scaling) <= REFINED_RESIDUAL && return true
+        current < previous / 2 || return false
+        previous = current
     end
-    final = maximum(abs, B.r)
-    isfinite(final) || return Refinement.DIVERGED
-    return final <= RESIDUAL_REDUCTION * initial ? Refinement.CONVERGED : Refinement.STALLED
+    return false
 end
 
 # Column `j` of the Jacobian at `B.x`, times `scale`, from the fourth-order central
@@ -88,14 +88,12 @@ function jacobian_column!(
 end
 
 # The condition number `scaled_cond` measures, at the endpoint refined in double-double.
-# Where refinement stalls, the double-precision `cond` stands.
+# An endpoint that refinement does not converge to is not a regular root.
 function high_precision_cond!(
         B::PrecisionBuffers, H::HomotopyEvaluator, x::FSVec{ComplexF64},
-        ws::MatrixWorkspace, col_scaling::FSVec{Float64}, cond::Float64,
+        ws::MatrixWorkspace, col_scaling::FSVec{Float64},
     )::Float64
-    refinement = refine_in_double_double!(B, H, x, ws)
-    refinement == Refinement.DIVERGED && return Inf
-    refinement == Refinement.STALLED && return cond
+    refine_in_double_double!(B, H, x, ws, col_scaling) || return Inf
     m, n = size(B.J)
     @inbounds for j in 1:n
         B.y[j] = B.x[j]
