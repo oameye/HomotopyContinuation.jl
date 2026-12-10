@@ -275,9 +275,7 @@ function monodromy_worker_state(
         intrinsic::Vector{IntrinsicSubspaceHomotopy},
         extrinsic::Vector{ExtrinsicSubspaceHomotopy},
     )::MonodromyWorkerState{P} where {S, P}
-    eg = endgame_tracker(
-        H, b.tracker_options, EndgameOptions(; endgame_start = 0.0),
-    )
+    eg = endgame_tracker(H, b.tracker_options, MONODROMY_ENDGAME)
     m, n_u = size(H)
     return MonodromyWorkerState{P}(
         eg, copy(b.base), zeros(ComplexF64, b.nvariables), zeros(ComplexF64, n_u),
