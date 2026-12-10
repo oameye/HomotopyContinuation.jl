@@ -1,5 +1,6 @@
 using Test
 using HomotopyContinuation
+using HomotopyContinuation: AbstractHomotopy
 import HomotopyContinuation: evaluate!, evaluate_and_jacobian!, taylor!
 
 # Custom homotopies tracking x³ = 1 + 7t from x = 2 at t = 1 to x = 1 at t = 0,

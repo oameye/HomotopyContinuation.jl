@@ -6,7 +6,7 @@ Base.IteratorSize(::Type{<:PathIterator}) = Base.SizeUnknown()
 Base.eltype(::Type{PathIterator{T}}) where {T} = Tuple{Vector{ComplexF64}, T}
 
 """
-    iterator(tracker::Tracker, x₀, t₁ = 1.0, t₀ = 0.0) -> PathIterator
+    path_iterator(tracker::Tracker, x₀, t₁ = 1.0, t₀ = 0.0) -> PathIterator
 
 Prepare `tracker` to track `x₀` from `t₁` to `t₀` one accepted step at a time,
 yielding the tuple `(x, t)` in each iteration. `t` is a `Float64` when `t₁` and
@@ -19,12 +19,12 @@ The iterator is stateful and shares `tracker`'s state, so the tracker can be
 inspected between iterations.
 
 ```julia
-for (x, t) in iterator(tracker, x₀, 1.0, 0.25)
+for (x, t) in path_iterator(tracker, x₀, 1.0, 0.25)
     println("x at t = ", t, ": ", x)
 end
 ```
 """
-function iterator(
+function path_iterator(
         tracker::Tracker, x₀::AbstractVector{<:Number},
         t₁::Real = 1.0, t₀::Real = 0.0,
     )::PathIterator{Float64}
@@ -32,7 +32,7 @@ function iterator(
     return PathIterator{Float64}(tracker)
 end
 
-function iterator(
+function path_iterator(
         tracker::Tracker, x₀::AbstractVector{<:Number},
         t₁::Number, t₀::Number = 0.0,
     )::PathIterator{ComplexF64}

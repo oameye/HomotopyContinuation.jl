@@ -7,6 +7,7 @@ include(joinpath(dirname(dirname(@__DIR__)), "workloads", "workloads.jl"))
 
 # Types from other packages (e.g. FunctionWrapper aliases) are filtered by parentmodule.
 const _CONCRETE_SKIP = Set{Symbol}()
+const PACKAGE = (HomotopyContinuation, HomotopyContinuation.ModelKit)
 
 # Concrete instantiations of package parametric structs reachable from a type:
 # its parameters, union members and, for package types, its field types.
@@ -17,7 +18,7 @@ function parametric_instantiations!(found, T, seen)
         parametric_instantiations!(found, T.a, seen)
         parametric_instantiations!(found, T.b, seen)
     elseif T isa DataType
-        own = T.name.module === HomotopyContinuation
+        own = T.name.module in PACKAGE
         own && !isempty(T.parameters) && isconcretetype(T) && isstructtype(T) &&
             !(T <: Function) && push!(found, T)
         foreach(p -> parametric_instantiations!(found, p, seen), T.parameters)
@@ -31,10 +32,10 @@ end
 function workload_instantiations()
     outputs = map(name -> Workloads.run(Val(name)), Workloads.workloads())
     found, seen = Set{DataType}(), Set{Any}()
-    for name in names(HomotopyContinuation; all = true)
-        isdefined(HomotopyContinuation, name) || continue
-        for method in methods(getfield(HomotopyContinuation, name))
-            method.module === HomotopyContinuation || continue
+    for mod in PACKAGE, name in names(mod; all = true)
+        isdefined(mod, name) || continue
+        for method in methods(getfield(mod, name))
+            method.module in PACKAGE || continue
             for mi in Base.specializations(method)
                 mi isa Core.MethodInstance && parametric_instantiations!(found, mi.specTypes, seen)
             end
@@ -46,16 +47,16 @@ end
 
 @testset "CheckConcreteStructs" begin
     # Non-parametric structs
-    for name in names(HomotopyContinuation; all = true)
+    for mod in PACKAGE, name in names(mod; all = true)
         name in _CONCRETE_SKIP && continue
-        isdefined(HomotopyContinuation, name) || continue
-        T = getfield(HomotopyContinuation, name)
+        isdefined(mod, name) || continue
+        T = getfield(mod, name)
         T isa Type || continue
         isabstracttype(T) && continue
         T isa UnionAll && continue
         isstructtype(T) || continue
         # Skip types defined in other packages (e.g. FunctionWrapper aliases)
-        parentmodule(T) === HomotopyContinuation || continue
+        parentmodule(T) === mod || continue
         @testset "$name" begin
             @test all_concrete(T; verbose = false)
         end

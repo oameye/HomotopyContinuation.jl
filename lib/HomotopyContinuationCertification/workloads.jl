@@ -6,7 +6,7 @@ module CertificationWorkloads
 using HomotopyContinuation: @polyvar, @var, System, TotalDegree, Monodromy,
     DuplicateCheck, Serial, Threaded, solve, solutions, result_iterator
 using HomotopyContinuationCertification: Certification, IteratorCertification, certify,
-    certificates, interval, DistinctCertifiedSolutions, add!, add_solutions!,
+    certificates, interval, DistinctCertifiedSolutions, add_solution!, add_solutions!,
     write_certificates, ncertified, nreal, statistics, real_solutions, is_real
 
 const SEED = UInt32(0x1234)
@@ -50,7 +50,7 @@ function run(::Val{:distinct_certified})
     F, result = circle_and_line()
     S = solutions(result)
     d = add_solutions!(DistinctCertifiedSolutions(F, quiet()), [S; S])
-    add!(d, first(S))
+    add_solution!(d, first(S))
     return statistics(d), real_solutions(d)
 end
 

@@ -132,12 +132,32 @@ function total_degree_startevaluator(degrees::Vector{Int})::SystemEvaluator
     return SystemEvaluator(total_degree_startsystem(degrees))
 end
 
+function bezout_number(degrees::Vector{Int})::Int
+    npaths = 1
+    for d in degrees
+        npaths = try
+            Base.checked_mul(npaths, d)
+        catch e
+            e isa OverflowError || rethrow()
+            throw(
+                ArgumentError(
+                    "the total degree $(join(degrees, " × ")) overflows `Int`, so " *
+                        "its paths cannot be tracked; use `Polyhedral()` or " *
+                        "`variable_groups` for a smaller start system.",
+                ),
+            )
+        end
+    end
+    return npaths
+end
+
 """
     total_degree_start_solutions(degrees) -> Vector{Vector{ComplexF64}}
 
 The `prod(degrees)` solutions of the total-degree start system
 `[xᵢ^dᵢ - 1 for (i, dᵢ) in enumerate(degrees)]`, in the order
-[`solve`](@ref) tracks them.
+[`solve`](@ref) tracks them. Throws an `ArgumentError` when that number does not
+fit in an `Int`.
 
 ```julia
 total_degree_start_solutions([2, 2])   # the four points (±1, ±1)
@@ -145,7 +165,7 @@ total_degree_start_solutions([2, 2])   # the four points (±1, ±1)
 """
 function total_degree_start_solutions(degrees::Vector{Int})::Vector{Vector{ComplexF64}}
     n = length(degrees)
-    npaths = prod(degrees)
+    npaths = bezout_number(degrees)
     result = Vector{Vector{ComplexF64}}(undef, npaths)
     for path_index in 0:(npaths - 1)
         quotient = path_index

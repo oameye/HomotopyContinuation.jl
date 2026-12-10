@@ -226,13 +226,14 @@ target_parameters!(
 """
     with_linear_subspace_homotopy(f, F::System, V::LinearSubspace, W::LinearSubspace;
                                   coords = SubspaceCoords.AUTO,
-                                  gamma = cis(2π * rand()))
+                                  gamma)
 
 Run `f` on the homotopy that moves `V` to `W`: an
 [`IntrinsicSubspaceHomotopy`](@ref) for `coords = SubspaceCoords.INTRINSIC` or an
 [`ExtrinsicSubspaceHomotopy`](@ref) for `coords = SubspaceCoords.EXTRINSIC`.
 `SubspaceCoords.AUTO` picks intrinsic coordinates when `dim(V) <= codim(V)`. The
-complex number `gamma` is the γ-trick constant of the homotopy. For a homogeneous
+complex number `gamma` is the γ-trick constant of the homotopy, by default the
+fixed one of [`IntrinsicSubspaceHomotopy`](@ref). For a homogeneous
 system with linear subspaces the problem is put on a random affine chart: the
 intrinsic route appends the chart row to the system, the extrinsic route wraps
 the homotopy in an [`AffineChartHomotopy`](@ref), which is what makes
@@ -253,7 +254,7 @@ function with_linear_subspace_homotopy(
         V::LinearSubspace,
         W::LinearSubspace;
         coords::SubspaceCoords.T = SubspaceCoords.AUTO,
-        gamma::Number = cis(2 * pi * rand()),
+        gamma::Number = DEFAULT_GAMMA,
     ) where {Fn}
     projective = is_linear(V) && is_linear(W) && is_homogeneous(F)
     if use_intrinsic(coords, V)

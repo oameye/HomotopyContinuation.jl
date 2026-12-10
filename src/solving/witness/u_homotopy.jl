@@ -172,12 +172,21 @@ function intersect_with_hypersurface!(
         exec, WorkerPool{EndgameTracker}(), work, 1:length(starts), NoReport(), NoStop(),
     )
     for q in endpoints
-        isempty(q) || push!(X, q)
+        q.lost && (X.lost_paths += 1)
+        isempty(q.point) || push!(X, q.point)
     end
     return nothing
 end
 
-struct UWork{R <: StartTargetRoute} <: PathWork{Vector{ComplexF64}}
+# A singular or diverging endpoint is not a witness point. A path that fails inside the
+# endgame zone approaches an endpoint the endgame cannot resolve, which on a regular
+# witness point does not happen, so only a failure before the endgame counts as lost.
+struct UEndpoint
+    point::Vector{ComplexF64}
+    lost::Bool
+end
+
+struct UWork{R <: StartTargetRoute} <: PathWork{UEndpoint}
     route::R
     starts::Vector{Vector{ComplexF64}}
     tracker_options::TrackerOptions
@@ -187,12 +196,9 @@ end
 path_worker(w::UWork)::EndgameTracker =
     route_tracker(w.route, w.tracker_options, w.endgame_options)
 
-(w::UWork)(eg::EndgameTracker, i::Int)::Vector{ComplexF64} =
-    track_u_root(eg, w.starts[i])
+(w::UWork)(eg::EndgameTracker, i::Int)::UEndpoint = track_u_root(eg, w.starts[i])
 
-function track_u_root(
-        eg::EndgameTracker, q0::Vector{ComplexF64},
-    )::Vector{ComplexF64}
+function track_u_root(eg::EndgameTracker, q0::Vector{ComplexF64})::UEndpoint
     track!(eg, FSVec{ComplexF64}(q0))
     pr = PathResult(eg; path_number = 0, start_solution = q0)
     if is_nonsingular(pr)
@@ -201,9 +207,9 @@ function track_u_root(
         code = track!(
             eg.tracker, FSVec{ComplexF64}(q), complex(0.0), complex(0.1),
         )
-        code == TrackerCode.TRACKER_SUCCESS && return q
+        code == TrackerCode.TRACKER_SUCCESS && return UEndpoint(q, false)
     end
-    return ComplexF64[]
+    return UEndpoint(ComplexF64[], is_failed(pr) && pr.t >= eg.options.endgame_start)
 end
 
 # Charting rescales x and u together, which keeps `u^d = ℓ(x)^d` and the linear

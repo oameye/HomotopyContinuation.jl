@@ -354,6 +354,7 @@ function remove_contained_points!(
         out[i] = WitnessSet(
             Wi.F, Wi.L, P[keep .& .!undecided]; geometry = Wi.geometry,
             undecided = P[keep .& undecided], undecided_queries = Wi.undecided_queries,
+            lost_paths = Wi.lost_paths, monodromy_stopped = Wi.monodromy_stopped,
         )
     end
     return nothing

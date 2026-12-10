@@ -186,6 +186,22 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test degree(solve(affine, Witness(; dim = 2, show_progress = false))) == 16
         @test degree(solve(affine, Witness(; codim = 4, show_progress = false))) == 16
         @test degree(solve(affine, Witness(; show_progress = false))) == 16
+
+        @test_throws ArgumentError Witness(; dim = 1, codim = 1)
+        @test_throws ArgumentError Witness(; dim = -1)
+        @test_throws ArgumentError Witness(; codim = -1)
+        @test_throws ArgumentError Witness(; dim = big(typemax(Int)) + 1)
+    end
+
+    @testset "tracker options reach the intersection" begin
+        @polyvar x y
+        F = System([x^2 + y^2 - 5]; variables = [x, y])
+        one_step = TrackerOptions(; max_steps = 1)
+        for S in (TotalDegree, Polyhedral)
+            @test degree(solve(F, Witness(S(); show_progress = false))) == 2
+            W = solve(F, Witness(S(; tracker_options = one_step); show_progress = false))
+            @test degree(W) == 0
+        end
     end
 
     @polyvar x y z
@@ -271,6 +287,26 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test all(V -> isempty(undecided_points(V)), out)
     end
 
+    @testset "a regeneration path that fails is counted, not dropped" begin
+        @polyvar x y z
+        W = solve(
+            System([x^2 + y^2 + z^2 - 1]; variables = [x, y, z]),
+            Witness(; seed = UInt32(1), show_progress = false),
+        )
+        starved = Intersection(;
+            seed = UInt32(1), tracker_options = TrackerOptions(; max_steps = 2),
+        )
+        out = intersect(W, x + y + z - 1, starved)
+        @test length(out) == 1
+        @test degree(only(out)) == 0
+        @test nlost_paths(only(out)) == 2
+        @test return_code(only(out)) == WitnessSetCode.PATHS_LOST
+        @test occursin("2 lost path(s)", sprint(show, only(out)))
+        full = intersect(W, x + y + z - 1, Intersection(; seed = UInt32(1)))
+        @test degree(only(full)) == 2
+        @test return_code(only(full)) == WitnessSetCode.SUCCESS
+    end
+
     # A move whose paths fail must say so: the moved set warns, and the trace
     # test has no residual instead of reporting one.
     @testset "a witness point that does not arrive is reported" begin
@@ -291,6 +327,9 @@ witness_rand_poly(vars, d; homogeneous = false) =
             W, rand_subspace(3; codim = 1), starved,
         )
         @test degree(moved) < degree(W)
+        @test nlost_paths(moved) == degree(W) - degree(moved)
+        @test return_code(moved) == WitnessSetCode.PATHS_LOST
+        @test return_code(W) == WitnessSetCode.SUCCESS
         @test return_code(trace_test(W, Witness(; seed))) == TraceTestCode.CONCLUSIVE
         @test_throws ArgumentError solve(W, rand_subspace(3; codim = 2), Witness(; seed))
     end

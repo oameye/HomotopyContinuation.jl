@@ -74,6 +74,24 @@ ParameterHomotopy(
 
 Base.size(H::LinearParameterHomotopy) = size(H.system)
 
+function Base.show(io::IO, H::ParameterHomotopy)
+    m, n = size(H)
+    print(
+        io, "ParameterHomotopy of length ", m, " in ", pluralize(n, "variable"),
+        " with ", pluralize(length(H.start_p), "parameter"),
+    )
+    return nothing
+end
+
+function Base.show(io::IO, ::MIME"text/plain", H::ParameterHomotopy)
+    show(io, H)
+    print(io, "\n • start_parameters → ")
+    show(io, collect(H.start_p))
+    print(io, "\n • target_parameters → ")
+    show(io, collect(H.target_p))
+    return nothing
+end
+
 clone_homotopy(H::LinearParameterHomotopy{S}) where {S} =
     LinearParameterHomotopy{S}(
     clone_system_evaluator(H.system), H.start_p, H.target_p,
