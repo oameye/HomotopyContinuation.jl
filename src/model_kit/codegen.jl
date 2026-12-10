@@ -2,6 +2,10 @@ function op_globalref(op::OpType.T)::GlobalRef
     return GlobalRef(parentmodule(OpType), op_call(op))
 end
 
+inverts(instr::Instruction)::Bool = instruction_op(instr) == OpType.OP_INV
+
+const WINDOWED_OP_INV = GlobalRef(parentmodule(OpType), :windowed_op_inv)
+
 function taylor_op_globalref(op::OpType.T)::GlobalRef
     return GlobalRef(parentmodule(OpType), Symbol(:taylor_, op_call(op)))
 end
@@ -76,7 +80,8 @@ function emit_instruction_body!(
         body::Vector{Any},
         tape_sym::Dict{Int32, Any},
         instructions::Vector{Instruction},
-        globalref_fn::F = op_globalref,
+        globalref_fn::F = op_globalref;
+        windowed::Bool = false,
     )::Nothing where {F}
     for instr in instructions
         op = instruction_op(instr)
@@ -90,7 +95,11 @@ function emit_instruction_body!(
             should_use_index_not_reference(op, k) ? Int(inp[k]) : tape_sym[inp[k]]
                 for k in 1:arity(op)
         ]
-        push!(body, :($sym = $(Expr(:call, globalref_fn(op), operands...))))
+        if windowed && inverts(instr)
+            push!(body, :(($sym, ok) = $(Expr(:call, WINDOWED_OP_INV, operands..., :ok))))
+        else
+            push!(body, :($sym = $(Expr(:call, globalref_fn(op), operands...))))
+        end
     end
     return nothing
 end
@@ -144,8 +153,8 @@ end
 
 function instruction_sequence_to_eval_expr(seq::InstructionSequence)::Expr
     tape_sym = build_tape_symbol_map(seq)
-    body = Any[]
-    emit_instruction_body!(body, tape_sym, seq.instructions)
+    body = Any[:(ok = true)]
+    emit_instruction_body!(body, tape_sym, seq.instructions; windowed = true)
 
     ref(k::Int32) = tape_sym[k]
     if !seq.all_u_assigned
@@ -154,7 +163,7 @@ function instruction_sequence_to_eval_expr(seq::InstructionSequence)::Expr
     for (i, k) in seq.u_assignments
         push!(body, :(u[$i] = $(ref(Int32(k)))))
     end
-    push!(body, :(return nothing))
+    push!(body, :(return ok))
 
     return :(
         (u, x, p) -> @inbounds begin
@@ -165,8 +174,8 @@ end
 
 function instruction_sequence_to_jac_expr(seq::InstructionSequence)::Expr
     tape_sym = build_tape_symbol_map(seq)
-    body = Any[]
-    emit_instruction_body!(body, tape_sym, seq.instructions)
+    body = Any[:(ok = true)]
+    emit_instruction_body!(body, tape_sym, seq.instructions; windowed = true)
 
     ref(k::Int32) = tape_sym[k]
 
@@ -185,7 +194,7 @@ function instruction_sequence_to_jac_expr(seq::InstructionSequence)::Expr
     for (i, k) in seq.u_assignments
         push!(body, :(u[$i] = $(ref(Int32(k)))))
     end
-    push!(body, :(return nothing))
+    push!(body, :(return ok))
 
     return :(
         (u, U, x, p) -> @inbounds begin

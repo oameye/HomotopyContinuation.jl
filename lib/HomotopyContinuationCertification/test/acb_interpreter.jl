@@ -35,7 +35,7 @@ end
 
 mp_at(f, vars, x, params, p) = isempty(params) ? f(vars => x) : f(vars => x, params => p)
 
-# Tapes carrying inv/invsqr from division and the unary sqrt/sin/cos, with value
+# Tapes carrying inv from division and the unary sqrt/sin/cos, with value
 # and Jacobian written out by hand.
 function nonpolynomial_acb_systems()
     @var x y a b

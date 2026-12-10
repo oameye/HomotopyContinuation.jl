@@ -269,6 +269,18 @@ Base.:/(a::DoubleF64, b::Integer) = a / float(b)
 
 Base.inv(a::DoubleF64) = 1.0 / a
 
+# Base's generic complex `inv` divides by `abs2(z)`, which flushes the low limb below
+# about 1e-276. Scaling by a power of two is exact and keeps the divisor in [1, 8).
+function Base.inv(z::ComplexDF64)::ComplexDF64
+    x, y = reim(z)
+    m = max(abs(x.hi), abs(y.hi))
+    (iszero(m) || !isfinite(m)) && return invoke(inv, Tuple{Complex}, z)
+    k = exponent(m)
+    xs, ys = ldexp(x, -k), ldexp(y, -k)
+    d = square(xs) + square(ys)
+    return ComplexDF64(ldexp(xs / d, -k), ldexp(-ys / d, -k))
+end
+
 # Base defines `rem(x, y, ::RoundingMode{M})` for each mode `M` listed, so each
 # needs its own method here to stay unambiguous.
 for R in (

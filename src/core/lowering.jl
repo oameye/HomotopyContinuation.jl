@@ -1,13 +1,15 @@
 # `EvaluatorKernels` are immutable and shared by every worker; each `SystemEvaluator`
 # built from them owns its tapes.
 
+# A generated evaluation kernel returns whether every divisor stayed in the window
+# of `windowed_op_inv`; when one did not, the interpreter recomputes the outputs.
 const SysEvalFW = FunctionWrapper{
-    Nothing, Tuple{
+    Bool, Tuple{
         FSVec{ComplexF64}, FSVec{ComplexF64}, FSVec{ComplexF64},
     },
 }
 const SysEvalJacFW = FunctionWrapper{
-    Nothing, Tuple{
+    Bool, Tuple{
         FSVec{ComplexF64}, FSMat{ComplexF64},
         FSVec{ComplexF64}, FSVec{ComplexF64},
     },
@@ -107,10 +109,7 @@ function compiled_evaluation_kernels(
     )
     eval_fn = @RuntimeGeneratedFunction(instruction_sequence_to_eval_expr(seq_eval))
     jac_fn = @RuntimeGeneratedFunction(instruction_sequence_to_jac_expr(seq_jac))
-    return (
-        SysEvalFW((u, x, p) -> (eval_fn(u, x, p); nothing)),
-        SysEvalJacFW((u, U, x, p) -> (jac_fn(u, U, x, p); nothing)),
-    )
+    return (SysEvalFW(eval_fn), SysEvalJacFW(jac_fn))
 end
 
 uncompiled_taylor_kernels()::TaylorKernels = (
@@ -153,8 +152,11 @@ function evaluate_once!(
             Vector{ComplexF64}, kernels.spec.eval_sequence, kernels.eval_instructions,
         )
         execute_eval_fw!(u, interp, x, p)
-    else
-        kernels.evaluate(u, x, p)
+    elseif !kernels.evaluate(u, x, p)
+        interp = Interpreter(
+            Vector{ComplexF64}, kernels.spec.eval_sequence, kernels.eval_instructions,
+        )
+        execute_eval_fw!(u, interp, x, p)
     end
     return nothing
 end
@@ -169,8 +171,12 @@ function evaluate_and_jacobian_once!(
             kernels.jacobian_instructions,
         )
         execute_jac_fw!(u, U, interp, x, p)
-    else
-        kernels.jacobian(u, U, x, p)
+    elseif !kernels.jacobian(u, U, x, p)
+        interp = Interpreter(
+            Vector{ComplexF64}, kernels.spec.jacobian_sequence,
+            kernels.jacobian_instructions,
+        )
+        execute_jac_fw!(u, U, interp, x, p)
     end
     return nothing
 end
@@ -256,6 +262,8 @@ end
 
 struct CompiledEvalSystem <: AbstractSystem
     kernels::EvaluatorKernels
+    interp_f64::Interpreter{Vector{ComplexF64}}
+    interp_jac::Interpreter{Vector{ComplexF64}}
     interp_df64::Interpreter{Vector{ComplexDF64}}
     interp_t1::Interpreter{Vector{TruncatedTaylorSeries{2, ComplexF64}}}
     interp_t2::Interpreter{Vector{TruncatedTaylorSeries{3, ComplexF64}}}
@@ -269,6 +277,8 @@ function CompiledEvalSystem(kernels::EvaluatorKernels)::CompiledEvalSystem
     instrs = kernels.eval_instructions
     return CompiledEvalSystem(
         kernels,
+        Interpreter(Vector{ComplexF64}, seq, instrs),
+        Interpreter(Vector{ComplexF64}, spec.jacobian_sequence, kernels.jacobian_instructions),
         Interpreter(Vector{ComplexDF64}, seq, instrs),
         Interpreter(Vector{TruncatedTaylorSeries{2, ComplexF64}}, seq, instrs),
         Interpreter(Vector{TruncatedTaylorSeries{3, ComplexF64}}, seq, instrs),
@@ -284,24 +294,22 @@ clone_system(S::CompiledEvalSystem)::CompiledEvalSystem = CompiledEvalSystem(S.k
 @noinline function eval_compiled!(
         u::FSVec{ComplexF64}, kernels::EvaluatorKernels,
         x::FSVec{ComplexF64}, p::FSVec{ComplexF64},
-    )::Nothing
-    kernels.evaluate(u, x, p)
-    return nothing
+    )::Bool
+    return kernels.evaluate(u, x, p)
 end
 
 @noinline function eval_jac_compiled!(
         u::FSVec{ComplexF64}, U::FSMat{ComplexF64}, kernels::EvaluatorKernels,
         x::FSVec{ComplexF64}, p::FSVec{ComplexF64},
-    )::Nothing
-    kernels.jacobian(u, U, x, p)
-    return nothing
+    )::Bool
+    return kernels.jacobian(u, U, x, p)
 end
 
 function evaluate!(
         u::FSVec{ComplexF64}, S::CompiledEvalSystem,
         x::FSVec{ComplexF64}, p::FSVec{ComplexF64},
     )::Nothing
-    eval_compiled!(u, S.kernels, x, p)
+    eval_compiled!(u, S.kernels, x, p) || execute_eval_fw!(u, S.interp_f64, x, p)
     return nothing
 end
 
@@ -317,7 +325,8 @@ function evaluate_and_jacobian!(
         u::FSVec{ComplexF64}, U::FSMat{ComplexF64}, S::CompiledEvalSystem,
         x::FSVec{ComplexF64}, p::FSVec{ComplexF64},
     )::Nothing
-    eval_jac_compiled!(u, U, S.kernels, x, p)
+    eval_jac_compiled!(u, U, S.kernels, x, p) ||
+        execute_jac_fw!(u, U, S.interp_jac, x, p)
     return nothing
 end
 
@@ -347,6 +356,8 @@ end
 
 struct CompiledAllSystem <: AbstractSystem
     kernels::EvaluatorKernels
+    interp_f64::Interpreter{Vector{ComplexF64}}
+    interp_jac::Interpreter{Vector{ComplexF64}}
     interp_df64::Interpreter{Vector{ComplexDF64}}
 end
 
@@ -354,6 +365,8 @@ function CompiledAllSystem(kernels::EvaluatorKernels)::CompiledAllSystem
     spec = kernels.spec
     return CompiledAllSystem(
         kernels,
+        Interpreter(Vector{ComplexF64}, spec.eval_sequence, kernels.eval_instructions),
+        Interpreter(Vector{ComplexF64}, spec.jacobian_sequence, kernels.jacobian_instructions),
         Interpreter(Vector{ComplexDF64}, spec.eval_sequence, kernels.eval_instructions),
     )
 end
@@ -366,7 +379,7 @@ function evaluate!(
         u::FSVec{ComplexF64}, S::CompiledAllSystem,
         x::FSVec{ComplexF64}, p::FSVec{ComplexF64},
     )::Nothing
-    eval_compiled!(u, S.kernels, x, p)
+    eval_compiled!(u, S.kernels, x, p) || execute_eval_fw!(u, S.interp_f64, x, p)
     return nothing
 end
 
@@ -382,7 +395,8 @@ function evaluate_and_jacobian!(
         u::FSVec{ComplexF64}, U::FSMat{ComplexF64}, S::CompiledAllSystem,
         x::FSVec{ComplexF64}, p::FSVec{ComplexF64},
     )::Nothing
-    eval_jac_compiled!(u, U, S.kernels, x, p)
+    eval_jac_compiled!(u, U, S.kernels, x, p) ||
+        execute_jac_fw!(u, U, S.interp_jac, x, p)
     return nothing
 end
 

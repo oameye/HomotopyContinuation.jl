@@ -374,11 +374,15 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test solutions(moved)[1] ≈ [1.0e-9, 1] atol = 1.0e-12
     end
 
+    # Regeneration removes the points where the slice meets the surface `p = 0`, which
+    # a `Witness` slice keeps whenever rounding leaves them below `singular_cond`.
     @testset "executors agree on membership and witness moves" begin
         seed = UInt32(0x5eed)
-        W = solve(
-            System(reducible),
-            Witness(; codim = 2, seed, show_progress = false),
+        W = only(
+            filter(
+                V -> dim(V) == 1,
+                solve(System(reducible), Regeneration(; seed, show_progress = false)),
+            ),
         )
         P = [solutions(W); [randn(3) for _ in 1:3]]
         alg = Membership(; seed, show_progress = false)
