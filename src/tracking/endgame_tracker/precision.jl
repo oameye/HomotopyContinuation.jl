@@ -35,34 +35,34 @@ PrecisionBuffers(m::Int, n::Int) = PrecisionBuffers(
     DIVERGED
 end
 
-# A point within this relative distance of the root perturbs the Jacobian by less
-# than the condition numbers the test must resolve, which reach about 1/eps.
-const REFINED_ACCURACY = 1.0e-20
+# Refinement converged when it cut the residual by this factor: from double-precision
+# rounding to the double-double level. The point then lies on the solution set to
+# that accuracy, whatever the condition number there.
+const RESIDUAL_REDUCTION = 1.0e-12
 
 # Newton on `H(x, 0)` with the residual in double-double and the factorization `ws` at
-# the double-precision endpoint, which contracts by about `cond * eps` per step. A
-# non-finite update means the factorization is singular already in double precision.
+# the double-precision endpoint. A non-finite update means the factorization is
+# singular already in double precision.
 function refine_in_double_double!(
         B::PrecisionBuffers, H::HomotopyEvaluator, x::FSVec{ComplexF64},
         ws::MatrixWorkspace,
     )::Refinement.T
-    scale = 1.0
     @inbounds for i in eachindex(x)
         B.x[i] = ComplexDF64(x[i])
-        scale = max(scale, abs(x[i]))
     end
-    step = Inf
+    evaluate!(B.r, H, B.x, complex(0.0))
+    initial = maximum(abs, B.r)
     for _ in 1:3
-        evaluate!(B.r, H, B.x, complex(0.0))
         LA.ldiv!(B.δ, ws, B.r)
         all(isfinite, B.δ) || return Refinement.DIVERGED
-        step = 0.0
         @inbounds for i in eachindex(B.x)
             B.x[i] -= B.δ[i]
-            step = max(step, abs(B.δ[i]))
         end
+        evaluate!(B.r, H, B.x, complex(0.0))
     end
-    return step <= REFINED_ACCURACY * scale ? Refinement.CONVERGED : Refinement.STALLED
+    final = maximum(abs, B.r)
+    isfinite(final) || return Refinement.DIVERGED
+    return final <= RESIDUAL_REDUCTION * initial ? Refinement.CONVERGED : Refinement.STALLED
 end
 
 # Column `j` of the Jacobian at `B.x`, times `scale`, from the fourth-order central
