@@ -413,13 +413,21 @@ end
 end
 
 @inline function compute_offset!(H::IntrinsicSubspaceHomotopy, t::ComplexF64)
-    H.offset .= intrinsic(H.target).b
-    LA.axpy!(t, H.a_minus_b, H.offset)
+    b = intrinsic(H.target).b
+    off = H.offset
+    amb = H.a_minus_b
+    @inbounds for i in eachindex(off, b, amb)
+        off[i] = muladd(t, amb[i], b[i])
+    end
     return H.offset_t_cache[] = t
 end
 @inline function compute_offset!(H::ExtrinsicSubspaceHomotopy, t::ComplexF64)
-    H.offset .= H.b0
-    LA.axpy!(t, H.a_minus_b, H.offset)
+    b0 = H.b0
+    off = H.offset
+    amb = H.a_minus_b
+    @inbounds for i in eachindex(off, b0, amb)
+        off[i] = muladd(t, amb[i], b0[i])
+    end
     return H.offset_t_cache[] = t
 end
 
@@ -504,14 +512,90 @@ function ambient_coordinates!(
     return nothing
 end
 
+# Column-major matvec kernels avoiding LinearAlgebra wrapper/unalias allocations on
+# FixedSizeArray vectors and TaylorVector row slices.
+@inline function mul_matvec!(
+        y::AbstractVector{ComplexF64}, A::Matrix{ComplexF64},
+        x::AbstractVector{ComplexF64},
+    )::Nothing
+    m, n = size(A)
+    @boundscheck (length(y) == m && length(x) == n) || throw(DimensionMismatch())
+    @inbounds for i in 1:m
+        y[i] = zero(ComplexF64)
+    end
+    @inbounds for j in 1:n
+        xj = x[j]
+        for i in 1:m
+            y[i] = muladd(A[i, j], xj, y[i])
+        end
+    end
+    return nothing
+end
+
+@inline function mul_matvec_add!(
+        y::AbstractVector{ComplexF64}, A::Matrix{ComplexF64},
+        x::AbstractVector{ComplexF64},
+    )::Nothing
+    m, n = size(A)
+    @boundscheck (length(y) == m && length(x) == n) || throw(DimensionMismatch())
+    @inbounds for j in 1:n
+        xj = x[j]
+        for i in 1:m
+            y[i] = muladd(A[i, j], xj, y[i])
+        end
+    end
+    return nothing
+end
+
+@inline function mul_tmatvec!(
+        y::AbstractVector{ComplexF64}, A::Matrix{ComplexF64},
+        x::AbstractVector{ComplexF64},
+    )::Nothing
+    m, n = size(A)
+    @boundscheck (length(y) == n && length(x) == m) || throw(DimensionMismatch())
+    @inbounds for j in 1:n
+        acc = zero(ComplexF64)
+        for i in 1:m
+            acc = muladd(A[i, j], x[i], acc)
+        end
+        y[j] = acc
+    end
+    return nothing
+end
+
+@inline function mul_tmatvec_add!(
+        y::AbstractVector{ComplexF64}, A::Matrix{ComplexF64},
+        x::AbstractVector{ComplexF64},
+    )::Nothing
+    m, n = size(A)
+    @boundscheck (length(y) == n && length(x) == m) || throw(DimensionMismatch())
+    @inbounds for j in 1:n
+        acc = y[j]
+        for i in 1:m
+            acc = muladd(A[i, j], x[i], acc)
+        end
+        y[j] = acc
+    end
+    return nothing
+end
+
+@inline function add_vec!(
+        dst::AbstractVector{ComplexF64}, src::AbstractVector{ComplexF64},
+    )::Nothing
+    @inbounds for i in eachindex(dst, src)
+        dst[i] += src[i]
+    end
+    return nothing
+end
+
 function evaluate!(
         u::FSVec{ComplexF64}, H::IntrinsicSubspaceHomotopy,
         v::FSVec{ComplexF64}, t::ComplexF64,
     )::Nothing
     γ = γ!(H, t)
-    LA.mul!(H.x, γ, v)
+    mul_matvec!(H.x, γ, v)
     offset_at_t!(H, t)
-    H.x .+= H.offset
+    add_vec!(H.x, H.offset)
     evaluate!(u, H.system, H.x, EMPTY_PARAMS)
     return nothing
 end
@@ -539,9 +623,9 @@ function evaluate_and_jacobian!(
         H::IntrinsicSubspaceHomotopy, v::FSVec{ComplexF64}, t::ComplexF64,
     )::Nothing
     γ = γ!(H, t)
-    LA.mul!(H.x, γ, v)
+    mul_matvec!(H.x, γ, v)
     offset_at_t!(H, t)
-    H.x .+= H.offset
+    add_vec!(H.x, H.offset)
     evaluate_and_jacobian!(u, H.J, H.system, H.x, EMPTY_PARAMS)
     LA.mul!(U, H.J, γ)
     return nothing
@@ -554,12 +638,12 @@ function taylor!(
     γ = γ!(H, t)
     γ̇ = γ̇!(H, t)
 
-    LA.mul!(H.x, γ, v)
-    LA.mul!(H.ẋ, γ̇, v)
+    mul_matvec!(H.x, γ, v)
+    mul_matvec!(H.ẋ, γ̇, v)
 
     offset_at_t!(H, t)
-    H.x .+= H.offset
-    H.ẋ .+= H.a_minus_b
+    add_vec!(H.x, H.offset)
+    add_vec!(H.ẋ, H.a_minus_b)
 
     evaluate_and_jacobian!(u, H.J, H.system, H.x, EMPTY_PARAMS)
     LA.mul!(u, H.J, H.ẋ)
@@ -574,14 +658,14 @@ function taylor!(
     x, x¹, x² = vectors(H.tx2)
     v, v¹, _ = vectors(tv)
 
-    LA.mul!(x, γ, v)
-    LA.mul!(x¹, γ¹, v)
+    mul_matvec!(x, γ, v)
+    mul_matvec!(x¹, γ¹, v)
     offset_at_t!(H, t)
-    x .+= H.offset
-    x¹ .+= H.a_minus_b
-    LA.mul!(x¹, γ, v¹, true, true)
-    LA.mul!(x², γ², v)
-    LA.mul!(x², γ¹, v¹, true, true)
+    add_vec!(x, H.offset)
+    add_vec!(x¹, H.a_minus_b)
+    mul_matvec_add!(x¹, γ, v¹)
+    mul_matvec!(x², γ², v)
+    mul_matvec_add!(x², γ¹, v¹)
     # No γ v² term: the caller zeroes the highest-order row of tv.
 
     taylor!(u, Val(2), H.system, H.tx2, EMPTY_PARAMS)
@@ -596,18 +680,18 @@ function taylor!(
     x, x¹, x², x³ = vectors(H.tx3)
     v, v¹, v², _ = vectors(tv)
 
-    LA.mul!(x, γ, v)
-    LA.mul!(x¹, γ¹, v)
+    mul_matvec!(x, γ, v)
+    mul_matvec!(x¹, γ¹, v)
     offset_at_t!(H, t)
-    x .+= H.offset
-    x¹ .+= H.a_minus_b
-    LA.mul!(x¹, γ, v¹, true, true)
-    LA.mul!(x², γ², v)
-    LA.mul!(x², γ¹, v¹, true, true)
-    LA.mul!(x², γ, v², true, true)
-    LA.mul!(x³, γ³, v)
-    LA.mul!(x³, γ², v¹, true, true)
-    LA.mul!(x³, γ¹, v², true, true)
+    add_vec!(x, H.offset)
+    add_vec!(x¹, H.a_minus_b)
+    mul_matvec_add!(x¹, γ, v¹)
+    mul_matvec!(x², γ², v)
+    mul_matvec_add!(x², γ¹, v¹)
+    mul_matvec_add!(x², γ, v²)
+    mul_matvec!(x³, γ³, v)
+    mul_matvec_add!(x³, γ², v¹)
+    mul_matvec_add!(x³, γ¹, v²)
     # No γ v³ term: the caller zeroes the highest-order row of tv.
 
     taylor!(u, Val(3), H.system, H.tx3, EMPTY_PARAMS)
@@ -685,15 +769,13 @@ function taylor!(
     m = size(H.system)[1]
     k = size(γ̇, 2)
 
-    LA.mul!(H.L, transpose(γ̇), x)
+    mul_tmatvec!(H.L, γ̇, x)
     offset_at_t!(H, t)
-    H.L .-= H.a_minus_b
-
     @inbounds for i in 1:m
         u[i] = zero(ComplexF64)
     end
     @inbounds for i in 1:k
-        u[m + i] = H.L[i]
+        u[m + i] = H.L[i] - H.a_minus_b[i]
     end
     return nothing
 end
@@ -706,8 +788,8 @@ function taylor!(
     v, v¹, _ = vectors(tv)
 
     # No γ' v² term: the caller zeroes the highest-order row of tv.
-    LA.mul!(H.L, transpose(γ¹), v¹)
-    LA.mul!(H.L, transpose(γ²), v, true, true)
+    mul_tmatvec!(H.L, γ¹, v¹)
+    mul_tmatvec_add!(H.L, γ², v)
 
     taylor!(u, Val(2), H.system, tv, EMPTY_PARAMS)
     m = size(H.system)[1]
@@ -726,9 +808,9 @@ function taylor!(
     v, v¹, v², _ = vectors(tv)
 
     # No γ' v³ term: the caller zeroes the highest-order row of tv.
-    LA.mul!(H.L, transpose(γ¹), v²)
-    LA.mul!(H.L, transpose(γ²), v¹, true, true)
-    LA.mul!(H.L, transpose(γ³), v, true, true)
+    mul_tmatvec!(H.L, γ¹, v²)
+    mul_tmatvec_add!(H.L, γ², v¹)
+    mul_tmatvec_add!(H.L, γ³, v)
 
     taylor!(u, Val(3), H.system, tv, EMPTY_PARAMS)
     m = size(H.system)[1]

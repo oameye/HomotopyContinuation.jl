@@ -61,6 +61,9 @@ const QUALIFIED_ACCESS_IGNORE = (
         HomotopyContinuation.WitnessSetCode,
         HomotopyContinuation.DecompositionCode,
         HomotopyContinuation.DimensionSpec,
+        HomotopyContinuation.SystemBackend,
+        HomotopyContinuation.HomotopyBackend,
+        HomotopyContinuation.SystemEvaluatorTag,
     )
 
     @test check_no_implicit_imports(HomotopyContinuation; allow_unanalyzable) == nothing
