@@ -173,11 +173,9 @@ the equation are dropped.
 * `atol = 1e-14`, `rtol = sqrt(eps())`: two points closer than
   `max(atol, rtol * ‖x‖∞)` in the infinity norm are the same point. Non-negative.
 * `options...`: the keywords `tracker_options`, `endgame_options`, `seed` and `show_progress` of the regeneration
-  homotopies; `show_progress` draws the codimension bar. The default `endgame_options` are `EndgameOptions(;
-  max_endgame_steps = 100, max_endgame_extended_steps = 100, singular_cond =
-  1e12)`, which reject points on a higher-dimensional component as singular. The
-  witness sets of single equations are computed by [`Witness`](@ref), which drops
-  endpoints conditioned worse than `1e12` whatever `singular_cond`.
+  homotopies; `show_progress` draws the codimension bar. The default `endgame_options`
+  are `EndgameOptions(; max_endgame_steps = 100, max_endgame_extended_steps = 100)`,
+  so that a path that degenerates fails fast.
 """
 struct Regeneration{M <: Monodromy} <: AbstractAlgorithm
     common::CommonOptions

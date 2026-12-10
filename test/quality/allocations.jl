@@ -352,6 +352,15 @@ end
             )
         )
         @test isempty(_real_allocs(HC.predict_endpoint!, (EndgameTracker,)))
+        @test isempty(
+            _real_allocs(
+                HC.high_precision_cond!,
+                (
+                    HC.PrecisionBuffers, HomotopyEvaluator, FSVec{ComplexF64},
+                    MatrixWorkspace, FSVec{Float64}, Float64,
+                ),
+            )
+        )
     end
 
 end

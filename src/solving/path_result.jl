@@ -202,7 +202,8 @@ winding_number(r::PathResult)::Int = r.winding_number
 """
     condition_jacobian(r::PathResult)
 
-Estimated condition number of the Jacobian at the endpoint.
+Estimated condition number of the Jacobian at the endpoint. Above `1e8` it is
+measured at the endpoint refined in double-double precision.
 """
 condition_jacobian(r::PathResult)::Float64 = r.condition_jacobian
 

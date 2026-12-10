@@ -1,3 +1,4 @@
+include("endgame_tracker/precision.jl")
 include("endgame_tracker/types.jl")
 include("endgame_tracker/lifecycle.jl")
 include("endgame_tracker/numerics.jl")

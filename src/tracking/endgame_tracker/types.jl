@@ -35,7 +35,9 @@ algorithm as `endgame_options`.
   `max_coord_growth` bounds that demand from above, the floor of `20` included.
   Non-negative.
 * `singular_cond = 1/eps()`: an endpoint whose condition number exceeds this is
-  singular. Positive.
+  singular. Positive. Above `1e8` the condition number is measured at the endpoint
+  refined in double-double precision, where an exactly singular Jacobian is
+  separated from an ill-conditioned regular one.
 * `singular_accuracy = 1e-12`: an endpoint whose accuracy, the norm of the last
   Newton update, exceeds this is singular. Positive.
 * `max_residual = 1e-3`: a regular endpoint whose relative residual at `t = 0`
@@ -226,13 +228,16 @@ struct EndgameTracker
     state::EndgameState
     val::Valuation
     options::EndgameOptions
+    precision::PrecisionBuffers
 end
 
 function EndgameTracker(
         tracker::Tracker; options::EndgameOptions = EndgameOptions(),
     )::EndgameTracker
-    n = size(tracker.state.jacobian.workspace, 2)
-    return EndgameTracker(tracker, EndgameState(n), Valuation(n), options)
+    m, n = size(tracker.state.jacobian.workspace)
+    return EndgameTracker(
+        tracker, EndgameState(n), Valuation(n), options, PrecisionBuffers(m, n),
+    )
 end
 
 EndgameTracker(

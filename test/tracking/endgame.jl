@@ -1,6 +1,7 @@
 using Test
 using HomotopyContinuation
 using DynamicPolynomials: @polyvar
+using Random: MersenneTwister
 
 include("../helpers/test_systems.jl")
 
@@ -219,6 +220,22 @@ include("../helpers/test_systems.jl")
         @test nresults(result) == 2
         @test nsingular(result) == 1
         @test nnonsingular(result) == 1
+    end
+
+    # The plane meets the surface `p = 0` in a curve, so the endpoints there are not
+    # isolated, yet rounding leaves their condition numbers below `1/eps`.
+    @testset "endpoints on a positive-dimensional solution set are singular" begin
+        @polyvar x y z
+        p = (x * y - x^2) + 1 - z
+        q = x^4 + x^2 - y - 1
+        F = System(
+            [p * q * (x - 3) * (x - 5), p * q * (y - 3) * (y - 5), p * (z - 3) * (z - 5)],
+        )
+        for seed in UInt32(0x5eed) .+ UInt32.(0:7)
+            L = rand_subspace(MersenneTwister(seed), 3; codim = 1)
+            result = solve(F, L, TotalDegree(; seed, show_progress = false))
+            @test nnonsingular(result) == 8
+        end
     end
 
     @testset "cyclic 7 has 924 solutions" begin
