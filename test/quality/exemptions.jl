@@ -18,21 +18,21 @@ const EXEMPTIONS = Dict(
     (:custom_evaluate!, "src/core/homotopy_evaluator.jl", "FunctionWrappers.FunctionWrapper") => FUNCTION_WRAPPER,
     (:custom_evaluate_and_jacobian!, "src/core/homotopy_evaluator.jl", "FunctionWrappers.FunctionWrapper") => FUNCTION_WRAPPER,
     (:custom_taylor!, "src/core/homotopy_evaluator.jl", "FunctionWrappers.FunctionWrapper") => FUNCTION_WRAPPER,
-    (:eval_compiled!, "src/core/lowering.jl", "FunctionWrappers.FunctionWrapper") => FUNCTION_WRAPPER,
-    (:eval_jac_compiled!, "src/core/lowering.jl", "FunctionWrappers.FunctionWrapper") => FUNCTION_WRAPPER,
-    (:taylor_compiled!, "src/core/lowering.jl", "FunctionWrappers.FunctionWrapper") => FUNCTION_WRAPPER,
-    (:evaluate_once!, "src/core/lowering.jl", "FunctionWrappers.FunctionWrapper") => FUNCTION_WRAPPER,
-    (:evaluate_and_jacobian_once!, "src/core/lowering.jl", "FunctionWrappers.FunctionWrapper") => FUNCTION_WRAPPER,
+    (:eval_compiled!, "src/model_kit/lowering.jl", "FunctionWrappers.FunctionWrapper") => FUNCTION_WRAPPER,
+    (:eval_jac_compiled!, "src/model_kit/lowering.jl", "FunctionWrappers.FunctionWrapper") => FUNCTION_WRAPPER,
+    (:taylor_compiled!, "src/model_kit/lowering.jl", "FunctionWrappers.FunctionWrapper") => FUNCTION_WRAPPER,
+    (:evaluate_once!, "src/model_kit/lowering.jl", "FunctionWrappers.FunctionWrapper") => FUNCTION_WRAPPER,
+    (:evaluate_and_jacobian_once!, "src/model_kit/lowering.jl", "FunctionWrappers.FunctionWrapper") => FUNCTION_WRAPPER,
     (:route_tracker, "src/solving/tracking_plan.jl", ":self") => BOX,
     (:stops_after, "src/solving/map_paths.jl", "FunctionWrappers.FunctionWrapper") => FUNCTION_WRAPPER,
-    (:compiled_evaluation_kernels, "src/core/lowering.jl", ":self") => CODEGEN,
+    (:compiled_evaluation_kernels, "src/model_kit/lowering.jl", ":self") => CODEGEN,
     (
-        :compiled_evaluation_kernels, "src/core/lowering.jl",
+        :compiled_evaluation_kernels, "src/model_kit/lowering.jl",
         "RuntimeGeneratedFunctions.RuntimeGeneratedFunction",
     ) => CODEGEN,
-    (:compiled_taylor_kernels, "src/core/lowering.jl", ":self") => CODEGEN,
+    (:compiled_taylor_kernels, "src/model_kit/lowering.jl", ":self") => CODEGEN,
     (
-        :compiled_taylor_kernels, "src/core/lowering.jl",
+        :compiled_taylor_kernels, "src/model_kit/lowering.jl",
         "RuntimeGeneratedFunctions.RuntimeGeneratedFunction",
     ) => CODEGEN,
     (:next_progress!, "src/solving/progress.jl", "ProgressMeter.next!") => PROGRESS,
@@ -106,13 +106,13 @@ const NOT_KERNELS = Dict(
 )
 
 # Allocation-free tracking kernels that invoke `HomotopyEvaluator`. Because
-# `HomotopyEvaluator` and `SystemEvaluator` are closed sum types whose `Custom`,
-# `CompiledEval`, and `CompiledAll` arms reach `FunctionWrappers.reinit_wrapper`,
+# `HomotopyEvaluator` and `SystemEvaluator` are closed sum types whose `Custom`
+# and `Kernels` arms reach `FunctionWrappers.reinit_wrapper`,
 # raw `(:noalloc, :noboxing, :trim_compatible)` sees `FunctionWrappers` statically.
 # Their zero-allocation property outside `FUNCTION_WRAPPER_BOUNDARIES` is proved in
 # `test/quality/allocations.jl`, and their type stability outside `EXEMPTIONS` is
 # proved by `test/quality/strict_mode/strict_mode.jl` and `test/quality/jet.jl`.
-const EVALUATOR_BOUNDARY = "crosses HomotopyEvaluator sum type whose Custom/Compiled arms reach FunctionWrappers; proved zero-alloc outside FunctionWrappers in allocations.jl"
+const EVALUATOR_BOUNDARY = "crosses HomotopyEvaluator sum type whose Custom/Kernels arms reach FunctionWrappers; proved zero-alloc outside FunctionWrappers in allocations.jl"
 
 const EVALUATOR_BOUNDARY_KERNELS = Dict(
     HomotopyContinuation => Dict(

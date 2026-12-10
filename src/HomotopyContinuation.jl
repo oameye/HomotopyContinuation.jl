@@ -28,8 +28,6 @@ import FunctionWrappers: FunctionWrapper
 using CommonSolve: CommonSolve
 
 using PrecompileTools: @compile_workload
-using RuntimeGeneratedFunctions: RuntimeGeneratedFunctions, @RuntimeGeneratedFunction
-RuntimeGeneratedFunctions.init(@__MODULE__)
 
 """
     @polyvar x y z[1:3]
@@ -39,25 +37,6 @@ from DynamicPolynomials. [`System`](@ref) accepts polynomials in these variables
 as well as [`Expression`](@ref)s in [`@var`](@ref) variables.
 """
 :(@polyvar)
-
-"""
-    CompileMode.INTERPRETED
-    CompileMode.COMPILED
-    CompileMode.COMPILED_ALL
-
-Evaluation backend of a [`System`](@ref) or [`Homotopy`](@ref), chosen with the
-`compile` keyword. `INTERPRETED`, the default, runs a tape interpreter and
-generates no code, so the first evaluation starts at once. `COMPILED` generates
-Julia code for the value and the Jacobian and interprets the Taylor
-coefficients; `COMPILED_ALL` also generates the Taylor kernels. The compiled
-modes pay a compilation pause per system for faster evaluation, which pays off
-when one system is solved many times. All modes evaluate the same function.
-"""
-@enumx CompileMode::Int8 begin
-    INTERPRETED
-    COMPILED
-    COMPILED_ALL
-end
 
 export @polyvar, solve, System
 export CompositionSystem, compose
@@ -156,26 +135,20 @@ using .ModelKit: @var, @unique_var, Expression, subs, to_number,
     expand, num_den, horner, to_dict, is_polynomial,
     exponents_coefficients, poly_from_exponents_coefficients,
     dense_poly, rand_poly, coeffs_as_dense_poly,
-    TaylorVector, InstructionSequence, Interpreter, execute!,
-    is_variable, variable, variable_array, polynomial_variable,
-    unique_variable, map_subscripts,
+    TaylorVector, InstructionSequence, Interpreter, execute!, CompileMode,
+    is_variable, variable, variable_array,
+    unique_variable, map_subscripts, as_variables, as_expressions,
     divide_coefficients, expression_scale, has_real_coefficients,
     expression_degrees, weighted_degrees, default_variables,
     rational_variables, effective_variables_excluding,
-    TruncatedTaylorSeries, vectors, taylor_op_pow_int,
-    build_instruction_sequence_from_expressions,
-    TapeCompiler, MonomialCache, MonomialKey, initialize_placeholder_slots!,
-    get_constant_slot!, cached_monomial_slot!, coeff_mul_slot!,
-    compile_sum_products!, finalize_compiler,
-    ExecInstructionT, compile_exec_instructions, load_inputs!,
-    execute_eval!, execute_jac!, execute_taylor!,
-    instruction_sequence_to_eval_expr, instruction_sequence_to_jac_expr,
-    instruction_sequence_to_taylor_expr, instruction_sequence_to_taylor_param_expr
+    vectors, taylor_op_pow_int,
+    SystemSpec, EvaluatorKernels, Evaluator, lower, EMPTY_PARAMS
 # The systems and homotopies of the core add their own methods.
-import .ModelKit: evaluate, variables
+import .ModelKit: evaluate, variables, evaluate!, evaluate_and_jacobian!, taylor!,
+    nparameters, compile_mode, instruction_sequences,
+    evaluate_once!, evaluate_and_jacobian_once!
 
 include("core/abstract_types.jl")
-include("core/lowering.jl")
 include("solving/support.jl")
 include("core/linear_subspace.jl")
 include("core/total_degree_start_system.jl")

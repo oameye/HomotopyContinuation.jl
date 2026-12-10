@@ -40,7 +40,7 @@ const QUALIFIED_ACCESS_IGNORE = (
         HomotopyContinuation.PredictionMethod,
         HomotopyContinuation.TrackerCode,
         HomotopyContinuation.PathResultCode,
-        HomotopyContinuation.CompileMode,
+        HomotopyContinuation.ModelKit.CompileMode,
         HomotopyContinuation.ModelKit.SKind,
         HomotopyContinuation.ModelKit.SUnaryKind,
         HomotopyContinuation.ModelKit.SymExpr,

@@ -1,7 +1,5 @@
 abstract type AbstractSystem end
 
-const EMPTY_PARAMS = FSVec{ComplexF64}(ComplexF64[])
-
 """
     AbstractHomotopy
 

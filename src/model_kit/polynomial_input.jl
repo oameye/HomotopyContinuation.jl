@@ -60,3 +60,23 @@ end
     end
     return vars
 end
+
+function as_variables(vars::AbstractVector)::Vector{Expression}
+    Base.@nospecialize vars
+    out = Vector{Expression}(undef, length(vars))
+    for (i, v) in enumerate(vars)
+        out[i] = v isa Expression ? v : polynomial_variable(v)
+    end
+    return out
+end
+
+as_variables(vars::Vector{Expression})::Vector{Expression} = vars
+
+function as_expressions(polys::AbstractVector)::Vector{Expression}
+    Base.@nospecialize polys
+    out = Vector{Expression}(undef, length(polys))
+    for (i, p) in enumerate(polys)
+        out[i] = convert(Expression, p)
+    end
+    return out
+end

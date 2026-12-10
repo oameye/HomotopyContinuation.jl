@@ -4,9 +4,8 @@
 using BenchmarkTools
 using DynamicPolynomials: @polyvar
 using HomotopyContinuation:
-    System, Interpreter, InstructionSequence,
-    execute!, execute_taylor!, TaylorVector,
-    TruncatedTaylorSeries, instruction_sequences
+    System, Interpreter, InstructionSequence, execute!, TaylorVector, instruction_sequences
+using HomotopyContinuation.ModelKit: execute_taylor!, TruncatedTaylorSeries
 
 function benchmark_interpreter!(SUITE::BenchmarkGroup)
     SUITE["interpreter"] = BenchmarkGroup()

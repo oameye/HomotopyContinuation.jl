@@ -56,13 +56,8 @@ function System(
         (group_degrees, is_homogeneous) =
             variable_group_degrees(normalized, variables, variable_groups)
     )
-    spec = SystemSpec(
-        build_instruction_sequence_from_expressions(normalized, variables, parameters, false),
-        build_instruction_sequence_from_expressions(normalized, variables, parameters, true),
-        (length(polys), length(variables)), length(parameters),
-    )
     return build_system(
-        lower(spec, compile), normalized, parameters, variables, degrees, scales,
+        lower(SystemSpec(normalized, variables, parameters), compile), normalized, parameters, variables, degrees, scales,
         variable_groups, group_degrees, is_homogeneous,
     )
 end
@@ -172,37 +167,17 @@ function system_variables(
     return as_variables(infer())
 end
 
-function as_variables(vars::AbstractVector)::Vector{Expression}
-    Base.@nospecialize vars
-    out = Vector{Expression}(undef, length(vars))
-    for (i, v) in enumerate(vars)
-        out[i] = v isa Expression ? v : polynomial_variable(v)
-    end
-    return out
-end
-
-as_variables(vars::Vector{Expression})::Vector{Expression} = vars
-
-function as_expressions(polys::AbstractVector)::Vector{Expression}
-    Base.@nospecialize polys
-    out = Vector{Expression}(undef, length(polys))
-    for (i, p) in enumerate(polys)
-        out[i] = convert(Expression, p)
-    end
-    return out
-end
-
-Base.size(F::System)::Tuple{Int, Int} = F.kernels.spec.size
+Base.size(F::System)::Tuple{Int, Int} = size(F.kernels)
 @inline function with_system_shape(f::F, S::System) where {F}
     m, n = size(S)
     return m < n ? f(UnderdeterminedShape()) :
         m == n ? f(SquareShape()) : f(OverdeterminedShape())
 end
 degrees(F::System)::Vector{Int} = F.degrees
-compile_mode(F::System)::CompileMode.T = F.kernels.mode
+compile_mode(F::System)::CompileMode.T = compile_mode(F.kernels)
 
 # The tapes of the returned evaluator belong to the caller.
-clone_system_evaluator(F::System)::SystemEvaluator = F.kernels()
+clone_system_evaluator(F::System)::SystemEvaluator = SystemEvaluator(F.kernels)
 
 """
     equation_scales(F) -> Vector{Float64}
@@ -270,7 +245,7 @@ must not be mutated.
 instruction_sequences(
     F::System,
 )::@NamedTuple{evaluate::InstructionSequence, jacobian::InstructionSequence} =
-    (evaluate = F.kernels.spec.eval_sequence, jacobian = F.kernels.spec.jacobian_sequence)
+    instruction_sequences(F.kernels)
 
 multi_degrees(F::System)::Matrix{Int} =
     isempty(F.variable_groups) ? reshape(F.degrees, 1, :) : F.group_degrees
