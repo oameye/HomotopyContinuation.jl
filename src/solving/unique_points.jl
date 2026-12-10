@@ -67,15 +67,15 @@ function search_in_radius(
 end
 
 """
-    add!(unique_points, v, id; atol = 1e-14, rtol = sqrt(eps()))
-    add!(unique_points, v, id, tol)
+    add_point!(unique_points, v, id; atol = 1e-14, rtol = sqrt(eps()))
+    add_point!(unique_points, v, id, tol)
 
 Search whether `unique_points` contains a point with distance at most
 `max(atol, rtol * distance(v, 0))` (resp. `tol`) from `v` or any of its orbit
 images. If so, the identifier of that point and `false` is returned. Otherwise
 `v` is inserted and `(id, true)` is returned.
 """
-function add!(UP::UniquePoints{T, M, GA}, v::AbstractVector, id::Int, tol::Real) where {T, M, GA}
+function add_point!(UP::UniquePoints{T, M, GA}, v::AbstractVector, id::Int, tol::Real) where {T, M, GA}
     found_id = search_in_radius(UP, v, tol)
     if iszero(found_id)
         insert!(UP.tree, v, id)
@@ -89,12 +89,12 @@ tolerance_radius(
     UP::UniquePoints, v::AbstractVector, atol::Float64, rtol::Float64,
 )::Float64 = max(atol, rtol * vt_distance(UP.tree.distance, v, UP.zero_vec))
 
-function add!(
+function add_point!(
         UP::UniquePoints{T, M, GA}, v::AbstractVector, id::Int;
         atol::Float64 = 1.0e-14,
         rtol::Float64 = sqrt(eps()),
     ) where {T, M, GA}
-    return add!(UP, v, id, tolerance_radius(UP, v, atol, rtol))
+    return add_point!(UP, v, id, tolerance_radius(UP, v, atol, rtol))
 end
 
 """
@@ -108,8 +108,8 @@ indices `i`, `j` such that `w[i]` and `w[j]` have `distance` at most
 function multiplicities(
         v;
         distance = InfNorm(),
-        atol::Float64 = 1.0e-14,
-        rtol::Float64 = 1.0e-8,
+        atol::Float64 = DEFAULT_CLUSTER_ATOL,
+        rtol::Float64 = DEFAULT_CLUSTER_RTOL,
         group_actions = (),
         triangle_inequality::Bool = satisfies_triangle_inequality(distance),
     )
@@ -123,8 +123,8 @@ end
 function multiplicities(
         f::F, v;
         distance = InfNorm(),
-        atol::Float64 = 1.0e-14,
-        rtol::Float64 = 1.0e-8,
+        atol::Float64 = DEFAULT_CLUSTER_ATOL,
+        rtol::Float64 = DEFAULT_CLUSTER_RTOL,
         group_actions = (),
         triangle_inequality::Bool = satisfies_triangle_inequality(distance),
     ) where {F <: Function}
@@ -138,7 +138,7 @@ function multiplicities(
     mults = Dict{Int, Vector{Int}}()
     for (i, vᵢ) in enumerate(v)
         wᵢ = f(vᵢ)
-        k, new_point = add!(UP, wᵢ, i; atol = atol, rtol = rtol)
+        k, new_point = add_point!(UP, wᵢ, i; atol = atol, rtol = rtol)
         if !new_point
             if haskey(mults, k)
                 push!(mults[k], i)
@@ -156,25 +156,27 @@ end
 
 Returns all elements of `vectors` whose pairwise `distance` exceeds
 `max(atol, rtol * distance(w, 0))`. The output can depend on the order of the
-elements. The remaining `kwargs` are passed to [`UniquePoints`](@ref).
+elements. The remaining `kwargs` are passed to [`UniquePoints`](@ref). Empty
+input gives an empty output.
 """
 function unique_points(
         V;
         distance = InfNorm(),
-        atol::Float64 = 1.0e-14,
-        rtol::Float64 = 1.0e-8,
+        atol::Float64 = DEFAULT_CLUSTER_ATOL,
+        rtol::Float64 = DEFAULT_CLUSTER_RTOL,
         group_actions = (),
         triangle_inequality::Bool = satisfies_triangle_inequality(distance),
     )
+    out = Vector{eltype(V)}()
+    isempty(V) && return out
     UP = UniquePoints(
         length(first(V));
         distance = distance,
         group_actions = group_actions,
         triangle_inequality = triangle_inequality,
     )
-    out = Vector{eltype(V)}()
     for (i, vᵢ) in enumerate(V)
-        _, new_point = add!(UP, vᵢ, i; atol = atol, rtol = rtol)
+        _, new_point = add_point!(UP, vᵢ, i; atol = atol, rtol = rtol)
         if new_point
             push!(out, vᵢ)
         end

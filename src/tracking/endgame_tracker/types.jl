@@ -126,6 +126,8 @@ function EndgameOptions(;
     )
 end
 
+Base.show(io::IO, o::EndgameOptions) = show_call(io, o, EndgameOptions())
+
 """
     EndgameCode.T
 

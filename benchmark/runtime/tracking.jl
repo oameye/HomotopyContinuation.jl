@@ -28,7 +28,10 @@ function benchmark_tracking!(SUITE::BenchmarkGroup)
     sys_G = System(G_k3)
     sys_F = System(F_k3)
 
-    H = StraightLineHomotopy(clone_system_evaluator(sys_G), clone_system_evaluator(sys_F))
+    H = StraightLineHomotopy(
+        clone_system_evaluator(sys_G), clone_system_evaluator(sys_F);
+        γ = cis(1.0),
+    )
     heval = HomotopyEvaluator(H)
     tracker = Tracker(heval)
 

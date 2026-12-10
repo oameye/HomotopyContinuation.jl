@@ -1,3 +1,11 @@
+"""
+    PathWork{R}
+
+A unit of tracking work whose items each produce a result of type `R`. A work `w`
+is callable as `w(state, item) -> R` on a worker state that only one task uses at
+a time. A work is plain data, so it can be sent to another process, where a worker
+state is built from it.
+"""
 abstract type PathWork{R} end
 
 # A worker state shares nothing mutable with another; a work whose workers do
@@ -6,7 +14,14 @@ function path_worker end
 
 builds_independent_workers(::PathWork)::Bool = true
 
-# Every use of `states` holds `lock`, so concurrent calls on one pool serialize.
+"""
+    WorkerPool(work::PathWork)
+
+The worker states of one executor, starting with one state built from `work`. A
+[`map_paths`](@ref) or [`map_queue!`](@ref) call builds further states as it needs
+them and reuses them in later calls with the same work. Concurrent calls on one
+pool run one after the other.
+"""
 struct WorkerPool{S}
     states::Vector{S}
     lock::ReentrantLock
@@ -14,6 +29,20 @@ end
 
 WorkerPool(states::Vector{S}) where {S} = WorkerPool{S}(states, ReentrantLock())
 WorkerPool{S}() where {S} = WorkerPool(S[])
+WorkerPool(work::PathWork) = WorkerPool([path_worker(work)])
+
+"""
+    with_worker_state(f, pool::WorkerPool, work::PathWork)
+
+`f(state)` on the first worker state of `pool`, built from `work` if the pool has
+none, with every other use of the pool excluded until `f` returns.
+"""
+function with_worker_state(f::F, pool::WorkerPool, work::PathWork) where {F}
+    return @lock pool.lock begin
+        grow!(pool, work, 1)
+        f(pool.states[1])
+    end
+end
 
 function pool_ntasks(ntasks::Int, work::PathWork, n::Int)::Int
     builds_independent_workers(work) || return 1
@@ -152,9 +181,29 @@ struct NoStop end
 
 (::NoStop)(_)::Bool = false
 
+"""
+    stops_after(stop, r) -> Bool
+
+Whether the result `r` ends a [`map_paths`](@ref) call under the criterion `stop`:
+the results at the positions before and at `r` are returned and none after.
+"""
 stops_after(::NoStop, _)::Bool = false
 stops_after(::NoStop, ::PathResult)::Bool = false
 stops_after(stop::S, r::PathResult) where {S} = is_success(r) && stop(r)::Bool
+
+"""
+    map_paths(exec, pool::WorkerPool, work::PathWork{R}, idxs::UnitRange{Int}, report, stop) -> Vector{R}
+    map_paths(ntasks::Int, pool, work, idxs, report = no report, stop = never)
+
+The results of `work` at the items `idxs`, in order, computed with the states of
+`pool` on the executor `exec` or on `ntasks` local tasks. `report(i, r)` sees each
+returned result once, in position order and never concurrently. If
+[`stops_after`](@ref)`(stop, r)` holds for a result, the returned vector ends at
+the first such position. The returned results are the same for every executor and
+task count; a failure is rethrown only if the computation in position order
+reaches it. An executor extends this function to distribute the items.
+"""
+function map_paths end
 
 # Indices are claimed in increasing order, so the computed prefix `idxs[1:k]` up to
 # the first stop is the same for every executor and task count.
@@ -169,7 +218,8 @@ function map_paths(::DistributedExecutor, pool, work, idxs, report, stop)
 end
 
 function map_paths(
-        ntasks::Int, pool::WorkerPool, work::W, idxs::UnitRange{Int}, report::P, stop::S,
+        ntasks::Int, pool::WorkerPool, work::W, idxs::UnitRange{Int},
+        report::P = NoReport(), stop::S = NoStop(),
     ) where {R, W <: PathWork{R}, P, S}
     n = length(idxs)
     results = Vector{R}(undef, n)
@@ -237,6 +287,17 @@ function claim_paths!(
     end
     return nothing
 end
+
+"""
+    map_queue!(trackers, pool::WorkerPool, work::PathWork{R}, jobs::Vector{J}, admit)
+
+Run `work` on each job of the queue `jobs` and hand every result in job order to
+`admit(state, k, r)`, which may append to `jobs` and returns `true` to stop the
+queue. `trackers` is an executor or a task count, or what
+[`with_loop_trackers`](@ref) passes to its function. The admissions, and so the
+jobs and the stop, are the same for every executor and task count.
+"""
+function map_queue! end
 
 # Positions are claimed in increasing order and a task waits while an admission may
 # still append, so jobs, admissions and the stop are the same for every executor.

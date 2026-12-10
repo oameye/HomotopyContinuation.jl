@@ -314,7 +314,8 @@ is_homogeneous(C::CompositionSystem)::Bool = C.is_homogeneous
 
 @inline function with_system_shape(f::F, C::CompositionSystem) where {F}
     m, n = size(C)
-    return m == n ? f(SquareShape()) : f(OverdeterminedShape())
+    return m < n ? f(UnderdeterminedShape()) :
+        m == n ? f(SquareShape()) : f(OverdeterminedShape())
 end
 
 clone_system_evaluator(C::CompositionSystem)::SystemEvaluator =

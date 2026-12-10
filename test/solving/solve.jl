@@ -92,6 +92,31 @@ include("../helpers/solution_sets.jl")
         @test nsolutions(CommonSolve.solve!(parameter_cache)) == 2
     end
 
+    @testset "init takes an expression vector in every form solve does" begin
+        @var u v
+        circle = [u^2 + v^2 - 1, u - v]
+        @test nsolutions(CommonSolve.solve!(CommonSolve.init(circle))) == 2
+        @test nsolutions(CommonSolve.solve!(CommonSolve.init(circle, Serial()))) == 2
+        @test nsolutions(CommonSolve.solve!(CommonSolve.init(u^2 - 1))) == 2
+
+        L₁ = rand_subspace(2; codim = 1)
+        L₂ = rand_subspace(2; codim = 1)
+        @test nsolutions(CommonSolve.solve!(CommonSolve.init(circle[1], L₁))) == 2
+        @test nsolutions(CommonSolve.solve!(CommonSolve.init(circle[1:1], L₁, Serial()))) == 2
+        starts = solutions(solve(circle[1:1], L₁, TotalDegree(; show_progress = false)))
+        moved = CommonSolve.solve!(CommonSolve.init(circle[1:1], starts, L₁, L₂))
+        @test nsolutions(moved) == 2
+    end
+
+    @testset "init takes a polynomial vector followed by a package type" begin
+        @polyvar x y
+        polys = [x^2 - 1, y - 2]
+        @test nsolutions(CommonSolve.solve!(CommonSolve.init(polys, Serial()))) == 2
+        @test nsolutions(CommonSolve.solve!(CommonSolve.init(polys[1], TotalDegree()))) == 2
+        L = rand_subspace(2; codim = 1)
+        @test nsolutions(CommonSolve.solve!(CommonSolve.init(x^2 + y^2 - 1, L))) == 2
+    end
+
     @testset "Result display" begin
         @polyvar x y
         result = solve(System([x - 1, y - 2]), TotalDegree(; show_progress = false))
@@ -452,6 +477,8 @@ include("../helpers/solution_sets.jl")
             alg = TotalDegree(; seed = UInt32(11), show_progress = false)
             @test npaths(F, alg) == npaths(solve(F, alg, Serial()))
         end
+        # 2^32 * 2^32 wraps to 0 in `Int`.
+        @test_throws r"overflows" total_degree_start_solutions([2^32, 2^32])
     end
 
     @testset "early_stop_callback preserves executed-path accounting" begin

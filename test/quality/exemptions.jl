@@ -28,8 +28,8 @@ const EXEMPTIONS = Dict(
     (:factorize!, "src/primitives/linear_algebra.jl") => FUNCTION_WRAPPER,
     (:ldiv!, "src/primitives/linear_algebra.jl") => FUNCTION_WRAPPER,
     (:stops_after, "src/solving/map_paths.jl") => FUNCTION_WRAPPER,
-    (:compiled_evaluation_kernels, "src/model_kit/codegen.jl") => CODEGEN,
-    (:compiled_taylor_kernels, "src/model_kit/codegen.jl") => CODEGEN,
+    (:compiled_evaluation_kernels, "src/core/lowering.jl") => CODEGEN,
+    (:compiled_taylor_kernels, "src/core/lowering.jl") => CODEGEN,
     (:next_progress!, "src/solving/progress.jl") => PROGRESS,
     (:update_progress!, "src/solving/progress.jl") => PROGRESS,
     (:update_many_progress!, "src/solving/progress.jl") => PROGRESS,
@@ -44,20 +44,25 @@ const EXEMPTIONS = Dict(
 )
 
 # Functions in the allocation-free kernel files of
-# `test/quality/strict_mode/strict_mode.jl` that are not kernels.
+# `test/quality/strict_mode/strict_mode.jl` that are not kernels, grouped by
+# the module whose sweep owns them.
 const CODE_GENERATION = "builds Taylor kernel expressions during code generation"
 const ALLOCATING = "allocating convenience that returns a new array"
 
 const NOT_KERNELS = Dict(
-    :cauchy_product_exprs => CODE_GENERATION,
-    :expr_sum => CODE_GENERATION,
-    :taylor_hyperbolic_stmts => CODE_GENERATION,
-    :taylor_pow_recurrence_expr => CODE_GENERATION,
-    :taylor_tangent_stmts => CODE_GENERATION,
-    :evaluate => ALLOCATING,
-    :jacobian => ALLOCATING,
-    :as_homotopy => "argument conversion for the allocating `evaluate` and `jacobian`",
-    :evaluation_arguments => "argument conversion for the allocating `evaluate` and `jacobian`",
-    :path_parameters => "argument conversion for the allocating `evaluate` and `jacobian`",
-    :Homotopy => "the symbolic constructor builds its system through the dispatch exemptions",
+    HomotopyContinuation => Dict(
+        :evaluate => ALLOCATING,
+        :jacobian => ALLOCATING,
+        :as_homotopy => "argument conversion for the allocating `evaluate` and `jacobian`",
+        :evaluation_arguments => "argument conversion for the allocating `evaluate` and `jacobian`",
+        :path_parameters => "argument conversion for the allocating `evaluate` and `jacobian`",
+        :Homotopy => "the symbolic constructor builds its system through the dispatch exemptions",
+    ),
+    HomotopyContinuation.ModelKit => Dict(
+        :cauchy_product_exprs => CODE_GENERATION,
+        :expr_sum => CODE_GENERATION,
+        :taylor_hyperbolic_stmts => CODE_GENERATION,
+        :taylor_pow_recurrence_expr => CODE_GENERATION,
+        :taylor_tangent_stmts => CODE_GENERATION,
+    ),
 )

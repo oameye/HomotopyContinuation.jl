@@ -1,9 +1,9 @@
 using Test
 using HomotopyContinuation:
-    @polyvar, System, Monodromy, with_monodromy_solver, Serial, Threaded,
+    @polyvar, System, Monodromy, with_monodromy_solver, add_endpoint!, Serial, Threaded,
     solve, solutions, nsolutions, nresults, results, is_singular,
     winding_number, slice, base_point, LinearSubspace, PathResult, PathResultCode,
-    DuplicateCheck, SubspaceCoords, ncertified, ndiscarded_uncertified, add!,
+    DuplicateCheck, SubspaceCoords, ncertified, ndiscarded_uncertified,
     return_code, MonodromyCode,
     accuracy, residual, condition_jacobian, path_results, TrackerOptions
 using Random: Random
@@ -79,7 +79,7 @@ certified(; kwargs...) = Monodromy(;
             F, p, Monodromy(; duplicate_check = DuplicateCheck.CERTIFIED).options,
             TrackerOptions(), Random.default_rng(), Vector{ComplexF64}[],
         ) do MS
-            id, added, accepted = add!(MS, singular_endpoint, 1)
+            id, added, accepted = add_endpoint!(MS, singular_endpoint, 1)
             @test added
             @test id == 1
             @test !is_singular(accepted)
@@ -90,7 +90,7 @@ certified(; kwargs...) = Monodromy(;
             @test condition_jacobian(accepted) <
                 1.0e3 < condition_jacobian(singular_endpoint)
             # The same point is now a certified duplicate, not a second solution.
-            _, added_again, _ = add!(MS, singular_endpoint, 2)
+            _, added_again, _ = add_endpoint!(MS, singular_endpoint, 2)
             @test !added_again
             @test MS.statistics.certified_duplicates[] == 1
             return nothing
@@ -111,7 +111,7 @@ certified(; kwargs...) = Monodromy(;
             ).options,
             TrackerOptions(), Random.default_rng(), Vector{ComplexF64}[],
         ) do MS_raw
-            id_far, added_far, _ = add!(MS_raw, far_off, 1)
+            id_far, added_far, _ = add_endpoint!(MS_raw, far_off, 1)
             @test !added_far
             @test id_far == 0
             @test MS_raw.statistics.uncertified_discards[] == 1

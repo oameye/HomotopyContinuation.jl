@@ -214,23 +214,6 @@ function insert_point!(
     return nothing
 end
 
-"""
-    add!(tree::VoronoiTree, v, id, tol)
-
-Insert the point `v` with identifier `id` unless `search_in_radius(tree, v, tol)`
-finds a point. Returns `(id, true)` when inserted, otherwise the found
-identifier and `false`.
-"""
-function add!(tree::VoronoiTree{T, M}, v::AbstractVector, id::Int, tol::Real) where {T, M}
-    found_id = search_in_radius(tree, v, tol)
-    if iszero(found_id)
-        insert!(tree, v, id)
-        return (id, true)
-    else
-        return (found_id, false)
-    end
-end
-
 function identifiers!(ids::Vector{Int}, node::VTNode)::Vector{Int}
     for i in 1:length(node)
         push!(ids, node.ids[i])

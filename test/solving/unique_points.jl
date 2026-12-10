@@ -1,17 +1,17 @@
 using Test, Random
 using LinearAlgebra
 using HomotopyContinuation
-using HomotopyContinuation: UniquePoints, GroupActions, add!, multiplicities,
+using HomotopyContinuation: UniquePoints, GroupActions, add_point!, multiplicities,
     unique_points, InfNorm, EuclideanNorm, satisfies_triangle_inequality
 
 @testset "UniquePoints" begin
     Random.seed!(0x75b1)
     data = [randn(ComplexF64, 12) for i in 1:10_000]
     up = UniquePoints(12)
-    add!.(up, data, 1:length(data), 1.0e-8)
+    add_point!.(up, data, 1:length(data), 1.0e-8)
     @test length(up) == 10_000
     # re-adding the same points does not grow the structure
-    add!.(up, data, 1:length(data), 1.0e-8)
+    add_point!.(up, data, 1:length(data), 1.0e-8)
     @test length(up) == 10_000
 
     # Group actions
@@ -23,19 +23,19 @@ using HomotopyContinuation: UniquePoints, GroupActions, add!, multiplicities,
 
     # one group action: the orbit splits into 2 classes
     up1 = UniquePoints(4; group_actions = permutation1)
-    add!.(up1, X, 1:length(X), 1.0e-5)
+    add_point!.(up1, X, 1:length(X), 1.0e-5)
     @test length(up1) == 2
 
     # both group actions: everything is one class
     up2 = UniquePoints(4; group_actions = GroupActions(permutation1, permutation2))
-    add!.(up2, X, 1:4, 1.0e-5)
+    add_point!.(up2, X, 1:4, 1.0e-5)
     @test length(up2) == 1
 
     # group action identifying scalar multiples by roots of unity
     xr = randn(4)
     Y = [im .* xr, xr, randn(ComplexF64, 4)]
     up3 = UniquePoints(4; group_actions = x -> (im .* x, (-1) .* x, (-im) .* x))
-    add!.(up3, Y, 1:length(Y), 1.0e-5)
+    add_point!.(up3, Y, 1:length(Y), 1.0e-5)
     @test length(up3) == 2
 end
 
@@ -395,6 +395,8 @@ end
     UP = unique_points(W)
     @test length(UP) == 8
     @test unique_points(W; atol = 0.0, rtol = 0.0) == W
+    @test unique_points(Vector{ComplexF64}[]) == Vector{ComplexF64}[]
+    @test isempty(multiplicities(Vector{ComplexF64}[]))
 end
 
 @testset "EuclideanNorm as the distance" begin
@@ -412,10 +414,10 @@ end
     b = fill(complex(0.9 * tol), 3)
     inf_up = UniquePoints(3; distance = InfNorm())
     euc_up = UniquePoints(3; distance = EuclideanNorm())
-    add!(inf_up, a, 1, tol)
-    add!(euc_up, a, 1, tol)
-    @test add!(inf_up, b, 2, tol) == (1, false)
-    @test add!(euc_up, b, 2, tol) == (2, true)
+    add_point!(inf_up, a, 1, tol)
+    add_point!(euc_up, a, 1, tol)
+    @test add_point!(inf_up, b, 2, tol) == (1, false)
+    @test add_point!(euc_up, b, 2, tol) == (2, true)
 end
 
 # Pruning is only sound for a metric, and probing random triples to decide that
@@ -432,9 +434,9 @@ end
     squared = (x, y) -> sum(abs2, x .- y)
     function misses_near_duplicate(up)
         for (i, r) in enumerate(0.0:10.0:70.0)
-            add!(up, ComplexF64[r], i, 0.03)
+            add_point!(up, ComplexF64[r], i, 0.03)
         end
-        add!(up, ComplexF64[4.9], 9, 0.03)
+        add_point!(up, ComplexF64[4.9], 9, 0.03)
         return iszero(search_in_radius(up, ComplexF64[5.05], 0.03))
     end
     Random.seed!(11)
@@ -468,7 +470,7 @@ end
         points = [randn(ComplexF64, 3) for _ in 1:200]
         up = UniquePoints(3; distance = distance)
         for (i, p) in enumerate(points)
-            add!(up, p, i, 0.0)
+            add_point!(up, p, i, 0.0)
         end
         @test length(up) == 200
         for _ in 1:200
@@ -487,8 +489,8 @@ end
     # |(3, 4) - 0| is 4 in the max-modulus norm and 5 in the Euclidean one.
     inf_up = UniquePoints(2; distance = InfNorm())
     euc_up = UniquePoints(2; distance = EuclideanNorm())
-    add!(inf_up, ComplexF64[0, 0], 1, 0.0)
-    add!(euc_up, ComplexF64[0, 0], 1, 0.0)
+    add_point!(inf_up, ComplexF64[0, 0], 1, 0.0)
+    add_point!(euc_up, ComplexF64[0, 0], 1, 0.0)
     @test search_in_radius(inf_up, ComplexF64[3, 4], 4.001) == 1
     @test search_in_radius(inf_up, ComplexF64[3, 4], 3.999) == 0
     @test search_in_radius(euc_up, ComplexF64[3, 4], 5.001) == 1
@@ -501,22 +503,22 @@ end
     x = s .* ComplexF64[2im, 3 - 1im, 5 + 2im]
     y = s .* ComplexF64[-2im, 3 - 1im, 5 + 2im]
     up = UniquePoints(3; distance = InfNorm())
-    @test add!(up, x, 1, 0.0) == (1, true)
+    @test add_point!(up, x, 1, 0.0) == (1, true)
     @test search_in_radius(up, x, 1.0) == 1
     @test search_in_radius(up, y, 4.001 * s) == 1
     @test search_in_radius(up, y, 3.999 * s) == 0
     # The relative tolerance is measured against ‖y‖∞ = |5 + 2i|·2⁷⁰⁰.
-    @test add!(up, y, 2; atol = 0.0, rtol = 0.75) == (1, false)
-    @test add!(up, y, 2; atol = 0.0, rtol = 0.7) == (2, true)
+    @test add_point!(up, y, 2; atol = 0.0, rtol = 0.75) == (1, false)
+    @test add_point!(up, y, 2; atol = 0.0, rtol = 0.7) == (2, true)
 
     euc_up = UniquePoints(3; distance = EuclideanNorm())
-    @test add!(euc_up, x, 1, 0.0) == (1, true)
+    @test add_point!(euc_up, x, 1, 0.0) == (1, true)
     @test search_in_radius(euc_up, x, 1.0) == 1
     @test search_in_radius(euc_up, y, 4.001 * s) == 1
     @test search_in_radius(euc_up, y, 3.999 * s) == 0
     # The relative tolerance is measured against ‖y‖₂ = √43·2⁷⁰⁰.
-    @test add!(euc_up, y, 2; atol = 0.0, rtol = 0.62) == (1, false)
-    @test add!(euc_up, y, 2; atol = 0.0, rtol = 0.6) == (2, true)
+    @test add_point!(euc_up, y, 2; atol = 0.0, rtol = 0.62) == (1, false)
+    @test add_point!(euc_up, y, 2; atol = 0.0, rtol = 0.6) == (2, true)
 end
 
 @testset "Distances stay accurate at tiny scale" begin
@@ -526,12 +528,12 @@ end
     y = s .* ComplexF64[-2im, 3 - 1im, 5 + 2im]
     for (distance, d, ny) in ((InfNorm(), 4.0, abs(5 + 2im)), (EuclideanNorm(), 4.0, sqrt(43.0)))
         up = UniquePoints(3; distance)
-        @test add!(up, x, 1; atol = 0.0, rtol = 1.0e-8) == (1, true)
+        @test add_point!(up, x, 1; atol = 0.0, rtol = 1.0e-8) == (1, true)
         @test search_in_radius(up, x, 1.0e-300) == 1
         @test search_in_radius(up, y, 1.001 * d * s) == 1
         @test search_in_radius(up, y, 0.999 * d * s) == 0
         # The relative tolerance scales with ‖y‖, which must not vanish.
-        @test add!(up, y, 2; atol = 0.0, rtol = 1.001 * d / ny) == (1, false)
-        @test add!(up, y, 2; atol = 0.0, rtol = 0.999 * d / ny) == (2, true)
+        @test add_point!(up, y, 2; atol = 0.0, rtol = 1.001 * d / ny) == (1, false)
+        @test add_point!(up, y, 2; atol = 0.0, rtol = 0.999 * d / ny) == (2, true)
     end
 end

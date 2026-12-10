@@ -41,6 +41,36 @@ function lower(spec::SystemSpec, mode::CompileMode.T)::EvaluatorKernels
     )
 end
 
+# A generated kernel captures no tape, so `lower` builds it once and every
+# evaluator of the system shares it.
+function compiled_taylor_kernels(seq_eval::InstructionSequence)
+    _f1 = @RuntimeGeneratedFunction(instruction_sequence_to_taylor_expr(seq_eval, Val(1)))
+    _f2 = @RuntimeGeneratedFunction(instruction_sequence_to_taylor_expr(seq_eval, Val(2)))
+    _f3 = @RuntimeGeneratedFunction(instruction_sequence_to_taylor_expr(seq_eval, Val(3)))
+    _f1p = @RuntimeGeneratedFunction(instruction_sequence_to_taylor_param_expr(seq_eval, Val(1)))
+    _f2p = @RuntimeGeneratedFunction(instruction_sequence_to_taylor_param_expr(seq_eval, Val(2)))
+    _f3p = @RuntimeGeneratedFunction(instruction_sequence_to_taylor_param_expr(seq_eval, Val(3)))
+    return (
+        SysTaylor1FW((u, tx, p) -> (_f1(u, tx, p); nothing)),
+        SysTaylor2FW((u, tx, p) -> (_f2(u, tx, p); nothing)),
+        SysTaylor3FW((u, tx, p) -> (_f3(u, tx, p); nothing)),
+        SysTaylor1ParamFW((u, tx, tp) -> (_f1p(u, tx, tp); nothing)),
+        SysTaylor2ParamFW((u, tx, tp) -> (_f2p(u, tx, tp); nothing)),
+        SysTaylor3ParamFW((u, tx, tp) -> (_f3p(u, tx, tp); nothing)),
+    )
+end
+
+function compiled_evaluation_kernels(
+        seq_eval::InstructionSequence, seq_jac::InstructionSequence,
+    )
+    eval_fn = @RuntimeGeneratedFunction(instruction_sequence_to_eval_expr(seq_eval))
+    jac_fn = @RuntimeGeneratedFunction(instruction_sequence_to_jac_expr(seq_jac))
+    return (
+        SysEvalFW((u, x, p) -> (eval_fn(u, x, p); nothing)),
+        SysEvalJacFW((u, U, x, p) -> (jac_fn(u, U, x, p); nothing)),
+    )
+end
+
 uncompiled_taylor_kernels()::TaylorKernels = (
     SysTaylor1FW(uncompiled_kernel!), SysTaylor2FW(uncompiled_kernel!),
     SysTaylor3FW(uncompiled_kernel!), SysTaylor1ParamFW(uncompiled_kernel!),

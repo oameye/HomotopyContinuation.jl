@@ -1,12 +1,14 @@
-function check_square_or_overdetermined(F::System)::Nothing
+function check_square_or_overdetermined(F::CloneableSystem)::Nothing
     return with_system_shape(F) do shape
         check_square_or_overdetermined(shape, F)
     end
 end
 
-check_square_or_overdetermined(::SquareShape, ::System)::Nothing = nothing
-check_square_or_overdetermined(::OverdeterminedShape, ::System)::Nothing = nothing
-function check_square_or_overdetermined(::UnderdeterminedShape, F::System)::Nothing
+check_square_or_overdetermined(::SquareShape, ::CloneableSystem)::Nothing = nothing
+check_square_or_overdetermined(::OverdeterminedShape, ::CloneableSystem)::Nothing = nothing
+function check_square_or_overdetermined(
+        ::UnderdeterminedShape, F::CloneableSystem,
+    )::Nothing
     m, n = size(F)
     throw(
         ArgumentError(
@@ -15,21 +17,6 @@ function check_square_or_overdetermined(::UnderdeterminedShape, F::System)::Noth
                 "finitely many solutions are supported.",
         ),
     )
-end
-
-check_square_or_overdetermined(F::FixedParameterSystem)::Nothing =
-    check_square_or_overdetermined(F.system)
-
-function check_square_or_overdetermined(C::CompositionSystem)::Nothing
-    m, n = size(C)
-    m >= n || throw(
-        ArgumentError(
-            "The composition has $m equation(s) in $n variables. The solution set is " *
-                "positive-dimensional; only square or overdetermined systems with " *
-                "finitely many solutions are supported.",
-        ),
-    )
-    return nothing
 end
 
 function check_projective_determined(F::CloneableSystem, route::String)::Nothing
@@ -114,14 +101,18 @@ function check_polynomial(C::CompositionSystem, route::String)::Nothing
     )
 end
 
-# `init` names the algorithm, because a method on the input alone would be type
-# piracy.
 solve(F::EquationInput, args...) = solve(as_system(F), args...)
-CommonSolve.init(F::EquationInput, alg::AbstractAlgorithm, args...) =
-    CommonSolve.init(as_system(F), alg, args...)
+CommonSolve.init(F::Union{AbstractVector{Expression}, Expression}, args...) =
+    CommonSolve.init(as_system(F), args...)
+# `CommonSolve.init` and the polynomial types are both foreign, so a package type
+# must follow the input, or the method would be type piracy.
+CommonSolve.init(
+    F::Union{AbstractVector{<:MP.AbstractPolynomialLike}, MP.AbstractPolynomialLike},
+    x::Union{AbstractAlgorithm, AbstractExecutor, LinearSubspace}, args...,
+) = CommonSolve.init(as_system(F), x, args...)
 
 function CommonSolve.init(
-        F::CloneableSystem, alg::TotalDegree,
+        F::CloneableSystem, alg::TotalDegree = TotalDegree(),
         exec::E = Threaded(),
     )::SolveCache{E} where {E <: AbstractExecutor}
     check_parameter_free(F, "`TotalDegree`")
@@ -146,7 +137,7 @@ function init_total_degree_shaped(
 end
 
 function init_total_degree(
-        shape::UnderdeterminedShape, F::System, ::TotalDegree, ::E,
+        shape::UnderdeterminedShape, F::CloneableSystem, ::TotalDegree, ::E,
         ::Random.MersenneTwister, ::ComplexF64,
     )::SolveCache{E} where {E <: AbstractExecutor}
     return check_square_or_overdetermined(shape, F)
@@ -225,6 +216,12 @@ end
 
 function solve(F::CloneableSystem, exec::E)::Result where {E <: AbstractExecutor}
     return solve(F, TotalDegree(), exec)
+end
+
+function CommonSolve.init(
+        F::CloneableSystem, exec::E,
+    )::SolveCache{E} where {E <: AbstractExecutor}
+    return CommonSolve.init(F, TotalDegree(), exec)
 end
 
 """
