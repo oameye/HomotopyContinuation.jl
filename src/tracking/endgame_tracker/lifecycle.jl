@@ -84,21 +84,32 @@ function tracking_stopped!(eg::EndgameTracker)::Nothing
     state.accuracy = ts.accuracy
 
     if ts.code == TrackerCode.TRACKER_SUCCESS && state.accuracy > 1.0e-14
-        state.accuracy = refine_current_solution!(
-            eg.tracker, 1.0e-14, opts.refine_steps,
+        state.accuracy = refine!(
+            eg.tracker, ts.x, ts.segment.t, state.accuracy, 1.0e-14, opts.refine_steps,
         )
     end
 
     copyto!(state.solution, ts.x)
 
     # The singular endgame hands a path back before its acceptance test fires, so a
-    # better singular prediction beats the tracker's endpoint.
+    # better singular prediction beats the tracker's endpoint. A winding-number-one
+    # prediction is better only once Newton has refined it.
     if ts.code == TrackerCode.TRACKER_SUCCESS &&
             state.best_singular_accuracy < state.accuracy
+        tracker_accuracy = state.accuracy
+        tracker_winding = state.winding_number
         copyto!(state.solution, state.best_singular)
         state.accuracy = state.best_singular_accuracy
         state.winding_number = state.best_singular_winding
         state.singular = state.best_singular_winding > 1
+        if !state.singular
+            refine_prediction!(eg)
+            if !(state.accuracy < tracker_accuracy)
+                copyto!(state.solution, ts.x)
+                state.accuracy = tracker_accuracy
+                state.winding_number = tracker_winding
+            end
+        end
     end
 
     if ts.code == TrackerCode.TRACKER_SUCCESS
@@ -132,6 +143,19 @@ function tracking_stopped!(eg::EndgameTracker)::Nothing
     end
 
     state.code = tracker_code_to_endgame_code(ts.code)
+    return nothing
+end
+
+# A prediction's accuracy estimates its extrapolation error, which Newton at `t = 0`
+# replaces with the size of its last update. The prediction can start outside the
+# region where Newton converges quadratically, hence more steps than `refine_steps`.
+const PREDICTION_REFINE_STEPS = 10
+
+function refine_prediction!(eg::EndgameTracker)::Nothing
+    eg.state.accuracy = refine!(
+        eg.tracker, eg.state.solution, complex(0.0), Inf, 1.0e-14,
+        PREDICTION_REFINE_STEPS,
+    )
     return nothing
 end
 

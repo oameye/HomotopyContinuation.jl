@@ -110,6 +110,7 @@ function predict_and_finalize!(eg::EndgameTracker, max_steps::Bool)::Nothing
         if m > 1 || max_steps
             state.singular = true
         else
+            refine_prediction!(eg)
             classify_endpoint!(eg, ws)
         end
     elseif !max_steps

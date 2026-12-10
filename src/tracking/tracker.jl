@@ -343,32 +343,33 @@ function update_precision!(tracker::Tracker, μ_low::Float64)::Bool
     return state.extended_prec
 end
 
-function refine_current_solution!(
-        tracker::Tracker, min_tol::Float64, nsteps::Int,
+# Newton at `t` on `x`, which `μ` bounds the error of, keeping each step that lowers
+# that bound; returns the bound.
+function refine!(
+        tracker::Tracker, x::FSVec{ComplexF64}, t::ComplexF64, μ::Float64,
+        min_tol::Float64, nsteps::Int,
     )::Float64
     state = tracker.state
     state.used_extended_prec = true
 
-    μ = state.accuracy
     μ̄ = extended_prec_refinement_step!(
-        state.x̄, tracker.corrector, tracker.homotopy, state.x,
-        state.segment.t, state.jacobian, state.norm, false,
+        state.x̄, tracker.corrector, tracker.homotopy, x, t, state.jacobian, state.norm,
+        false,
     )
     if μ̄ < μ
-        copyto!(state.x, state.x̄)
+        copyto!(x, state.x̄)
         μ = μ̄
     end
 
     k = 1
     while μ > min_tol && k <= nsteps
         μ̄ = extended_prec_refinement_step!(
-            state.x̄, tracker.corrector, tracker.homotopy, state.x,
-            state.segment.t, state.jacobian, state.norm, true,
+            state.x̄, tracker.corrector, tracker.homotopy, x, t, state.jacobian,
+            state.norm, true,
         )
-        if μ̄ < μ
-            copyto!(state.x, state.x̄)
-            μ = μ̄
-        end
+        μ̄ < μ || break
+        copyto!(x, state.x̄)
+        μ = μ̄
         k += 1
     end
 
@@ -406,7 +407,9 @@ function step!(tracker::Tracker)::Bool
         state.cond_J_ẋ = pred.cond_H_x
 
         if is_done(state.segment) && opts.extended_precision && state.accuracy > 1.0e-14
-            state.accuracy = refine_current_solution!(tracker, 1.0e-14, 3)
+            state.accuracy = refine!(
+                tracker, state.x, state.segment.t, state.accuracy, 1.0e-14, 3,
+            )
             state.μ = max(state.accuracy, eps())
         end
 
