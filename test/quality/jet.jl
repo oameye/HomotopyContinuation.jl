@@ -50,7 +50,7 @@ end
         tt_dyn = Tuple{typeof(JETNegativeControl.dynamic_box), Base.RefValue{Any}}
         @test !isempty(unexempted_dispatch(tt_dyn, owners, empty_ex; source_pattern = pattern))
 
-        wrong_callee = Dict((:dynamic_box, "test/quality/jet.jl", "Base.error") => "wrong callee")
+        wrong_callee = Dict((:dynamic_box, "test/quality/jet.jl", "Base") => "wrong callee")
         @test !isempty(unexempted_dispatch(tt_dyn, owners, wrong_callee; source_pattern = pattern))
 
         exact_ex = Dict((:dynamic_box, "test/quality/jet.jl", ":self") => "expected box")

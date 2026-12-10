@@ -10,8 +10,9 @@ const REPOSITORY = dirname(dirname(@__DIR__))
 # The package call site a report is attributed to: the innermost frame owned by
 # `owners` whose source matches `source_pattern`, as `(function, path, callee)`
 # with `path` relative to the repository. `callee` is the immediate non-package
-# function invoked by that frame (`"Module.name"`), or `":self"` when the
-# dispatch happens directly inside the package frame itself. A dispatch inside a
+# function invoked by that frame (`"Module.name"`), only `"Base"` for a function of
+# Base or Core, whose internal names change between Julia versions, or `":self"`
+# when the dispatch happens directly inside the package frame itself. A dispatch inside a
 # dependency is thereby charged to the package function and dependency callee
 # that reached it, and a generator or macro-generated closure to the function
 # around it. A keyword body `#f#12` is reported under `f`.
@@ -26,7 +27,9 @@ function call_site(report, owners; source_pattern::Regex = r"^(lib/[^/]+/)?(src|
         startswith(name, "#") && (name = split(name, '#')[2])
         callee = if idx < length(vst)
             callee_def = vst[idx + 1].linfo.def
-            if callee_def isa Method
+            if callee_def isa Method && Base.moduleroot(callee_def.module) in (Base, Core)
+                "Base"
+            elseif callee_def isa Method
                 cname = string(callee_def.name)
                 startswith(cname, "#") && (cname = split(cname, '#')[2])
                 "$(callee_def.module).$cname"
@@ -38,13 +41,6 @@ function call_site(report, owners; source_pattern::Regex = r"^(lib/[^/]+/)?(src|
         end
         return (Symbol(name), path, callee)
     end
-    return nothing
-end
-
-function matched_exemption(site::Tuple{Symbol, String, String}, exemptions)
-    haskey(exemptions, site) && return site
-    coarse = (site[1], site[2])
-    haskey(exemptions, coarse) && return coarse
     return nothing
 end
 
@@ -104,7 +100,7 @@ end
 # charged to a call site of `owners` outside `exemptions`. A frame JET could not
 # optimize says nothing about types unless it is the package's own.
 function unexempted_dispatch(
-        tt, owners, exemptions, hit = Set{Tuple}();
+        tt, owners, exemptions, hit = Set{Tuple{Symbol, String, String}}();
         source_pattern::Regex = r"^(lib/[^/]+/)?(src|ext)/",
     )
     return filter(JET.get_reports(JET.report_opt(tt))) do r
@@ -114,18 +110,14 @@ function unexempted_dispatch(
         stdlib_path_fixup(r) && return false
         site = call_site(r, owners; source_pattern)
         site === nothing && return false
-        key = matched_exemption(site, exemptions)
-        if key !== nothing
-            push!(hit, key)
-            return false
-        end
-        return true
+        push!(hit, site)
+        return !haskey(exemptions, site)
     end
 end
 
 # Every workload, and every specialization the workloads compiled, must be free of
 # errors and of runtime dispatch outside `exemptions`, a `(function, path, callee) => reason`
-# (or `(function, path) => reason`) table. The specializations include code the
+# table. The specializations include code the
 # workloads reach behind those exemptions, where analysis from the entry point stops.
 # An entry that always throws is its own contract, so analysed alone it reports an
 # uncaught exception that carries no information. An exemption that is no longer
@@ -134,11 +126,12 @@ end
 # by `inherited`.
 function test_jet_workloads(
         run, workloads, specializations; targets, exemptions,
-        inherited_owners = (), inherited = Dict{Tuple, String}(), ignore = Returns(false),
+        inherited_owners = (), inherited = Dict{Tuple{Symbol, String, String}, String}(),
+        ignore = Returns(false),
     )
-    hit = Set{Tuple}()
+    hit = Set{Tuple{Symbol, String, String}}()
     owners = (targets..., inherited_owners...)
-    accepted = merge(Dict{Tuple, String}(inherited), Dict{Tuple, String}(exemptions))
+    accepted = merge(inherited, exemptions)
     errors(result) = filter(r -> !moshi_binding(r) && !ignore(r), JET.get_reports(result))
     @testset "JET workloads" begin
         @testset "$name" for name in workloads

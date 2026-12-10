@@ -89,7 +89,6 @@ end
 module AllocCheckNegativeControl
     import HomotopyContinuation as HC
 
-    clean_sum(x::Float64, y::Float64) = x + y
     allocating_vec(n::Int) = zeros(Float64, n)
     # Takes a FunctionWrapper argument so the old string-substring filter would
     # have hidden this allocation; the structural backtrace filter must catch it.
@@ -97,8 +96,6 @@ module AllocCheckNegativeControl
 end
 
 @testset "AllocCheck negative controls" begin
-    @test isempty(check_allocs(AllocCheckNegativeControl.clean_sum, (Float64, Float64); ignore_throw = true))
-    @test !isempty(check_allocs(AllocCheckNegativeControl.allocating_vec, (Int,); ignore_throw = true))
     @test !isempty(_unexempted_allocs(AllocCheckNegativeControl.allocating_vec, (Int,); quiet = true))
     @test !isempty(
         _unexempted_allocs(

@@ -45,9 +45,9 @@ const EXEMPTIONS = Dict(
         :support_mixed_volume, "src/solving/polyhedral.jl",
         "MixedSubdivisions.mixed_volume",
     ) => "MixedSubdivisions reports progress through ProgressMeter",
-    (:polynomial_variable, "src/model_kit/expression.jl", "Base.Symbol") => VARIABLE_NAME,
-    (:variable_group_indices, "src/core/system.jl", "Base.Symbol") => VARIABLE_NAME,
-    (:compute_angular_part!, "src/solving/binomial_system.jl", "Base.MPFR.setprecision") => "`setprecision` stores the precision in a ScopedValue",
+    (:polynomial_variable, "src/model_kit/expression.jl", "Base") => VARIABLE_NAME,
+    (:variable_group_indices, "src/core/system.jl", "Base") => VARIABLE_NAME,
+    (:compute_angular_part!, "src/solving/binomial_system.jl", "Base") => "`setprecision` stores the precision in a ScopedValue",
 )
 
 # Package boundaries that invoke a `FunctionWrapper` directly, derived from `EXEMPTIONS`
