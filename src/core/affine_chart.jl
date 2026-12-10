@@ -156,11 +156,11 @@ function evaluate!(
 end
 
 function evaluate!(
-        u::FSVec{ComplexF64}, H::AffineChartHomotopy,
+        u::Union{FSVec{ComplexF64}, FSVec{ComplexDF64}}, H::AffineChartHomotopy,
         x::FSVec{ComplexDF64}, t::ComplexF64,
     )::Nothing
     evaluate!(u, H.homotopy, x, t)
-    u[size(H.homotopy)[1] + 1] = ComplexF64(evaluate_chart(H.chart, x))
+    u[size(H.homotopy)[1] + 1] = eltype(u)(evaluate_chart(H.chart, x))
     return nothing
 end
 

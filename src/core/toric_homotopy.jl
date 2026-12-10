@@ -257,7 +257,7 @@ function update_toric_d3t_coeffs!(H::ToricHomotopy, t::ComplexF64)::Nothing
 end
 
 function evaluate!(
-        u::FSVec{ComplexF64}, H::ToricHomotopy,
+        u::Union{FSVec{ComplexF64}, FSVec{ComplexDF64}}, H::ToricHomotopy,
         x::Union{FSVec{ComplexF64}, FSVec{ComplexDF64}}, t::ComplexF64,
     )::Nothing
     update_toric_coeffs!(H, t)

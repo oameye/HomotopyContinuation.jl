@@ -167,7 +167,7 @@ end
 end
 
 function evaluate!(
-        u::FSVec{ComplexF64}, H::LinearParameterHomotopy,
+        u::Union{FSVec{ComplexF64}, FSVec{ComplexDF64}}, H::LinearParameterHomotopy,
         x::Union{FSVec{ComplexF64}, FSVec{ComplexDF64}}, t::ComplexF64,
     )::Nothing
     update_p!(H, t)

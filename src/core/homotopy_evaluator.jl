@@ -8,6 +8,12 @@ const HomEvalDF64FW = FunctionWrapper{
         FSVec{ComplexF64}, FSVec{ComplexDF64}, ComplexF64,
     },
 }
+# The endgame's singularity test differences residuals, which needs them unrounded.
+const HomEvalDF64OutFW = FunctionWrapper{
+    Nothing, Tuple{
+        FSVec{ComplexDF64}, FSVec{ComplexDF64}, ComplexF64,
+    },
+}
 const HomEvalJacFW = FunctionWrapper{
     Nothing, Tuple{
         FSVec{ComplexF64}, FSMat{ComplexF64},
@@ -44,6 +50,7 @@ const HomParamsFW = FunctionWrapper{Nothing, Tuple{FSVec{ComplexF64}}}
 struct HomotopyEvaluator
     _evaluate!::HomEvalFW
     _evaluate_df64!::HomEvalDF64FW
+    _evaluate_df64_out!::HomEvalDF64OutFW
     _evaluate_and_jacobian!::HomEvalJacFW
     _taylor_1!::HomTaylor1FW
     _taylor_2!::HomTaylor2FW
@@ -79,6 +86,14 @@ function evaluate!(
         x::FSVec{ComplexDF64}, t::ComplexF64,
     )::Nothing
     H._evaluate_df64!(u, x, t)
+    return nothing
+end
+
+function evaluate!(
+        u::FSVec{ComplexDF64}, H::HomotopyEvaluator,
+        x::FSVec{ComplexDF64}, t::ComplexF64,
+    )::Nothing
+    H._evaluate_df64_out!(u, x, t)
     return nothing
 end
 
@@ -144,6 +159,7 @@ function HomotopyEvaluator(H::AbstractHomotopy)
     return HomotopyEvaluator(
         HomEvalFW((u, x, t) -> (evaluate!(u, H, x, t); nothing)),
         HomEvalDF64FW((u, x, t) -> (evaluate!(u, H, x, t); nothing)),
+        HomEvalDF64OutFW((u, x, t) -> (evaluate!(u, H, x, t); nothing)),
         HomEvalJacFW((u, U, x, t) -> (evaluate_and_jacobian!(u, U, H, x, t); nothing)),
         HomTaylor1FW((u, x, t) -> (taylor!(u, Val(1), H, x, t); nothing)),
         HomTaylor2FW((u, tx, t) -> (taylor!(u, Val(2), H, tx, t); nothing)),

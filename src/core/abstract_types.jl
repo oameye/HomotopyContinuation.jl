@@ -12,9 +12,9 @@ Interface for a user-defined homotopy `H(x, t)`. A subtype must implement
 
 for Taylor orders `k = 1, 2, 3`. Method signatures should accept ordinary
 `AbstractVector` / `AbstractMatrix` arguments rather than HomotopyContinuation's
-private fixed-size storage types. During residual refinement, `x` may carry
-extended-precision scalar values, so implementations should not unnecessarily
-restrict its element type.
+private fixed-size storage types. During residual refinement, `x`, and for
+`evaluate!` also `u`, may carry extended-precision scalar values, so
+implementations should not unnecessarily restrict their element types.
 
 A subtype may name its variables by defining `variables(H)`; the default is an
 empty vector. For a parameterized custom homotopy, define `parameters(H)` (or
