@@ -10,7 +10,7 @@ TEST_LOG ?= test-run.log
 CERT_LOG ?= test-cert.log
 EXTENSIVE_LOG ?= test-extensive.log
 
-.PHONY: test test-serial test-cert test-extensive jet benchmark ttfx format deps update help
+.PHONY: test test-serial test-cert test-extensive jet invalidations budgets benchmark ttfx format deps update help
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-24s\033[0m %s\n", $$1, $$2}'
@@ -34,6 +34,12 @@ test-serial: ## Run core + certification suites serially for debugging
 jet: ## Run JET package and workload analysis in the test environment
 	$(JULIA) --project=test -e 'using Pkg; Pkg.develop(PackageSpec(path=".")); Pkg.instantiate()'
 	$(JULIA) --project=test test/quality/jet.jl
+
+invalidations: ## Run load-time method invalidation ceiling check
+	$(JULIA) --project=test test/quality/invalidations.jl
+
+budgets: ## Run retargeting, sweep-step, and ResultIterator allocation budgets
+	$(JULIA) --project=test test/quality/budgets.jl
 
 benchmark: ## Run runtime benchmarks
 	$(JULIA) --project=benchmark benchmark/runtime/runbenchmarks.jl

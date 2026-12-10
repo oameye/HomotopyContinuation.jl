@@ -1,0 +1,158 @@
+# The instruction sequences are plain data and the source of truth, so these ship them
+# and rebuild the evaluator on the far side instead of serializing gensym'd tapes.
+
+@enumx SystemEvaluatorTag::UInt8 begin
+    KERNELS
+    TOTAL_DEGREE
+    AFFINE_CHART
+    SLICED
+    RANDOMIZED
+    COMPOSED
+    BOUND_PARAMETER
+    START_PAIR
+end
+
+function Serialization.serialize(s::Serialization.AbstractSerializer, ev::SystemEvaluator)
+    Serialization.serialize_type(s, SystemEvaluator)
+    @match ev begin
+        SystemBackend.Interpreted(sys) => begin
+            Serialization.serialize(s, SystemEvaluatorTag.KERNELS)
+            Serialization.serialize(s, sys.kernels)
+        end
+        SystemBackend.CompiledEval(sys) => begin
+            Serialization.serialize(s, SystemEvaluatorTag.KERNELS)
+            Serialization.serialize(s, sys.kernels)
+        end
+        SystemBackend.CompiledAll(sys) => begin
+            Serialization.serialize(s, SystemEvaluatorTag.KERNELS)
+            Serialization.serialize(s, sys.kernels)
+        end
+        SystemBackend.TotalDegreeStart(sys) => begin
+            Serialization.serialize(s, SystemEvaluatorTag.TOTAL_DEGREE)
+            Serialization.serialize(s, sys.degrees)
+        end
+        SystemBackend.AffineChart(sys) => begin
+            Serialization.serialize(s, SystemEvaluatorTag.AFFINE_CHART)
+            Serialization.serialize(s, sys.system)
+            Serialization.serialize(s, sys.chart)
+        end
+        SystemBackend.Sliced(sys) => begin
+            Serialization.serialize(s, SystemEvaluatorTag.SLICED)
+            Serialization.serialize(s, sys.system)
+            Serialization.serialize(s, Matrix{ComplexF64}(sys.Aᵗ))
+            Serialization.serialize(s, Vector{ComplexF64}(sys.b))
+            Serialization.serialize(s, sys.chart)
+        end
+        SystemBackend.Randomized(sys) => begin
+            Serialization.serialize(s, SystemEvaluatorTag.RANDOMIZED)
+            Serialization.serialize(s, sys.system)
+            Serialization.serialize(s, Matrix{ComplexF64}(sys.A))
+            Serialization.serialize(s, sys.perm)
+        end
+        SystemBackend.Composed(sys) => begin
+            Serialization.serialize(s, SystemEvaluatorTag.COMPOSED)
+            Serialization.serialize(s, sys.g)
+            Serialization.serialize(s, sys.f)
+            Serialization.serialize(s, Vector{Float64}(sys.f_scale))
+        end
+        SystemBackend.BoundParameter(sys) => begin
+            Serialization.serialize(s, SystemEvaluatorTag.BOUND_PARAMETER)
+            Serialization.serialize(s, sys.system)
+            Serialization.serialize(s, Vector{ComplexF64}(sys.p))
+        end
+        SystemBackend.StartPair(sys) => begin
+            Serialization.serialize(s, SystemEvaluatorTag.START_PAIR)
+            Serialization.serialize(s, sys.F)
+        end
+    end
+    return nothing
+end
+
+function Serialization.deserialize(
+        s::Serialization.AbstractSerializer, ::Type{SystemEvaluator},
+    )::SystemEvaluator
+    tag = Serialization.deserialize(s)::SystemEvaluatorTag.T
+    if tag == SystemEvaluatorTag.KERNELS
+        return (Serialization.deserialize(s)::EvaluatorKernels)()
+    elseif tag == SystemEvaluatorTag.TOTAL_DEGREE
+        return SystemEvaluator(TotalDegreeStartSystem(Serialization.deserialize(s)::Vector{Int}))
+    elseif tag == SystemEvaluatorTag.AFFINE_CHART
+        inner = Serialization.deserialize(s)::SystemEvaluator
+        chart = Serialization.deserialize(s)::Vector{ComplexF64}
+        return SystemEvaluator(AffineChartSystem(inner, chart))
+    elseif tag == SystemEvaluatorTag.SLICED
+        inner = Serialization.deserialize(s)::SystemEvaluator
+        Aᵗ = FSMat{ComplexF64}(Serialization.deserialize(s)::Matrix{ComplexF64})
+        b = FSVec{ComplexF64}(Serialization.deserialize(s)::Vector{ComplexF64})
+        chart = Serialization.deserialize(s)::Vector{ComplexF64}
+        return SystemEvaluator(SlicedSystem(inner, Aᵗ, b, chart))
+    elseif tag == SystemEvaluatorTag.RANDOMIZED
+        inner = Serialization.deserialize(s)::SystemEvaluator
+        A = FSMat{ComplexF64}(Serialization.deserialize(s)::Matrix{ComplexF64})
+        perm = Serialization.deserialize(s)::Vector{Int}
+        return SystemEvaluator(RandomizedSystem(inner, A, perm))
+    elseif tag == SystemEvaluatorTag.COMPOSED
+        g = Serialization.deserialize(s)::SystemEvaluator
+        f = Serialization.deserialize(s)::SystemEvaluator
+        scale = Serialization.deserialize(s)::Vector{Float64}
+        return SystemEvaluator(ComposedSystem(g, f, scale))
+    elseif tag == SystemEvaluatorTag.BOUND_PARAMETER
+        inner = Serialization.deserialize(s)::SystemEvaluator
+        p = Serialization.deserialize(s)::Vector{ComplexF64}
+        return SystemEvaluator(BoundParameterSystem(inner, p))
+    else
+        inner = Serialization.deserialize(s)::SystemEvaluator
+        return SystemEvaluator(StartPairSystem(inner))
+    end
+end
+
+# Shared kernels hold generated code, so only the spec and the mode ship and the
+# far side lowers them again.
+function Serialization.serialize(
+        s::Serialization.AbstractSerializer, kernels::EvaluatorKernels,
+    )
+    Serialization.serialize_type(s, EvaluatorKernels)
+    Serialization.serialize(s, kernels.spec)
+    Serialization.serialize(s, kernels.mode)
+    return nothing
+end
+
+function Serialization.deserialize(
+        s::Serialization.AbstractSerializer, ::Type{EvaluatorKernels},
+    )::EvaluatorKernels
+    spec = Serialization.deserialize(s)::SystemSpec
+    mode = Serialization.deserialize(s)::CompileMode.T
+    return lower(spec, mode)
+end
+
+function Serialization.serialize(s::Serialization.AbstractSerializer, sys::System)
+    Serialization.serialize_type(s, typeof(sys))
+    Serialization.serialize(s, collect(sys.polys))
+    Serialization.serialize(s, collect(sys.parameters))
+    Serialization.serialize(s, collect(sys.variables))
+    Serialization.serialize(s, sys.kernels)
+    Serialization.serialize(s, sys.degrees)
+    Serialization.serialize(s, sys.equation_scales)
+    Serialization.serialize(s, sys.variable_groups)
+    Serialization.serialize(s, sys.group_degrees)
+    Serialization.serialize(s, sys.is_homogeneous)
+    return nothing
+end
+
+function Serialization.deserialize(
+        s::Serialization.AbstractSerializer, ::Type{System},
+    )::System
+    polys = Serialization.deserialize(s)::Vector{Expression}
+    parameters = Serialization.deserialize(s)::Vector{Expression}
+    variables = Serialization.deserialize(s)::Vector{Expression}
+    kernels = Serialization.deserialize(s)::EvaluatorKernels
+    degrees = Serialization.deserialize(s)::Vector{Int}
+    scales = Serialization.deserialize(s)::Vector{Float64}
+    variable_groups = Serialization.deserialize(s)::Vector{Vector{Int}}
+    group_degrees = Serialization.deserialize(s)::Matrix{Int}
+    is_homogeneous = Serialization.deserialize(s)::Bool
+    return build_system(
+        kernels, polys, parameters, variables, degrees, scales,
+        variable_groups, group_degrees, is_homogeneous,
+    )
+end

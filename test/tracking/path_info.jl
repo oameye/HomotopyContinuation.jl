@@ -10,19 +10,19 @@ end
 
 @testset "public path iterator" begin
     H = parameter_homotopy()
-    @test eltype(iterator(H, [1.0, 1.0], 1.0, 0.0)) ===
+    @test eltype(path_iterator(H, [1.0, 1.0], 1.0, 0.0)) ===
         Tuple{Vector{ComplexF64}, Float64}
-    @test first(iterator(H, [1.0, 1.0], 1.0, 0.0)) isa
+    @test first(path_iterator(H, [1.0, 1.0], 1.0, 0.0)) isa
         Tuple{Vector{ComplexF64}, Float64}
 
-    path = collect(iterator(H, [1.0, 1.0], 1.0, 0.0))
+    path = collect(path_iterator(H, [1.0, 1.0], 1.0, 0.0))
     @test first(path)[2] == 1.0
     @test last(path)[2] == 0.0
     @test issorted([t for (_, t) in path]; rev = true)
     @test last(path)[1] ≈ ComplexF64[sqrt(2), -sqrt(2)] atol = 1.0e-8
 
     @testset "a smaller step size yields more points" begin
-        fine = iterator(
+        fine = path_iterator(
             parameter_homotopy(), [1.0, 1.0], 1.0, 0.0;
             tracker_options = TrackerOptions(; max_step_size = 0.01),
         )
@@ -34,7 +34,7 @@ end
         G = System([z - c]; variables = [z], parameters = [c])
         Hlinear = ParameterHomotopy(G, [1.0], [2.0])
         xs = Vector{ComplexF64}[]
-        for (x, _) in iterator(
+        for (x, _) in path_iterator(
                 Hlinear, [1.0], 1.0, 0.0;
                 tracker_options = TrackerOptions(; max_step_size = 0.015625),
             )
@@ -45,7 +45,7 @@ end
     end
 
     @testset "complex endpoints yield complex t" begin
-        iter = iterator(parameter_homotopy(), [1.0, 1.0], 1.0 + 0.0im, 0.0 + 0.0im)
+        iter = path_iterator(parameter_homotopy(), [1.0, 1.0], 1.0 + 0.0im, 0.0 + 0.0im)
         @test eltype(iter) === Tuple{Vector{ComplexF64}, ComplexF64}
         (_, t) = first(iter)
         @test t isa ComplexF64

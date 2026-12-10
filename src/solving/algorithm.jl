@@ -49,10 +49,41 @@ const EarlyStop = FunctionWrapper{Bool, Tuple{PathResult}}
 
 never_stop(::PathResult)::Bool = false
 
+const NEVER_STOP = EarlyStop(never_stop)
+
 to_early_stop(f::EarlyStop)::EarlyStop = f
+to_early_stop(::typeof(never_stop))::EarlyStop = NEVER_STOP
 to_early_stop(f)::EarlyStop = EarlyStop(f)
 
-const NEVER_STOP = EarlyStop(never_stop)
+function Base.show(io::IO, alg::AbstractAlgorithm)
+    print(io, nameof(typeof(alg)), "(seed = ")
+    show(io, seed(alg))
+    print(io, ")")
+    return nothing
+end
+
+function Base.show(io::IO, ::MIME"text/plain", alg::AbstractAlgorithm)
+    print(io, nameof(typeof(alg)))
+    show_fields(io, alg)
+    return nothing
+end
+
+show_fields(io::IO, x::T) where {T} =
+    foreach(name -> show_field(io, name, getfield(x, name)), fieldnames(T))
+
+function show_field(io::IO, name::Symbol, x)::Nothing
+    print(io, "\n • ", name, " → ")
+    show(io, x)
+    return nothing
+end
+
+# Option bundles are listed in place, one line per option.
+show_field(io::IO, ::Symbol, x::CommonOptions)::Nothing = show_fields(io, x)
+
+function show_field(io::IO, name::Symbol, f::EarlyStop)::Nothing
+    print(io, "\n • ", name, " → ", f === NEVER_STOP ? "never" : "callback")
+    return nothing
+end
 
 # Paths already running still finish, so which extra results appear is not
 # reproducible under `Threaded` or `DistributedExecutor`.

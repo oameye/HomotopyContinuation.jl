@@ -145,11 +145,6 @@ Base.Integer(a::DoubleF64) = Int64(a)
 Base.Signed(a::DoubleF64) = Int64(a)
 Base.Unsigned(a::DoubleF64) = UInt64(a)
 
-Base.convert(::Type{DoubleF64}, x::DoubleF64) = x
-Base.convert(::Type{DoubleF64}, x::AbstractFloat) = DoubleF64(x)
-Base.convert(::Type{DoubleF64}, x::Irrational) = DoubleF64(x)
-Base.convert(::Type{DoubleF64}, x::Integer) = DoubleF64(x)
-
 Base.promote_rule(::Type{DoubleF64}, ::Type{<:Integer}) = DoubleF64
 Base.promote_rule(::Type{DoubleF64}, ::Type{BigInt}) = BigFloat
 Base.promote_rule(::Type{DoubleF64}, ::Type{BigFloat}) = BigFloat
@@ -392,7 +387,7 @@ end
 
 # Without this the fallback is `===`, which separates `0.0` from `-0.0` in either
 # limb and equates two NaNs.
-function Base.:(==)(a::DoubleF64, b::DoubleF64)
+@inline function Base.:(==)(a::DoubleF64, b::DoubleF64)
     a_hi, a_lo = limbs(a)
     b_hi, b_lo = limbs(b)
     return a_hi == b_hi && a_lo == b_lo
@@ -435,8 +430,9 @@ Base.floatmin(::Type{DoubleF64}) = 2.0041683600089728e-292  # = 2^(-1022 + 53)
 Base.floatmax(::Type{DoubleF64}) =
     DoubleF64(1.79769313486231570815e+308, 9.97920154767359795037e+291)
 
-# Exactly one of `isnan`, `isinf` and `isfinite` holds, matching `limbs`.
-Base.isnan(a::DoubleF64) = isnan(a.hi) | (isfinite(a.hi) & !isfinite(a.lo))
+# `Base.isnan(x::AbstractFloat) = x != x` already matches `limbs` without
+# invalidating `isnan(::AbstractFloat)`. Exactly one of `isnan`, `isinf` and
+# `isfinite` holds.
 Base.isinf(a::DoubleF64) = isinf(a.hi)
 Base.isfinite(a::DoubleF64) = isfinite(a.hi) & isfinite(a.lo)
 
@@ -542,8 +538,8 @@ const LOG2_F64 = 0.6931471805599453
 const EXP_MAX = 709.79
 const EXP_MIN = -745.2
 
-# The reduced argument in [-log2/2, log2/2] is scaled by 2⁻⁹ so the Taylor series
-# converges in a few terms, then squared back up nine times.
+# The reduced argument in [-log2/2, log2/2] is scaled by 2⁻⁶ so the Taylor series
+# converges in a few terms, then squared back up six times.
 function Base.exp(a::DoubleF64)::DoubleF64
     isnan(a) && return double_nan
     a.hi >= EXP_MAX && return double_inf
@@ -551,7 +547,7 @@ function Base.exp(a::DoubleF64)::DoubleF64
     iszero(a) && return one(DoubleF64)
 
     m = round(a.hi / LOG2_F64)
-    r = mul_pwr2(a - double_log2 * m, 1 / 512)
+    r = mul_pwr2(a - double_log2 * m, 1 / 64)
 
     r2 = r * r
     s = r + mul_pwr2(r2, 0.5)
@@ -560,8 +556,8 @@ function Base.exp(a::DoubleF64)::DoubleF64
         s += p * INV_FACTORIAL[n]
         p = p * r
     end
-    # Undo the 1/512 scaling: exp(2r) - 1 = 2(exp(r) - 1) + (exp(r) - 1)².
-    for _ in 1:9
+    # Undo the 1/64 scaling: exp(2r) - 1 = 2(exp(r) - 1) + (exp(r) - 1)².
+    for _ in 1:6
         s = mul_pwr2(s, 2.0) + s * s
     end
     return ldexp(s + 1.0, Int(m))
@@ -765,6 +761,20 @@ end
 
 # Base's versions of the complex methods below route through `log1p`, `asinh` and
 # `typemax`, whose thresholds are tuned to `Float64`.
+
+function Base.hypot(x::DoubleF64, y::DoubleF64)::DoubleF64
+    ax = abs(x)
+    ay = abs(y)
+    (isinf(ax) || isinf(ay)) && return double_inf
+    (isnan(ax) || isnan(ay)) && return double_nan
+    hi, lo = ax >= ay ? (ax, ay) : (ay, ax)
+    iszero(hi) && return zero(DoubleF64)
+    # Scale out the common exponent so `hi² + lo²` cannot overflow or flush.
+    e = exponent(hi.hi)
+    hs = ldexp(hi, -e)
+    ls = ldexp(lo, -e)
+    return ldexp(sqrt(square(hs) + square(ls)), e)
+end
 
 Base.log(z::ComplexDF64)::ComplexDF64 =
     ComplexDF64(log(abs(z)), atan(imag(z), real(z)))

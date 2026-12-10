@@ -216,4 +216,34 @@ end
         @test !result.diverged
         @test relerr(collect(x), bigfloat_solution(A, b)) <= 4 * eps()
     end
+
+    @testset "a non-finite correction reports diverged" begin
+        A = ComplexF64[1.0 0.0; 0.0 0.0]
+        WS = workspace(A)
+        x = cvec(ComplexF64[1.0, 1.0])
+        b = cvec(ComplexF64[1.0, 0.0])
+        result = iterative_refinement!(x, WS, b)
+        @test isnan(result.accuracy)
+        @test result.diverged
+    end
+
+    @testset "a solution beyond the range of squared magnitudes still converges" begin
+        A = ComplexF64[2.0 1.0; 1.0 3.0]
+        b = A * ComplexF64[1.0e160, -2.0e160]
+        WS = workspace(A)
+        x = cvec(ComplexF64[1.0e160 * (1 + 1.0e-4), -2.0e160])
+        result = iterative_refinement!(x, WS, cvec(b))
+        @test !result.diverged
+        @test result.accuracy < sqrt(eps())
+    end
+
+    @testset "a zero solution converges in the weighted norm" begin
+        A = ComplexF64[2.0 1.0; 1.0 3.0]
+        WS = workspace(A)
+        x = cvec(ComplexF64[1.0e-12, -1.0e-12])
+        weights = HomotopyContinuation.WeightedNorm(2)
+        result = iterative_refinement!(x, WS, cvec(2), weights)
+        @test !result.diverged
+        @test all(iszero, x)
+    end
 end

@@ -234,6 +234,30 @@ variables(F::System) = F.variables
 parameters(F::System) = F.parameters
 variable_groups(F::System) = F.variable_groups
 
+function Base.show(io::IO, F::System)
+    print(
+        io, "System of length ", length(F.polys), " in ",
+        pluralize(nvariables(F), "variable"),
+    )
+    nparameters(F) > 0 && print(io, " with ", pluralize(nparameters(F), "parameter"))
+    return nothing
+end
+
+function Base.show(io::IO, ::MIME"text/plain", F::System)
+    println(io, "System of length ", length(F.polys))
+    print(io, " ", pluralize(nvariables(F), "variable"), ": ")
+    join(io, F.variables, ", ")
+    if nparameters(F) > 0
+        print(io, "\n ", pluralize(nparameters(F), "parameter"), ": ")
+        join(io, F.parameters, ", ")
+    end
+    print(io, "\n")
+    for e in F.polys
+        print(io, "\n ", e)
+    end
+    return nothing
+end
+
 """
     instruction_sequences(F::System) -> (; evaluate, jacobian)
 
@@ -342,24 +366,6 @@ function normalize_expressions(
         return divide_coefficients(e, scale)
     end
     return normalized, scales
-end
-
-function divide_coefficients(e::Expression, scale::Float64)::Expression
-    isone(scale) && return e
-    terms = @match e begin
-        SymExpr.EAdd(args) => args::Vector{Expression}
-        _ => Expression[e]
-    end
-    return eadd(Expression[divide_coefficient(t, scale) for t in terms])
-end
-
-function divide_coefficient(term::Expression, scale::Float64)::Expression
-    @match term begin
-        SymExpr.ENum(val) => return SymExpr.ENum(val / scale)
-        _ => nothing
-    end
-    base, c = split_coefficient(term)
-    return emul(Expression[SymExpr.ENum(c / scale), base])
 end
 
 function build_system(

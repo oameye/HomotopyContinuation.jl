@@ -89,6 +89,8 @@ function TrackerOptions(;
     )
 end
 
+Base.show(io::IO, o::TrackerOptions) = show_call(io, o, TrackerOptions())
+
 # Preset option sets; strict_β_τ = min(0.75 β_τ, 0.4).
 
 const DEFAULT_TRACKER_OPTIONS = TrackerOptions()
@@ -314,10 +316,16 @@ function use_extended_precision!(tracker::Tracker)::Float64
 
     μ = state.μ
     for _ in 1:2
-        μ = extended_prec_refinement_step!(
-            state.x, tracker.corrector, tracker.homotopy, state.x,
+        μ̄ = extended_prec_refinement_step!(
+            state.x̄, tracker.corrector, tracker.homotopy, state.x,
             state.segment.t, state.jacobian, state.norm, false,
         )
+        if isfinite(μ̄) && isfinite(inf_norm(state.x̄))
+            copyto!(state.x, state.x̄)
+            μ = μ̄
+        else
+            break
+        end
     end
     state.μ = max(μ, eps())
     return state.μ
@@ -345,6 +353,7 @@ function refine_current_solution!(
         tracker::Tracker, min_tol::Float64, nsteps::Int,
     )::Float64
     state = tracker.state
+    tracker.options.extended_precision || return state.accuracy
     state.used_extended_prec = true
 
     μ = state.accuracy
@@ -352,7 +361,7 @@ function refine_current_solution!(
         state.x̄, tracker.corrector, tracker.homotopy, state.x,
         state.segment.t, state.jacobian, state.norm, false,
     )
-    if μ̄ < μ
+    if μ̄ < μ && isfinite(inf_norm(state.x̄))
         copyto!(state.x, state.x̄)
         μ = μ̄
     end
@@ -363,7 +372,7 @@ function refine_current_solution!(
             state.x̄, tracker.corrector, tracker.homotopy, state.x,
             state.segment.t, state.jacobian, state.norm, true,
         )
-        if μ̄ < μ
+        if μ̄ < μ && isfinite(inf_norm(state.x̄))
             copyto!(state.x, state.x̄)
             μ = μ̄
         end

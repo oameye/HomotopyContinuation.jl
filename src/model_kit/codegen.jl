@@ -10,6 +10,8 @@ function taylor_op_globalref(op::OpType.T)::GlobalRef
     return GlobalRef(parentmodule(OpType), Symbol(:taylor_, op_call(op)))
 end
 
+taylor_series_globalref()::GlobalRef = GlobalRef(parentmodule(OpType), :TruncatedTaylorSeries)
+
 function build_tape_symbol_map(seq::InstructionSequence)::Dict{Int32, Any}
     tape_sym = Dict{Int32, Any}()
     for (i, k) in enumerate(seq.constants_range)
@@ -34,7 +36,7 @@ function taylor_preamble!(
         c = seq.constants[i]
         sym = Symbol(:_c, i)
         tape_sym[Int32(k)] = sym
-        push!(preamble, :($sym = TruncatedTaylorSeries{$N, ComplexF64}($c)))
+        push!(preamble, :($sym = $(taylor_series_globalref()){$N, ComplexF64}($c)))
     end
     for (i, k) in enumerate(seq.variables_range)
         sym = Symbol(:_x, i)
@@ -54,7 +56,7 @@ function build_taylor_tape_symbol_map(
     for (i, k) in enumerate(seq.parameters_range)
         sym = Symbol(:_p, i)
         tape_sym[Int32(k)] = sym
-        push!(preamble, :($sym = TruncatedTaylorSeries{$N, ComplexF64}(p[$i])))
+        push!(preamble, :($sym = $(taylor_series_globalref()){$N, ComplexF64}(p[$i])))
     end
     return tape_sym, preamble
 end
@@ -199,54 +201,4 @@ function instruction_sequence_to_jac_expr(seq::InstructionSequence)::Expr
             $(body...)
         end
     )
-end
-
-# A generated kernel captures no tape, so `lower` builds it once and every
-# evaluator of the system shares it.
-
-function compiled_taylor_kernels(seq_eval::InstructionSequence)
-    _f1 = @RuntimeGeneratedFunction(instruction_sequence_to_taylor_expr(seq_eval, Val(1)))
-    _f2 = @RuntimeGeneratedFunction(instruction_sequence_to_taylor_expr(seq_eval, Val(2)))
-    _f3 = @RuntimeGeneratedFunction(instruction_sequence_to_taylor_expr(seq_eval, Val(3)))
-    _f1p = @RuntimeGeneratedFunction(instruction_sequence_to_taylor_param_expr(seq_eval, Val(1)))
-    _f2p = @RuntimeGeneratedFunction(instruction_sequence_to_taylor_param_expr(seq_eval, Val(2)))
-    _f3p = @RuntimeGeneratedFunction(instruction_sequence_to_taylor_param_expr(seq_eval, Val(3)))
-    return (
-        SysTaylor1FW((u, tx, p) -> (_f1(u, tx, p); nothing)),
-        SysTaylor2FW((u, tx, p) -> (_f2(u, tx, p); nothing)),
-        SysTaylor3FW((u, tx, p) -> (_f3(u, tx, p); nothing)),
-        SysTaylor1ParamFW((u, tx, tp) -> (_f1p(u, tx, tp); nothing)),
-        SysTaylor2ParamFW((u, tx, tp) -> (_f2p(u, tx, tp); nothing)),
-        SysTaylor3ParamFW((u, tx, tp) -> (_f3p(u, tx, tp); nothing)),
-    )
-end
-
-function compiled_evaluation_kernels(
-        seq_eval::InstructionSequence, seq_jac::InstructionSequence,
-    )
-    eval_fn = @RuntimeGeneratedFunction(instruction_sequence_to_eval_expr(seq_eval))
-    jac_fn = @RuntimeGeneratedFunction(instruction_sequence_to_jac_expr(seq_jac))
-    eval_factory = if any(inverts, seq_eval.instructions)
-        SysEvalFactoryFW(
-            interp -> SysEvalFW(
-                (u, x, p) -> (eval_fn(u, x, p) || execute_eval_fw!(u, interp, x, p); nothing),
-            ),
-        )
-    else
-        shared_eval = SysEvalFW((u, x, p) -> (eval_fn(u, x, p); nothing))
-        SysEvalFactoryFW(_ -> shared_eval)
-    end
-    jac_factory = if any(inverts, seq_jac.instructions)
-        SysEvalJacFactoryFW(
-            interp -> SysEvalJacFW(
-                (u, U, x, p) -> (
-                    jac_fn(u, U, x, p) || execute_jac_fw!(u, U, interp, x, p); nothing
-                ),
-            ),
-        )
-    else
-        shared_jac = SysEvalJacFW((u, U, x, p) -> (jac_fn(u, U, x, p); nothing))
-        SysEvalJacFactoryFW(_ -> shared_jac)
-    end
-    return eval_factory, jac_factory
 end

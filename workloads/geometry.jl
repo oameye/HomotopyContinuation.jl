@@ -62,7 +62,7 @@ function sphere_and_plane()
 end
 
 run(::Val{:regeneration}) = map(
-    W -> (undecided_points(W), undecided_queries(W)),
+    W -> (undecided_points(W), undecided_queries(W), nlost_paths(W), return_code(W)),
     solve(sphere_and_plane(), Regeneration(; seed = SEED, show_progress = false), Serial()),
 )
 run(::Val{:regeneration_unsorted}) = solve(
@@ -89,10 +89,13 @@ quiet_decomposition_regeneration() = Regeneration(;
     show_progress = false,
 )
 
-run(::Val{:decomposition}) = solve(
-    sphere_and_plane(), Decomposition(quiet_decomposition_regeneration(); seed = SEED),
-    Serial(),
-)
+function run(::Val{:decomposition})
+    N = solve(
+        sphere_and_plane(), Decomposition(quiet_decomposition_regeneration(); seed = SEED),
+        Serial(),
+    )
+    return N, return_code(N), nlost_paths(N)
+end
 
 function run(::Val{:subspace_geometry})
     Random.seed!(15)

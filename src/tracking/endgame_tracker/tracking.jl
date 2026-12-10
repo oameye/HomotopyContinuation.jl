@@ -1,27 +1,26 @@
+function endgame_budget_failure(eg::EndgameTracker)::EndgameCode.T
+    state = eg.state
+    opts = eg.options
+    state.in_endgame || return EndgameCode.TRACKING
+    if state.steps_eg >= opts.max_endgame_steps
+        return EndgameCode.TERMINATED_MAX_STEPS
+    end
+    eg_ext_steps = ext_steps(eg.tracker.state) - state.ext_steps_eg_start
+    if eg_ext_steps >= opts.max_endgame_extended_steps
+        return EndgameCode.TERMINATED_MAX_EXTENDED_STEPS
+    end
+    return EndgameCode.TRACKING
+end
+
 function step!(eg::EndgameTracker)::Nothing
     state = eg.state
     tracker = eg.tracker
     opts = eg.options
 
-    if state.in_endgame && state.steps_eg >= opts.max_endgame_steps
-        if !isnan(state.accuracy) && state.accuracy < opts.singular_max_accuracy
-            state.code = EndgameCode.SUCCESS
-        elseif !check_at_infinity_at_giveup!(eg)
-            state.code = EndgameCode.TERMINATED_MAX_STEPS
-        end
+    budget_code = endgame_budget_failure(eg)
+    if budget_code != EndgameCode.TRACKING
+        give_up!(eg, budget_code)
         return nothing
-    end
-
-    if state.in_endgame
-        eg_ext_steps = ext_steps(tracker.state) - state.ext_steps_eg_start
-        if eg_ext_steps >= opts.max_endgame_extended_steps
-            if !isnan(state.accuracy) && state.accuracy < opts.singular_max_accuracy
-                state.code = EndgameCode.SUCCESS
-            elseif !check_at_infinity_at_giveup!(eg)
-                state.code = EndgameCode.TERMINATED_MAX_EXTENDED_STEPS
-            end
-            return nothing
-        end
     end
 
     if state.in_singular_endgame
@@ -59,7 +58,7 @@ function step!(eg::EndgameTracker)::Nothing
     if !accepted
         # A valuation already certifying a singular endpoint switches to the singular
         # endgame rather than burning rejected steps near t = 0.
-        if state.in_endgame && eg.val.samples >= 3 && check_finite!(eg)
+        if !opts.only_nonsingular && eg.val.samples >= 3 && check_finite!(eg)
             return nothing
         end
         return nothing

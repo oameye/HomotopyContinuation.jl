@@ -1,5 +1,6 @@
 using Test
 using AllocCheck: check_allocs
+import HomotopyContinuation
 import HomotopyContinuation as HC
 using HomotopyContinuation: System, StraightLineHomotopy, HomotopyEvaluator,
     Tracker, TrackerCode, TrackerOptions,
@@ -11,31 +12,68 @@ using HomotopyContinuation: System, StraightLineHomotopy, HomotopyEvaluator,
 using HomotopyContinuation: ParameterHomotopy, ComplexDF64, evaluate!,
     evaluate_and_jacobian!, taylor!, updated!
 using DynamicPolynomials: @polyvar
-using LinearAlgebra: ldiv!
+using LinearAlgebra: cond, ldiv!
 using Random: Random, MersenneTwister, randn
 @static if VERSION >= v"1.11"
     using FixedSizeArrays: FixedSizeVectorDefault, FixedSizeMatrixDefault
 end
 
+include(joinpath(@__DIR__, "exemptions.jl"))
+
+const REPOSITORY = dirname(dirname(@__DIR__))
+const PACKAGE = (HC, HC.ModelKit)
+const FUNCTION_WRAPPERS_DIR = dirname(pathof(parentmodule(HC.FunctionWrapper)))
+
 # ---------------------------------------------------------------------------
-# Helper: filter out known FunctionWrappers false positives
+# Structural filter for the FunctionWrappers type-erasure boundary
 #
-# FunctionWrappers.jl is the type-erasure boundary (by design). AllocCheck
-# sees dynamic dispatch and jl_f_apply_type inside reinit_wrapper, but these
-# don't allocate at runtime — the ccall is to a pre-compiled function pointer.
-# We filter these so the test only catches real allocation sites in our code.
+# Built-in interpreted evaluation and QR/LU linear algebra do not use
+# FunctionWrappers, so pure kernels are asserted with raw `check_allocs`.
+# Functions taking `HomotopyEvaluator` or `SystemEvaluator` traverse closed
+# sum types whose `Custom` / `CompiledEval` / `CompiledAll` arms invoke
+# `FunctionWrappers`, whose cold `reinit_wrapper` branch and `do_ccall`
+# trigger AllocCheck findings without allocating at runtime.
+#
+# Rather than matching substrings on `string(a)`, we inspect `a.backtrace`
+# structurally: a finding is accepted only when it originates inside
+# `FunctionWrappers` BEFORE any package frame, and any enclosing package
+# frame belongs to `FUNCTION_WRAPPER_BOUNDARIES` (derived from `exemptions.jl`).
 # ---------------------------------------------------------------------------
 
-function _is_functionwrapper_false_positive(a)
-    s = string(a)
-    return contains(s, "FunctionWrappers") || contains(s, "FunctionWrapper")
+function _frame_method(sf::Base.StackTraces.StackFrame)
+    li = sf.linfo
+    return li isa Core.MethodInstance && li.def isa Method ? li.def : nothing
 end
 
-function _real_allocs(f, types; ignore_throw::Bool = true)
+function _is_exempt_functionwrapper_boundary(a)::Bool
+    hasproperty(a, :backtrace) || return false
+    bt = a.backtrace
+    fw_idx = findfirst(sf -> startswith(string(sf.file), FUNCTION_WRAPPERS_DIR), bt)
+    fw_idx === nothing && return false
+    hc_idx = findfirst(bt) do sf
+        m = _frame_method(sf)
+        return m !== nothing && m.module in PACKAGE
+    end
+    # If a package frame appears inside (before) the FunctionWrappers frame, the
+    # allocation happened in our code, not inside FunctionWrappers.
+    hc_idx !== nothing && hc_idx < fw_idx && return false
+    if hc_idx === nothing
+        m = _frame_method(bt[fw_idx])
+        return m !== nothing && m.name === :reinit_wrapper
+    end
+    m = _frame_method(bt[hc_idx])
+    path = relpath(string(m.file), REPOSITORY)
+    return (m.name, path) in FUNCTION_WRAPPER_BOUNDARIES
+end
+
+function _unexempted_allocs(f, types; ignore_throw::Bool = true, quiet::Bool = false)
     allocs = check_allocs(f, types; ignore_throw)
-    real = filter(!_is_functionwrapper_false_positive, allocs)
-    if !isempty(real)
-        println("  Found $(length(real)) real allocation site(s) ($(length(allocs) - length(real)) FunctionWrapper filtered):")
+    real = filter(!_is_exempt_functionwrapper_boundary, allocs)
+    if !isempty(real) && !quiet
+        println(
+            "  Found $(length(real)) unexempted allocation site(s) " *
+                "($(length(allocs) - length(real)) FunctionWrappers boundary filtered):",
+        )
         for a in real
             println("    ", a)
             println()
@@ -45,56 +83,209 @@ function _real_allocs(f, types; ignore_throw::Bool = true)
 end
 
 # ---------------------------------------------------------------------------
-# Tests
+# Negative controls
 # ---------------------------------------------------------------------------
 
-@testset "AllocCheck: zero-allocation hot paths" begin
+module AllocCheckNegativeControl
+    import HomotopyContinuation as HC
 
-    # ── Primitives: norms ────────────────────────────────────────────────
+    allocating_vec(n::Int) = zeros(Float64, n)
+    # Takes a FunctionWrapper argument so the old string-substring filter would
+    # have hidden this allocation; the structural backtrace filter must catch it.
+    allocating_with_fw_arg(::HC.HomEvalFW, n::Int) = zeros(Float64, n)
+end
+
+@testset "AllocCheck negative controls" begin
+    @test !isempty(_unexempted_allocs(AllocCheckNegativeControl.allocating_vec, (Int,); quiet = true))
+    @test !isempty(
+        _unexempted_allocs(
+            AllocCheckNegativeControl.allocating_with_fw_arg, (HC.HomEvalFW, Int); quiet = true,
+        )
+    )
+end
+
+# ---------------------------------------------------------------------------
+# Tests: raw zero-allocation proofs (no FunctionWrappers on the call graph)
+# ---------------------------------------------------------------------------
+
+@testset "AllocCheck: zero-allocation pure kernels (unfiltered)" begin
 
     @testset "Norms" begin
-        @test isempty(_real_allocs(HC.inf_norm, (FSVec{ComplexF64},)))
-        @test isempty(_real_allocs(HC.inf_norm, (FSVec{Float64},)))
-        @test isempty(_real_allocs(HC.inf_distance, (FSVec{ComplexF64}, FSVec{ComplexF64})))
-        @test isempty(_real_allocs(HC.weighted_norm, (FSVec{ComplexF64}, WeightedNorm)))
-        @test isempty(_real_allocs(HC.weighted_distance, (FSVec{ComplexF64}, FSVec{ComplexF64}, WeightedNorm)))
-        @test isempty(_real_allocs(HC.update!, (WeightedNorm, FSVec{ComplexF64})))
-        @test isempty(_real_allocs(HC.init!, (WeightedNorm, FSVec{ComplexF64})))
+        @test isempty(check_allocs(HC.inf_norm, (FSVec{ComplexF64},); ignore_throw = true))
+        @test isempty(check_allocs(HC.inf_norm, (FSVec{Float64},); ignore_throw = true))
+        @test isempty(check_allocs(HC.inf_distance, (FSVec{ComplexF64}, FSVec{ComplexF64}); ignore_throw = true))
+        @test isempty(check_allocs(HC.weighted_norm, (FSVec{ComplexF64}, WeightedNorm); ignore_throw = true))
+        @test isempty(
+            check_allocs(
+                HC.weighted_distance, (FSVec{ComplexF64}, FSVec{ComplexF64}, WeightedNorm);
+                ignore_throw = true,
+            )
+        )
+        @test isempty(check_allocs(HC.update!, (WeightedNorm, FSVec{ComplexF64}); ignore_throw = true))
+        @test isempty(check_allocs(HC.init!, (WeightedNorm, FSVec{ComplexF64}); ignore_throw = true))
     end
-
-    # ── Primitives: linear algebra ───────────────────────────────────────
 
     @testset "Linear algebra" begin
-        @test isempty(_real_allocs(HC.factorize!, (MatrixWorkspace,)))
+        @test isempty(check_allocs(HC.factorize!, (MatrixWorkspace,); ignore_throw = true))
+        @test isempty(
+            check_allocs(
+                ldiv!, (FSVec{ComplexF64}, MatrixWorkspace, FSVec{ComplexF64});
+                ignore_throw = true,
+            )
+        )
+        @test isempty(
+            check_allocs(
+                ldiv!, (FSVec{ComplexF64}, Jacobian, FSVec{ComplexF64});
+                ignore_throw = true,
+            )
+        )
+        @test isempty(
+            check_allocs(
+                ldiv!, (FSVec{ComplexF64}, Jacobian, FSVec{ComplexF64}, WeightedNorm);
+                ignore_throw = true,
+            )
+        )
+        @test isempty(
+            check_allocs(
+                HC.skeel_row_scaling!, (MatrixWorkspace, FSVec{Float64});
+                ignore_throw = true,
+            )
+        )
+        @test isempty(check_allocs(HC.apply_row_scaling!, (MatrixWorkspace,); ignore_throw = true))
+        @test isempty(
+            check_allocs(
+                HC.iterative_refinement!,
+                (FSVec{ComplexF64}, MatrixWorkspace, FSVec{ComplexF64}, WeightedNorm, Float64, Int);
+                ignore_throw = true,
+            )
+        )
+        @test isempty(check_allocs(cond, (MatrixWorkspace,); ignore_throw = true))
     end
 
-    # ── Predictor ────────────────────────────────────────────────────────
+    @testset "InterpretedSystem" begin
+        @test isempty(
+            check_allocs(
+                HC.evaluate!,
+                (FSVec{ComplexF64}, HC.InterpretedSystem, FSVec{ComplexF64}, FSVec{ComplexF64});
+                ignore_throw = true,
+            )
+        )
+        @test isempty(
+            check_allocs(
+                HC.evaluate!,
+                (FSVec{ComplexF64}, HC.InterpretedSystem, FSVec{ComplexDF64}, FSVec{ComplexF64});
+                ignore_throw = true,
+            )
+        )
+        @test isempty(
+            check_allocs(
+                HC.evaluate_and_jacobian!,
+                (
+                    FSVec{ComplexF64}, FSMat{ComplexF64}, HC.InterpretedSystem,
+                    FSVec{ComplexF64}, FSVec{ComplexF64},
+                );
+                ignore_throw = true,
+            )
+        )
+        for (V, N) in ((Val{1}, 2), (Val{2}, 3), (Val{3}, 4))
+            @test isempty(
+                check_allocs(
+                    HC.taylor!,
+                    (
+                        FSVec{ComplexF64}, V, HC.InterpretedSystem,
+                        TaylorVector{N, ComplexF64}, FSVec{ComplexF64},
+                    );
+                    ignore_throw = true,
+                )
+            )
+        end
+    end
 
-    @testset "Predictor" begin
+    @testset "Predictor pure kernels" begin
         @test isempty(
-            _real_allocs(
-                HC.predict!, (FSVec{ComplexF64}, Predictor, ComplexF64),
+            check_allocs(
+                HC.predict!, (FSVec{ComplexF64}, Predictor, ComplexF64);
+                ignore_throw = true,
             )
         )
         @test isempty(
-            _real_allocs(
-                HC.compute_local_error!, (Predictor, FSVec{ComplexF64}, FSVec{ComplexF64}, WeightedNorm, Float64),
+            check_allocs(
+                HC.compute_local_error!,
+                (Predictor, FSVec{ComplexF64}, FSVec{ComplexF64}, WeightedNorm, Float64);
+                ignore_throw = true,
             )
         )
-        # Predictor.update! goes through HomotopyEvaluator (FunctionWrappers boundary)
         @test isempty(
-            _real_allocs(
+            check_allocs(
+                HC.cubic_hermite!,
+                (
+                    FSVec{ComplexF64}, TaylorVector{2, ComplexF64}, Float64, Float64,
+                    TaylorVector{2, ComplexF64}, Float64, Float64, Float64,
+                );
+                ignore_throw = true,
+            )
+        )
+    end
+
+    @testset "Valuation" begin
+        @test isempty(check_allocs(HC.update!, (Valuation, Predictor, Float64); ignore_throw = true))
+        @test isempty(check_allocs(HC.estimate_winding_number, (Valuation, Int, Int); ignore_throw = true))
+    end
+
+    @testset "Endgame pure kernels" begin
+        @test isempty(check_allocs(HC.check_finite!, (EndgameTracker,); ignore_throw = true))
+        @test isempty(check_allocs(HC.check_at_infinity!, (EndgameTracker,); ignore_throw = true))
+        @test isempty(check_allocs(HC.add_sample!, (EndgameTracker, Int); ignore_throw = true))
+        @test isempty(check_allocs(HC.predict_endpoint!, (EndgameTracker,); ignore_throw = true))
+        @test isempty(check_allocs(HC.scaled_cond, (MatrixWorkspace, FSVec{Float64}); ignore_throw = true))
+        @test isempty(
+            check_allocs(
+                HC.max_relative_residual, (FSVec{ComplexF64}, FSMat{ComplexF64}, FSVec{Float64});
+                ignore_throw = true,
+            )
+        )
+    end
+end
+
+# ---------------------------------------------------------------------------
+# Tests: evaluator-crossing hot paths (only FunctionWrappers boundary frames
+# listed in `FUNCTION_WRAPPER_BOUNDARIES` are accepted)
+# ---------------------------------------------------------------------------
+
+@testset "AllocCheck: zero-allocation evaluator-crossing hot paths" begin
+
+    @testset "Predictor update!" begin
+        @test isempty(
+            _unexempted_allocs(
                 HC.update!, (Predictor, HomotopyEvaluator, FSVec{ComplexF64}, ComplexF64, Jacobian, WeightedNorm),
             )
         )
     end
 
-    # ── Newton corrector ─────────────────────────────────────────────────
-
     @testset "Newton corrector" begin
-        # newton! goes through HomotopyEvaluator (FunctionWrappers boundary)
         @test isempty(
-            _real_allocs(
+            _unexempted_allocs(
+                HC.evaluate_residual!,
+                (NewtonCorrector, HomotopyEvaluator, FSVec{ComplexF64}, ComplexF64, Bool),
+            )
+        )
+        @test isempty(
+            _unexempted_allocs(
+                HC.linearize!,
+                (NewtonCorrector, HomotopyEvaluator, FSVec{ComplexF64}, ComplexF64, Jacobian, Bool),
+            )
+        )
+        @test isempty(
+            _unexempted_allocs(
+                HC.extended_prec_refinement_step!,
+                (
+                    FSVec{ComplexF64}, NewtonCorrector, HomotopyEvaluator,
+                    FSVec{ComplexF64}, ComplexF64, Jacobian, WeightedNorm, Bool,
+                ),
+            )
+        )
+        @test isempty(
+            _unexempted_allocs(
                 HC.newton!,
                 (
                     FSVec{ComplexF64}, NewtonCorrector, HomotopyEvaluator, FSVec{ComplexF64},
@@ -102,158 +293,41 @@ end
                 ),
             )
         )
+        @test isempty(
+            _unexempted_allocs(
+                HC.init_newton!,
+                (
+                    FSVec{ComplexF64}, NewtonCorrector, HomotopyEvaluator,
+                    FSVec{ComplexF64}, ComplexF64, Jacobian, WeightedNorm, Bool,
+                ),
+            )
+        )
     end
-
-    # ── RandomizedSystem (overdetermined square-up) ──────────────────────
-    # Inner evaluation goes through SystemEvaluator (FunctionWrappers
-    # boundary, filtered); the randomization fold itself must not allocate.
 
     @testset "RandomizedSystem" begin
         @test isempty(
-            _real_allocs(
+            _unexempted_allocs(
                 HC.evaluate!,
-                (FSVec{ComplexF64}, HC.RandomizedSystem, FSVec{ComplexF64}, FSVec{ComplexF64}),
+                (FSVec{ComplexF64}, HC.RandomizedSystem{HC.SystemEvaluator}, FSVec{ComplexF64}, FSVec{ComplexF64}),
             )
         )
         @test isempty(
-            _real_allocs(
+            _unexempted_allocs(
                 HC.evaluate!,
-                (FSVec{ComplexF64}, HC.RandomizedSystem, FSVec{HC.ComplexDF64}, FSVec{ComplexF64}),
+                (FSVec{ComplexF64}, HC.RandomizedSystem{HC.SystemEvaluator}, FSVec{HC.ComplexDF64}, FSVec{ComplexF64}),
             )
         )
         @test isempty(
-            _real_allocs(
+            _unexempted_allocs(
                 HC.evaluate!,
-                (FSVec{HC.ComplexDF64}, HC.RandomizedSystem, FSVec{HC.ComplexDF64}, FSVec{ComplexF64}),
+                (FSVec{HC.ComplexDF64}, HC.RandomizedSystem{HC.SystemEvaluator}, FSVec{HC.ComplexDF64}, FSVec{ComplexF64}),
             )
         )
         @test isempty(
-            _real_allocs(
+            _unexempted_allocs(
                 HC.evaluate_and_jacobian!,
                 (
-                    FSVec{ComplexF64}, FSMat{ComplexF64}, HC.RandomizedSystem,
-                    FSVec{ComplexF64}, FSVec{ComplexF64},
-                ),
-            )
-        )
-        @test isempty(
-            _real_allocs(
-                HC.taylor!,
-                (
-                    FSVec{ComplexF64}, Val{1}, HC.RandomizedSystem,
-                    TaylorVector{2, ComplexF64}, FSVec{ComplexF64},
-                ),
-            )
-        )
-        @test isempty(
-            _real_allocs(
-                HC.taylor!,
-                (
-                    FSVec{ComplexF64}, Val{2}, HC.RandomizedSystem,
-                    TaylorVector{3, ComplexF64}, FSVec{ComplexF64},
-                ),
-            )
-        )
-        @test isempty(
-            _real_allocs(
-                HC.taylor!,
-                (
-                    FSVec{ComplexF64}, Val{3}, HC.RandomizedSystem,
-                    TaylorVector{4, ComplexF64}, FSVec{ComplexF64},
-                ),
-            )
-        )
-        @test isempty(
-            _real_allocs(
-                HC.taylor!,
-                (
-                    FSVec{ComplexF64}, Val{1}, HC.RandomizedSystem,
-                    TaylorVector{2, ComplexF64}, TaylorVector{2, ComplexF64},
-                ),
-            )
-        )
-        @test isempty(
-            _real_allocs(
-                HC.taylor!,
-                (
-                    FSVec{ComplexF64}, Val{2}, HC.RandomizedSystem,
-                    TaylorVector{3, ComplexF64}, TaylorVector{3, ComplexF64},
-                ),
-            )
-        )
-        @test isempty(
-            _real_allocs(
-                HC.taylor!,
-                (
-                    FSVec{ComplexF64}, Val{3}, HC.RandomizedSystem,
-                    TaylorVector{4, ComplexF64}, TaylorVector{4, ComplexF64},
-                ),
-            )
-        )
-    end
-
-    # ── AffineChartSystem (projective chart row) ─────────────────────────
-
-    @testset "AffineChartSystem" begin
-        @test isempty(
-            _real_allocs(
-                HC.evaluate!,
-                (
-                    FSVec{ComplexF64}, HC.AffineChartSystem,
-                    FSVec{ComplexF64}, FSVec{ComplexF64},
-                ),
-            )
-        )
-        @test isempty(
-            _real_allocs(
-                HC.evaluate_and_jacobian!,
-                (
-                    FSVec{ComplexF64}, FSMat{ComplexF64}, HC.AffineChartSystem,
-                    FSVec{ComplexF64}, FSVec{ComplexF64},
-                ),
-            )
-        )
-        for (V, N) in ((Val{1}, 2), (Val{2}, 3), (Val{3}, 4))
-            @test isempty(
-                _real_allocs(
-                    HC.taylor!,
-                    (
-                        FSVec{ComplexF64}, V, HC.AffineChartSystem,
-                        TaylorVector{N, ComplexF64}, FSVec{ComplexF64},
-                    ),
-                )
-            )
-        end
-    end
-
-    # ── SlicedSystem (`[F; A x − b]` plus an optional chart row) ─────────
-
-    @testset "SlicedSystem" begin
-        for X in (ComplexF64, HC.ComplexDF64)
-            @test isempty(
-                _real_allocs(
-                    HC.evaluate!,
-                    (
-                        FSVec{ComplexF64}, HC.SlicedSystem,
-                        FSVec{X}, FSVec{ComplexF64},
-                    ),
-                )
-            )
-        end
-        @test isempty(
-            _real_allocs(
-                HC.evaluate!,
-                (
-                    FSVec{HC.ComplexDF64}, HC.SlicedSystem,
-                    FSVec{HC.ComplexDF64}, FSVec{ComplexF64},
-                ),
-            )
-        )
-        @test isempty(
-            _real_allocs(
-                HC.evaluate_and_jacobian!,
-                (
-                    FSVec{ComplexF64}, FSMat{ComplexF64}, HC.SlicedSystem,
+                    FSVec{ComplexF64}, FSMat{ComplexF64}, HC.RandomizedSystem{HC.SystemEvaluator},
                     FSVec{ComplexF64}, FSVec{ComplexF64},
                 ),
             )
@@ -261,10 +335,87 @@ end
         for (V, N) in ((Val{1}, 2), (Val{2}, 3), (Val{3}, 4))
             for P in (FSVec{ComplexF64}, TaylorVector{N, ComplexF64})
                 @test isempty(
-                    _real_allocs(
+                    _unexempted_allocs(
                         HC.taylor!,
                         (
-                            FSVec{ComplexF64}, V, HC.SlicedSystem,
+                            FSVec{ComplexF64}, V, HC.RandomizedSystem{HC.SystemEvaluator},
+                            TaylorVector{N, ComplexF64}, P,
+                        ),
+                    )
+                )
+            end
+        end
+    end
+
+    @testset "AffineChartSystem" begin
+        @test isempty(
+            _unexempted_allocs(
+                HC.evaluate!,
+                (
+                    FSVec{ComplexF64}, HC.AffineChartSystem{HC.SystemEvaluator},
+                    FSVec{ComplexF64}, FSVec{ComplexF64},
+                ),
+            )
+        )
+        @test isempty(
+            _unexempted_allocs(
+                HC.evaluate_and_jacobian!,
+                (
+                    FSVec{ComplexF64}, FSMat{ComplexF64}, HC.AffineChartSystem{HC.SystemEvaluator},
+                    FSVec{ComplexF64}, FSVec{ComplexF64},
+                ),
+            )
+        )
+        for (V, N) in ((Val{1}, 2), (Val{2}, 3), (Val{3}, 4))
+            @test isempty(
+                _unexempted_allocs(
+                    HC.taylor!,
+                    (
+                        FSVec{ComplexF64}, V, HC.AffineChartSystem{HC.SystemEvaluator},
+                        TaylorVector{N, ComplexF64}, FSVec{ComplexF64},
+                    ),
+                )
+            )
+        end
+    end
+
+    @testset "SlicedSystem" begin
+        for X in (ComplexF64, HC.ComplexDF64)
+            @test isempty(
+                _unexempted_allocs(
+                    HC.evaluate!,
+                    (
+                        FSVec{ComplexF64}, HC.SlicedSystem{HC.SystemEvaluator},
+                        FSVec{X}, FSVec{ComplexF64},
+                    ),
+                )
+            )
+        end
+        @test isempty(
+            _unexempted_allocs(
+                HC.evaluate!,
+                (
+                    FSVec{HC.ComplexDF64}, HC.SlicedSystem{HC.SystemEvaluator},
+                    FSVec{HC.ComplexDF64}, FSVec{ComplexF64},
+                ),
+            )
+        )
+        @test isempty(
+            _unexempted_allocs(
+                HC.evaluate_and_jacobian!,
+                (
+                    FSVec{ComplexF64}, FSMat{ComplexF64}, HC.SlicedSystem{HC.SystemEvaluator},
+                    FSVec{ComplexF64}, FSVec{ComplexF64},
+                ),
+            )
+        )
+        for (V, N) in ((Val{1}, 2), (Val{2}, 3), (Val{3}, 4))
+            for P in (FSVec{ComplexF64}, TaylorVector{N, ComplexF64})
+                @test isempty(
+                    _unexempted_allocs(
+                        HC.taylor!,
+                        (
+                            FSVec{ComplexF64}, V, HC.SlicedSystem{HC.SystemEvaluator},
                             TaylorVector{N, ComplexF64}, P,
                         ),
                     )
@@ -276,29 +427,29 @@ end
     @testset "BoundParameterSystem" begin
         for X in (ComplexF64, HC.ComplexDF64)
             @test isempty(
-                _real_allocs(
+                _unexempted_allocs(
                     HC.evaluate!,
                     (
-                        FSVec{ComplexF64}, HC.BoundParameterSystem,
+                        FSVec{ComplexF64}, HC.BoundParameterSystem{HC.SystemEvaluator},
                         FSVec{X}, FSVec{ComplexF64},
                     ),
                 )
             )
         end
         @test isempty(
-            _real_allocs(
+            _unexempted_allocs(
                 HC.evaluate!,
                 (
-                    FSVec{HC.ComplexDF64}, HC.BoundParameterSystem,
+                    FSVec{HC.ComplexDF64}, HC.BoundParameterSystem{HC.SystemEvaluator},
                     FSVec{HC.ComplexDF64}, FSVec{ComplexF64},
                 ),
             )
         )
         @test isempty(
-            _real_allocs(
+            _unexempted_allocs(
                 HC.evaluate_and_jacobian!,
                 (
-                    FSVec{ComplexF64}, FSMat{ComplexF64}, HC.BoundParameterSystem,
+                    FSVec{ComplexF64}, FSMat{ComplexF64}, HC.BoundParameterSystem{HC.SystemEvaluator},
                     FSVec{ComplexF64}, FSVec{ComplexF64},
                 ),
             )
@@ -306,10 +457,10 @@ end
         for (V, N) in ((Val{1}, 2), (Val{2}, 3), (Val{3}, 4))
             for P in (FSVec{ComplexF64}, TaylorVector{N, ComplexF64})
                 @test isempty(
-                    _real_allocs(
+                    _unexempted_allocs(
                         HC.taylor!,
                         (
-                            FSVec{ComplexF64}, V, HC.BoundParameterSystem,
+                            FSVec{ComplexF64}, V, HC.BoundParameterSystem{HC.SystemEvaluator},
                             TaylorVector{N, ComplexF64}, P,
                         ),
                     )
@@ -318,40 +469,21 @@ end
         end
     end
 
-    # ── Tracker step ─────────────────────────────────────────────────────
-    # This is the main hot-path entry point. FunctionWrapper dispatches are
-    # expected (type-erasure boundary) but no other allocations should occur.
-
-    @testset "Tracker step!" begin
-        @test isempty(_real_allocs(HC.step!, (Tracker,)))
+    @testset "Tracker hot paths" begin
+        @test isempty(_unexempted_allocs(HC.use_extended_precision!, (Tracker,)))
+        @test isempty(_unexempted_allocs(HC.update_precision!, (Tracker, Float64)))
+        @test isempty(_unexempted_allocs(HC.refine_current_solution!, (Tracker, Float64, Int)))
+        @test isempty(_unexempted_allocs(HC.step!, (Tracker,)))
     end
 
-    # ── Valuation ────────────────────────────────────────────────────────
-
-    @testset "Valuation" begin
-        @test isempty(_real_allocs(HC.update!, (Valuation, Predictor, Float64)))
-        @test isempty(_real_allocs(HC.estimate_winding_number, (Valuation, Int, Int)))
-    end
-
-    # ── Endgame tracker ──────────────────────────────────────────────────
-    # EndgameTracker.step! wraps Tracker.step!, so FunctionWrapper findings
-    # propagate through. We filter those and check for our own allocations.
-
-    @testset "Endgame tracker" begin
-        @test isempty(_real_allocs(HC.step!, (EndgameTracker,)))
-        @test isempty(_real_allocs(HC.check_finite!, (EndgameTracker,)))
-        @test isempty(_real_allocs(HC.check_at_infinity!, (EndgameTracker,)))
-        @test isempty(_real_allocs(HC.add_sample!, (EndgameTracker, Int)))
-        @test isempty(
-            _real_allocs(
-                HC.cubic_hermite!,
-                (
-                    FSVec{ComplexF64}, TaylorVector{2, ComplexF64}, Float64, Float64,
-                    TaylorVector{2, ComplexF64}, Float64, Float64, Float64,
-                ),
-            )
-        )
-        @test isempty(_real_allocs(HC.predict_endpoint!, (EndgameTracker,)))
+    @testset "Endgame tracker hot paths" begin
+        @test isempty(_unexempted_allocs(HC.verify_endpoint_residual!, (EndgameTracker,)))
+        @test isempty(_unexempted_allocs(HC.try_accept_singular!, (EndgameTracker, Bool)))
+        @test isempty(_unexempted_allocs(HC.predict_and_finalize!, (EndgameTracker,)))
+        @test isempty(_unexempted_allocs(HC.give_up!, (EndgameTracker, EndgameCode.T)))
+        @test isempty(_unexempted_allocs(HC.singular_endgame_step!, (EndgameTracker,)))
+        @test isempty(_unexempted_allocs(HC.tracking_stopped!, (EndgameTracker,)))
+        @test isempty(_unexempted_allocs(HC.step!, (EndgameTracker,)))
     end
 
 end

@@ -1,106 +1,141 @@
-const SysEvalFW = FunctionWrapper{
-    Nothing, Tuple{
-        FSVec{ComplexF64}, FSVec{ComplexF64}, FSVec{ComplexF64},
-    },
-}
-const SysEvalDF64FW = FunctionWrapper{
-    Nothing, Tuple{
-        FSVec{ComplexF64}, FSVec{ComplexDF64}, FSVec{ComplexF64},
-    },
-}
-# Combining consumers (homotopy mixing, randomization) need the unrounded residual,
-# since the cancellation between their terms is what DF64 is for.
-const SysEvalDF64OutFW = FunctionWrapper{
-    Nothing, Tuple{
-        FSVec{ComplexDF64}, FSVec{ComplexDF64}, FSVec{ComplexF64},
-    },
-}
-const SysEvalJacFW = FunctionWrapper{
-    Nothing, Tuple{
-        FSVec{ComplexF64}, FSMat{ComplexF64},
-        FSVec{ComplexF64}, FSVec{ComplexF64},
-    },
-}
-# Binds an evaluator's own interpreter into its evaluation closure. A generated kernel
-# takes the fast path of `op_inv` for every divisor and reports whether each stayed in
-# its window; when one did not, the interpreter recomputes the outputs.
-const SysEvalFactoryFW = FunctionWrapper{SysEvalFW, Tuple{Interpreter{Vector{ComplexF64}}}}
-const SysEvalJacFactoryFW = FunctionWrapper{
-    SysEvalJacFW, Tuple{Interpreter{Vector{ComplexF64}}},
-}
-const SysTaylor1FW = FunctionWrapper{
-    Nothing, Tuple{
-        FSVec{ComplexF64}, TaylorVector{2, ComplexF64}, FSVec{ComplexF64},
-    },
-}
-const SysTaylor2FW = FunctionWrapper{
-    Nothing, Tuple{
-        FSVec{ComplexF64}, TaylorVector{3, ComplexF64}, FSVec{ComplexF64},
-    },
-}
-const SysTaylor3FW = FunctionWrapper{
-    Nothing, Tuple{
-        FSVec{ComplexF64}, TaylorVector{4, ComplexF64}, FSVec{ComplexF64},
-    },
-}
-const SysTaylor1ParamFW = FunctionWrapper{
-    Nothing, Tuple{
-        FSVec{ComplexF64}, TaylorVector{2, ComplexF64}, TaylorVector{2, ComplexF64},
-    },
-}
-const SysTaylor2ParamFW = FunctionWrapper{
-    Nothing, Tuple{
-        FSVec{ComplexF64}, TaylorVector{3, ComplexF64}, TaylorVector{3, ComplexF64},
-    },
-}
-const SysTaylor3ParamFW = FunctionWrapper{
-    Nothing, Tuple{
-        FSVec{ComplexF64}, TaylorVector{4, ComplexF64}, TaylorVector{4, ComplexF64},
-    },
-}
-
-# A `FunctionWrapper{SystemEvaluator, Tuple{}}` would hold a self-returning `cfunction`,
-# whose codegen recurses until the native stack overflows on Julia 1.10.
-const SystemFactory = Base.RefValue{Any}
-
-struct SystemEvaluator
-    _evaluate!::SysEvalFW
-    _evaluate_df64!::SysEvalDF64FW
-    _evaluate_df64_out!::SysEvalDF64OutFW
-    _evaluate_and_jacobian!::SysEvalJacFW
-    _taylor_1!::SysTaylor1FW
-    _taylor_2!::SysTaylor2FW
-    _taylor_3!::SysTaylor3FW
-    _taylor_1_param!::SysTaylor1ParamFW
-    _taylor_2_param!::SysTaylor2ParamFW
-    _taylor_3_param!::SysTaylor3ParamFW
-    _size::Tuple{Int, Int}
-    _nparameters::Int
-    _clone::SystemFactory
+@data SystemBackend begin
+    struct Interpreted
+        sys::InterpretedSystem
+    end
+    struct CompiledEval
+        sys::CompiledEvalSystem
+    end
+    struct CompiledAll
+        sys::CompiledAllSystem
+    end
+    struct TotalDegreeStart
+        sys::TotalDegreeStartSystem
+    end
+    struct AffineChart
+        sys::AffineChartSystem{SystemBackend}
+    end
+    struct Sliced
+        sys::SlicedSystem{SystemBackend}
+    end
+    struct Randomized
+        sys::RandomizedSystem{SystemBackend}
+    end
+    struct Composed
+        sys::ComposedSystem{SystemBackend}
+    end
+    struct BoundParameter
+        sys::BoundParameterSystem{SystemBackend}
+    end
+    struct StartPair
+        sys::StartPairSystem{SystemBackend}
+    end
 end
 
-clone_system_evaluator(S::SystemEvaluator)::SystemEvaluator =
-    (S._clone[])()::SystemEvaluator
+const SystemEvaluator = typeof(SystemBackend.TotalDegreeStart(TotalDegreeStartSystem(Int[])))
 
-# A copied `FunctionWrapper` keeps a raw pointer to the original closure, so a
-# copied evaluator would silently run the original tapes. Rebuild instead.
+SystemEvaluator(F::InterpretedSystem)::SystemEvaluator = SystemBackend.Interpreted(F)
+SystemEvaluator(F::CompiledEvalSystem)::SystemEvaluator = SystemBackend.CompiledEval(F)
+SystemEvaluator(F::CompiledAllSystem)::SystemEvaluator = SystemBackend.CompiledAll(F)
+SystemEvaluator(F::TotalDegreeStartSystem)::SystemEvaluator =
+    SystemBackend.TotalDegreeStart(F)
+SystemEvaluator(F::AffineChartSystem{SystemEvaluator})::SystemEvaluator =
+    SystemBackend.AffineChart(F)
+SystemEvaluator(F::SlicedSystem{SystemEvaluator})::SystemEvaluator =
+    SystemBackend.Sliced(F)
+SystemEvaluator(F::RandomizedSystem{SystemEvaluator})::SystemEvaluator =
+    SystemBackend.Randomized(F)
+SystemEvaluator(F::ComposedSystem{SystemEvaluator})::SystemEvaluator =
+    SystemBackend.Composed(F)
+SystemEvaluator(F::BoundParameterSystem{SystemEvaluator})::SystemEvaluator =
+    SystemBackend.BoundParameter(F)
+SystemEvaluator(F::StartPairSystem{SystemEvaluator})::SystemEvaluator =
+    SystemBackend.StartPair(F)
+
+function (kernels::EvaluatorKernels)()::SystemEvaluator
+    kernels.mode == CompileMode.INTERPRETED &&
+        return SystemEvaluator(InterpretedSystem(kernels))
+    kernels.mode == CompileMode.COMPILED &&
+        return SystemEvaluator(CompiledEvalSystem(kernels))
+    return SystemEvaluator(CompiledAllSystem(kernels))
+end
+
+sliced_evaluator(
+    inner::SystemEvaluator, L::LinearSubspace, chart::Vector{ComplexF64},
+)::SystemEvaluator = SystemEvaluator(SlicedSystem(inner, L, chart))
+
+randomized_evaluator(
+    inner::SystemEvaluator, A::FSMat{ComplexF64}, perm::Vector{Int},
+)::SystemEvaluator = SystemEvaluator(RandomizedSystem(inner, A, perm))
+
+composition_evaluator(
+    g::SystemEvaluator, f::SystemEvaluator, f_scale::AbstractVector{Float64},
+)::SystemEvaluator = SystemEvaluator(ComposedSystem(g, f, f_scale))
+
+function clone_system_evaluator(S::SystemEvaluator)::SystemEvaluator
+    return @match S begin
+        SystemBackend.Interpreted(sys) => SystemEvaluator(clone_system(sys))
+        SystemBackend.CompiledEval(sys) => SystemEvaluator(clone_system(sys))
+        SystemBackend.CompiledAll(sys) => SystemEvaluator(clone_system(sys))
+        SystemBackend.TotalDegreeStart(sys) => SystemEvaluator(clone_system(sys))
+        SystemBackend.AffineChart(sys) => SystemEvaluator(clone_system(sys))
+        SystemBackend.Sliced(sys) => SystemEvaluator(clone_system(sys))
+        SystemBackend.Randomized(sys) => SystemEvaluator(clone_system(sys))
+        SystemBackend.Composed(sys) => SystemEvaluator(clone_system(sys))
+        SystemBackend.BoundParameter(sys) => SystemEvaluator(clone_system(sys))
+        SystemBackend.StartPair(sys) => SystemEvaluator(clone_system(sys))
+    end
+end
+
+# Rebuilding ensures copied evaluators never alias mutable interpreter tapes.
 Base.deepcopy_internal(S::SystemEvaluator, stackdict::IdDict)::SystemEvaluator =
-    get!(() -> (S._clone[])()::SystemEvaluator, stackdict, S)
+    get!(() -> clone_system_evaluator(S), stackdict, S)
 
-struct EvaluatorCloner{F <: AbstractSystem}
-    system::F
+function Base.size(S::SystemEvaluator)::Tuple{Int, Int}
+    return @match S begin
+        SystemBackend.Interpreted(sys) => size(sys)
+        SystemBackend.CompiledEval(sys) => size(sys)
+        SystemBackend.CompiledAll(sys) => size(sys)
+        SystemBackend.TotalDegreeStart(sys) => size(sys)
+        SystemBackend.AffineChart(sys) => size(sys)
+        SystemBackend.Sliced(sys) => size(sys)
+        SystemBackend.Randomized(sys) => size(sys)
+        SystemBackend.Composed(sys) => size(sys)
+        SystemBackend.BoundParameter(sys) => size(sys)
+        SystemBackend.StartPair(sys) => size(sys)
+    end
 end
 
-(c::EvaluatorCloner)()::SystemEvaluator = SystemEvaluator(clone_system(c.system))
-
-Base.size(S::SystemEvaluator) = S._size
-nparameters(S::SystemEvaluator)::Int = S._nparameters
+function nparameters(S::SystemEvaluator)::Int
+    return @match S begin
+        SystemBackend.Interpreted(sys) => nparameters(sys)
+        SystemBackend.CompiledEval(sys) => nparameters(sys)
+        SystemBackend.CompiledAll(sys) => nparameters(sys)
+        SystemBackend.TotalDegreeStart(sys) => nparameters(sys)
+        SystemBackend.AffineChart(sys) => nparameters(sys)
+        SystemBackend.Sliced(sys) => nparameters(sys)
+        SystemBackend.Randomized(sys) => nparameters(sys)
+        SystemBackend.Composed(sys) => nparameters(sys)
+        SystemBackend.BoundParameter(sys) => nparameters(sys)
+        SystemBackend.StartPair(sys) => nparameters(sys)
+    end
+end
 
 function evaluate!(
         u::FSVec{ComplexF64}, S::SystemEvaluator,
         x::FSVec{ComplexF64}, p::FSVec{ComplexF64},
     )::Nothing
-    S._evaluate!(u, x, p)
+    @match S begin
+        SystemBackend.Interpreted(sys) => evaluate!(u, sys, x, p)
+        SystemBackend.CompiledEval(sys) => evaluate!(u, sys, x, p)
+        SystemBackend.CompiledAll(sys) => evaluate!(u, sys, x, p)
+        SystemBackend.TotalDegreeStart(sys) => evaluate!(u, sys, x, p)
+        SystemBackend.AffineChart(sys) => evaluate!(u, sys, x, p)
+        SystemBackend.Sliced(sys) => evaluate!(u, sys, x, p)
+        SystemBackend.Randomized(sys) => evaluate!(u, sys, x, p)
+        SystemBackend.Composed(sys) => evaluate!(u, sys, x, p)
+        SystemBackend.BoundParameter(sys) => evaluate!(u, sys, x, p)
+        SystemBackend.StartPair(sys) => evaluate!(u, sys, x, p)
+    end
     return nothing
 end
 
@@ -108,7 +143,18 @@ function evaluate!(
         u::FSVec{ComplexF64}, S::SystemEvaluator,
         x::FSVec{ComplexDF64}, p::FSVec{ComplexF64},
     )::Nothing
-    S._evaluate_df64!(u, x, p)
+    @match S begin
+        SystemBackend.Interpreted(sys) => evaluate!(u, sys, x, p)
+        SystemBackend.CompiledEval(sys) => evaluate!(u, sys, x, p)
+        SystemBackend.CompiledAll(sys) => evaluate!(u, sys, x, p)
+        SystemBackend.TotalDegreeStart(sys) => evaluate!(u, sys, x, p)
+        SystemBackend.AffineChart(sys) => evaluate!(u, sys, x, p)
+        SystemBackend.Sliced(sys) => evaluate!(u, sys, x, p)
+        SystemBackend.Randomized(sys) => evaluate!(u, sys, x, p)
+        SystemBackend.Composed(sys) => evaluate!(u, sys, x, p)
+        SystemBackend.BoundParameter(sys) => evaluate!(u, sys, x, p)
+        SystemBackend.StartPair(sys) => evaluate!(u, sys, x, p)
+    end
     return nothing
 end
 
@@ -116,7 +162,18 @@ function evaluate!(
         u::FSVec{ComplexDF64}, S::SystemEvaluator,
         x::FSVec{ComplexDF64}, p::FSVec{ComplexF64},
     )::Nothing
-    S._evaluate_df64_out!(u, x, p)
+    @match S begin
+        SystemBackend.Interpreted(sys) => evaluate!(u, sys, x, p)
+        SystemBackend.CompiledEval(sys) => evaluate!(u, sys, x, p)
+        SystemBackend.CompiledAll(sys) => evaluate!(u, sys, x, p)
+        SystemBackend.TotalDegreeStart(sys) => evaluate!(u, sys, x, p)
+        SystemBackend.AffineChart(sys) => evaluate!(u, sys, x, p)
+        SystemBackend.Sliced(sys) => evaluate!(u, sys, x, p)
+        SystemBackend.Randomized(sys) => evaluate!(u, sys, x, p)
+        SystemBackend.Composed(sys) => evaluate!(u, sys, x, p)
+        SystemBackend.BoundParameter(sys) => evaluate!(u, sys, x, p)
+        SystemBackend.StartPair(sys) => evaluate!(u, sys, x, p)
+    end
     return nothing
 end
 
@@ -124,72 +181,59 @@ function evaluate_and_jacobian!(
         u::FSVec{ComplexF64}, U::FSMat{ComplexF64}, S::SystemEvaluator,
         x::FSVec{ComplexF64}, p::FSVec{ComplexF64},
     )::Nothing
-    S._evaluate_and_jacobian!(u, U, x, p)
+    @match S begin
+        SystemBackend.Interpreted(sys) => evaluate_and_jacobian!(u, U, sys, x, p)
+        SystemBackend.CompiledEval(sys) => evaluate_and_jacobian!(u, U, sys, x, p)
+        SystemBackend.CompiledAll(sys) => evaluate_and_jacobian!(u, U, sys, x, p)
+        SystemBackend.TotalDegreeStart(sys) => evaluate_and_jacobian!(u, U, sys, x, p)
+        SystemBackend.AffineChart(sys) => evaluate_and_jacobian!(u, U, sys, x, p)
+        SystemBackend.Sliced(sys) => evaluate_and_jacobian!(u, U, sys, x, p)
+        SystemBackend.Randomized(sys) => evaluate_and_jacobian!(u, U, sys, x, p)
+        SystemBackend.Composed(sys) => evaluate_and_jacobian!(u, U, sys, x, p)
+        SystemBackend.BoundParameter(sys) => evaluate_and_jacobian!(u, U, sys, x, p)
+        SystemBackend.StartPair(sys) => evaluate_and_jacobian!(u, U, sys, x, p)
+    end
     return nothing
 end
 
-function taylor!(
-        u::FSVec{ComplexF64}, ::Val{1}, S::SystemEvaluator,
-        tx::TaylorVector{2, ComplexF64}, p::FSVec{ComplexF64},
-    )::Nothing
-    S._taylor_1!(u, tx, p)
-    return nothing
-end
+for (K, N) in ((1, 2), (2, 3), (3, 4))
+    @eval begin
+        function taylor!(
+                u::FSVec{ComplexF64}, v::Val{$K}, S::SystemEvaluator,
+                tx::TaylorVector{$N, ComplexF64}, p::FSVec{ComplexF64},
+            )::Nothing
+            @match S begin
+                SystemBackend.Interpreted(sys) => taylor!(u, v, sys, tx, p)
+                SystemBackend.CompiledEval(sys) => taylor!(u, v, sys, tx, p)
+                SystemBackend.CompiledAll(sys) => taylor!(u, v, sys, tx, p)
+                SystemBackend.TotalDegreeStart(sys) => taylor!(u, v, sys, tx, p)
+                SystemBackend.AffineChart(sys) => taylor!(u, v, sys, tx, p)
+                SystemBackend.Sliced(sys) => taylor!(u, v, sys, tx, p)
+                SystemBackend.Randomized(sys) => taylor!(u, v, sys, tx, p)
+                SystemBackend.Composed(sys) => taylor!(u, v, sys, tx, p)
+                SystemBackend.BoundParameter(sys) => taylor!(u, v, sys, tx, p)
+                SystemBackend.StartPair(sys) => taylor!(u, v, sys, tx, p)
+            end
+            return nothing
+        end
 
-function taylor!(
-        u::FSVec{ComplexF64}, ::Val{2}, S::SystemEvaluator,
-        tx::TaylorVector{3, ComplexF64}, p::FSVec{ComplexF64},
-    )::Nothing
-    S._taylor_2!(u, tx, p)
-    return nothing
-end
-
-function taylor!(
-        u::FSVec{ComplexF64}, ::Val{3}, S::SystemEvaluator,
-        tx::TaylorVector{4, ComplexF64}, p::FSVec{ComplexF64},
-    )::Nothing
-    S._taylor_3!(u, tx, p)
-    return nothing
-end
-
-function taylor!(
-        u::FSVec{ComplexF64}, ::Val{1}, S::SystemEvaluator,
-        tx::TaylorVector{2, ComplexF64}, tp::TaylorVector{2, ComplexF64},
-    )::Nothing
-    S._taylor_1_param!(u, tx, tp)
-    return nothing
-end
-
-function taylor!(
-        u::FSVec{ComplexF64}, ::Val{2}, S::SystemEvaluator,
-        tx::TaylorVector{3, ComplexF64}, tp::TaylorVector{3, ComplexF64},
-    )::Nothing
-    S._taylor_2_param!(u, tx, tp)
-    return nothing
-end
-
-function taylor!(
-        u::FSVec{ComplexF64}, ::Val{3}, S::SystemEvaluator,
-        tx::TaylorVector{4, ComplexF64}, tp::TaylorVector{4, ComplexF64},
-    )::Nothing
-    S._taylor_3_param!(u, tx, tp)
-    return nothing
-end
-
-function SystemEvaluator(F::AbstractSystem)
-    return SystemEvaluator(
-        SysEvalFW((u, x, p) -> (evaluate!(u, F, x, p); nothing)),
-        SysEvalDF64FW((u, x, p) -> (evaluate!(u, F, x, p); nothing)),
-        SysEvalDF64OutFW((u, x, p) -> (evaluate!(u, F, x, p); nothing)),
-        SysEvalJacFW((u, U, x, p) -> (evaluate_and_jacobian!(u, U, F, x, p); nothing)),
-        SysTaylor1FW((u, tx, p) -> (taylor!(u, Val(1), F, tx, p); nothing)),
-        SysTaylor2FW((u, tx, p) -> (taylor!(u, Val(2), F, tx, p); nothing)),
-        SysTaylor3FW((u, tx, p) -> (taylor!(u, Val(3), F, tx, p); nothing)),
-        SysTaylor1ParamFW((u, tx, tp) -> (taylor!(u, Val(1), F, tx, tp); nothing)),
-        SysTaylor2ParamFW((u, tx, tp) -> (taylor!(u, Val(2), F, tx, tp); nothing)),
-        SysTaylor3ParamFW((u, tx, tp) -> (taylor!(u, Val(3), F, tx, tp); nothing)),
-        size(F),
-        nparameters(F),
-        SystemFactory(EvaluatorCloner(F)),
-    )
+        function taylor!(
+                u::FSVec{ComplexF64}, v::Val{$K}, S::SystemEvaluator,
+                tx::TaylorVector{$N, ComplexF64}, tp::TaylorVector{$N, ComplexF64},
+            )::Nothing
+            @match S begin
+                SystemBackend.Interpreted(sys) => taylor!(u, v, sys, tx, tp)
+                SystemBackend.CompiledEval(sys) => taylor!(u, v, sys, tx, tp)
+                SystemBackend.CompiledAll(sys) => taylor!(u, v, sys, tx, tp)
+                SystemBackend.TotalDegreeStart(sys) => taylor!(u, v, sys, tx, tp)
+                SystemBackend.AffineChart(sys) => taylor!(u, v, sys, tx, tp)
+                SystemBackend.Sliced(sys) => taylor!(u, v, sys, tx, tp)
+                SystemBackend.Randomized(sys) => taylor!(u, v, sys, tx, tp)
+                SystemBackend.Composed(sys) => taylor!(u, v, sys, tx, tp)
+                SystemBackend.BoundParameter(sys) => taylor!(u, v, sys, tx, tp)
+                SystemBackend.StartPair(sys) => taylor!(u, v, sys, tx, tp)
+            end
+            return nothing
+        end
+    end
 end

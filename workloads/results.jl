@@ -24,7 +24,7 @@ function run(::Val{:unique_points_group_action})
     )
     points = UniquePoints(3; group_actions = solution -> (-solution,))
     for (i, point) in enumerate(cloud)
-        add!(points, point, i; atol = 1.0e-8)
+        add_point!(points, point, i; atol = 1.0e-8)
     end
     return points
 end

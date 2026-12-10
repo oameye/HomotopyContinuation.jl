@@ -85,7 +85,10 @@ function benchmark_core!(SUITE::BenchmarkGroup)
     sys_G_k3 = System(G_k3)
     sys_F_k3 = System(F_k3)
 
-    H = StraightLineHomotopy(clone_system_evaluator(sys_G_k3), clone_system_evaluator(sys_F_k3))
+    H = StraightLineHomotopy(
+        clone_system_evaluator(sys_G_k3), clone_system_evaluator(sys_F_k3);
+        γ = cis(1.0),
+    )
     heval = HomotopyEvaluator(H)
     u_hom = FSVec{ComplexF64}(zeros(ComplexF64, 4))
     U_hom = FSMat{ComplexF64}(zeros(ComplexF64, 4, 4))

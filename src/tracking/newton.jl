@@ -1,3 +1,15 @@
+"""
+    NewtonReturnCode
+
+How [`newton`](@ref) stopped, as [`return_code`](@ref) reports it:
+
+* `NEWTON_SUCCESS`: an update met the `atol`/`rtol` criterion, or the
+  `min_contraction_iters` bound accepted the iterate.
+* `NEWTON_REJECTED`: an update failed to contract and to converge, the first
+  update exceeded `max_abs_norm_first_update` or `max_rel_norm_first_update`, or
+  an update was not finite.
+* `NEWTON_MAX_ITERS`: `max_iters` iterations ran without a verdict.
+"""
 @enumx NewtonReturnCode::Int8 begin
     NEWTON_SUCCESS
     NEWTON_REJECTED

@@ -1,6 +1,13 @@
 fast_abs(z::Complex) = sqrt(abs2(z))
 fast_abs(x::Real) = abs(x)
 
+"""
+    DEFAULT_REAL_TOL
+
+The default `real_tol` of [`is_real`](@ref), [`real_solutions`](@ref) and the other
+realness filters, the relative size of an imaginary part below which a
+coordinate counts as real.
+"""
 const DEFAULT_REAL_TOL = 1.0e-6
 const DEFAULT_CLUSTER_ATOL = 1.0e-14
 const DEFAULT_CLUSTER_RTOL = 1.0e-8
@@ -23,8 +30,32 @@ end
 check_option(ok::Bool, name::Symbol, value, requirement::String)::Nothing =
     ok ? nothing : invalid_option(name, value, requirement)
 
+# The constructor call that rebuilds `x`, listing only the fields that differ from
+# `default`. It is valid input when the field names are the keyword names; the first
+# `npositional` fields are positional arguments.
+function show_call(io::IO, x::T, default::T, npositional::Int = 0)::Nothing where {T}
+    print(io, nameof(T), "(")
+    sep = ""
+    for (i, name) in enumerate(fieldnames(T))
+        v = getfield(x, i)
+        isequal(v, getfield(default, i)) && continue
+        print(io, sep)
+        i > npositional && print(io, name, " = ")
+        show(io, v)
+        sep = ", "
+    end
+    print(io, ")")
+    return nothing
+end
+
+pluralize(n::Int, word::String)::String = n == 1 ? "$n $word" : "$n $(word)s"
+
 random_gamma(rng::Random.AbstractRNG)::ComplexF64 = cis(2π * rand(rng))
 random_gamma(seed::UInt32)::ComplexF64 = random_gamma(Random.MersenneTwister(seed))
+
+# The γ of a homotopy constructed without one, fixed so that construction is
+# reproducible and leaves the global generator alone.
+const DEFAULT_GAMMA = random_gamma(UInt32(0))
 
 # A second stream from the same seed: the seed vector differs from the one
 # `MersenneTwister(seed)` builds, so the two never share draws.
@@ -32,7 +63,6 @@ tagged_rng(seed::UInt32, tag::UInt32)::Random.MersenneTwister =
     Random.MersenneTwister(UInt32[seed, tag])
 
 nanmin(a, b) = isnan(a) ? b : (isnan(b) ? a : min(a, b))
-nanmax(a, b) = isnan(a) ? b : (isnan(b) ? a : max(a, b))
 
 # Base's `sort!` compiles its algorithm selection for every comparator, a first-use
 # cost System construction would pay for each of its orderings.

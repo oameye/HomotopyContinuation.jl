@@ -108,10 +108,11 @@ using Random: seed!
         @test maximum(norm.(a1 .- a2, Inf)) < 1.0e-8
     end
 
-    @testset "targets of the wrong length are rejected" begin
+    @testset "targets of the wrong length are rejected ($exec)" for exec in
+        (Serial(), Threaded())
         ragged = [params[1], [1.0, 2.0]]
         @test_throws ArgumentError solve(
-            F, S₀, p₀, ragged, Sweep(; show_progress = false), Serial(),
+            F, S₀, p₀, ragged, Sweep(; show_progress = false), exec,
         )
     end
 
@@ -204,7 +205,8 @@ using Random: seed!
         end
     end
 
-    @testset "target subspaces of the wrong dimension are rejected" begin
+    @testset "target subspaces of the wrong dimension are rejected ($exec)" for exec in
+        (Serial(), Threaded())
         full = rand_subspace(2; dim = 2)
         for coords in (SubspaceCoords.INTRINSIC, SubspaceCoords.EXTRINSIC)
             @test_throws ArgumentError solve(
@@ -213,7 +215,7 @@ using Random: seed!
                 L₀,
                 [subspaces[1], full],
                 Sweep(; coords = coords, show_progress = false),
-                Serial(),
+                exec,
             )
         end
     end

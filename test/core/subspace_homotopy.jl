@@ -154,6 +154,22 @@ include("../helpers/solution_sets.jl")
         end
     end
 
+    @testset "a homotopy built without gamma ignores the global generator" begin
+        rng = MersenneTwister(0x6a)
+        V = rand_subspace(rng, 3; dim = 1)
+        W = rand_subspace(rng, 3; dim = 1)
+        v = randn(rng, ComplexF64, 1)
+        x = randn(rng, ComplexF64, 3)
+        values = map((1, 2)) do s
+            Random.seed!(s)
+            intrinsic = hom_value(IntrinsicSubspaceHomotopy(SUBSPACE_QUADRIC, V, W), v, 0.4 + 0.1im)
+            Random.seed!(s + 10)
+            extrinsic = hom_value(ExtrinsicSubspaceHomotopy(SUBSPACE_QUADRIC, V, W), x, 0.4 + 0.1im)
+            return (intrinsic, extrinsic)
+        end
+        @test values[1] == values[2]
+    end
+
     @testset "intrinsic evaluate!, Jacobian and taylor! agree with evaluate! derivatives" begin
         Random.seed!(12)
         V = rand_subspace(3; dim = 1)
