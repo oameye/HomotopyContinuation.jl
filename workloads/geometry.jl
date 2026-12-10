@@ -81,13 +81,7 @@ function run(::Val{:intersection})
 end
 
 # The first stage `Decomposition` builds by default, without its progress bar.
-quiet_decomposition_regeneration() = Regeneration(;
-    endgame_options = EndgameOptions(;
-        max_endgame_steps = 100, max_endgame_extended_steps = 100,
-        singular_accuracy = 1.0e-10,
-    ),
-    show_progress = false,
-)
+quiet_decomposition_regeneration() = Regeneration(; show_progress = false)
 
 run(::Val{:decomposition}) = solve(
     sphere_and_plane(), Decomposition(quiet_decomposition_regeneration(); seed = SEED),

@@ -25,10 +25,6 @@ include("../helpers/solution_sets.jl")
 
 # The first stage `Decomposition` builds by default, with `options` added.
 decomposition_regeneration(; options...) = Regeneration(;
-    endgame_options = EndgameOptions(;
-        max_endgame_steps = 100, max_endgame_extended_steps = 100,
-        singular_accuracy = 1.0e-10,
-    ),
     show_progress = false, options...,
 )
 
