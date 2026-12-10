@@ -114,12 +114,6 @@ struct RegenerationState{P, V}
     rng::Random.MersenneTwister
 end
 
-# A tighter singular-condition threshold than the default, so points on a
-# higher-dimensional component are rejected as singular rather than collected.
-const REGENERATION_ENDGAME = EndgameOptions(;
-    max_endgame_steps = 100, max_endgame_extended_steps = 100, singular_cond = 1.0e12,
-)
-
 equation_by_equation_monodromy(tracker_options::TrackerOptions) = Monodromy(;
     trace_test = true, parameter_sampler = weighted_normal, tracker_options,
     show_progress = false, warning = false,
@@ -199,7 +193,7 @@ function Regeneration(;
         rtol::Real = sqrt(eps()),
         tracker_options::TrackerOptions = TrackerOptions(),
         monodromy::Monodromy = equation_by_equation_monodromy(tracker_options),
-        endgame_options::EndgameOptions = REGENERATION_ENDGAME,
+        endgame_options::EndgameOptions = WITNESS_ENDGAME,
         seed::UInt32 = rand(Random.RandomDevice(), UInt32),
         show_progress::Bool = true,
     )

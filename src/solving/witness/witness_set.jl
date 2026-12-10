@@ -160,6 +160,15 @@ corank(F::System, rng::Random.AbstractRNG = Random.default_rng())::Int =
 
 const SliceSolver = Union{TotalDegree, Polyhedral}
 
+# Rounding leaves the condition number of a slice point on a higher-dimensional
+# component near 1e15, inside the default `singular_cond = 1/eps`; genuine witness
+# points are assumed well below 1e12. The step limits let a move that degenerates
+# fail fast. `Witness()` keeps the default limits for its slice solve, because some
+# nonsingular slice points need more steps.
+const WITNESS_ENDGAME = EndgameOptions(;
+    max_endgame_steps = 100, max_endgame_extended_steps = 100, singular_cond = 1.0e12,
+)
+
 """
     Witness(solver = TotalDegree(); dim, codim, seed, show_progress, tracker_options,
             endgame_options)
@@ -170,12 +179,15 @@ new subspace.
 
 `solver` is the algorithm of the underlying intersection, [`TotalDegree`](@ref)
 or [`Polyhedral`](@ref), and carries the tracker and endgame options of that
-intersection. With a [`Monodromy`](@ref) solver the witness points are found by
-tracking loops of subspaces from one point of the component, which avoids the
-paths of a full solve. This needs `dim` or `codim`, since the rank only bounds the
-dimension. The loops stop on a trace test, and a run that ends without passing it
-warns that the witness set may be incomplete; [`trace_test`](@ref) checks a
-witness set afterwards.
+intersection. An endpoint of the intersection whose condition number exceeds
+`1e12` is not a witness point, whatever the `singular_cond` of `solver`, so that
+points of the slice on a higher-dimensional component are dropped. With a
+[`Monodromy`](@ref) solver the witness points are found by tracking loops of
+subspaces from one point of the component, which avoids the paths of a full solve.
+This needs `dim` or `codim`, since the rank only bounds the dimension. The loops
+stop on a trace test, and a run that ends without passing it warns that the
+witness set may be incomplete; [`trace_test`](@ref) checks a witness set
+afterwards.
 
 ## Options
 
@@ -234,7 +246,10 @@ function witness_init(
     reseeded = reseed(alg.solver, rand(rng, UInt32))
     solver = algorithm_show_progress(alg) ? reseeded : without_progress(reseeded)
     res = solve_witness_cache(init_witness_slice(F, L, chart, solver, exec))
-    return [solution(pr) for pr in results(res; singularity = Singularity.NONSINGULAR)]
+    return [
+        solution(pr) for pr in results(res; singularity = Singularity.NONSINGULAR) if
+            condition_jacobian(pr) <= WITNESS_ENDGAME.singular_cond
+    ]
 end
 
 init_witness_slice(

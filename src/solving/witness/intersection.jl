@@ -26,7 +26,7 @@ function Intersection(;
         rtol::Real = sqrt(eps()),
         tracker_options::TrackerOptions = TrackerOptions(),
         monodromy::Monodromy = equation_by_equation_monodromy(tracker_options),
-        endgame_options::EndgameOptions = REGENERATION_ENDGAME,
+        endgame_options::EndgameOptions = WITNESS_ENDGAME,
         seed::UInt32 = rand(Random.RandomDevice(), UInt32),
         show_progress::Bool = false,
     )

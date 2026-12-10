@@ -197,6 +197,13 @@ witness_rand_poly(vars, d; homogeneous = false) =
         p * (z - 3) * (z - 5),
     ]
 
+    @testset "a slice keeps no point of a higher-dimensional component" begin
+        for seed in UInt32(0x5eed) .+ UInt32.(0:7)
+            W = solve(System(reducible), Witness(; codim = 2, seed, show_progress = false))
+            @test degree(W) == 8
+        end
+    end
+
     @testset "membership" begin
         seed = UInt32(0x5eed)
         W = solve(
