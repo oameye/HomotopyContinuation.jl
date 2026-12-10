@@ -11,11 +11,6 @@ function rand_poly(T, vars, d; homogeneous = false)
 end
 rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneous = homogeneous)
 
-# The first stage `Decomposition` builds by default, with `options` added.
-decomposition_regeneration(; options...) = Regeneration(;
-    show_progress = false, options...,
-)
-
 
 @testset "Regeneration preserves witness cardinality under monodromy group actions" begin
     @var a b c
@@ -128,7 +123,7 @@ end
     N_plain = solve(
         F,
         Decomposition(
-            decomposition_regeneration(); monodromy = plain, seed = UInt32(0x1234),
+            Regeneration(; show_progress = false); monodromy = plain, seed = UInt32(0x1234),
         ),
     )
     @test ncomponents(N_plain) == 2
@@ -138,7 +133,7 @@ end
     N_symmetric = solve(
         F,
         Decomposition(
-            decomposition_regeneration(); monodromy = symmetric, seed = UInt32(0x1234),
+            Regeneration(; show_progress = false); monodromy = symmetric, seed = UInt32(0x1234),
         ),
     )
     @test ncomponents(N_symmetric) == ncomponents(N_plain)

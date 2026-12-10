@@ -80,11 +80,8 @@ function run(::Val{:intersection})
     return intersect(W, x + y + z - 1, Intersection(; seed = SEED, show_progress = false), Serial())
 end
 
-# The first stage `Decomposition` builds by default, without its progress bar.
-quiet_decomposition_regeneration() = Regeneration(; show_progress = false)
-
 run(::Val{:decomposition}) = solve(
-    sphere_and_plane(), Decomposition(quiet_decomposition_regeneration(); seed = SEED),
+    sphere_and_plane(), Decomposition(Regeneration(; show_progress = false); seed = SEED),
     Serial(),
 )
 
