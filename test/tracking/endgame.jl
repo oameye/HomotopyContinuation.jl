@@ -314,13 +314,13 @@ include("../helpers/test_systems.jl")
 
     @testset "a converged singular estimate survives a tracker give-up" begin
         @polyvar x y z
-        # Some paths to the singular root (1, 2, 0) stop on the tracker's accuracy limit
-        # after a converged singular estimate, with a condition number near 1/accuracy.
+        # The root (1, 2, 0) has multiplicity 9. Some of its paths stop on the tracker's
+        # accuracy limit after a converged singular estimate.
         F = System([(x - 1)^3 + (y - 2) * z, (y - 2)^2 - z^3 + (x - 1) * z, z^2 + (x - 1) * (y - 2)])
         at_root(p) = norm(solution(p) - [1, 2, 0], Inf) < 1.0e-6
         for seed in UInt32.(1:3)
             paths = path_results(solve(F, TotalDegree(; seed, show_progress = false)))
-            @test all(p -> is_success(p) && is_singular(p), filter(at_root, paths))
+            @test count(p -> is_success(p) && is_singular(p) && at_root(p), paths) == 9
         end
     end
 
