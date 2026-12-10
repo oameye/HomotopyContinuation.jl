@@ -11,6 +11,8 @@ using HomotopyContinuationCertification:
     Certification, certify
 using DynamicPolynomials: differentiate
 
+@test Threads.nthreads() > 1
+
 # The toric ED fixture and its group action are shared with the core suite.
 include(joinpath(@__DIR__, "..", "..", "..", "test", "helpers", "test_systems.jl"))
 

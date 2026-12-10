@@ -3,6 +3,8 @@ using HomotopyContinuation
 using DynamicPolynomials: @polyvar
 using Random: MersenneTwister
 
+@test Threads.nthreads() > 1
+
 # Every worker evaluates on its own tapes around kernels lowered once. A tape
 # shared between two workers would race, so threaded results would drift from
 # the serial run of the same seed.

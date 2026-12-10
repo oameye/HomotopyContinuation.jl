@@ -3,6 +3,8 @@ using HomotopyContinuation
 using DynamicPolynomials: @polyvar
 using CommonSolve: CommonSolve
 
+@test Threads.nthreads() > 1
+
 include("../helpers/solution_sets.jl")
 
 @testset "Solve" begin
@@ -520,27 +522,25 @@ include("../helpers/solution_sets.jl")
             @test nsolutions(never) == nsolutions(full)
         end
 
-        if Threads.nthreads() > 1
-            stopped = solve(
-                F,
-                TotalDegree(;
-                    seed = UInt32(5),
-                    show_progress = false,
-                    early_stop_callback = _ -> true,
-                ),
-                Threaded(min(4, Threads.nthreads())),
-            )
-            prs = path_results(stopped)
-            @test issorted(path_number.(prs))
-            @test allunique(path_number.(prs))
-            for pr in prs
-                is_success(pr) || continue
-                i = path_number(pr)
-                @test multiplicity(stopped, i) == multiplicity(pr)
-                @test any(c -> solution(c) == solution(pr), cluster_of(stopped, i))
-            end
-            @test_throws BoundsError cluster_of(stopped, 10)
+        stopped = solve(
+            F,
+            TotalDegree(;
+                seed = UInt32(5),
+                show_progress = false,
+                early_stop_callback = _ -> true,
+            ),
+            Threaded(min(4, Threads.nthreads())),
+        )
+        prs = path_results(stopped)
+        @test issorted(path_number.(prs))
+        @test allunique(path_number.(prs))
+        for pr in prs
+            is_success(pr) || continue
+            i = path_number(pr)
+            @test multiplicity(stopped, i) == multiplicity(pr)
+            @test any(c -> solution(c) == solution(pr), cluster_of(stopped, i))
         end
+        @test_throws BoundsError cluster_of(stopped, 10)
     end
 
     @testset "early stop returns the same prefix on every executor" begin
