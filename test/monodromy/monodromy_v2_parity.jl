@@ -2,7 +2,7 @@ using Test, Random
 using LinearAlgebra
 using HomotopyContinuation
 using HomotopyContinuation: find_start_pair, monodromy_permutations,
-    multiplicities, InfNorm
+    InfNorm
 using DynamicPolynomials: @polyvar, subs, differentiate, monomials, coefficient
 
 include("../helpers/test_systems.jl")
@@ -33,7 +33,7 @@ end
     )
     @test return_code(r) == MonodromyCode.SUCCESS
     @test nsolutions(r) == 21
-    @test isempty(multiplicities(solutions(r)))
+    @test all(c -> length(c) == 1, clusters(solutions(r)))
     @test isempty(sprint(show, r)) == false
 
     # Same seed and serial execution reproduce the public solution sequence.
@@ -394,8 +394,6 @@ end
     @test return_code(points) == MonodromyCode.SUCCESS
     @test nsolutions(points) == 305
     @test length(
-        unique_points(
-            solutions(points); distance = distance, rtol = 1.0e-8, atol = 1.0e-14,
-        ),
+        clusters(solutions(points); distance = distance, rtol = 1.0e-8, atol = 1.0e-14),
     ) == 305
 end

@@ -66,7 +66,7 @@ export ParameterHomotopy, Homotopy, expressions, equation_scales
 export nvariables, nparameters, variables, parameters, variable_groups
 export set_solution!, get_solution!
 export orbit
-export UniquePoints, search_in_radius, add_point!, multiplicities, unique_points
+export UniquePoints, search_in_radius, add_point!
 export satisfies_triangle_inequality, InfNorm, EuclideanNorm
 export AffineSubspace, ExtrinsicDescription, IntrinsicDescription
 export intrinsic, extrinsic, is_linear, dim, codim, ambient_dim, SubspaceCoords
