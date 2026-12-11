@@ -126,7 +126,7 @@ stage_monodromy(
 ) = Monodromy(
     starts, L; tracker_options, monodromy_options, parameter_sampler = weighted_normal,
     warning = false, unique_points_atol = atol, unique_points_rtol = rtol,
-    duplicate_check = HeuristicDuplicates(), options...,
+    duplicate_check = HeuristicDuplicates(), max_loops_no_progress = 5, options...,
 )
 
 """
@@ -383,8 +383,8 @@ solve(
     run::RunSettings,
 ) = solve(as_system(F), alg, run)
 
-# A trace-tested monodromy run fills up each witness superset; the target count
-# leaves slack in case a singular solution slips through.
+# A trace-tested monodromy run fills up each witness superset. It has no target count,
+# so `SUCCESS` means that its trace test passed.
 # `opts` is a `Regeneration` or the options of `intersect`, read by their shared names.
 function fill_up!(out, opts, state::RegenerationState, run::RunSettings)
     Fᵢ = state.Fᵢ
@@ -394,7 +394,6 @@ function fill_up!(out, opts, state::RegenerationState, run::RunSettings)
                 W.R, subspace(W), opts.tracker_options,
                 opts.monodromy_options, opts.atol, opts.rtol;
                 trace_tol = opts.trace_tol,
-                target_solutions_count = Int(floor(1.5 * degree(W))),
             )
             res = solve(Fᵢ, monodromy, nested_run(run, rand(state.rng, UInt32)))
             W.monodromy_stopped = return_code(res) != MonodromyCode.SUCCESS
