@@ -80,13 +80,13 @@ end
             joint_cache, xp₀, EMPTY_PARAMS, 1.0e-8, 1.0e-8, 20, false,
             1.0, typemax(Int), Inf, Inf,
         )
-        if res.return_code == NewtonReturnCode.NEWTON_SUCCESS
+        if res.return_code == NewtonCode.SUCCESS
             x = res.x[1:n]
             p = res.x[(n + 1):end]
             refined = newton(
                 cache, x, p; atol = refine_atol, rtol = rtol,
             )
-            if refined.return_code == NewtonReturnCode.NEWTON_SUCCESS
+            if refined.return_code == NewtonCode.SUCCESS
                 return StartPair(refined.x, p)
             end
         end
@@ -103,11 +103,11 @@ end
     for _ in 1:max_tries
         x₀ = randn(rng, ComplexF64, nvars)
         res = newton(cache, x₀; atol = 1.0e-8)
-        if res.return_code == NewtonReturnCode.NEWTON_SUCCESS
+        if res.return_code == NewtonCode.SUCCESS
             refined = newton(
                 cache, res.x; atol = refine_atol, rtol = rtol,
             )
-            if refined.return_code == NewtonReturnCode.NEWTON_SUCCESS
+            if refined.return_code == NewtonCode.SUCCESS
                 return StartPair(refined.x)
             end
         end
@@ -144,13 +144,13 @@ end
     for _ in 1:max_tries
         xp₀ = randn(rng, ComplexF64, nvars + np)
         res = newton(cache, xp₀; atol = 1.0e-8)
-        if res.return_code == NewtonReturnCode.NEWTON_SUCCESS
+        if res.return_code == NewtonCode.SUCCESS
             x = res.x[1:nvars]
             p = res.x[(nvars + 1):end]
             refined = newton(
                 F_cache, x, p; atol = refine_atol, rtol = rtol,
             )
-            if refined.return_code == NewtonReturnCode.NEWTON_SUCCESS
+            if refined.return_code == NewtonCode.SUCCESS
                 return StartPair(refined.x, p)
             end
         end

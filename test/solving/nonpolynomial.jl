@@ -107,7 +107,7 @@ include("../helpers/solution_sets.jl")
         @test_throws ArgumentError solve(F, TotalDegree(); executor = SerialExecutor(), show_progress = false)
         @test_throws ArgumentError solve(F, Polyhedral(); executor = SerialExecutor(), show_progress = false)
 
-        L = LinearSubspace(ComplexF64[1 1], ComplexF64[1])
+        L = AffineSubspace(ComplexF64[1 1], ComplexF64[1])
         @test_throws ArgumentError solve(slice(F, L), TotalDegree(); executor = SerialExecutor(), show_progress = false)
     end
 
@@ -143,7 +143,7 @@ include("../helpers/solution_sets.jl")
     @testset "sliced solve substitutes parameters through the Expression frontend" begin
         @var x y a
         @polyvar u v b
-        L = LinearSubspace(ComplexF64[1 1], ComplexF64[1])
+        L = AffineSubspace(ComplexF64[1 1], ComplexF64[1])
         F = System([a * x^2 + y^2 - 1]; variables = [x, y], parameters = [a])
         G = System([b * u^2 + v^2 - 1]; variables = [u, v], parameters = [b])
         expr_result = solve(

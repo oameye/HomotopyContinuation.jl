@@ -24,7 +24,7 @@ const ParameterMonodromyResult =
     MonodromyResult{Vector{ComplexF64}, Vector{ComplexF64}}
 
 const SubspaceMonodromyResult =
-    MonodromyResult{LinearSubspace{ComplexF64}, LinearSubspace{ComplexF64}}
+    MonodromyResult{AffineSubspace{ComplexF64}, AffineSubspace{ComplexF64}}
 
 function Base.show(io::IO, result::MonodromyResult)
     println(io, "MonodromyResult")
@@ -98,7 +98,7 @@ solution_indices(r::MonodromyResult) = eachindex(r.results)
     base_point(result::MonodromyResult)
 
 The point of the loops' base: the parameter vector of a parameter monodromy, or
-the [`LinearSubspace`](@ref) of a subspace monodromy. The solutions of `result`
+the [`AffineSubspace`](@ref) of a subspace monodromy. The solutions of `result`
 lie over it.
 """
 base_point(r::MonodromyResult) = r.parameters

@@ -26,7 +26,7 @@ function zero_first_parameter_sampler(
     return [0.0 + 0.0im; randn(rng, ComplexF64, length(pp) - 1)]
 end
 
-function zero_first_parameter_sampler(::Random.AbstractRNG, ::LinearSubspace)
+function zero_first_parameter_sampler(::Random.AbstractRNG, ::AffineSubspace)
     throw(ArgumentError("the completeness verification sampler only supports vector parameters"))
 end
 

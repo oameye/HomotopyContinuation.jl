@@ -4,13 +4,13 @@
 The answer of one membership query, see [`membership`](@ref):
 `MembershipCode.MEMBER` when a moved witness point reaches the query point,
 `MembershipCode.NOT_MEMBER` when the point is off the system or every move ends
-elsewhere, and `MembershipCode.UNDECIDED` when no move reaches it and at least one
+elsewhere, and `MembershipCode.INCONCLUSIVE` when no move reaches it and at least one
 failed (`is_failed`), so the query cannot rule it out.
 """
 @enumx MembershipCode::Int8 begin
     MEMBER
     NOT_MEMBER
-    UNDECIDED
+    INCONCLUSIVE
 end
 
 """
@@ -67,7 +67,7 @@ end
 
 Test whether the point `p` (resp. each point in `P`) lies on the algebraic set
 encoded by the witness set `W`. Returns a [`MembershipCode`](@ref) (resp. one
-per point): `MEMBER`, `NOT_MEMBER`, or `UNDECIDED` when a witness-point move
+per point): `MEMBER`, `NOT_MEMBER`, or `INCONCLUSIVE` when a witness-point move
 failed and none reached the point, so the query neither confirms nor rules it
 out. Asking again with another `seed` usually decides it.
 For a projective witness set the query points are projective representatives
@@ -96,7 +96,7 @@ struct MembershipState
     q_chart::Vector{ComplexF64}
 end
 
-# `A` and `b` are fresh per query: `LinearSubspace` keeps them by reference and the
+# `A` and `b` are fresh per query: `AffineSubspace` keeps them by reference and the
 # homotopy reads them during tracking.
 function membership_query!(
         st::MembershipState, W::WitnessSet, chart::Vector{ComplexF64},
@@ -141,7 +141,7 @@ function membership_query!(
             return MembershipCode.MEMBER
         end
     end
-    return failed ? MembershipCode.UNDECIDED : MembershipCode.NOT_MEMBER
+    return failed ? MembershipCode.INCONCLUSIVE : MembershipCode.NOT_MEMBER
 end
 
 
@@ -216,14 +216,14 @@ path_worker(w::MembershipWork)::MembershipState = MembershipState(w)
 )
 
 # The kernel basis of `M` itself, because the moves are tracked in these intrinsic
-# coordinates and `LinearSubspace(M, c)` would take them from an orthonormalised `M`.
+# coordinates and `AffineSubspace(M, c)` would take them from an orthonormalised `M`.
 function kernel_subspace(
         M::Matrix{ComplexF64}, c::Vector{ComplexF64},
-    )::LinearSubspace{ComplexF64}
+    )::AffineSubspace{ComplexF64}
     svd = LA.svd(M; full = true)
     A = Matrix((@view svd.Vt[(size(M, 1) + 1):end, :])')
     b = all(iszero, c) ? zeros(ComplexF64, size(A, 1)) : svd \ c
-    return LinearSubspace(IntrinsicDescription(A, b))
+    return AffineSubspace(IntrinsicDescription(A, b))
 end
 
 function orthonormal_rows(R::Matrix{ComplexF64})::Matrix{ComplexF64}
@@ -252,7 +252,7 @@ const MEMBERSHIP_RETRIES = 2
 # a failed path are unchanged.
 function decide_membership!(query::Q, codes::Vector{MembershipCode.T})::Vector{MembershipCode.T} where {Q}
     for _ in 1:MEMBERSHIP_RETRIES
-        idx = findall(==(MembershipCode.UNDECIDED), codes)
+        idx = findall(==(MembershipCode.INCONCLUSIVE), codes)
         isempty(idx) && break
         codes[idx] = query(idx)
     end
@@ -266,24 +266,24 @@ function is_contained(
     P = solutions(X)
     (isempty(solutions(Y)) || isempty(P)) &&
         return fill(MembershipCode.NOT_MEMBER, length(P))
-    codes = contained_codes(P, linear_subspace(X), Y, state, run, atol, rtol)
+    codes = contained_codes(P, subspace(X), Y, state, run, atol, rtol)
     return decide_membership!(codes) do idx
-        contained_codes(P[idx], linear_subspace(X), Y, state, run, atol, rtol)
+        contained_codes(P[idx], subspace(X), Y, state, run, atol, rtol)
     end
 end
 
 function contained_codes(
-        P::Vector{Vector{ComplexF64}}, LX::LinearSubspace, Y::WitnessSet,
+        P::Vector{Vector{ComplexF64}}, LX::AffineSubspace, Y::WitnessSet,
         state::RegenerationState, run::RunSettings, atol::Float64, rtol::Float64,
     )::Vector{MembershipCode.T}
     rng = state.rng
-    n = ambient_dim(linear_subspace(Y))
-    cY = codim(linear_subspace(Y))
+    n = ambient_dim(subspace(Y))
+    cY = codim(subspace(Y))
     projective = Y.geometry == Geometry.PROJECTIVE
     Rs = if projective
         [randn(rng, ComplexF64, cY, n) for _ in P]
     else
-        A = membership_matrix(LX, linear_subspace(Y), rng)
+        A = membership_matrix(LX, subspace(Y), rng)
         fill(A, length(P))
     end
     chart = projective ? randn(rng, ComplexF64, n) : ComplexF64[]
@@ -298,7 +298,7 @@ end
 
 # Row 1 fixes `u`, the last variable; the rows after the `k` random ones reuse X's.
 function membership_matrix(
-        LX::LinearSubspace, LY::LinearSubspace, rng::Random.MersenneTwister,
+        LX::AffineSubspace, LY::AffineSubspace, rng::Random.MersenneTwister,
     )::Matrix{ComplexF64}
     n = ambient_dim(LY)
     cX = codim(LX)
@@ -326,10 +326,10 @@ function remove_contained_points!(
     stable_sort!(out, dim_greater)
     for i in eachindex(out)
         Wi = out[i]
-        P = [Wi.R; Wi.undecided]
+        P = [Wi.R; Wi.inconclusive]
         isempty(P) && continue
         keep = trues(length(P))
-        undecided = [falses(length(Wi.R)); trues(length(Wi.undecided))]
+        inconclusive = [falses(length(Wi.R)); trues(length(Wi.inconclusive))]
         for j in 1:(i - 1)
             dim(out[j]) > dim(Wi) || continue
             idx = findall(keep)
@@ -343,12 +343,12 @@ function remove_contained_points!(
             end
             for (k, code) in zip(idx, codes)
                 code == MembershipCode.MEMBER && (keep[k] = false)
-                code == MembershipCode.UNDECIDED && (undecided[k] = true)
+                code == MembershipCode.INCONCLUSIVE && (inconclusive[k] = true)
             end
         end
         out[i] = WitnessSet(
-            Wi.F, Wi.L, P[keep .& .!undecided]; geometry = Wi.geometry,
-            undecided = P[keep .& undecided], undecided_queries = Wi.undecided_queries,
+            Wi.F, Wi.L, P[keep .& .!inconclusive]; geometry = Wi.geometry,
+            inconclusive = P[keep .& inconclusive], inconclusive_queries = Wi.inconclusive_queries,
             lost_paths = Wi.lost_paths, monodromy_stopped = Wi.monodromy_stopped,
         )
     end

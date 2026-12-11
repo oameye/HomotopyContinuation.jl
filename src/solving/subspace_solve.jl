@@ -1,7 +1,7 @@
 struct SubspaceRoute <: PathRoute
     system::System
-    start::LinearSubspace{ComplexF64}
-    target::LinearSubspace{ComplexF64}
+    start::AffineSubspace{ComplexF64}
+    target::AffineSubspace{ComplexF64}
     chart::Vector{ComplexF64}
     gamma::ComplexF64
     coords::SubspaceCoords.T
@@ -21,7 +21,7 @@ subspace_worker(
 )
 
 function SubspaceTracker(
-        F::System, start::LinearSubspace, target::LinearSubspace;
+        F::System, start::AffineSubspace, target::AffineSubspace;
         chart::AbstractVector{<:Number} = ComplexF64[], gamma::Number = DEFAULT_GAMMA,
         coords::SubspaceCoords.T = SubspaceCoords.INTRINSIC,
         tracker_options::TrackerOptions = TrackerOptions(),
@@ -54,7 +54,7 @@ track(T::SubspaceTracker, x₀::AbstractVector{<:Number})::PathResult =
     track_path!(T, convert(Vector{ComplexF64}, x₀), 0)
 
 function set_subspaces!(
-        T::SubspaceTracker, start::LinearSubspace, target::LinearSubspace,
+        T::SubspaceTracker, start::AffineSubspace, target::AffineSubspace,
     )::Nothing
     if T.coords == SubspaceCoords.INTRINSIC
         set_subspaces!(T.intrinsic, start, target)
@@ -86,7 +86,7 @@ function track_path!(
 end
 
 function check_subspace_pair(
-        F::System, V::LinearSubspace, W::LinearSubspace,
+        F::System, V::AffineSubspace, W::AffineSubspace,
     )::Nothing
     check_subspace_pair(V, W)
     n = nvariables(F)
@@ -119,7 +119,7 @@ end
 # The first worker is built here, because the dimension check reads its homotopy.
 function init_subspace(
         G::System, starts::Vector{Vector{ComplexF64}},
-        L_start::LinearSubspace{ComplexF64}, L_target::LinearSubspace{ComplexF64},
+        L_start::AffineSubspace{ComplexF64}, L_target::AffineSubspace{ComplexF64},
         chart::Vector{ComplexF64}, gamma::ComplexF64,
         run::RunSettings{E}, alg::Union{Continuation{SubspaceEnds}, ParameterSweep},
     )::SolveCache{E} where {E <: AbstractExecutor}
@@ -136,7 +136,7 @@ end
 # off the chart is not a solution of it.
 function subspace_solve_setup(
         F::System, points::Vector{Vector{ComplexF64}},
-        L_start::LinearSubspace, L_target::LinearSubspace, seed::UInt32,
+        L_start::AffineSubspace, L_target::AffineSubspace, seed::UInt32,
     )::Tuple{Vector{ComplexF64}, ComplexF64}
     check_parameter_free(F, "A `Continuation` between subspaces")
     check_subspace_pair(F, L_start, L_target)

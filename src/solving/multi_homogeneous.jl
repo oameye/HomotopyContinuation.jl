@@ -128,12 +128,12 @@ end
 
 function multi_chart_subspace(
         rng::Random.MersenneTwister, groups::Vector{Vector{Int}}, n::Int,
-    )::LinearSubspace{ComplexF64}
+    )::AffineSubspace{ComplexF64}
     A = zeros(ComplexF64, length(groups), n)
     for (j, group) in enumerate(groups), i in group
         A[j, i] = randn(rng, ComplexF64)
     end
-    return LinearSubspace(A, ones(ComplexF64, length(groups)))
+    return AffineSubspace(A, ones(ComplexF64, length(groups)))
 end
 
 # The chart rows stay identity rows (their block of `A` is zero), so they still cut

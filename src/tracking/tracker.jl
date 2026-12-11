@@ -226,7 +226,7 @@ function update_stepsize!(
     )::Nothing
     p = pred.order
 
-    if result.return_code == NewtonCode.NEWT_CONVERGED
+    if result.return_code == CorrectorCode.NEWT_CONVERGED
         ω = clamp(state.ω + 2 * (state.ω - state.ω_prev), state.ω, 8 * state.ω)
         e = pred.local_error
         τ = state.τ
@@ -264,7 +264,7 @@ function update_stepsize!(
         h_half_a = newton_convergence_h(0.5 * opts.β_a * opts.a)
 
         if !isfinite(h_Θ_j) ||
-                result.return_code == NewtonCode.NEWT_SINGULARITY ||
+                result.return_code == CorrectorCode.NEWT_SINGULARITY ||
                 isnan(result.accuracy) ||
                 result.iters <= 1 ||
                 h_Θ_j < h_half_a
@@ -399,7 +399,7 @@ function step!(tracker::Tracker)::Bool
         state.ω, state.μ, state.accepted_steps == 0, state.extended_prec,
     )
 
-    accepted = result.return_code == NewtonCode.NEWT_CONVERGED
+    accepted = result.return_code == CorrectorCode.NEWT_CONVERGED
 
     if accepted
         state.Δs_prev = abs(state.segment.Δs)
@@ -435,7 +435,7 @@ function step!(tracker::Tracker)::Bool
         # `iters > 1`: the correction stopped contracting, so it is precision-limited and a
         # smaller step will not help.
         if state.last_steps_failed >= 3 && !state.extended_prec &&
-                result.return_code == NewtonCode.NEWT_TERMINATED && result.iters > 1
+                result.return_code == CorrectorCode.NEWT_TERMINATED && result.iters > 1
             use_extended_precision!(tracker)
         end
     end

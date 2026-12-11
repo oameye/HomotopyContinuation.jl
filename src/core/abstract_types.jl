@@ -143,7 +143,7 @@ clone_homotopy(H::AbstractHomotopy) = deepcopy(H)
     start_parameters!(H, p) -> nothing
 
 Move the start (`t = 1`) end of `H` to `p`, keeping its target: parameter values
-for a [`ParameterHomotopy`](@ref), a [`LinearSubspace`](@ref) for a subspace
+for a [`ParameterHomotopy`](@ref), an [`AffineSubspace`](@ref) for a subspace
 homotopy. See [`set_parameters!`](@ref) and [`set_subspaces!`](@ref) for both
 ends at once. A user-defined [`AbstractHomotopy`](@ref) that a parameter sweep
 retargets implements it; the default does nothing.

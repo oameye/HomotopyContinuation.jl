@@ -270,7 +270,7 @@ end
         C = System([xe^2 + ye^2 - 1, xe - ye]; variables = [xe, ye])
         not_certified = DistinctCertifiedSolutions(C, Certification(; max_precision = 64))
         status, representative = add_solution!(not_certified, ComplexF64[100.0, -70.0], 3)
-        @test status == AddSolutionCode.NOT_CERTIFIED
+        @test status == AddSolutionCode.INCONCLUSIVE
         @test representative == 0
         @test statistics(not_certified) == CertificationStatistics(1, 0, 1, 0, 0, 0)
 
@@ -372,7 +372,7 @@ end
         # sliced system the solutions solve.
         @polyvar z[1:2]
         G = System([z[1]^2 + z[2]^2 - 1]; variables = z)
-        L = HCN.LinearSubspace([1.0 + 0im 0.0 + 0im], [0.0 + 0im])
+        L = HCN.AffineSubspace([1.0 + 0im 0.0 + 0im], [0.0 + 0im])
         r = solve(
             G, Monodromy([[0.0 + 0im, 1.0 + 0im], [0.0 + 0im, -1.0 + 0im]], L; target_solutions_count = 2); executor = SerialExecutor(), show_progress = false, seed = UInt32(0x51ce),
         )

@@ -1,4 +1,4 @@
-@enumx NewtonCode::Int8 begin
+@enumx CorrectorCode::Int8 begin
     NEWT_CONVERGED
     NEWT_TERMINATED
     NEWT_MAX_ITERS
@@ -6,7 +6,7 @@
 end
 
 struct NewtonCorrectorResult
-    return_code::NewtonCode.T
+    return_code::CorrectorCode.T
     accuracy::Float64
     iters::Int
     ω::Float64
@@ -155,7 +155,7 @@ function newton!(
 
         if !isfinite(norm_Δx)
             return NewtonCorrectorResult(
-                NewtonCode.NEWT_SINGULARITY, norm_Δx, k + 1, ω, θ, μ_low, norm_Δx₀,
+                CorrectorCode.NEWT_SINGULARITY, norm_Δx, k + 1, ω, θ, μ_low, norm_Δx₀,
             )
         end
 
@@ -167,7 +167,7 @@ function newton!(
             norm_Δx₀ = norm_Δx
             if !first_correction && 0.125 * norm_Δx₀ * ω > h_a
                 return NewtonCorrectorResult(
-                    NewtonCode.NEWT_TERMINATED, norm_Δx, k + 1, ω, θ, μ_low, norm_Δx₀,
+                    CorrectorCode.NEWT_TERMINATED, norm_Δx, k + 1, ω, θ, μ_low, norm_Δx₀,
                 )
             end
         else
@@ -185,7 +185,7 @@ function newton!(
 
             if θ > ā
                 return NewtonCorrectorResult(
-                    NewtonCode.NEWT_TERMINATED, norm_Δx, k + 1, ω, θ, μ_low, norm_Δx₀,
+                    CorrectorCode.NEWT_TERMINATED, norm_Δx, k + 1, ω, θ, μ_low, norm_Δx₀,
                 )
             end
         end
@@ -210,13 +210,13 @@ function newton!(
 
             if !isfinite(norm_Δx_next)
                 return NewtonCorrectorResult(
-                    NewtonCode.NEWT_SINGULARITY, norm_Δx_next, k + 2, ω, θ, μ_low, norm_Δx₀,
+                    CorrectorCode.NEWT_SINGULARITY, norm_Δx_next, k + 2, ω, θ, μ_low, norm_Δx₀,
                 )
             end
 
             if norm_Δx_next > sqrt(norm_Δx)
                 return NewtonCorrectorResult(
-                    NewtonCode.NEWT_TERMINATED,
+                    CorrectorCode.NEWT_TERMINATED,
                     norm_Δx_next,
                     k + 2,
                     ω,
@@ -239,7 +239,7 @@ function newton!(
             end
             if !isfinite(μ)
                 return NewtonCorrectorResult(
-                    NewtonCode.NEWT_SINGULARITY, μ, k + 2, ω, θ, μ_low, norm_Δx₀,
+                    CorrectorCode.NEWT_SINGULARITY, μ, k + 2, ω, θ, μ_low, norm_Δx₀,
                 )
             end
 
@@ -253,7 +253,7 @@ function newton!(
             end
 
             return NewtonCorrectorResult(
-                NewtonCode.NEWT_CONVERGED,
+                CorrectorCode.NEWT_CONVERGED,
                 max(μ, eps()),
                 k + 2,
                 ω,
@@ -270,7 +270,7 @@ function newton!(
     end
 
     return NewtonCorrectorResult(
-        NewtonCode.NEWT_MAX_ITERS, max(μ, eps()), NEWTON_MAX_ITERS, ω, θ, μ_low, norm_Δx₀,
+        CorrectorCode.NEWT_MAX_ITERS, max(μ, eps()), NEWTON_MAX_ITERS, ω, θ, μ_low, norm_Δx₀,
     )
 end
 
@@ -339,7 +339,7 @@ function init_newton!(
                 result = newton!(
                     x̄, NC, H, x̄, t, J, norm, ω, a^7 / ω, true, extended_precision, true,
                 )
-                if result.return_code == NewtonCode.NEWT_CONVERGED
+                if result.return_code == CorrectorCode.NEWT_CONVERGED
                     ω = result.ω
                     μ = result.accuracy
                     valid = true

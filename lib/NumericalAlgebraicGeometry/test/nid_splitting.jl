@@ -15,7 +15,7 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
     F = System([x * y]; variables = [x, y])
     # Exact complete witness set of V(xy): x + y = 1 meets the two
     # irreducible lines at (1,0) and (0,1).
-    L = LinearSubspace(ComplexF64[1 1], ComplexF64[1])
+    L = AffineSubspace(ComplexF64[1 1], ComplexF64[1])
     W = WitnessSet(F, L, [ComplexF64[1, 0], ComplexF64[0, 1]])
     @test degree(W) == 2
 
@@ -41,45 +41,45 @@ end
 @testset "IrreducibleDecomposition tracks with its tracker options" begin
     @polyvar x y
     F = System([x * y]; variables = [x, y])
-    L = LinearSubspace(ComplexF64[1 1], ComplexF64[1])
+    L = AffineSubspace(ComplexF64[1 1], ComplexF64[1])
     W = WitnessSet(F, L, [ComplexF64[1, 0], ComplexF64[0, 1]])
     decompose(max_steps) = solve(
         W,
         IrreducibleDecomposition(; tracker_options = TrackerOptions(; max_steps), warning = false); executor = SerialExecutor(), seed = UInt32(0x92),
     )
     @test unresolved_degree(decompose(10_000)) == 0
-    @test return_code(decompose(10_000)) == DecompositionCode.TRACE_TEST_PASSED
+    @test return_code(decompose(10_000)) == DecompositionCode.COMPLETE
     # A loop that may take a single step never closes, so nothing is resolved.
     starved = decompose(1)
     @test unresolved_degree(starved) == degree(W)
-    @test return_code(starved) == DecompositionCode.TRACE_TEST_INCONCLUSIVE
-    @test return_code(starved; dims = [0]) == DecompositionCode.TRACE_TEST_PASSED
-    @test occursin("TRACE_TEST_INCONCLUSIVE", sprint(show, starved))
+    @test return_code(starved) == DecompositionCode.INCONCLUSIVE
+    @test return_code(starved; dims = [0]) == DecompositionCode.COMPLETE
+    @test occursin("INCONCLUSIVE", sprint(show, starved))
 end
 
 @testset "a superset short of a point fails its trace test" begin
     @polyvar x y
     F = System([x^2 + y^2 - 5]; variables = [x, y])
     W = solve(F, Witness(); executor = SerialExecutor(), seed = UInt32(0x92), show_progress = false)
-    half = WitnessSet(F, linear_subspace(W), solutions(W)[1:1])
+    half = WitnessSet(F, subspace(W), solutions(W)[1:1])
     for seed in (UInt32(0x92), UInt32.(1:20)...)
         N = solve(half, IrreducibleDecomposition(; warning = false); executor = SerialExecutor(), seed = seed)
-        @test return_code(N) == DecompositionCode.TRACE_TEST_FAILED
+        @test return_code(N) == DecompositionCode.INCOMPLETE
     end
     @test return_code(solve(W, IrreducibleDecomposition(); executor = SerialExecutor(), seed = UInt32(0x92))) ==
-        DecompositionCode.TRACE_TEST_PASSED
+        DecompositionCode.COMPLETE
 end
 
-@testset "undecided queries alone add no empty witness set" begin
+@testset "inconclusive queries alone add no empty witness set" begin
     @polyvar x y
     F = System([x * y]; variables = [x, y])
-    L = LinearSubspace(ComplexF64[1 1], ComplexF64[1])
+    L = AffineSubspace(ComplexF64[1 1], ComplexF64[1])
     W = WitnessSet(
-        F, L, [ComplexF64[1, 0], ComplexF64[0, 1]]; undecided_queries = 2, lost_paths = 1,
+        F, L, [ComplexF64[1, 0], ComplexF64[0, 1]]; inconclusive_queries = 2, lost_paths = 1,
     )
     N = solve(W, IrreducibleDecomposition(); executor = SerialExecutor(), seed = UInt32(0x92))
     @test all(V -> degree(V) > 0, Iterators.flatten(values(witness_sets(N))))
     @test unresolved_degree(N) == 0
-    @test undecided_queries(N) == 2
+    @test inconclusive_queries(N) == 2
     @test nlost_paths(N) == 1
 end

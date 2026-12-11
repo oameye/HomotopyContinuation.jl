@@ -99,7 +99,7 @@ using Random: seed!
         )
         for exec in (SerialExecutor(), ThreadedExecutor())
             res = solve(f, ParameterSweep(S, L₀ => subspaces; kw...); executor = exec, show_progress = false)
-            @test res isa Vector{Tuple{Result, LinearSubspace{ComplexF64}}}
+            @test res isa Vector{Tuple{Result, AffineSubspace{ComplexF64}}}
             @test all(t -> nsolutions(first(t)) == 2, res)
             for (r, L) in res
                 E = extrinsic(L)

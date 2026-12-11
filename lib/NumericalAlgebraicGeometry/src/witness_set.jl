@@ -15,20 +15,20 @@ end
     PROJECTIVE
 end
 
-witness_geometry(F::System, L::LinearSubspace)::Geometry.T =
+witness_geometry(F::System, L::AffineSubspace)::Geometry.T =
     is_linear(L) && is_homogeneous(F) ? Geometry.PROJECTIVE : Geometry.AFFINE
 
 """
     WitnessSetCode.SUCCESS
     WitnessSetCode.MONODROMY_STOPPED
     WitnessSetCode.PATHS_LOST
-    WitnessSetCode.UNDECIDED_QUERIES
+    WitnessSetCode.INCONCLUSIVE_QUERIES
 
 What the computation of a [`WitnessSet`](@ref) knows it may have missed, read with
 [`return_code`](@ref). `SUCCESS` when nothing is known to be missing.
 `MONODROMY_STOPPED` when the last [`Monodromy`](@ref) run that filled the set
 ended short of `MonodromyCode.SUCCESS`. `PATHS_LOST` when [`nlost_paths`](@ref) is
-positive. `UNDECIDED_QUERIES` when [`undecided_queries`](@ref) is positive. When
+positive. `INCONCLUSIVE_QUERIES` when [`inconclusive_queries`](@ref) is positive. When
 several hold, the first in this list is returned. A witness set other than
 `SUCCESS` may miss witness points.
 """
@@ -36,44 +36,44 @@ several hold, the first in this list is returned. A witness set other than
     SUCCESS
     MONODROMY_STOPPED
     PATHS_LOST
-    UNDECIDED_QUERIES
+    INCONCLUSIVE_QUERIES
 end
 
 """
-    WitnessSet(F, L, points; undecided = [], undecided_queries = 0, lost_paths = 0,
+    WitnessSet(F, L, points; inconclusive = [], inconclusive_queries = 0, lost_paths = 0,
                monodromy_stopped = false)
 
 Store the points `points` of `V(F) ∩ L` as a witness set. `F` is the system,
 `L` the (affine) linear subspace, and `points` the witness points (only the
-nonsingular solutions are kept). `undecided` holds points of `V(F) ∩ L` whose
-place a membership query could not decide, see [`undecided_points`](@ref); they
-are not witness points and do not count towards the degree. `undecided_queries`
+nonsingular solutions are kept). `inconclusive` holds points of `V(F) ∩ L` whose
+place a membership query could not decide, see [`inconclusive_points`](@ref); they
+are not witness points and do not count towards the degree. `inconclusive_queries`
 counts the points of this slice that a hypersurface query could not place, see
-[`undecided_queries`](@ref). `lost_paths` counts the paths towards witness points
+[`inconclusive_queries`](@ref). `lost_paths` counts the paths towards witness points
 that failed, see [`nlost_paths`](@ref), and `monodromy_stopped` records that the
 monodromy run that filled the set stopped short of success; both enter its
 [`return_code`](@ref).
 """
 struct WitnessSet{S <: System} <: AbstractResult
     F::S
-    L::LinearSubspace{ComplexF64}
+    L::AffineSubspace{ComplexF64}
     R::Vector{Vector{ComplexF64}}
     geometry::Geometry.T
     irreducibility::Irreducibility.T
-    undecided::Vector{Vector{ComplexF64}}
-    undecided_queries::Int
+    inconclusive::Vector{Vector{ComplexF64}}
+    inconclusive_queries::Int
     lost_paths::Int
     monodromy_stopped::Bool
 end
 
 function WitnessSet(
         F::System,
-        L::LinearSubspace,
+        L::AffineSubspace,
         R::Vector{Vector{ComplexF64}};
         geometry::Geometry.T = witness_geometry(F, L),
         irreducibility::Irreducibility.T = Irreducibility.UNKNOWN,
-        undecided::Vector{Vector{ComplexF64}} = Vector{ComplexF64}[],
-        undecided_queries::Int = 0,
+        inconclusive::Vector{Vector{ComplexF64}} = Vector{ComplexF64}[],
+        inconclusive_queries::Int = 0,
         lost_paths::Int = 0,
         monodromy_stopped::Bool = false,
     )
@@ -85,8 +85,8 @@ function WitnessSet(
         ),
     )
     return WitnessSet(
-        F, convert(LinearSubspace{ComplexF64}, L), R, geometry, irreducibility,
-        undecided, undecided_queries, lost_paths, monodromy_stopped,
+        F, convert(AffineSubspace{ComplexF64}, L), R, geometry, irreducibility,
+        inconclusive, inconclusive_queries, lost_paths, monodromy_stopped,
     )
 end
 
@@ -98,11 +98,11 @@ Return the system stored in `W`.
 system(W::WitnessSet) = W.F
 
 """
-    linear_subspace(W::WitnessSet)
+    subspace(W::WitnessSet)
 
-Return the linear subspace stored in `W`.
+Return the affine subspace stored in `W`.
 """
-linear_subspace(W::WitnessSet) = W.L
+subspace(W::WitnessSet) = W.L
 
 """
     solutions(W::WitnessSet)
@@ -143,26 +143,26 @@ codim(W::WitnessSet)::Int = dim(W.L)
 irreducibility(W::WitnessSet)::Irreducibility.T = W.irreducibility
 
 """
-    undecided_points(W::WitnessSet)
+    inconclusive_points(W::WitnessSet)
 
 The points of `V(F) ∩ L` that [`Regeneration`](@ref) or
 [`Intersection`](@ref) could not place: the membership query that decides whether
-the point is junk failed on every attempt (`MembershipCode.UNDECIDED`). They are
+the point is junk failed on every attempt (`MembershipCode.INCONCLUSIVE`). They are
 kept here rather than dropped or counted as witness points;
 [`IrreducibleDecomposition`](@ref) reports them as an unresolved witness set.
 """
-undecided_points(W::WitnessSet)::Vector{Vector{ComplexF64}} = W.undecided
+inconclusive_points(W::WitnessSet)::Vector{Vector{ComplexF64}} = W.inconclusive
 
 """
-    undecided_queries(W::WitnessSet) -> Int
+    inconclusive_queries(W::WitnessSet) -> Int
 
 How many points of this slice [`Regeneration`](@ref) or [`Intersection`](@ref)
 could not test against a later hypersurface: the membership query failed on every
-attempt (`MembershipCode.UNDECIDED`). Such a point is regenerated into the next
+attempt (`MembershipCode.INCONCLUSIVE`). Such a point is regenerated into the next
 codimension as a point off the hypersurface, so a positive count means `W` may
 miss up to that many witness points.
 """
-undecided_queries(W::WitnessSet)::Int = W.undecided_queries
+inconclusive_queries(W::WitnessSet)::Int = W.inconclusive_queries
 
 """
     nlost_paths(W::WitnessSet) -> Int
@@ -182,16 +182,16 @@ have missed witness points, and why.
 function return_code(W::WitnessSet)::WitnessSetCode.T
     W.monodromy_stopped && return WitnessSetCode.MONODROMY_STOPPED
     W.lost_paths > 0 && return WitnessSetCode.PATHS_LOST
-    W.undecided_queries > 0 && return WitnessSetCode.UNDECIDED_QUERIES
+    W.inconclusive_queries > 0 && return WitnessSetCode.INCONCLUSIVE_QUERIES
     return WitnessSetCode.SUCCESS
 end
 
 function Base.show(io::IO, W::WitnessSet)
     print(io, "Witness set for dimension $(dim(W)) of degree $(degree(W))")
-    u = length(W.undecided)
-    u > 0 && print(io, " and $u undecided point(s)")
-    q = W.undecided_queries
-    q > 0 && print(io, ", $q undecided hypersurface quer$(q == 1 ? "y" : "ies")")
+    u = length(W.inconclusive)
+    u > 0 && print(io, " and $u inconclusive point(s)")
+    q = W.inconclusive_queries
+    q > 0 && print(io, ", $q inconclusive hypersurface quer$(q == 1 ? "y" : "ies")")
     l = W.lost_paths
     l > 0 && print(io, ", $l lost path(s)")
     W.monodromy_stopped && print(io, ", monodromy stopped before its trace test passed")
@@ -308,7 +308,7 @@ end
 # reproduces subspace and solve.
 function witness_init(
         F::System,
-        L::LinearSubspace,
+        L::AffineSubspace,
         rng::Random.MersenneTwister,
         alg::Witness{<:SliceSolver},
         run::RunSettings,
@@ -322,8 +322,8 @@ end
 # projective chart represent their lines, so a caller comparing moves maps them onto
 # one chart.
 move_witness_points(
-    F::System, starts::AbstractVector{<:AbstractVector}, L_start::LinearSubspace,
-    L_target::LinearSubspace, rng::Random.MersenneTwister, alg::Witness,
+    F::System, starts::AbstractVector{<:AbstractVector}, L_start::AffineSubspace,
+    L_target::AffineSubspace, rng::Random.MersenneTwister, alg::Witness,
     run::RunSettings,
 )::Result = solve(
     F,
@@ -353,17 +353,17 @@ Compute a [`WitnessSet`](@ref) for `F` in the dimension (resp. codimension) the
 algorithm names, by sampling a random affine linear subspace `L` and solving
 `V(F) ∩ L`.
 
-    solve(F, L::LinearSubspace, alg::Witness; run...)
+    solve(F, L::AffineSubspace, alg::Witness; run...)
 
 Compute a [`WitnessSet`](@ref) for `F` and the given (affine) linear subspace `L`.
 
-    solve(W::WitnessSet, L::LinearSubspace, alg = Witness(); run...)
+    solve(W::WitnessSet, L::AffineSubspace, alg = Witness(); run...)
 
 Move the witness set `W` to the new linear subspace `L`. A point whose path
 fails, ends singular or ends on the endpoint of another path is lost; the moved
 set keeps one copy of a shared endpoint, adds the lost points to its
 [`nlost_paths`](@ref) and a warning counts them.
-The [`undecided_points`](@ref) move along, and a second warning counts those lost.
+The [`inconclusive_points`](@ref) move along, and a second warning counts those lost.
 
 `F` may be any system input [`solve`](@ref) takes, and must be parameter-free;
 fix the values first with [`fix_parameters`](@ref): the parameters are
@@ -403,7 +403,7 @@ function solve(
             "The variety has negative dimension $variety_dim (V(F) is empty).",
         ),
     )
-    L = variety_dim == 0 ? LinearSubspace(zeros(ComplexF64, 0, n), ComplexF64[]) :
+    L = variety_dim == 0 ? AffineSubspace(zeros(ComplexF64, 0, n), ComplexF64[]) :
         rand_subspace(rng, n; codim = variety_dim, linear = projective)
     # `rng` and not a fresh one from `seed`, so the chart drawn downstream is
     # independent of `L`.
@@ -441,7 +441,7 @@ end
 
 function solve(
         F::SystemInput,
-        L::LinearSubspace,
+        L::AffineSubspace,
         alg::Witness{<:SliceSolver},
         run::RunSettings,
     )::WitnessSet
@@ -451,7 +451,7 @@ function solve(
 end
 
 solve(
-    ::SystemInput, ::LinearSubspace, ::Witness{<:Monodromy},
+    ::SystemInput, ::AffineSubspace, ::Witness{<:Monodromy},
     ::RunSettings,
 ) = throw(
     ArgumentError(
@@ -462,18 +462,18 @@ solve(
 )
 
 function witness_set_on_slice(
-        F::System, L::LinearSubspace, rng::Random.MersenneTwister,
+        F::System, L::AffineSubspace, rng::Random.MersenneTwister,
         alg::Witness{<:SliceSolver}, run::RunSettings,
     )::WitnessSet
     return WitnessSet(F, L, witness_init(F, L, rng, alg, run))
 end
 
-solve(W::WitnessSet, L::LinearSubspace, run::RunSettings)::WitnessSet =
+solve(W::WitnessSet, L::AffineSubspace, run::RunSettings)::WitnessSet =
     solve(W, L, Witness(), run)
 
 function solve(
         W::WitnessSet,
-        L::LinearSubspace,
+        L::AffineSubspace,
         alg::Witness,
         run::RunSettings,
     )::WitnessSet
@@ -485,24 +485,24 @@ function solve(
     end
     rng = Random.MersenneTwister(seed(run))
     R = arrived_points(move_witness_points(W.F, W.R, W.L, L, rng, alg, run))
-    U = isempty(W.undecided) ? W.undecided :
-        arrived_points(move_witness_points(W.F, W.undecided, W.L, L, rng, alg, run))
+    U = isempty(W.inconclusive) ? W.inconclusive :
+        arrived_points(move_witness_points(W.F, W.inconclusive, W.L, L, rng, alg, run))
     lost = degree(W) - length(R)
     lost > 0 && @warn(
         "$lost of $(degree(W)) witness point(s) did not arrive at the new " *
             "subspace as distinct nonsingular solutions: the moved witness set is " *
             "incomplete."
     )
-    lost_undecided = length(W.undecided) - length(U)
-    lost_undecided > 0 && @warn(
-        "$lost_undecided of $(length(W.undecided)) undecided point(s) did not " *
+    lost_inconclusive = length(W.inconclusive) - length(U)
+    lost_inconclusive > 0 && @warn(
+        "$lost_inconclusive of $(length(W.inconclusive)) inconclusive point(s) did not " *
             "arrive at the new subspace as distinct nonsingular solutions and were " *
             "dropped."
     )
     return WitnessSet(
-        W.F, convert(LinearSubspace{ComplexF64}, L), R;
-        geometry = is_linear(L) ? W.geometry : Geometry.AFFINE, undecided = U,
-        undecided_queries = W.undecided_queries, lost_paths = W.lost_paths + lost,
+        W.F, convert(AffineSubspace{ComplexF64}, L), R;
+        geometry = is_linear(L) ? W.geometry : Geometry.AFFINE, inconclusive = U,
+        inconclusive_queries = W.inconclusive_queries, lost_paths = W.lost_paths + lost,
         monodromy_stopped = W.monodromy_stopped,
     )
 end
@@ -550,7 +550,7 @@ function trace_test(
     # On the chart `c·x = 1` a translate `A x = b` is the linear `(A - b cᵀ) x = 0`,
     # which a projective move tracks between linear subspaces.
     on_chart_subspace(L) = isempty(chart) ? L :
-        LinearSubspace(extrinsic(L).A - extrinsic(L).b * transpose(chart), zeros(ComplexF64, codim(L)))
+        AffineSubspace(extrinsic(L).A - extrinsic(L).b * transpose(chart), zeros(ComplexF64, codim(L)))
 
     s₀ = sum(on_one_chart(S₀))
     v = randn(rng, ComplexF64, codim(L₀))
