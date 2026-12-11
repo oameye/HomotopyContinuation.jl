@@ -1425,13 +1425,18 @@ function add_all!(
     N = length(S)
     candidates = Vector{ComplexF64}[convert(Vector{ComplexF64}, s) for s in S]
     if ntasks(exec) > 1 && N > 1
-        # Certified concurrently, filed in index order afterwards.
+        # Certified concurrently and filed in index order as the prefix completes, so
+        # every filing sees exactly the solutions the serial path would, and a later
+        # duplicate of a filed solution skips its certification.
         plock = ReentrantLock()
         nt = min(ntasks(exec), N)
         pool = cache_pool(cache_set(d.system, cache, nt))
         certs = Vector{C}(undef, N)
+        ready = falses(N)
+        nfiled = Ref(0)
         @tasks for i in 1:N
             @set ntasks = nt
+            @set scheduler = :greedy
             @local task_cache = take!(pool)
             s, k = candidates[i], next + i - 1
             known = Base.@lock d.access_lock !isempty(
@@ -1439,10 +1444,15 @@ function add_all!(
             )
             certs[i] = known ? uncertified_certificate(C, s, k, 53) :
                 certify_against(d, s, task_cache, k)
-            next_progress!(progress, plock)
-        end
-        for i in 1:N
-            file_offered!(d, candidates[i], certs[i], next + i - 1)
+            Base.@lock plock begin
+                ready[i] = true
+                while nfiled[] < N && ready[nfiled[] + 1]
+                    j = nfiled[] + 1
+                    file_offered!(d, candidates[j], certs[j], next + j - 1)
+                    nfiled[] = j
+                end
+                next_progress!(progress)
+            end
         end
     else
         for i in 1:N
