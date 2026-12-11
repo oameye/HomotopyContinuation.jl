@@ -54,8 +54,9 @@ function solve(problem::Union{WitnessSet, AbstractVector{<:WitnessSet}}, args...
     return solve(problem, args..., RunSettings(; run...))
 end
 
-export Witness, Membership, Regeneration, Intersection, IrreducibleDecomposition, EquationSorting
+export Witness, Regeneration, Intersection, IrreducibleDecomposition, EquationSorting
 export WitnessSet, move_slice, membership, MembershipCode, WitnessSetCode
+public MembershipResult
 export inconclusive_points
 export irreducibility, Irreducibility
 export NumericalIrreducibleDecomposition, ncomponents, witness_sets

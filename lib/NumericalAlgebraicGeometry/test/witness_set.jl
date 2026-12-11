@@ -25,7 +25,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test_throws ArgumentError trace_test(
             WitnessSet(F, subspace(W), Vector{Vector{ComplexF64}}()),
         )
-        @test_throws ArgumentError Membership(; atol = -1.0)
+        @test_throws ArgumentError membership(W, randn(2); atol = -1.0)
 
         L = AffineSubspace([1 1], [-1])
         W_L = move_slice(W, L)
@@ -81,15 +81,14 @@ witness_rand_poly(vars, d; homogeneous = false) =
         scaled = pt .* (2.0 + 1.0im)
         off = randn(ComplexF64, 3)
         witness = solutions(W)[1]
-        alg = Membership()
 
         MEMBER, NOT_MEMBER = MembershipCode.MEMBER, MembershipCode.NOT_MEMBER
-        @test membership(pt, W, alg; executor = SerialExecutor(), show_progress = false) == MEMBER
-        @test membership(scaled, W, alg; executor = SerialExecutor(), show_progress = false) == MEMBER
-        @test membership(off, W, alg; executor = SerialExecutor(), show_progress = false) == NOT_MEMBER
-        @test membership([scaled, off, witness], W, alg; executor = SerialExecutor(), show_progress = false) ==
+        @test return_code(membership(W, pt; executor = SerialExecutor(), show_progress = false)) == MEMBER
+        @test return_code(membership(W, scaled; executor = SerialExecutor(), show_progress = false)) == MEMBER
+        @test return_code(membership(W, off; executor = SerialExecutor(), show_progress = false)) == NOT_MEMBER
+        @test return_code.(membership(W, [scaled, off, witness]; executor = SerialExecutor(), show_progress = false)) ==
             [MEMBER, NOT_MEMBER, MEMBER]
-        @test membership([scaled, off, witness], W, alg; executor = ThreadedExecutor(), show_progress = false) ==
+        @test return_code.(membership(W, [scaled, off, witness]; executor = ThreadedExecutor(), show_progress = false)) ==
             [MEMBER, NOT_MEMBER, MEMBER]
     end
 
@@ -108,10 +107,11 @@ witness_rand_poly(vars, d; homogeneous = false) =
         affine = solve(F, Witness(); show_progress = false)
         @test degree(affine) == 4
         @test dim(affine) == 0
-        @test membership(
-            [ComplexF64[1, 2], ComplexF64[1, 3]],
-            affine,
-            Membership(); executor = SerialExecutor(), show_progress = false,
+        @test return_code.(
+            membership(
+                affine, [ComplexF64[1, 2], ComplexF64[1, 3]];
+                executor = SerialExecutor(), show_progress = false,
+            ),
         ) == [MembershipCode.MEMBER, MembershipCode.NOT_MEMBER]
         @test degree(solve(F, Witness(; dim = 0); show_progress = false)) == 4
     end
@@ -211,17 +211,14 @@ witness_rand_poly(vars, d; homogeneous = false) =
         )
         off = randn(3)
         on = solutions(W)[1]
-        alg = Membership()
 
         MEMBER, NOT_MEMBER = MembershipCode.MEMBER, MembershipCode.NOT_MEMBER
-        @test membership(off, W, alg; seed = seed, show_progress = false) == NOT_MEMBER
-        @test membership(on, W, alg; seed = seed, show_progress = false) == MEMBER
-        @test membership([off, on], W, alg; seed = seed, show_progress = false) == [NOT_MEMBER, MEMBER]
-        @test membership(
-            [off, on],
-            W,
-            Membership(); seed = seed, show_progress = true,
-        ) == [NOT_MEMBER, MEMBER]
+        @test return_code(membership(W, off; seed = seed, show_progress = false)) == NOT_MEMBER
+        @test return_code(membership(W, on; seed = seed, show_progress = false)) == MEMBER
+        @test return_code.(membership(W, [off, on]; seed = seed, show_progress = false)) == [NOT_MEMBER, MEMBER]
+        @test return_code.(membership(W, [off, on]; seed = seed, show_progress = true)) ==
+            [NOT_MEMBER, MEMBER]
+        @test statistics(membership(W, on; seed = seed, show_progress = false)).seed == seed
     end
 
     # A query whose moves fail cannot rule the point out: a point on the variety
@@ -233,11 +230,12 @@ witness_rand_poly(vars, d; homogeneous = false) =
             Witness(; codim = 2); seed = seed, show_progress = false,
         )
         on = solutions(move_slice(W, rand_subspace(3; codim = 1); seed = seed))[1]
-        starved = Membership(; tracker_options = TrackerOptions(; max_steps = 1))
-        @test membership(on, W, starved; seed = seed, show_progress = false) == MembershipCode.INCONCLUSIVE
-        @test membership(randn(3), W, starved; seed = seed, show_progress = false) == MembershipCode.NOT_MEMBER
-        @test membership(on, W, Membership(); seed = seed, show_progress = false) ==
-            MembershipCode.MEMBER
+        starved = TrackerOptions(; max_steps = 1)
+        @test return_code(membership(W, on; tracker_options = starved, seed = seed, show_progress = false)) ==
+            MembershipCode.INCONCLUSIVE
+        @test return_code(membership(W, randn(3); tracker_options = starved, seed = seed, show_progress = false)) ==
+            MembershipCode.NOT_MEMBER
+        @test return_code(membership(W, on; seed = seed, show_progress = false)) == MembershipCode.MEMBER
     end
 
     # A hypersurface query that cannot be decided must not take a start path away
@@ -369,14 +367,13 @@ witness_rand_poly(vars, d; homogeneous = false) =
             ),
         )
         P = [solutions(W); [randn(3) for _ in 1:3]]
-        alg = Membership()
-        expected = membership(P, W, alg; executor = SerialExecutor(), seed = seed, show_progress = false)
-        @test count(==(MembershipCode.MEMBER), expected) == degree(W)
+        expected = membership(W, P; executor = SerialExecutor(), seed = seed, show_progress = false)
+        @test count(m -> return_code(m) == MembershipCode.MEMBER, expected) == degree(W)
         L = rand_subspace(3; codim = 1)
         moved = solutions(move_slice(W, L; executor = SerialExecutor(), seed = seed, show_progress = false))
         trace = trace_test(W, Witness(); executor = SerialExecutor(), seed = seed)
         for exec in (ThreadedExecutor(), ThreadedExecutor(; ntasks = min(2, Threads.nthreads())))
-            @test membership(P, W, alg; executor = exec, seed = seed, show_progress = false) == expected
+            @test membership(W, P; executor = exec, seed = seed, show_progress = false) == expected
             @test solutions(move_slice(W, L; executor = exec, seed = seed, show_progress = false)) ==
                 moved
             @test isequal(trace_test(W, Witness(); executor = exec, seed = seed), trace)
@@ -515,13 +512,10 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test !advances_ambient(trace_route)
 
         on = solutions(W)[1]
-        membership_route = () -> membership(
-            on,
-            W,
-            Membership(); seed = seed, show_progress = false,
-        )
+        membership_route = () -> membership(W, on; seed = seed, show_progress = false)
         m1, m2 = from_two_states(membership_route)
-        @test m1 == m2 == MembershipCode.MEMBER
+        @test m1 == m2
+        @test return_code(m1) == MembershipCode.MEMBER
         @test !advances_ambient(membership_route)
     end
 end

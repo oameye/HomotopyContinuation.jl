@@ -116,8 +116,8 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
         @test ncomponents(N) == 1
         W = first(witness_sets(N)[1])
         @test degree(W) == 4
-        @test membership(randn(3), W) == MembershipCode.NOT_MEMBER
-        @test membership(solutions(W)[1], W) == MembershipCode.MEMBER
+        @test return_code(membership(W, randn(3))) == MembershipCode.NOT_MEMBER
+        @test return_code(membership(W, solutions(W)[1])) == MembershipCode.MEMBER
         U = intersect(W, x / (y - 1) + y + z - 1)
         @test degree(only(U)) == 4
         V = intersect(W, x * y^3 - z^4 + x^3 - 8)
@@ -256,15 +256,13 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
         # with vanishing principal angles.
         scales = (2.0 + 1.0im, 1.0, 1.0e-8, 1.0e8, 1.0e-8im, -3.7e5 + 2.0e5im)
         for seed in (0x00000002, 0x00000005), W in (W1, W2), q in solutions(W)
-            alg = Membership()
-            @test all(==(MembershipCode.MEMBER), membership([s .* q for s in scales], W, alg; seed = seed, show_progress = false))
-            @test all(s -> membership(s .* q, W, alg; seed = seed, show_progress = false) == MembershipCode.MEMBER, scales)
+            @test all(m -> return_code(m) == MembershipCode.MEMBER, membership(W, [s .* q for s in scales]; seed = seed, show_progress = false))
+            @test all(s -> return_code(membership(W, s .* q; seed = seed, show_progress = false)) == MembershipCode.MEMBER, scales)
         end
         # A generic point of the quartic surface is not on the sextic curve,
         # at any scale.
         p = first(solutions(W1))
-        alg = Membership()
-        @test !any(==(MembershipCode.MEMBER), membership([s .* p for s in scales], W2, alg; seed = 0x00000002, show_progress = false))
+        @test !any(m -> return_code(m) == MembershipCode.MEMBER, membership(W2, [s .* p for s in scales]; seed = 0x00000002, show_progress = false))
 
         # `EquationSorting.RANDOMIZED` combines equations of different degrees,
         # which does not stay homogeneous.
