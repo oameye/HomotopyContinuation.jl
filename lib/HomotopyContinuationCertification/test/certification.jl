@@ -130,6 +130,15 @@ end
         end
     end
 
+    @testset "normalisation keeps the system a multiple of the input" begin
+        # `1e7 (x - 5)^2` with exact coefficients: a division by the ℓ1 norm 3.6e8
+        # rounded the coefficients into a system with two simple roots near 5.
+        @var x
+        F = System([1.0e7 * x^2 - 1.0e8 * x + 2.5e8])
+        c = certify(F, [[5.0 + 1.0e-6], [5.0 - 1.0e-6]]; show_progress = false)
+        @test isempty(certificates(c))
+    end
+
     @testset "complex parameters make no root real" begin
         # `x = ±(1 + p)` is not real at `p = 1e-30im`, although the coefficients are.
         @var x p
