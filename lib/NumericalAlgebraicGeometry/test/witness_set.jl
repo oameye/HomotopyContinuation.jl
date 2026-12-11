@@ -98,7 +98,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
         W = solve(F, Witness(; dim = 1); show_progress = false)
 
         @test dim(W) == 1
-        @test codim(W) == 2
+        @test codim(W) == 1
         @test degree(W) == 2
         @test trace_residual(trace_test(W)) < 1.0e-8
 

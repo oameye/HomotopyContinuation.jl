@@ -141,9 +141,11 @@ dim_greater(a, b)::Bool = dim(a) > dim(b)
 """
     codim(W::WitnessSet)
 
-The codimension of the algebraic set encoded by the witness set.
+The codimension of the algebraic set encoded by the witness set: in projective
+space when the set is projective, as for the `codim` keyword of [`Witness`](@ref),
+so that `dim(W) + codim(W)` is the dimension of the ambient space.
 """
-codim(W::WitnessSet)::Int = dim(W.L)
+codim(W::WitnessSet)::Int = dim(W.L) - (W.geometry == Geometry.PROJECTIVE)
 
 """
     irreducibility(W::WitnessSet) -> Irreducibility.T
