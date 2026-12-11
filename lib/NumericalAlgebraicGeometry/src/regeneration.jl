@@ -126,7 +126,7 @@ stage_monodromy(
 ) = Monodromy(
     starts, L; tracker_options, monodromy_options, parameter_sampler = weighted_normal,
     warning = false, unique_points_atol = atol, unique_points_rtol = rtol,
-    duplicate_check = HeuristicDuplicates(), options...,
+    duplicate_check = HeuristicDuplicates(), max_loops_no_progress = 5, options...,
 )
 
 """
@@ -174,9 +174,9 @@ the equation are dropped.
   trace test passes at this relative tolerance. Positive and finite.
 * `monodromy_options = MonodromyOptions()`: the [`MonodromyOptions`](@ref) of
   every fill-up. A fill-up is a [`Monodromy`](@ref) run on the witness slice that
-  tracks with `tracker_options`, samples with [`weighted_normal`](@ref), aims at
-  one and a half times the points it starts from, stops after `5` loops without
-  progress, and identifies points by `atol` and `rtol`. It runs without a
+  tracks with `tracker_options`, samples with [`weighted_normal`](@ref), has no
+  target count, so it succeeds only when its trace test passes, stops after `5`
+  loops without progress, and identifies points by `atol` and `rtol`. It runs without a
   progress bar or warnings, on a seed drawn from the run's `seed`.
 * `atol = 1e-14`, `rtol = sqrt(eps())`: two points closer than
   `max(atol, rtol * ‖x‖∞)` in the infinity norm are the same point. Non-negative.
@@ -383,8 +383,8 @@ solve(
     run::RunSettings,
 ) = solve(as_system(F), alg, run)
 
-# A trace-tested monodromy run fills up each witness superset; the target count
-# leaves slack in case a singular solution slips through.
+# A trace-tested monodromy run fills up each witness superset. It has no target count,
+# so `SUCCESS` means that its trace test passed.
 # `opts` is a `Regeneration` or the options of `intersect`, read by their shared names.
 function fill_up!(out, opts, state::RegenerationState, run::RunSettings)
     Fᵢ = state.Fᵢ
@@ -394,7 +394,6 @@ function fill_up!(out, opts, state::RegenerationState, run::RunSettings)
                 W.R, subspace(W), opts.tracker_options,
                 opts.monodromy_options, opts.atol, opts.rtol;
                 trace_tol = opts.trace_tol,
-                target_solutions_count = Int(floor(1.5 * degree(W))),
             )
             res = solve(Fᵢ, monodromy, nested_run(run, rand(state.rng, UInt32)))
             W.monodromy_stopped = return_code(res) != MonodromyCode.SUCCESS
