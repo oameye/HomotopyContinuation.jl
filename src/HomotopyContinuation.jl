@@ -75,8 +75,8 @@ export IntrinsicSubspaceHomotopy, ExtrinsicSubspaceHomotopy, set_subspaces!, set
 export AffineChartHomotopy, on_affine_chart
 export verify_solution_completeness, Completeness, TraceTest
 export MonodromyResult, MonodromyCode, monodromy_permutations, trace
-export trace_residual, has_trace_test, base_point
-export ReuseLoops, DuplicateCheck, MonodromyOptions
+export trace_residual, has_trace_test, base_point, trace_tol
+export ReuseLoops, HeuristicDuplicates, MonodromyOptions
 export independent_normal, weighted_normal
 export slice
 export ResultIterator, result_iterator, selection, select_paths, restrict, start_solutions
@@ -100,6 +100,7 @@ export write_solutions, read_solutions, write_parameters, read_parameters
 @public InstructionSequence, Interpreter, execute!, instruction_sequences
 @public foreach_path, replay_ntasks
 @public AbstractCertifiedSolutions, AbstractCertifiedCandidate, AddSolutionCode
+@public AbstractDuplicateCheck, CertifiedDuplicates
 @public monodromy_certified_solutions, monodromy_certify_candidate
 @public monodromy_file_certified!, monodromy_certified_endpoint
 @public TrackerCode, EndgameCode, start_parameters!, target_parameters!

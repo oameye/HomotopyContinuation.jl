@@ -200,7 +200,7 @@ discovered_new_points(res::MonodromyResult)::Bool =
 breakup_run(
     G::System, starts::Vector{Vector{ComplexF64}}, L::AffineSubspace, alg::IrreducibleDecomposition,
     rng::Random.MersenneTwister, run::RunSettings,
-)::MonodromyResult{AffineSubspace{ComplexF64}, AffineSubspace{ComplexF64}} = solve(
+)::MonodromyResult{System, AffineSubspace{ComplexF64}} = solve(
     G,
     stage_monodromy(
         starts, L, alg.tracker_options, alg.monodromy_options, alg.atol, alg.rtol;
