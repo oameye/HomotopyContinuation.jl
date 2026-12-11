@@ -323,15 +323,6 @@ function monodromy_solve_body!(
     )
 end
 
-@noinline function monodromy_start_pair(G, rng::Random.AbstractRNG)
-    start_pair = find_start_pair(G; rng = rng)
-    start_pair.found || error(
-        "Cannot compute a start pair (x, p) using `find_start_pair(F)`." *
-            " You need to explicitly pass a start pair.",
-    )
-    return start_pair
-end
-
 """
     solve(F, alg::Monodromy; run...)
 
