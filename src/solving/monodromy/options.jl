@@ -285,12 +285,11 @@ struct MonodromySettings{D, GA <: GroupActions, CB, PS, DC <: AbstractDuplicateC
     record_permutations::Bool
     duplicate_check::DC
     distance::D
-    triangle_inequality::Bool
-    unique_points_atol::Float64
+    atol::Float64
     # `uniqueness_rtol(res)` needs the endpoint, so the rule is resolved per point.
     endpoint_rtol::Bool
     # Read only when `endpoint_rtol` is false.
-    unique_points_rtol::Float64
+    rtol::Float64
     single_loop_per_start_solution::Bool
 end
 
@@ -303,14 +302,14 @@ The relative tolerance of [`Monodromy`](@ref) deduplication derived from each
 endpoint: `clamp(1 / (4ω²), 1e-14, max(1e-14, sqrt(accuracy)))`, with `ω` the
 tracker's estimate of the Newton contraction constant at the endpoint and
 `accuracy` its [`accuracy`](@ref). Within this radius Newton's method contracts to
-the same solution. The default `unique_points_rtol` of [`Monodromy`](@ref).
+the same solution. The default `rtol` of [`Monodromy`](@ref).
 """
 struct EndpointRtol end
 
 rtol_rule(::EndpointRtol)::Tuple{Bool, Float64} = (true, 0.0)
-rtol_rule(rtol) = throw(ArgumentError("`unique_points_rtol` must be non-negative or `EndpointRtol()`, got $(repr(rtol))"))
+rtol_rule(rtol) = throw(ArgumentError("`rtol` must be non-negative or `EndpointRtol()`, got $(repr(rtol))"))
 function rtol_rule(rtol::Real)::Tuple{Bool, Float64}
-    check_option(rtol >= 0, :unique_points_rtol, rtol, "non-negative or `EndpointRtol()`")
+    check_option(rtol >= 0, :rtol, rtol, "non-negative or `EndpointRtol()`")
     return (false, Float64(rtol))
 end
 
@@ -348,9 +347,6 @@ Input:
 Run:
 * `tracker_options = TrackerOptions()`: the [`TrackerOptions`](@ref) of every
   loop. There is no `endgame_options`: this route runs no endgame.
-* `catch_interrupt = true`: catch an interrupt (e.g. Ctrl-C) and return the
-  partial result.
-* `warning = true`: warn when none of the given start solutions is valid.
 
 Loops:
 
@@ -417,23 +413,28 @@ Deduplication:
   `using HomotopyContinuationCertification`, and without it the constructor throws
   an `ArgumentError`.
 * `distance = InfNorm()`: the distance `distance(x, y)` of the deduplication.
-* `triangle_inequality`: whether `distance` satisfies the triangle inequality,
-  which speeds up the deduplication. Derived from `distance` by default.
-* `unique_points_atol = 1e-14`: absolute distance below which two solutions are
-  the same. Non-negative.
-* `unique_points_rtol = EndpointRtol()`: relative distance below which two
-  solutions are the same: a non-negative number, or [`EndpointRtol`](@ref) to
+  A distance that declares [`satisfies_triangle_inequality`](@ref) is searched
+  faster.
+* `atol = 1e-14`: absolute distance below which two solutions are the same.
+  Non-negative.
+* `rtol = EndpointRtol()`: relative distance below which two solutions are the
+  same: a non-negative number, or [`EndpointRtol`](@ref) to
   derive it from each endpoint.
 """
-struct Monodromy{MO <: MonodromySettings, B} <: AbstractAlgorithm
+struct Monodromy{DC <: AbstractDuplicateCheck, MO <: MonodromySettings, B} <: AbstractAlgorithm
     common::CommonOptions
     options::MO
     coords::SubspaceCoords.T
-    catch_interrupt::Bool
-    warning::Bool
     starts::Vector{Vector{ComplexF64}}
     base::B
 end
+
+# `DC` repeats the check of `options` so that an algorithm is dispatched on it.
+Monodromy(
+    common::CommonOptions, options::MonodromySettings{D, GA, CB, PS, DC},
+    coords::SubspaceCoords.T, starts::Vector{Vector{ComplexF64}}, base::B,
+) where {D, GA, CB, PS, DC, B} =
+    Monodromy{DC, typeof(options), B}(common, options, coords, starts, base)
 
 # The base of `Monodromy()`, which the algorithm using it supplies.
 struct NoBase end
@@ -506,8 +507,7 @@ function rebase(alg::Monodromy, starts, base)::Monodromy
     B = monodromy_base(base)
     check_monodromy_base(typeof(B), alg.coords, alg.options.group_actions)
     return Monodromy(
-        alg.common, alg.options, alg.coords, alg.catch_interrupt, alg.warning,
-        monodromy_starts(starts), B,
+        alg.common, alg.options, alg.coords, monodromy_starts(starts), B,
     )
 end
 
@@ -516,8 +516,6 @@ function Monodromy(
         coords::SubspaceCoords.T = SubspaceCoords.AUTO,
         monodromy_options::MonodromyOptions = MonodromyOptions(),
         tracker_options::TrackerOptions = TrackerOptions(),
-        catch_interrupt::Bool = true,
-        warning::Bool = true,
         parameter_sampler = independent_normal,
         record_permutations::Bool = false,
         single_loop_per_start_solution::Bool = false,
@@ -532,9 +530,8 @@ function Monodromy(
         trace_tol::Real = 1.0e-6,
         duplicate_check::AbstractDuplicateCheck = HeuristicDuplicates(),
         distance = InfNorm(),
-        triangle_inequality::Bool = satisfies_triangle_inequality(distance),
-        unique_points_atol::Real = 1.0e-14,
-        unique_points_rtol = EndpointRtol(),
+        atol::Real = 1.0e-14,
+        rtol = EndpointRtol(),
     )
     check_option(0 < trace_tol < Inf, :trace_tol, trace_tol, "positive and finite")
     check_option(
@@ -547,10 +544,8 @@ function Monodromy(
         "non-negative",
     )
     check_duplicate_check(duplicate_check)
-    check_option(
-        unique_points_atol >= 0, :unique_points_atol, unique_points_atol, "non-negative",
-    )
-    endpoint_rtol, rtol = rtol_rule(unique_points_rtol)
+    check_option(atol >= 0, :atol, atol, "non-negative")
+    endpoint_rtol, rtol_value = rtol_rule(rtol)
     actions = as_group_actions(group_actions, max_orbit_size)
     B = monodromy_base(base)
     check_monodromy_base(typeof(B), coords, actions)
@@ -568,15 +563,14 @@ function Monodromy(
         record_permutations,
         duplicate_check,
         distance,
-        triangle_inequality,
-        Float64(unique_points_atol),
+        Float64(atol),
         endpoint_rtol,
-        rtol,
+        rtol_value,
         single_loop_per_start_solution,
     )
     return Monodromy(
         CommonOptions(tracker_options, MONODROMY_ENDGAME),
-        options, coords, catch_interrupt, warning, monodromy_starts(starts), B,
+        options, coords, monodromy_starts(starts), B,
     )
 end
 

@@ -107,6 +107,7 @@ export write_solutions, read_solutions, write_parameters, read_parameters
 @public AbstractSolutionResult, AbstractResult, AbstractHomotopy
 @public AbstractExecutor, DEFAULT_REAL_TOL, chart
 @public RunSettings, executor, seed, show_progress, ntasks, worker_ids, batch_size
+@public is_nested, with_seed, without_progress, nested_run
 @public PathWork, WorkerPool, with_worker_state, map_paths, stops_after
 @public map_queue!, with_loop_trackers, path_worker, NoReport, StepReport, NoStop
 @public EndpointRtol, find_start_pair, rebase

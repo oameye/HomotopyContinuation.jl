@@ -96,15 +96,6 @@ end
     )
     @test nsolutions(r) == 21
 
-    # explicit triangle_inequality choices
-    for ti in (false, true)
-        r = solve(
-            F,
-            Monodromy([x₀], p₀; target_solutions_count = 21, max_loops_no_progress = 50, triangle_inequality = ti); executor = SerialExecutor(), seed = UInt32(0x008b868c), show_progress = false,
-        )
-        @test nsolutions(r) == 21
-    end
-
     # heuristic stop without a target count
     r = solve(
         F,
@@ -324,7 +315,7 @@ end
     # an absurdly large rtol identifies the two solutions with each other
     r = solve(
         F,
-        Monodromy(; unique_points_rtol = 10.0, max_loops_no_progress = 3); executor = SerialExecutor(), seed = UInt32(0xd001), show_progress = false,
+        Monodromy(; rtol = 10.0, max_loops_no_progress = 3); executor = SerialExecutor(), seed = UInt32(0xd001), show_progress = false,
     )
     @test nsolutions(r) == 1
 end
@@ -389,7 +380,7 @@ end
 
     points = solve(
         C,
-        Monodromy([b₁], params; distance = distance, unique_points_rtol = 1.0e-8, unique_points_atol = 1.0e-14, target_solutions_count = 305, max_loops_no_progress = 20); executor = SerialExecutor(), show_progress = false, seed = UInt32(0x5717),
+        Monodromy([b₁], params; distance = distance, rtol = 1.0e-8, atol = 1.0e-14, target_solutions_count = 305, max_loops_no_progress = 20); executor = SerialExecutor(), show_progress = false, seed = UInt32(0x5717),
     )
     @test return_code(points) == MonodromyCode.SUCCESS
     @test nsolutions(points) == 305

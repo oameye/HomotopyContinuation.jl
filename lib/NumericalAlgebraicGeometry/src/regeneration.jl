@@ -134,7 +134,7 @@ stage_monodromy(
     monodromy_options::MonodromyOptions, atol::Float64, rtol::Float64; options...,
 ) = Monodromy(
     starts, L; tracker_options, monodromy_options, parameter_sampler = weighted_normal,
-    warning = false, unique_points_atol = atol, unique_points_rtol = rtol,
+    atol, rtol,
     duplicate_check = HeuristicDuplicates(), max_loops_no_progress = 5, options...,
 )
 
