@@ -284,6 +284,19 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test return_code(membership(W, on; seed = seed, show_progress = false)) == MembershipCode.MEMBER
     end
 
+    # A set that lost paths may lack the witness point whose move would reach the
+    # query, so only a point off the system is ruled out.
+    @testset "a set that lost paths rules out only points off the system" begin
+        @polyvar x y
+        F = System([(x - 1)^2 * (x^2 + y^2 - 5)]; variables = [x, y])
+        W = solve(F, Witness(; dim = 1); seed = UInt32(3), show_progress = false)
+        @test return_code(W) == WitnessSetCode.PATHS_LOST
+        code(p) = return_code(membership(W, p; seed = UInt32(1), show_progress = false))
+        @test code([1.0, 0.3]) == MembershipCode.INCONCLUSIVE
+        @test code([2.0, 1.0]) == MembershipCode.MEMBER
+        @test code([3.0, 3.0]) == MembershipCode.NOT_MEMBER
+    end
+
     # A hypersurface query that cannot be decided must not take a start path away
     # from the next codimension, nor leave a point off V(F) on a witness set. The
     # hypersurface witness set below has no valid witness points, so every point

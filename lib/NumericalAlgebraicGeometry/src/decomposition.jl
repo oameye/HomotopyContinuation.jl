@@ -100,7 +100,7 @@ function decompose(
     # whole components, which no trace test sees, and the lower dimensions a
     # regeneration derives from it can miss points.
     for W in Ws
-        (return_code(W) == WitnessSetCode.SUCCESS && isempty(W.inconclusive)) && continue
+        may_miss_points(W) || continue
         for d in keys(codes)
             d <= dim(W) && (codes[d] = max(codes[d], DecompositionCode.INCONCLUSIVE))
         end
