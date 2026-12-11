@@ -5,7 +5,7 @@ function retarget!(
     return nothing
 end
 
-function retarget!(ws::SubspaceTracker, q::LinearSubspace)::Nothing
+function retarget!(ws::SubspaceTracker, q::AffineSubspace)::Nothing
     if ws.coords == SubspaceCoords.INTRINSIC
         target_parameters!(ws.intrinsic, q)
     else
@@ -195,7 +195,7 @@ function solve(
 end
 
 function solve(
-        F::CloneableSystem, alg::ParameterSweep{LinearSubspace{ComplexF64}},
+        F::CloneableSystem, alg::ParameterSweep{AffineSubspace{ComplexF64}},
         run::RunSettings,
     )
     G = as_system(F)

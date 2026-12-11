@@ -98,13 +98,13 @@ end
 # and leaves the inner homotopy on stale subspaces.
 set_subspaces!(
     H::AffineChartHomotopy{<:SubspaceHomotopy},
-    start::LinearSubspace, target::LinearSubspace,
+    start::AffineSubspace, target::AffineSubspace,
 )::Nothing = set_subspaces!(H.homotopy, start, target)
 start_parameters!(
-    H::AffineChartHomotopy{<:SubspaceHomotopy}, p::LinearSubspace,
+    H::AffineChartHomotopy{<:SubspaceHomotopy}, p::AffineSubspace,
 )::Nothing = start_parameters!(H.homotopy, p)
 target_parameters!(
-    H::AffineChartHomotopy{<:SubspaceHomotopy}, q::LinearSubspace,
+    H::AffineChartHomotopy{<:SubspaceHomotopy}, q::AffineSubspace,
 )::Nothing = target_parameters!(H.homotopy, q)
 
 set_parameters!(

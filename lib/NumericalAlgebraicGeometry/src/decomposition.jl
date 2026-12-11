@@ -197,9 +197,9 @@ discovered_new_points(res::MonodromyResult)::Bool =
 # Each run needs a fresh seed off `rng`; reusing one rebuilds the identical loops
 # and the iteration never converges.
 breakup_run(
-    G::System, starts::Vector{Vector{ComplexF64}}, L::LinearSubspace, alg::Decomposition,
+    G::System, starts::Vector{Vector{ComplexF64}}, L::AffineSubspace, alg::Decomposition,
     rng::Random.MersenneTwister, run::RunSettings,
-)::MonodromyResult{LinearSubspace{ComplexF64}, LinearSubspace{ComplexF64}} = solve(
+)::MonodromyResult{AffineSubspace{ComplexF64}, AffineSubspace{ComplexF64}} = solve(
     G,
     stage_monodromy(
         starts, L, alg.tracker_options, alg.monodromy_options, alg.atol, alg.rtol;
@@ -213,7 +213,7 @@ function decompose_with_monodromy(
         W::WT, alg::Decomposition, rng::Random.MersenneTwister, run::RunSettings,
     )::Tuple{Vector{WT}, DecompositionCode.T} where {WT <: WitnessSet}
     P = solutions(W)
-    L = linear_subspace(W)
+    L = subspace(W)
     G = system(W)
     n = ambient_dim(L)
     max_iters = alg.max_iters

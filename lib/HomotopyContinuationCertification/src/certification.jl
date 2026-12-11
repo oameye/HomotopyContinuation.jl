@@ -976,7 +976,7 @@ The candidates are
   Pass `results(X)` instead to certify the singular endpoints too.
 
 A `MonodromyResult` supplies its own parameters, so `p` is omitted for it. When
-those parameters are a `LinearSubspace` `L`, what is certified is the square
+those parameters are an `AffineSubspace` `L`, what is certified is the square
 system `System(slice(F, L))`, and `cache` has to be built for that system.
 
 `p` is enclosed to `max_precision` bits, so what is certified is `F` at an
@@ -1030,14 +1030,14 @@ certify(
 ) = certify_at(F, solutions(X), base_point(X), alg, executor, show_progress, cache)
 
 certified_system(F::System, ::AbstractVector) = F
-certified_system(F::System, L::LinearSubspace) = System(slice(F, L))
+certified_system(F::System, L::AffineSubspace) = System(slice(F, L))
 
 certify_at(
     F::System, S, p::AbstractVector, alg::Certification,
     executor::Union{SerialExecutor, ThreadedExecutor}, show_progress::Bool, cache::CertificationCache,
 ) = certify(F, S, p, alg; executor, show_progress, cache)
 certify_at(
-    F::System, S, L::LinearSubspace, alg::Certification,
+    F::System, S, L::AffineSubspace, alg::Certification,
     executor::Union{SerialExecutor, ThreadedExecutor}, show_progress::Bool, cache::CertificationCache,
 ) = certify(System(slice(F, L)), S, alg; executor, show_progress, cache)
 

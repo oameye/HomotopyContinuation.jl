@@ -68,7 +68,7 @@ import MultivariatePolynomials as MP
         )
         # The start set is complete, so the first generation finds nothing new and
         # passes the trace; the heuristic fires at the same check.
-        algorithm = Monodromy(solutions(W), linear_subspace(W); max_loops_no_progress = 1)
+        algorithm = Monodromy(solutions(W), subspace(W); max_loops_no_progress = 1)
         for exec in (SerialExecutor(), ThreadedExecutor())
             r = solve(Q, algorithm; executor = exec, seed = UInt32(5), show_progress = false)
             @test return_code(r) == MonodromyCode.SUCCESS
@@ -85,7 +85,7 @@ import MultivariatePolynomials as MP
                 Monodromy(); dim = 2
             ); executor = SerialExecutor(), seed = UInt32(99), show_progress = false,
         )
-        L = linear_subspace(W)
+        L = subspace(W)
         start = solutions(W)[1:1]
         sub = Monodromy(start, L)
         serial_sub = solve(Q, sub; executor = SerialExecutor(), seed = UInt32(8), show_progress = false)
@@ -99,7 +99,7 @@ import MultivariatePolynomials as MP
         @polyvar z[1:3]
         Q = System([z[1]^4 + 2z[2]^4 + 3z[3]^4 + z[1] * z[2] - 1]; variables = z)
         W = solve(Q, Witness(); seed = UInt32(5), show_progress = false)
-        L = linear_subspace(W)
+        L = subspace(W)
         P = solutions(W)
         @test degree(W) == length(P) == 4
 

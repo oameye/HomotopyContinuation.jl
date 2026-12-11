@@ -1,4 +1,4 @@
-struct MonodromyLoop{P <: Union{LinearSubspace{ComplexF64}, Vector{ComplexF64}}}
+struct MonodromyLoop{P <: Union{AffineSubspace{ComplexF64}, Vector{ComplexF64}}}
     p::P
     p₀₁::P
     p₁::P
@@ -18,15 +18,15 @@ function MonodromyLoop(
 end
 
 function MonodromyLoop(
-        base::LinearSubspace, parameter_sampler::PS, rng::Random.AbstractRNG,
+        base::AffineSubspace, parameter_sampler::PS, rng::Random.AbstractRNG,
         step::Float64 = trace_step(base, PathResult[]),
     ) where {PS}
-    L = convert(LinearSubspace{ComplexF64}, base)
+    L = convert(AffineSubspace{ComplexF64}, base)
     # Equal spacing, L₀₁ - L == L₁ - L₀₁ == v, is load-bearing for the trace test.
     v = LA.rmul!(LA.normalize!(randn(rng, ComplexF64, codim(L))), step)
     L₀₁ = translate(L, v)
     L₁ = translate(L₀₁, v)
-    L₂ = convert(LinearSubspace{ComplexF64}, parameter_sampler(rng, L))
+    L₂ = convert(AffineSubspace{ComplexF64}, parameter_sampler(rng, L))
 
     return MonodromyLoop(L, L₀₁, L₁, L₂)
 end
@@ -35,7 +35,7 @@ end
 # wider one inflates the points, a narrower one stops separating the three slices.
 trace_step(::Vector{ComplexF64}, ::Vector{PathResult})::Float64 = 0.0
 
-function trace_step(L::LinearSubspace, results::Vector{PathResult})::Float64
+function trace_step(L::AffineSubspace, results::Vector{PathResult})::Float64
     is_linear(L) || return 5.0
     norms = Float64[]
     for r in results

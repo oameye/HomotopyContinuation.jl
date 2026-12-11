@@ -90,7 +90,7 @@ end
 @testset "public subspace route" begin
     @polyvar x y
     F = System([x^2 + y^2 - 5]; variables = [x, y])
-    L = LinearSubspace(reshape([1.0, 0.0], 1, 2), [1.0])
+    L = AffineSubspace(reshape([1.0, 0.0], 1, 2), [1.0])
 
     sliced = solve(
         slice(F, L), TotalDegree(); executor = SerialExecutor(), seed = UInt32(0x1234), show_progress = false,
@@ -120,7 +120,7 @@ end
 @testset "public lazy result route" begin
     @polyvar x y
     F = System([x^2 + y^2 - 5]; variables = [x, y])
-    L = LinearSubspace(reshape([1.0, 0.0], 1, 2), [1.0])
+    L = AffineSubspace(reshape([1.0, 0.0], 1, 2), [1.0])
 
     first_result = first(
         result_iterator(

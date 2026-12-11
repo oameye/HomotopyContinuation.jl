@@ -41,7 +41,7 @@ function generation_stop(
 end
 
 collects_trace(::MonodromySolver{Vector{ComplexF64}}, ::Int)::Bool = false
-collects_trace(MS::MonodromySolver{LinearSubspace{ComplexF64}}, loop_id::Int)::Bool =
+collects_trace(MS::MonodromySolver{AffineSubspace{ComplexF64}}, loop_id::Int)::Bool =
     MS.options.trace_test && nloops(MS) == loop_id
 
 monodromy_job(
@@ -114,7 +114,7 @@ end
 # generation, which its trace test sums over.
 opens_second_loop(MS::MonodromySolver{Vector{ComplexF64}})::Bool =
     nloops(MS) == 1 && !MS.options.single_loop_per_start_solution
-opens_second_loop(::MonodromySolver{LinearSubspace{ComplexF64}})::Bool = false
+opens_second_loop(::MonodromySolver{AffineSubspace{ComplexF64}})::Bool = false
 
 path_worker(work::LoopWork) = work.builder()
 
@@ -294,7 +294,7 @@ function monodromy_solve_body!(
         end
     end
 
-    traced = p isa LinearSubspace && trace_conclusive(MS, length(results))
+    traced = p isa AffineSubspace && trace_conclusive(MS, length(results))
     stats = MS.statistics
     return MonodromyResult(
         retcode,
@@ -332,7 +332,7 @@ With `Monodromy()`, which has neither, a start pair `(x₀, p₀)` is computed, 
 needs the parameters to occur *linearly* in `F`; [`base_point`](@ref) returns
 the parameters it drew.
 
-With a [`LinearSubspace`](@ref) `L` as the base, the system `[F(x); L(x)] = 0` is
+With an [`AffineSubspace`](@ref) `L` as the base, the system `[F(x); L(x)] = 0` is
 solved instead. To start from neither points nor `L`, compute a witness set with
 `Witness(Monodromy(); dim)` of NumericalAlgebraicGeometry. See also [`Continuation`](@ref) for the `coords`
 option.
@@ -380,7 +380,7 @@ end
 
 function solve(
         F::CloneableSystem,
-        alg::Monodromy{MO, LinearSubspace{ComplexF64}},
+        alg::Monodromy{MO, AffineSubspace{ComplexF64}},
         run::RunSettings{E},
     )::SubspaceMonodromyResult where {MO, E <: AbstractExecutor}
     return monodromy_subspace(
@@ -406,7 +406,7 @@ function monodromy_subspace(
         F::SystemLike, S::AbstractVector{<:AbstractVector}, L, alg::Monodromy,
         run::RunSettings{E}, rng::Random.AbstractRNG,
     )::SubspaceMonodromyResult where {E <: AbstractExecutor}
-    cp = convert(LinearSubspace{ComplexF64}, L)
+    cp = convert(AffineSubspace{ComplexF64}, L)
     return with_monodromy_solver(
         F, cp, alg.options, algorithm_tracker_options(alg),
         alg.coords, rng, S,
