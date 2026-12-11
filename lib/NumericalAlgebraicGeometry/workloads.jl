@@ -11,6 +11,7 @@ const SEED = UInt32(0x1234)
 
 const WORKLOADS = (
     :witness_set_build,
+    :move_slice,
     :witness_monodromy,
     :membership,
     :trace_test,
@@ -29,6 +30,11 @@ function sphere_witness_set()
 end
 
 run(::Val{:witness_set_build}) = sphere_witness_set()
+
+run(::Val{:move_slice}) = move_slice(
+    sphere_witness_set(), rand_subspace(3; codim = 2); executor = SerialExecutor(), seed = SEED,
+    show_progress = false,
+)
 
 function run(::Val{:membership})
     W = sphere_witness_set()
