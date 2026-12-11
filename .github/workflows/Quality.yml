@@ -67,10 +67,19 @@ jobs:
           julia --project=test test/quality/inference.jl
           julia --project=test test/quality/instruction_count.jl
           julia --project=test test/quality/invalidations.jl
+      - name: Set up DoubleDoubles test environment
+        run: >-
+          julia --project=lib/DoubleDoubles/test -e
+          'using Pkg; Pkg.develop(PackageSpec(path="lib/DoubleDoubles")); Pkg.instantiate()'
+      - name: Run DoubleDoubles package contracts
+        run: |
+          julia --project=lib/DoubleDoubles/test lib/DoubleDoubles/test/quality/aqua.jl
+          julia --project=lib/DoubleDoubles/test lib/DoubleDoubles/test/quality/explicit_imports.jl
       - name: Set up StraightLinePrograms test environment
         run: >-
           julia --project=lib/StraightLinePrograms/test -e
-          'using Pkg; Pkg.develop(PackageSpec(path="lib/StraightLinePrograms")); Pkg.instantiate()'
+          'using Pkg; Pkg.develop([PackageSpec(path="lib/DoubleDoubles"),
+          PackageSpec(path="lib/StraightLinePrograms")]); Pkg.instantiate()'
       - name: Run StraightLinePrograms package contracts
         run: |
           julia --project=lib/StraightLinePrograms/test lib/StraightLinePrograms/test/quality/aqua.jl
@@ -78,7 +87,8 @@ jobs:
       - name: Set up certification test environment
         run: >-
           julia --project=lib/HomotopyContinuationCertification/test -e
-          'using Pkg; Pkg.develop([PackageSpec(path="lib/StraightLinePrograms"),
+          'using Pkg; Pkg.develop([PackageSpec(path="lib/DoubleDoubles"),
+          PackageSpec(path="lib/StraightLinePrograms"),
           PackageSpec(path="."),
           PackageSpec(path="lib/HomotopyContinuationCertification")]); Pkg.instantiate()'
       - name: Run certification package contracts
