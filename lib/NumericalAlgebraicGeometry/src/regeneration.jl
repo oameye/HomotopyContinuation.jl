@@ -325,6 +325,11 @@ function solve(
                 tracker_options, endgame_options, rng,
             )
             intersect_all!(out, H, intersect_state, run, atol, rtol)
+            # A point missing from `H[i]` can send a point of any set this stage
+            # touches the wrong way, so each of them may miss one.
+            for k in 1:min(i, length(out))
+                out[k].lost_paths += statistics(H[i]).lost_paths
+            end
             Fᵢ = System(eqs[1:i]; parameters = empty(vars), variables = vars)
             fill_state = RegenerationState(
                 eqs, vars, u, i, codim, Fᵢ, geometry, ℓ, ℓ_coeffs,

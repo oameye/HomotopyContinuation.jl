@@ -352,7 +352,7 @@ function witness_init(
     S = slice(F, L; seed = rand(rng, UInt32))
     res = solve(S, alg.solver, with_seed(run, rand(rng, UInt32)))
     points = [solution(pr) for pr in results(res; singularity = Singularity.NONSINGULAR)]
-    lost = count(pr -> is_failed(pr) || (is_success(pr) && is_singular(pr)), path_results(res))
+    lost = count(pr -> is_failed(pr) || is_singular(pr), path_results(res))
     return points, lost
 end
 

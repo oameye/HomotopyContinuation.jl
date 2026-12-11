@@ -328,6 +328,17 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test any(V -> return_code(V) == WitnessSetCode.PATHS_LOST, solve(double_line, Regeneration(); opts...))
         circle = solve(System([x^2 + y^2 - 1]; variables = [x, y]), Witness(); opts...)
         @test return_code(circle) == WitnessSetCode.SUCCESS
+
+        # The double plane `x = z = 0` of a later equation, and of an intersection.
+        @polyvar z
+        later = System([z, x^2 * (y - 1)]; variables = [x, y, z])
+        for sorting in (EquationSorting.BY_DEGREE, EquationSorting.UNSORTED)
+            sets = solve(later, Regeneration(; equation_sorting = sorting); opts...)
+            @test any(V -> return_code(V) == WitnessSetCode.PATHS_LOST, sets)
+        end
+        plane = solve(System([z]; variables = [x, y, z]), Witness(); opts...)
+        cut = intersect(plane, System([x^2]; variables = [x, y, z]); opts...)
+        @test any(V -> return_code(V) == WitnessSetCode.PATHS_LOST, cut)
     end
 
     @testset "a regeneration path that fails is counted, not dropped" begin
@@ -339,11 +350,13 @@ witness_rand_poly(vars, d; homogeneous = false) =
         plane = System([x + y + z - 1]; variables = [x, y, z])
         starved = TrackerOptions(; max_steps = 2)
         out = intersect(W, plane; tracker_options = starved, seed = UInt32(1))
-        @test length(out) == 1
-        @test degree(only(out)) == 0
-        @test statistics(only(out)).lost_paths == 2
-        @test return_code(only(out)) == WitnessSetCode.PATHS_LOST
-        @test occursin("2 lost path(s)", sprint(show, only(out)))
+        # The plane's own witness point is lost too, and with it any certainty about
+        # either dimension of the intersection.
+        @test all(V -> return_code(V) == WitnessSetCode.PATHS_LOST, out)
+        curve = only(filter(V -> dim(V) == 1, out))
+        @test degree(curve) == 0
+        @test statistics(curve).lost_paths == 3
+        @test occursin("3 lost path(s)", sprint(show, curve))
         full = intersect(W, plane; seed = UInt32(1))
         @test degree(only(full)) == 2
         @test return_code(only(full)) == WitnessSetCode.SUCCESS

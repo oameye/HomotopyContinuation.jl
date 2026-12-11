@@ -144,6 +144,10 @@ function Base.intersect(
         isempty(Wi.R) || (Wi.R = unique_points(Wi.R; atol = atol, rtol = rtol))
     end
     fill_up!(Ws, opts, fill_state, run)
+    # A point missing from `W` or `H` may be missing from every set of the intersection.
+    for Wi in Ws
+        Wi.lost_paths += statistics(W).lost_paths + statistics(H).lost_paths
+    end
 
     G = System([eqs; h]; parameters = empty(vars), variables = vars)
     out = WitnessSet{typeof(G)}[]
