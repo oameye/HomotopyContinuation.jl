@@ -454,12 +454,12 @@ include("../helpers/solution_sets.jl")
         q0 = ComplexF64[1, 0, 0]
         Random.seed!(0x51ab)
         L = rand_subspace(3; dim = 1, through = q0)
-        opts = (; seed = UInt32(1), show_progress = false)
-        full = solve(Q, Monodromy([q0], L; opts...); executor = SerialExecutor())
+        opts = (; executor = SerialExecutor(), seed = UInt32(1), show_progress = false)
+        full = solve(Q, Monodromy([q0], L); opts...)
         @test nsolutions(full) == 4
         @test statistics(full).trace_collected && trace_residual(full) < 1.0e-10
         stopped = solve(
-            Q, Monodromy([q0], L; target_solutions_count = 4, opts...); executor = SerialExecutor(),
+            Q, Monodromy([q0], L; target_solutions_count = 4); opts...,
         )
         @test nsolutions(stopped) == 4
         @test !statistics(stopped).trace_collected
