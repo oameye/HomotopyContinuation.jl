@@ -55,8 +55,8 @@ counts the points of this slice that a hypersurface query could not place.
 short of success; all three enter its [`return_code`](@ref), and the counts its
 [`statistics`](@ref). A set built here is not from a run and has seed `0`.
 """
-struct WitnessSet{S <: System} <: AbstractResult
-    F::S
+struct WitnessSet <: AbstractResult
+    F::System
     L::AffineSubspace{ComplexF64}
     R::Vector{Vector{ComplexF64}}
     geometry::Geometry.T
@@ -94,7 +94,7 @@ function WitnessSet(
 end
 
 # The run that returns `W` reports its seed on it.
-function as_run_output(W::WitnessSet{S}, s::UInt32)::WitnessSet{S} where {S}
+function as_run_output(W::WitnessSet, s::UInt32)::WitnessSet
     return WitnessSet(
         W.F, W.L, W.R, W.geometry, W.irreducibility, W.inconclusive, W.inconclusive_queries,
         W.lost_paths, W.monodromy_stopped, true, s,

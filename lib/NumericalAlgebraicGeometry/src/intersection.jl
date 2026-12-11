@@ -151,7 +151,7 @@ function Base.intersect(
         Wi.lost_paths += statistics(W).lost_paths + statistics(H).lost_paths
     end
 
-    out = WitnessSet{typeof(G)}[]
+    out = WitnessSet[]
     for Wi in Ws
         push!(out, u_transform(Wi, G, geometry))
     end
