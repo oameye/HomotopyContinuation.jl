@@ -604,7 +604,7 @@ function certify_iterator(
     selected = findall(selection(ri))
     ntasks = min(replay_ntasks(ri), max(length(selected), 1))
     ctx = IteratorCertificationContext(
-        F, cert_params, is_real_problem(F, cert_params), predicate, alg,
+        F, cert_params, cert_params.is_real_problem, predicate, alg,
         default_reference_point(n),
         cache_set(F, cache, ntasks), selected,
         IteratorCertificationStats(), CertT[], Vector{Int}[], meter,
