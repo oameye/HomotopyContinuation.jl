@@ -32,7 +32,7 @@ using DynamicPolynomials: @polyvar
 end
 
 # Every shape of a total-degree solve (square, squared up, projective, variable
-# groups) tracks one route, so `init` returns one concrete cache type.
+# groups) tracks one route, so `init` returns one concrete iterator type.
 @testset "total-degree init infers" begin
     @polyvar x y z
     alg = TotalDegree()
