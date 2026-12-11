@@ -18,7 +18,7 @@
             @polyvar x y a b
             F = System([x^2 - a, x * y - a + b]; variables = [x, y], parameters = [a, b])
             H = ParameterHomotopy(F, [1.0, 0.0], [2.0, 4.0])
-            solve(H, [[1.0, 1.0]]; executor = SerialExecutor(), show_progress = false)
+            solve(H, Continuation([[1.0, 1.0]]); executor = SerialExecutor(), show_progress = false)
         end
         monodromy_threaded = () -> begin
             @polyvar y[1:2] p[1:2]

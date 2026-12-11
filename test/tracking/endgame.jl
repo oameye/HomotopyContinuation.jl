@@ -76,8 +76,7 @@ include("../helpers/test_systems.jl")
         F = System([x^2 - 4, y^2 - 9])
         # At (2, 0) the row 2y of G's Jacobian vanishes and G does not vanish.
         result = solve(
-            G, F, [ComplexF64[2, 0]],
-            Continuation(); executor = SerialExecutor(), seed = UInt32(0x52), show_progress = false,
+            F, Continuation([ComplexF64[2, 0]], G); executor = SerialExecutor(), seed = UInt32(0x52), show_progress = false,
         )
         path = only(path_results(result))
 
@@ -117,8 +116,7 @@ include("../helpers/test_systems.jl")
         diverge(max_coord_growth) = only(
             path_results(
                 solve(
-                    F, [ComplexF64[1]], ComplexF64[1], ComplexF64[0],
-                    Continuation(; endgame_options = EndgameOptions(; max_coord_growth)); executor = SerialExecutor(), seed = UInt32(0x56), show_progress = false,
+                    F, Continuation([ComplexF64[1]], ComplexF64[1] => ComplexF64[0]; endgame_options = EndgameOptions(; max_coord_growth)); executor = SerialExecutor(), seed = UInt32(0x56), show_progress = false,
                 ),
             ),
         )
@@ -140,9 +138,8 @@ include("../helpers/test_systems.jl")
         diverge(max_coord_growth) = only(
             path_results(
                 solve(
-                    F, [ComplexF64[1]], ComplexF64[1], ComplexF64[0],
-                    Continuation(;
-                        endgame_options = EndgameOptions(;
+                    F, Continuation(
+                        [ComplexF64[1]], ComplexF64[1] => ComplexF64[0]; endgame_options = EndgameOptions(;
                             max_coord_growth, min_cond_growth = 0.0,
                         )
                     ); executor = SerialExecutor(), seed = UInt32(0x56), show_progress = false,
@@ -234,8 +231,7 @@ include("../helpers/test_systems.jl")
         F = System([(x - 1)^2 - p^2, (y - 1) - (x - 1) / 2]; variables = [x, y], parameters = [p])
         for (c, seed) in ((0.7 + 0.3im, 1), (0.4906654828297057 + 0.8367326214332934im, 219))
             result = solve(
-                F, [[1 + c, 1 + c / 2], [1 - c, 1 - c / 2]], [c], [0.0],
-                Continuation(); seed = UInt32(seed), show_progress = false,
+                F, Continuation([[1 + c, 1 + c / 2], [1 - c, 1 - c / 2]], [c] => [0.0]); seed = UInt32(seed), show_progress = false,
             )
             @test nsingular(result) == 1
             @test nsolutions(result) == 0
@@ -279,7 +275,7 @@ include("../helpers/test_systems.jl")
             )
             starts = [[1 + σ * c, 1 + τ * s * c] for σ in (1, -1) for τ in (1, -1)]
             result = solve(
-                F, starts, [c], [0.0], Continuation(); seed = UInt32(1), show_progress = false,
+                F, Continuation(starts, [c] => [0.0]); seed = UInt32(1), show_progress = false,
             )
             @test all(is_singular, path_results(result))
             @test nnonsingular(result) == 0

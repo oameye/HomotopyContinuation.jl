@@ -141,87 +141,268 @@ function checked_excess_residual_tol(tol::Real)::Float64
     return tol
 end
 
-"""
-    Continuation(; coords, early_stop_callback, options...)
+abstract type PathEnds end
 
-Track given start solutions along the homotopy the remaining arguments determine:
-a parameter homotopy, a subspace homotopy, a start/target system pair, or a
-homotopy supplied directly. Nothing is constructed, unlike [`TotalDegree`](@ref)
-and [`Polyhedral`](@ref).
+struct ParameterEnds <: PathEnds
+    start::Vector{ComplexF64}
+    target::Vector{ComplexF64}
+end
+
+struct SubspaceEnds <: PathEnds
+    start::LinearSubspace{ComplexF64}
+    target::LinearSubspace{ComplexF64}
+end
+
+struct StartSystemEnd{G <: CloneableSystem} <: PathEnds
+    system::G
+end
+
+struct HomotopyEnds <: PathEnds end
+
+function Base.show(io::IO, ends::Union{ParameterEnds, SubspaceEnds})
+    show(io, ends.start)
+    print(io, " => ")
+    show(io, ends.target)
+    return nothing
+end
+
+Base.show(io::IO, ends::StartSystemEnd) = show(io, ends.system)
+Base.show(io::IO, ::HomotopyEnds) = print(io, "none")
+
+"""
+    Continuation(starts, p₁ => p₀; early_stop_callback, options...)
+    Continuation(starts, L₁ => L₀; coords, early_stop_callback, options...)
+    Continuation(starts, G; early_stop_callback, options...)
+    Continuation(starts; early_stop_callback, options...)
+
+Track the points `starts` along a path from its start at `t = 1` to its target at
+`t = 0`. The ends of the path say which one:
+
+* `p₁ => p₀`: a parameter continuation of a parametric system `F`, from the
+  parameters `p₁`, over which `starts` solve `F`, to `p₀`; the equations are left
+  untouched.
+* `L₁ => L₀`: moving the slice, from the points `starts` of `V(F) ∩ L₁` to
+  `V(F) ∩ L₀` for [`LinearSubspace`](@ref)s of equal dimension. The points are
+  ambient, i.e. in the coordinates of `F`.
+* `G`: from the solutions `starts` of the start system `G` to the problem `F`
+  along `γ·t·G(x) + (1 - t)·F(x)`, with `γ` drawn from the run's `seed`. Both
+  systems are parameter-free and of one size; a homogeneous pair is tracked on a
+  random affine chart, so `starts` may be any projective representatives.
+* no ends: the homotopy `H` of `solve(H, Continuation(starts))` carries both.
+
+`starts` is a vector of points, copied into a `Vector{Vector{ComplexF64}}` here;
+pass a [`Result`](@ref) as `solutions(r)`. A mismatched pair of ends, or `coords`
+on any but subspace ends, is an `ArgumentError`.
 
 ## Options
 
 * `coords = SubspaceCoords.AUTO`: the [`SubspaceCoords`](@ref) to track subspace
-  endpoints in; `AUTO` picks intrinsic when `dim(L_start) <= codim(L_start)`. A
-  route without a subspace throws an `ArgumentError` for any other value.
+  ends in; `AUTO` picks intrinsic when `dim(L₁) <= codim(L₁)`.
 * `early_stop_callback`: called with each successful [`PathResult`](@ref); returning
   `true` stops the run. Stops nothing by default.
 * `options...`: the keywords `tracker_options` and `endgame_options`.
+
+# Example
+```julia
+@polyvar x y a
+F = System([x^2 - a, y^2 - a]; variables = [x, y], parameters = [a])
+starts = solutions(solve(fix_parameters(F, [1.0])))
+solve(F, Continuation(starts, [1.0] => [4.0]))
+```
 """
-struct Continuation <: AbstractAlgorithm
+struct Continuation{E <: PathEnds} <: AbstractAlgorithm
+    starts::Vector{Vector{ComplexF64}}
+    ends::E
     common::CommonOptions
     coords::SubspaceCoords.T
     early_stop::EarlyStop
 end
 
-Continuation(;
-    coords::SubspaceCoords.T = SubspaceCoords.AUTO,
-    early_stop_callback = never_stop,
-    tracker_options::TrackerOptions = TrackerOptions(),
-    endgame_options::EndgameOptions = EndgameOptions(),
-) = Continuation(
-    CommonOptions(tracker_options, endgame_options),
-    coords,
-    to_early_stop(early_stop_callback),
-)
+Continuation(starts, ends; options...)::Continuation =
+    continuation(starts, path_ends(ends); options...)
+Continuation(starts; options...)::Continuation =
+    continuation(starts, HomotopyEnds(); options...)
+
+function continuation(
+        starts, ends::E;
+        coords::SubspaceCoords.T = SubspaceCoords.AUTO,
+        early_stop_callback = never_stop,
+        tracker_options::TrackerOptions = TrackerOptions(),
+        endgame_options::EndgameOptions = EndgameOptions(),
+    )::Continuation{E} where {E <: PathEnds}
+    check_subspace_coords(coords, ends)
+    return Continuation{E}(
+        start_vectors(starts), ends, CommonOptions(tracker_options, endgame_options),
+        coords, to_early_stop(early_stop_callback),
+    )
+end
 
 early_stop_callback(alg::Continuation)::EarlyStop = alg.early_stop
 
-function check_no_subspace_coords(coords::SubspaceCoords.T, route::String)::Nothing
+start_vectors(starts::AbstractVector{<:AbstractVector{<:Number}})::Vector{Vector{ComplexF64}} =
+    [Vector{ComplexF64}(x) for x in starts]
+
+@noinline function start_vectors(starts)
+    Base.@nospecialize starts
+    throw(
+        ArgumentError(
+            "`starts` must be a vector of points, got a $(typeof(starts)); pass a " *
+                "`Result` as `solutions(r)`.",
+        ),
+    )
+end
+
+function path_ends(
+        ends::Pair{<:AbstractVector{<:Number}, <:AbstractVector{<:Number}},
+    )::ParameterEnds
+    p₁, p₀ = ends
+    length(p₁) == length(p₀) || throw(
+        ArgumentError(
+            "The start parameters have length $(length(p₁)) and the target " *
+                "parameters $(length(p₀)); both ends need one value per parameter.",
+        ),
+    )
+    return ParameterEnds(Vector{ComplexF64}(p₁), Vector{ComplexF64}(p₀))
+end
+
+function path_ends(ends::Pair{<:LinearSubspace, <:LinearSubspace})::SubspaceEnds
+    L₁, L₀ = ends
+    check_subspace_pair(L₁, L₀)
+    return SubspaceEnds(
+        convert(LinearSubspace{ComplexF64}, L₁), convert(LinearSubspace{ComplexF64}, L₀),
+    )
+end
+
+path_ends(G::CloneableSystem)::StartSystemEnd = StartSystemEnd(G)
+
+@noinline function path_ends(ends)
+    Base.@nospecialize ends
+    got = ends isa Pair ? "`$(typeof(first(ends))) => $(typeof(last(ends)))`" :
+        "a $(typeof(ends))"
+    throw(
+        ArgumentError(
+            "The ends of a `Continuation` are two parameter vectors `p₁ => p₀`, two " *
+                "subspaces `L₁ => L₀` or a start system `G`, got $got.",
+        ),
+    )
+end
+
+function check_subspace_pair(L₁::LinearSubspace, L₀::LinearSubspace)::Nothing
+    ambient_dim(L₁) == ambient_dim(L₀) && dim(L₁) == dim(L₀) || throw(
+        ArgumentError(
+            "The start subspace has dimension $(dim(L₁)) in ambient dimension " *
+                "$(ambient_dim(L₁)) and the target subspace $(dim(L₀)) in " *
+                "$(ambient_dim(L₀)); a path between subspaces needs both to agree.",
+        ),
+    )
+    return nothing
+end
+
+check_subspace_coords(::SubspaceCoords.T, ::SubspaceEnds)::Nothing = nothing
+check_subspace_coords(::SubspaceCoords.T, ::LinearSubspace)::Nothing = nothing
+
+function check_subspace_coords(coords::SubspaceCoords.T, ::Any)::Nothing
     coords == SubspaceCoords.AUTO || throw(
         ArgumentError(
-            "$route tracks no linear subspace, so `coords = $coords` has nothing to " *
-                "choose; leave it at `SubspaceCoords.AUTO`.",
+            "Only a path between subspaces has coordinates to choose, so " *
+                "`coords = $coords` is not taken by other ends.",
         ),
     )
     return nothing
 end
 
 """
-    Sweep(; transform_result, transform_parameters, coords, options...)
+    ParameterSweep(starts, p₁ => targets; transform_result, options...)
+    ParameterSweep(starts, L₁ => Ls; transform_result, coords, options...)
 
-Track given start solutions to every target in a vector of targets, retargeting a
-single homotopy per target, and return one entry per target.
+One [`Continuation`](@ref) per target: track `starts` from the parameters `p₁`
+to every parameter vector in `targets`, or from the subspace `L₁` to every
+[`LinearSubspace`](@ref) in `Ls`, retargeting a single homotopy per target.
+`solve(F, alg)` returns a `Vector` with one entry per target.
+
+The targets are taken as given (map a transform over them at the call site) and
+checked here: at least one, each of the start's length or dimension.
 
 ## Options
 
-* `transform_result = tuple`: `transform_result(result, target)` builds each entry.
-* `transform_parameters = identity`: `transform_parameters(target)` maps each
-  element of the target vector to the actual target, so the vector may hold
-  indices or other metadata.
-* `coords = SubspaceCoords.AUTO`: as for [`Continuation`](@ref); a parameter
-  sweep throws an `ArgumentError` for any other value.
+* `transform_result = tuple`: `transform_result(result, target)` builds each
+  entry, so a long sweep need not retain every [`Result`](@ref). It must return
+  one concrete type for every target, because the entry vector's element type is
+  taken from the first entry.
+* `coords = SubspaceCoords.AUTO`: as for [`Continuation`](@ref); parameter ends
+  throw an `ArgumentError` for any other value.
 * `options...`: the keywords `tracker_options` and `endgame_options`.
 
-The transforms exist so a long sweep need not retain every [`Result`](@ref).
-
-The result is always the vector of per-target entries; `reduce(vcat, entries)`
-concatenates array-valued ones.
+# Example
+```julia
+@polyvar x y a b c
+F = System([x^2 + y^2 - 1, a * x + b * y + c]; variables = [x, y], parameters = [a, b, c])
+p₀ = randn(ComplexF64, 3)
+S₀ = solutions(solve(fix_parameters(F, p₀)))
+targets = [rand(3) for _ in 1:100]
+solve(F, ParameterSweep(S₀, p₀ => targets; transform_result = (r, p) -> real_solutions(r)))
+```
 """
-struct Sweep{TR, TP} <: AbstractAlgorithm
+struct ParameterSweep{X <: Union{Vector{ComplexF64}, LinearSubspace{ComplexF64}}, TR} <:
+    AbstractAlgorithm
+    starts::Vector{Vector{ComplexF64}}
+    start::X
+    targets::Vector{X}
     common::CommonOptions
     coords::SubspaceCoords.T
     transform_result::TR
-    transform_parameters::TP
 end
 
-Sweep(;
-    transform_result = tuple,
-    transform_parameters = identity,
-    coords::SubspaceCoords.T = SubspaceCoords.AUTO,
-    tracker_options::TrackerOptions = TrackerOptions(),
-    endgame_options::EndgameOptions = EndgameOptions(),
-) = Sweep(
-    CommonOptions(tracker_options, endgame_options),
-    coords, transform_result, transform_parameters,
-)
+function ParameterSweep(
+        starts, ends::Pair;
+        transform_result::TR = tuple,
+        coords::SubspaceCoords.T = SubspaceCoords.AUTO,
+        tracker_options::TrackerOptions = TrackerOptions(),
+        endgame_options::EndgameOptions = EndgameOptions(),
+    )::ParameterSweep where {TR}
+    targets = last(ends)
+    targets isa AbstractVector && isempty(targets) &&
+        throw(ArgumentError("A `ParameterSweep` needs at least one target."))
+    return parameter_sweep(
+        start_vectors(starts), sweep_ends(ends),
+        CommonOptions(tracker_options, endgame_options), coords, transform_result,
+    )
+end
+
+# Typed on both ends at once, so inference never pairs a start of one kind with
+# targets of the other.
+function parameter_sweep(
+        starts::Vector{Vector{ComplexF64}}, (start, targets)::Tuple{X, Vector{X}},
+        common::CommonOptions, coords::SubspaceCoords.T, transform_result::TR,
+    )::ParameterSweep{X, TR} where {X, TR}
+    check_subspace_coords(coords, start)
+    return ParameterSweep(starts, start, targets, common, coords, transform_result)
+end
+
+function sweep_ends(
+        ends::Pair{<:AbstractVector{<:Number}, <:AbstractVector{<:AbstractVector{<:Number}}},
+    )::Tuple{Vector{ComplexF64}, Vector{Vector{ComplexF64}}}
+    p₁ = Vector{ComplexF64}(first(ends))
+    targets = Vector{ComplexF64}[path_ends(p₁ => q).target for q in last(ends)]
+    return p₁, targets
+end
+
+function sweep_ends(
+        ends::Pair{<:LinearSubspace, <:AbstractVector{<:LinearSubspace}},
+    )::Tuple{LinearSubspace{ComplexF64}, Vector{LinearSubspace{ComplexF64}}}
+    L₁ = convert(LinearSubspace{ComplexF64}, first(ends))
+    targets = LinearSubspace{ComplexF64}[path_ends(L₁ => L).target for L in last(ends)]
+    return L₁, targets
+end
+
+@noinline function sweep_ends(ends::Pair)
+    Base.@nospecialize ends
+    throw(
+        ArgumentError(
+            "The ends of a `ParameterSweep` are a parameter vector and a vector of " *
+                "target parameters `p₁ => targets`, or a subspace and a vector of " *
+                "target subspaces `L₁ => Ls`, got " *
+                "`$(typeof(first(ends))) => $(typeof(last(ends)))`.",
+        ),
+    )
+end

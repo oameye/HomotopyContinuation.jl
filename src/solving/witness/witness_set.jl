@@ -380,7 +380,10 @@ function move_witness_points(
         F, convert(LinearSubspace{ComplexF64}, L_start),
         convert(LinearSubspace{ComplexF64}, L_target), c, gamma, coords,
     )
-    plan = TrackingPlan(route, points, alg, run)
+    plan = TrackingPlan(
+        route, points,
+        CommonOptions(algorithm_tracker_options(alg), algorithm_endgame_options(alg)), run,
+    )
     prs = map_paths(
         run.executor, WorkerPool{SubspaceTracker}(), plan, 1:length(points), NoReport(),
         NoStop(),

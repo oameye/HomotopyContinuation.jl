@@ -4,8 +4,8 @@ abstract type HomotopyRoute <: PathRoute end
 
 builds_independent_workers(::PathRoute)::Bool = true
 
-# A `DistributedExecutor` ships `CustomHomotopyRoute`'s factory, so a user type or
-# builder function defined outside `Main` must be loaded on every worker process.
+# A `DistributedExecutor` ships `CustomHomotopyRoute`'s factory, so a user type
+# defined outside `Main` must be loaded on every worker process.
 struct TrackingPlan{R <: PathRoute, X} <: PathWork{PathResult}
     route::R
     starts::Vector{X}
@@ -16,10 +16,10 @@ struct TrackingPlan{R <: PathRoute, X} <: PathWork{PathResult}
 end
 
 TrackingPlan(
-    route::PathRoute, starts::Vector, alg::AbstractAlgorithm, run::RunSettings,
+    route::PathRoute, starts::Vector, options::CommonOptions, run::RunSettings,
     excess_checkers::ExcessCheckers = ExcessCheckers(),
 ) = TrackingPlan(
-    route, starts, algorithm_tracker_options(alg), algorithm_endgame_options(alg),
+    route, starts, options.tracker_options, options.endgame_options,
     excess_checkers, run.seed,
 )
 
@@ -123,22 +123,14 @@ end
 (f::ClonedHomotopyFactory)()::HomotopyEvaluator =
     HomotopyEvaluator(clone_homotopy(f.homotopy))
 
-# `build()` runs per task and must return a fresh homotopy.
-struct BuiltHomotopyFactory{F <: Function}
-    build::F
-end
-
-(f::BuiltHomotopyFactory)()::HomotopyEvaluator =
-    HomotopyEvaluator(f.build()::AbstractHomotopy)
-
-# Erases user homotopy types and builder closures so `TrackingPlan`, `SolveCache`,
+# Erases user homotopy types so `TrackingPlan`, `SolveCache`,
 # and the executor loops compile once regardless of the concrete homotopy.
 struct CustomHomotopyRoute <: HomotopyRoute
     factory::Base.RefValue{Any}
     independent::Bool
 
     CustomHomotopyRoute(factory::SharedHomotopyFactory) = new(Ref{Any}(factory), false)
-    CustomHomotopyRoute(factory::Union{ClonedHomotopyFactory, BuiltHomotopyFactory}) =
+    CustomHomotopyRoute(factory::ClonedHomotopyFactory) =
         new(Ref{Any}(factory), true)
 end
 

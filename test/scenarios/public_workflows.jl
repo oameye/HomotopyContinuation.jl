@@ -40,7 +40,7 @@ include("../helpers/solution_sets.jl")
             ),
         )
         targets = [[4.0, 3.0], [9.0, -1.0]]
-        results = solve(F, starts, p₀, targets, Sweep(); executor = SerialExecutor(), show_progress = false)
+        results = solve(F, ParameterSweep(starts, p₀ => targets); executor = SerialExecutor(), show_progress = false)
 
         @test length(results) == length(targets)
         for ((result, p), target) in zip(results, targets)

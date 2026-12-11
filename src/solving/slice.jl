@@ -104,7 +104,7 @@ function init_sliced_total_degree(
     subspace = convert(LinearSubspace{ComplexF64}, L)
     γ = random_gamma(run.seed)
     route = TotalDegreeRoute(total_degree_startevaluator(degs), G, γ; subspace, chart)
-    return SolveCache(run, TrackingPlan(route, total_degree_start_solutions(degs), alg, run), alg)
+    return SolveCache(run, TrackingPlan(route, total_degree_start_solutions(degs), alg.common, run), alg)
 end
 
 function CommonSolve.init(

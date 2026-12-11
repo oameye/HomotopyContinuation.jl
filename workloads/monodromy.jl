@@ -51,7 +51,7 @@ function run(::Val{:monodromy_continuation})
         executor = SerialExecutor(), seed = 7, show_progress = false,
     )
     return solve(
-        F, R, ComplexF64[2.0, 1.0], Continuation(); executor = SerialExecutor(), seed = SEED, show_progress = false,
+        F, Continuation(solutions(R), base_point(R) => ComplexF64[2.0, 1.0]); executor = SerialExecutor(), seed = SEED, show_progress = false,
     )
 end
 
