@@ -169,8 +169,7 @@ function intersect_with_hypersurface!(
     return nothing
 end
 
-# Only a nonsingular endpoint is a witness point; a diverging one is dropped. A path
-# that fails inside the endgame zone approaches an endpoint the endgame cannot
+# A path that fails inside the endgame zone approaches an endpoint the endgame cannot
 # resolve, which on a regular witness point does not happen, so only a failure before
 # the endgame counts as lost.
 @enumx UOutcome::Int8 begin
@@ -228,10 +227,10 @@ function track_u_root(
         code = track!(st.tracker, q, 0.0 => 0.1)
         code == TrackerCode.SUCCESS && return UEndpoint(q, UOutcome.WITNESS, 0.0)
     elseif is_singular(pr)
-        q = solution(pr)
-        r = accuracy(pr) / LA.norm(q, Inf)
-        # An endpoint of unknown accuracy cannot be placed.
-        return UEndpoint(q, isfinite(r) ? UOutcome.SINGULAR : UOutcome.LOST, r)
+        # The accuracy is relative. Clamping can leave it unknown, and the query then
+        # falls back to its own `rtol`.
+        r = accuracy(pr)
+        return UEndpoint(solution(pr), UOutcome.SINGULAR, isfinite(r) ? r : 0.0)
     end
     lost = is_failed(pr) && last(last_path_point(pr)) >= endgame_start
     return UEndpoint(ComplexF64[], lost ? UOutcome.LOST : UOutcome.DROPPED, 0.0)

@@ -221,6 +221,13 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
         F = System([y - x^2, y]; variables = [x, y])
         N = solve(F, IrreducibleDecomposition(; warning = false); seed = UInt32(3), show_progress = false)
         @test return_code(N) != DecompositionCode.COMPLETE
+        # A singular junk endpoint on the line `x = 0`, whose accuracy the clamp leaves
+        # unknown, is placed on the line rather than counted lost.
+        G = System([x * (y - x^2), x * (y - 1)]; variables = [x, y])
+        for s in UInt32.(1:5)
+            M = solve(G, IrreducibleDecomposition(); seed = s, show_progress = false)
+            @test return_code(M) == DecompositionCode.COMPLETE
+        end
     end
 
     @testset "intersect with a hypersurface" begin

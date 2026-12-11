@@ -1,6 +1,6 @@
 # u-regeneration of Duff, Leykin and Rodriguez (https://arxiv.org/abs/2206.02869).
 
-# A singular endpoint of a u-homotopy path, with its accuracy relative to its norm: a
+# A singular endpoint of a u-homotopy path, with its relative accuracy: a
 # point on a higher-dimensional component or on a non-reduced one, which the stage
 # tells apart once its higher-dimensional sets are known.
 struct SingularEndpoint
