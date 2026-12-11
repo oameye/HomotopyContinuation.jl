@@ -157,7 +157,7 @@ irreducibility(W::WitnessSet)::Irreducibility.T = W.irreducibility
     inconclusive_points(W::WitnessSet)
 
 The points of `V(F) ∩ L` that [`Regeneration`](@ref) or
-[`Intersection`](@ref) could not place: the membership query that decides whether
+`intersect` could not place: the membership query that decides whether
 the point is junk failed on every attempt (`MembershipCode.INCONCLUSIVE`). They are
 kept here rather than dropped or counted as witness points;
 [`IrreducibleDecomposition`](@ref) reports them as an unresolved witness set.
@@ -169,11 +169,11 @@ inconclusive_points(W::WitnessSet)::Vector{Vector{ComplexF64}} = W.inconclusive
 
 The counts of the run that computed `W`, and its seed:
 * `lost_paths`: the paths towards witness points that failed: the u-homotopy paths
-  of [`Regeneration`](@ref) or [`Intersection`](@ref) that failed before reaching
+  of [`Regeneration`](@ref) or `intersect` that failed before reaching
   the endgame, and the points that did not arrive when `W` was moved to a new
   subspace;
 * `inconclusive_queries`: the points of this slice [`Regeneration`](@ref) or
-  [`Intersection`](@ref) could not test against a later hypersurface, because the
+  `intersect` could not test against a later hypersurface, because the
   membership query failed on every attempt (`MembershipCode.INCONCLUSIVE`); such a
   point is regenerated into the next codimension as a point off the hypersurface;
 * `from_run`: whether a run computed `W`, `false` for a set built from given points;
@@ -231,13 +231,14 @@ const WITNESS_ENDGAME = EndgameOptions(;
     RANK
     DIM
     CODIM
+    SUBSPACE
 end
 
 """
-    Witness(solver = TotalDegree(); dim, codim)
+    Witness(; solver = TotalDegree(), dim, codim, subspace)
 
 Compute a [`WitnessSet`](@ref) for a system by intersecting it with a random
-linear subspace of complementary dimension.
+linear subspace of complementary dimension, or with the given `subspace`.
 
 `solver` is the algorithm of the underlying intersection, [`TotalDegree`](@ref)
 or [`Polyhedral`](@ref), and carries the tracker and endgame options of that
@@ -245,7 +246,8 @@ intersection and of [`trace_test`](@ref); with a [`Monodromy`](@ref) solver, whi
 runs no endgame, neither does the trace test. With a
 [`Monodromy`](@ref) solver the witness points are found by tracking loops of
 subspaces from one point of the component, which avoids the paths of a full solve.
-This needs `dim` or `codim`, since the rank only bounds the dimension. The loops
+This needs `dim` or `codim`, since the rank only bounds the dimension, and it
+draws its slice through a start point, so `subspace` is an `ArgumentError`. The loops
 stop on a trace test, and a run that ends without passing it warns that the
 witness set may be incomplete and returns it with [`return_code`](@ref)
 `WitnessSetCode.MONODROMY_STOPPED`; [`trace_test`](@ref) checks a witness set
@@ -253,41 +255,53 @@ afterwards.
 
 ## Options
 
-* `dim`, `codim`: the dimension (resp. codimension) of the component of interest.
-  Give at most one; with neither, the dimension is estimated from the rank of the
-  system. Non-negative.
+* `solver = TotalDegree()`: the algorithm of the intersection, see above.
+* `dim`, `codim`, `subspace`: the dimension (resp. codimension) of the component of
+  interest, non-negative, or the (affine) linear subspace to intersect with, which
+  fixes the dimension from its own. Give at most one; with none, the dimension is
+  estimated from the rank of the system. For a homogeneous system the subspace
+  must be linear, and an affine `subspace` is an `ArgumentError`.
 
 The run keywords of [`solve`](@ref) govern `solver` too: its seed descends from the
 run's `seed`, and `show_progress` lets it draw its progress bar.
 """
-struct Witness{S <: Union{SliceSolver, Monodromy}} <: AbstractAlgorithm
+struct Witness{
+        S <: Union{SliceSolver, Monodromy}, D <: Union{Int, AffineSubspace{ComplexF64}},
+    } <: AbstractAlgorithm
     dimension::DimensionSpec.T
-    # Unused under `RANK`, where the dimension is read off the system.
-    k::Int
+    # The dimension or codimension under `DIM` and `CODIM`, unused under `RANK`, where
+    # the dimension is read off the system, and the slice itself under `SUBSPACE`.
+    given::D
     solver::S
 end
 
 function Base.show(io::IO, ::MIME"text/plain", alg::Witness)
     print(io, "Witness")
-    alg.dimension == DimensionSpec.DIM && print(io, "\n • dim → ", alg.k)
-    alg.dimension == DimensionSpec.CODIM && print(io, "\n • codim → ", alg.k)
+    alg.dimension == DimensionSpec.DIM && print(io, "\n • dim → ", alg.given)
+    alg.dimension == DimensionSpec.CODIM && print(io, "\n • codim → ", alg.given)
+    alg.dimension == DimensionSpec.SUBSPACE && print(io, "\n • subspace → ", alg.given)
     print(io, "\n • solver → ")
     show(io, alg.solver)
     return nothing
 end
 
-function Witness(
-        solver::Union{SliceSolver, Monodromy} = TotalDegree();
-        dimension...,
-    )
-    spec, k = dimension_spec(values(dimension))
+function Witness(; solver::Union{SliceSolver, Monodromy} = TotalDegree(), dimension...)
+    spec, given = dimension_spec(values(dimension))
     solver isa Monodromy && spec == DimensionSpec.RANK && throw(
         ArgumentError(
             "`Witness` with a `Monodromy` solver needs the `dim` or `codim` of " *
                 "the component of interest.",
         ),
     )
-    return Witness(spec, k, solver)
+    solver isa Monodromy && spec == DimensionSpec.SUBSPACE && throw(
+        ArgumentError(
+            "`Witness` with a `Monodromy` solver draws its slice through a start " *
+                "point, so it takes `dim` or `codim`, not `subspace`. To intersect " *
+                "with a given subspace `L` from known points, use " *
+                "`solve(F, Monodromy(starts, L))`.",
+        ),
+    )
+    return Witness(spec, given, solver)
 end
 
 algorithm_tracker_options(alg::Witness)::TrackerOptions =
@@ -300,15 +314,19 @@ dimension_spec(d::NamedTuple{(:dim,), <:Tuple{Integer}})::Tuple{DimensionSpec.T,
     (DimensionSpec.DIM, checked_dimension(d.dim, :dim))
 dimension_spec(d::NamedTuple{(:codim,), <:Tuple{Integer}})::Tuple{DimensionSpec.T, Int} =
     (DimensionSpec.CODIM, checked_dimension(d.codim, :codim))
+dimension_spec(
+    d::NamedTuple{(:subspace,), <:Tuple{AffineSubspace}},
+)::Tuple{DimensionSpec.T, AffineSubspace{ComplexF64}} =
+    (DimensionSpec.SUBSPACE, convert(AffineSubspace{ComplexF64}, d.subspace))
 function dimension_spec(d::NamedTuple)::Tuple{DimensionSpec.T, Int}
     ks = keys(d)
-    issubset(ks, (:dim, :codim)) && length(ks) == 2 && throw(
-        ArgumentError("`Witness` takes at most one of `dim` and `codim`."),
+    issubset(ks, (:dim, :codim, :subspace)) && length(ks) >= 2 && throw(
+        ArgumentError("`Witness` takes at most one of `dim`, `codim` and `subspace`."),
     )
     throw(
         ArgumentError(
             "`Witness` got unsupported keyword(s) or values $(d); `dim` and `codim` " *
-                "take an integer.",
+                "take an integer and `subspace` an `AffineSubspace`.",
         ),
     )
 end
@@ -369,11 +387,7 @@ end
 
 Compute a [`WitnessSet`](@ref) for `F` in the dimension (resp. codimension) the
 algorithm names, by sampling a random affine linear subspace `L` and solving
-`V(F) ∩ L`.
-
-    solve(F, L::AffineSubspace, alg::Witness; run...)
-
-Compute a [`WitnessSet`](@ref) for `F` and the given (affine) linear subspace `L`.
+`V(F) ∩ L`, or on the `subspace` the algorithm holds.
 
 `F` may be any system input [`solve`](@ref) takes, and must be parameter-free;
 fix the values first with [`fix_parameters`](@ref): the parameters are
@@ -399,25 +413,44 @@ function solve(
     F = as_system(F)
     check_parameter_free(F, "`Witness`")
     rng = Random.MersenneTwister(seed(run))
+    # `rng` and not a fresh one from `seed`, so the chart drawn downstream is
+    # independent of `L`.
+    return witness_set_on_slice(F, witness_slice(F, alg, rng), rng, alg, run)
+end
+
+function witness_slice(
+        F::System, alg::Witness{<:SliceSolver, Int}, rng::Random.MersenneTwister,
+    )::AffineSubspace{ComplexF64}
     n = nvariables(F)
     projective = is_homogeneous(F)
     variety_dim = if alg.dimension == DimensionSpec.RANK
         corank(F, rng) - Int(projective)
     elseif alg.dimension == DimensionSpec.CODIM
-        n - alg.k - Int(projective)
+        n - alg.given - Int(projective)
     else
-        alg.k
+        alg.given
     end
     variety_dim < 0 && throw(
         ArgumentError(
             "The variety has negative dimension $variety_dim (V(F) is empty).",
         ),
     )
-    L = variety_dim == 0 ? AffineSubspace(zeros(ComplexF64, 0, n), ComplexF64[]) :
+    return variety_dim == 0 ? AffineSubspace(zeros(ComplexF64, 0, n), ComplexF64[]) :
         rand_subspace(rng, n; codim = variety_dim, linear = projective)
-    # `rng` and not a fresh one from `seed`, so the chart drawn downstream is
-    # independent of `L`.
-    return witness_set_on_slice(F, L, rng, alg, run)
+end
+
+function witness_slice(
+        F::System, alg::Witness{<:SliceSolver, AffineSubspace{ComplexF64}},
+        ::Random.MersenneTwister,
+    )::AffineSubspace{ComplexF64}
+    L = alg.given
+    is_homogeneous(F) && !is_linear(L) && throw(
+        ArgumentError(
+            "the system is homogeneous, so its witness set lies on a linear " *
+                "subspace, but `subspace` is affine (b ≠ 0).",
+        ),
+    )
+    return L
 end
 
 function solve(
@@ -434,9 +467,9 @@ function solve(
     projective = is_homogeneous(G)
     n = length(x)
     L = if alg.dimension == DimensionSpec.DIM
-        rand_subspace(rng, n; codim = alg.k, linear = projective, through = x)
+        rand_subspace(rng, n; codim = alg.given, linear = projective, through = x)
     else
-        rand_subspace(rng, n; dim = alg.k + Int(projective), linear = projective, through = x)
+        rand_subspace(rng, n; dim = alg.given + Int(projective), linear = projective, through = x)
     end
     result = solve(G, rebase(solver, [x], L), solver_run)
     solver.warning && return_code(result) != MonodromyCode.SUCCESS && @warn(
@@ -449,28 +482,6 @@ function solve(
     )
     return as_run_output(W, seed(run))
 end
-
-function solve(
-        F::SystemInput,
-        L::AffineSubspace,
-        alg::Witness{<:SliceSolver},
-        run::RunSettings,
-    )::WitnessSet
-    F = as_system(F)
-    check_parameter_free(F, "`Witness`")
-    return witness_set_on_slice(F, L, Random.MersenneTwister(seed(run)), alg, run)
-end
-
-solve(
-    ::SystemInput, ::AffineSubspace, ::Witness{<:Monodromy},
-    ::RunSettings,
-) = throw(
-    ArgumentError(
-        "`Witness` with a `Monodromy` solver draws its own subspace. To intersect " *
-            "with a given subspace `L` from known points, use " *
-            "`solve(F, Monodromy(starts, L))`.",
-    ),
-)
 
 function witness_set_on_slice(
         F::System, L::AffineSubspace, rng::Random.MersenneTwister,

@@ -137,7 +137,7 @@ function taylor!(
     return nothing
 end
 
-@inline function copy_prefix!(
+@inline function taylor_prefix!(
         dst::TaylorVector{K, T},
         src::TaylorVector{N, T},
     )::Nothing where {K, N, T}
@@ -151,7 +151,7 @@ function taylor!(
         u::FSVec{ComplexF64}, ::Val{2}, H::StraightLineHomotopy,
         tx::TaylorVector{3, ComplexF64}, t::ComplexF64,
     )::Nothing
-    copy_prefix!(H.tx1, tx)
+    taylor_prefix!(H.tx1, tx)
     taylor!(H.u_cross_start, Val(1), H.start, H.tx1, EMPTY_PARAMS)
     taylor!(H.u_cross_target, Val(1), H.target, H.tx1, EMPTY_PARAMS)
     taylor!(H.u_start, Val(2), H.start, tx, EMPTY_PARAMS)
@@ -168,7 +168,7 @@ function taylor!(
         u::FSVec{ComplexF64}, ::Val{3}, H::StraightLineHomotopy,
         tx::TaylorVector{4, ComplexF64}, t::ComplexF64,
     )::Nothing
-    copy_prefix!(H.tx2, tx)
+    taylor_prefix!(H.tx2, tx)
     taylor!(H.u_cross_start, Val(2), H.start, H.tx2, EMPTY_PARAMS)
     taylor!(H.u_cross_target, Val(2), H.target, H.tx2, EMPTY_PARAMS)
     taylor!(H.u_start, Val(3), H.start, tx, EMPTY_PARAMS)

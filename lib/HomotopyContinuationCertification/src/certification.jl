@@ -131,36 +131,36 @@ function is_positive(C::AbstractSolutionCertificate, i::Integer)::Bool
 end
 
 """
-    interval(certificate::AbstractSolutionCertificate)
+    enclosure(certificate::AbstractSolutionCertificate)
 
 Return the `Arblib.AcbMatrix` of complex intervals containing a unique zero.
 Throws an `ArgumentError` if the certificate is not certified; check
 [`is_certified`](@ref) first.
 """
-function interval(C::AbstractSolutionCertificate)::AcbMatrix
-    require_certified(C, "interval")
+function enclosure(C::AbstractSolutionCertificate)::AcbMatrix
+    require_certified(C, "enclosure")
     return C.I
 end
 
 """
-    krawczyk_interval(certificate::ExtendedSolutionCertificate)
+    krawczyk_enclosure(certificate::ExtendedSolutionCertificate)
 
 Return the enclosure `I′` obtained by applying the Krawczyk operator to the
 certified interval. Throws an `ArgumentError` if the certificate is not
 certified; check [`is_certified`](@ref) first.
 """
-function krawczyk_interval(C::ExtendedSolutionCertificate)::AcbMatrix
-    require_certified(C, "krawczyk_interval")
+function krawczyk_enclosure(C::ExtendedSolutionCertificate)::AcbMatrix
+    require_certified(C, "krawczyk_enclosure")
     return C.I′
 end
 
 """
-    index(certificate::AbstractSolutionCertificate)
+    certificate_index(certificate::AbstractSolutionCertificate)
 
 Return the position of the solution candidate this certificate was produced
 from among the candidates given, or `0` when none was given.
 """
-index(C::AbstractSolutionCertificate)::Int = C.index
+certificate_index(C::AbstractSolutionCertificate)::Int = C.index
 
 function require_certified(C::AbstractSolutionCertificate, accessor::String)::Nothing
     is_certified(C) || throw(
@@ -214,7 +214,7 @@ function Base.show(
     if is_certified(cert)
         println(io)
         println(io, "interval = [")
-        for z in interval(cert)
+        for z in enclosure(cert)
             println(io, "  ", string(z; digits = digits, more = more), ",")
         end
         println(io, "]")
@@ -271,48 +271,15 @@ function distinct_mask(R::CertificationResult)::BitVector
 end
 
 """
-    ncandidates(R)
-
-Return the number of solution candidates offered to `R`, a
-[`CertificationResult`](@ref), an [`IteratorCertificationResult`](@ref) or a
-[`DistinctCertifiedSolutions`](@ref). Every candidate is counted once as
-certified or uncertified, and a certified one once more as a distinct solution
-or a duplicate: `ncandidates(R) == ncertified(R) + nuncertified(R)` and
-`ncertified(R) == nsolutions(R) + nduplicates(R)`.
-"""
-ncandidates(R::CertificationResult)::Int = length(R.certificates)
-
-"""
-    ncertified(R)
-
-Return the number of candidates that certified, duplicates included. See
-[`ncandidates`](@ref).
-"""
-ncertified(R::CertificationResult)::Int = count(is_certified, R.certificates)
-
-"""
-    nuncertified(R)
-
-Return the number of candidates that could not be certified. See
-[`ncandidates`](@ref).
-"""
-nuncertified(R::CertificationResult)::Int = ncandidates(R) - ncertified(R)
-
-"""
-    nduplicates(R)
-
-Return the number of certified candidates whose solution another candidate
-certified first. See [`ncandidates`](@ref).
-"""
-nduplicates(R::CertificationResult)::Int = sum(group -> length(group) - 1, R.duplicates; init = 0)
-
-"""
     nsolutions(R)
 
 Return the number of distinct certified solutions of a [`CertificationResult`](@ref),
 an [`IteratorCertificationResult`](@ref) or a [`DistinctCertifiedSolutions`](@ref).
 """
-nsolutions(R::CertificationResult)::Int = ncertified(R) - nduplicates(R)
+function nsolutions(R::CertificationResult)::Int
+    s = statistics(R)
+    return s.certified - s.duplicates
+end
 
 """
     nreal(R)
@@ -1076,7 +1043,7 @@ Every option of `alg` applies to every candidate offered through [`add_solution!
 given, only decides how the stored certificates are bucketed by distance.
 
 The distinct solutions are read with [`solutions`](@ref), [`real_solutions`](@ref)
-and [`certificates`](@ref), and counted with [`ncandidates`](@ref) and its family.
+and [`certificates`](@ref), and counted with [`nsolutions`](@ref) and [`statistics`](@ref).
 Offering candidates is thread-safe.
 """
 struct DistinctCertifiedSolutions{S <: System, C <: AbstractSolutionCertificate}
@@ -1133,10 +1100,6 @@ function Base.show(io::IO, ::MIME"text/plain", d::DistinctCertifiedSolutions)
     return show_counts(io, d)
 end
 
-ncandidates(d::DistinctCertifiedSolutions)::Int = d.tally.candidates[]
-nuncertified(d::DistinctCertifiedSolutions)::Int = d.tally.uncertified[]
-ncertified(d::DistinctCertifiedSolutions)::Int = ncandidates(d) - nuncertified(d)
-nduplicates(d::DistinctCertifiedSolutions)::Int = d.tally.duplicates[]
 nsolutions(d::DistinctCertifiedSolutions)::Int = length(d)
 nreal(d::DistinctCertifiedSolutions)::Int = count(is_real, certificates(d))
 
@@ -1187,7 +1150,7 @@ function certify_candidate!(
         if !isempty(duplicate)
             certᵢ = only(duplicate)
             record_add!(d, AddSolutionCode.DUPLICATE)
-            return (AddSolutionCode.DUPLICATE, index(certᵢ), certᵢ)
+            return (AddSolutionCode.DUPLICATE, certificate_index(certᵢ), certᵢ)
         end
     end
     # Passing the concrete `C` keeps `certify_solution` from returning a `Union`.
@@ -1205,7 +1168,7 @@ end
 function file_certificate!(
         d::DistinctCertifiedSolutions{S, C}, cert::C, k::Integer,
     ) where {S, C}
-    stored = index(cert) == k ? cert : with_index(cert, Int(k))
+    stored = certificate_index(cert) == k ? cert : with_index(cert, Int(k))
     Base.@lock d.access_lock begin
         added, certⱼ = add_certificate!(d.distinct, stored)
         record_add!(
@@ -1213,7 +1176,7 @@ function file_certificate!(
         )
         return added ?
             (AddSolutionCode.CERTIFIED_DISTINCT, Int(k), stored) :
-            (AddSolutionCode.DUPLICATE, index(certⱼ), certⱼ::C)
+            (AddSolutionCode.DUPLICATE, certificate_index(certⱼ), certⱼ::C)
     end
 end
 
