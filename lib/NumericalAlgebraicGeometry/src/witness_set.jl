@@ -558,10 +558,11 @@ end
     trace_test(W::WitnessSet, alg::Witness = Witness(); run...) -> TraceTestResult
 
 Trace test of the witness set `W`: move its points to two parallel translates of
-its subspace on `run`, and compare the three barycenters. The
-[`trace_residual`](@ref) of the returned [`TraceTestResult`](@ref) is their relative
-deviation from a line, the smallest over the largest singular value of the trace
-matrix. It vanishes for a complete witness set; in floating point it is small but
+its subspace, as far from it as the median point norm, on `run`, and compare the
+three sums of points. The [`trace_residual`](@ref) of the returned
+[`TraceTestResult`](@ref) is their second difference over the sum of the norms of
+the points of `W`, which does not depend on the scale of the coordinates. It
+vanishes for a complete witness set; in floating point it is small but
 nonzero, so compare it against a tolerance. When a witness point does not reach a
 translate as a distinct nonsingular solution, nothing shows the set complete: the return code is
 `TraceTestCode.POINT_LOST` and there is no residual.
@@ -583,6 +584,9 @@ function trace_test(
     F = W.F
     S₀ = W.R
     isempty(S₀) && throw(ArgumentError("the trace test needs a witness set with points."))
+    # A slice of codimension zero has no translate, and isolated points are complete
+    # on the components through them.
+    codim(L₀) == 0 && return TraceTestResult(TraceTestCode.CONCLUSIVE, 0.0, seed(run))
     rng = Random.MersenneTwister(seed(run))
 
     # One chart for the witness points and both translates, so the barycenters compare.
@@ -599,8 +603,9 @@ function trace_test(
     on_chart_subspace(L) = isempty(chart) ? L :
         AffineSubspace(extrinsic(L).A - extrinsic(L).b * transpose(chart), zeros(ComplexF64, codim(L)))
 
-    s₀ = sum(on_one_chart(S₀))
-    v = randn(rng, ComplexF64, codim(L₀))
+    C₀ = on_one_chart(S₀)
+    s₀ = sum(C₀)
+    v = LA.rmul!(LA.normalize!(randn(rng, ComplexF64, codim(L₀))), trace_step(C₀))
     L₁ = on_chart_subspace(translate(L₀, v))
     L₋₁ = on_chart_subspace(translate(L₀, -v))
 
@@ -613,7 +618,7 @@ function trace_test(
     s₁ = sum(on_one_chart(R₁))
     s₋₁ = sum(on_one_chart(R₋₁))
 
-    M = [reshape(s₋₁, :, 1) reshape(s₀, :, 1) reshape(s₁, :, 1); ones(ComplexF64, 1, 3)]
-    σ = LA.svdvals(M)
-    return TraceTestResult(TraceTestCode.CONCLUSIVE, σ[3] / σ[1], seed(run))
+    return TraceTestResult(
+        TraceTestCode.CONCLUSIVE, trace_residual([s₋₁ s₀ s₁], sum(LA.norm, C₀)), seed(run),
+    )
 end

@@ -16,7 +16,7 @@ using EnumX: @enumx
 using HomotopyContinuation: HomotopyContinuation,
     System, CompositionSystem, FixedParameterSystem, expressions, nvariables, jacobian,
     AffineSubspace, SubspaceCoords, ExtrinsicDescription, IntrinsicDescription, extrinsic, is_linear,
-    ambient_dim, rand_subspace, translate, set_subspaces!, slice,
+    ambient_dim, rand_subspace, translate, set_subspaces!, slice, trace_step,
     TotalDegree, Polyhedral, Continuation, Monodromy, MonodromyCode, MonodromyOptions,
     HeuristicDuplicates,
     MonodromyResult, monodromy_permutations, weighted_normal, trace_residual,

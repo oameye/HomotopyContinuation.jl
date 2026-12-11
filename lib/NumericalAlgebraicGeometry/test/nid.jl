@@ -187,6 +187,15 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
         end
     end
 
+    # With a trace step and residual fixed independently of the points, each point of
+    # a large circle passed the trace test alone and was filed as a line.
+    @testset "a large circle is one component" begin
+        @polyvar x y
+        F = System([x^2 + y^2 - 1.0e10]; variables = [x, y])
+        N = solve(F, IrreducibleDecomposition(); seed = UInt32(3), show_progress = false)
+        @test degree.(irreducible_components(N)[1]) == [2]
+    end
+
     @testset "intersect with a hypersurface" begin
         # The hypersurface lives in the ambient space of the witness set and may leave
         # variables out. A homogeneous one is sliced affinely like any other.
