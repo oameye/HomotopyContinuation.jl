@@ -15,7 +15,8 @@ by one regeneration step followed by a monodromy fill-up.
   argument.
 """
 struct Intersection <: AbstractAlgorithm
-    common::CommonOptions
+    tracker_options::TrackerOptions
+    endgame_options::EndgameOptions
     monodromy_options::MonodromyOptions
     trace_tol::Float64
     atol::Float64
@@ -33,10 +34,13 @@ function Intersection(;
     check_option(trace_tol > 0, :trace_tol, trace_tol, "positive")
     check_point_tolerances(atol, rtol)
     return Intersection(
-        CommonOptions(tracker_options, endgame_options), monodromy_options,
-        Float64(trace_tol), atol, rtol,
+        tracker_options, endgame_options, monodromy_options, Float64(trace_tol), atol,
+        rtol,
     )
 end
+
+algorithm_tracker_options(alg::Intersection)::TrackerOptions = alg.tracker_options
+algorithm_endgame_options(alg::Intersection)::EndgameOptions = alg.endgame_options
 
 # Points and subspaces are stored in ordered ambient coordinates, so equal dimension
 # is insufficient.
@@ -82,7 +86,7 @@ function Base.intersect(
     endgame_options = algorithm_endgame_options(alg)
     atol = alg.atol
     rtol = alg.rtol
-    rng = Random.MersenneTwister(run.seed)
+    rng = Random.MersenneTwister(seed(run))
     size(system(H))[1] == 1 ||
         throw(ArgumentError("The second argument must be defined by a single equation."))
     size(system(W))[2] == size(system(H))[2] ||
@@ -169,7 +173,7 @@ function Base.intersect(
         alg::Intersection,
         run::RunSettings,
     )
-    rng = Random.MersenneTwister(run.seed)
+    rng = Random.MersenneTwister(seed(run))
     H = hypersurface_witness_set(
         f, as_variables(collect(variables(system(W)))), rng, alg, run, W.geometry,
     )

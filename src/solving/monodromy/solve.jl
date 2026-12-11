@@ -334,7 +334,7 @@ the parameters it drew.
 
 With a [`LinearSubspace`](@ref) `L` as the base, the system `[F(x); L(x)] = 0` is
 solved instead. To start from neither points nor `L`, compute a witness set with
-`Witness(Monodromy(); dim)`. See also [`Continuation`](@ref) for the `coords`
+`Witness(Monodromy(); dim)` of NumericalAlgebraicGeometry. See also [`Continuation`](@ref) for the `coords`
 option.
 
 The `executor` is a [`SerialExecutor`](@ref), [`ThreadedExecutor`](@ref) or
@@ -360,7 +360,8 @@ function solve(
         ArgumentError(
             "The system has no parameters, so there is no parameter space to " *
                 "track loops in. To compute a witness set of a component by " *
-                "monodromy, use `Witness(Monodromy(); dim)`.",
+                "monodromy, use `Witness(Monodromy(); dim)` of " *
+                "NumericalAlgebraicGeometry.",
         ),
     )
     return monodromy_parameters(G, [start_pair.x], start_pair.p, alg, run, rng)

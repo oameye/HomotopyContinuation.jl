@@ -159,7 +159,7 @@ function intersect_with_hypersurface!(
         F₀, G₀, chart, γ, starts, state.tracker_options, state.endgame_options,
     )
     endpoints = map_paths(
-        run.executor, WorkerPool{UWorker}(), work, 1:length(starts), NoReport(), NoStop(),
+        executor(run), WorkerPool{UWorker}(), work, 1:length(starts), NoReport(), NoStop(),
     )
     for q in endpoints
         q.lost && (X.lost_paths += 1)
@@ -246,7 +246,13 @@ function u_homotopy_systems(
     K = linear_subspace(X)
 
     # Without a chart row, because the homotopy carries the chart.
-    F₀ = System(SlicedSystem(System([eqs; h0]; variables = collect(vars), compile = CompileMode.INTERPRETED), L, ComplexF64[]))
-    G₀ = System(SlicedSystem(System([eqs; h]; variables = collect(vars), compile = CompileMode.INTERPRETED), K, ComplexF64[]))
+    F₀ = System(
+        [eqs; h0; slice_equations(L, vars)];
+        variables = collect(vars), compile = CompileMode.INTERPRETED,
+    )
+    G₀ = System(
+        [eqs; h; slice_equations(K, vars)];
+        variables = collect(vars), compile = CompileMode.INTERPRETED,
+    )
     return F₀, G₀, d
 end

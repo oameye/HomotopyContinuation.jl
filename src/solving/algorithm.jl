@@ -1,3 +1,10 @@
+"""
+    AbstractAlgorithm
+
+The supertype of the algorithms `solve` takes. A subtype shows as `Name()`, and in
+the REPL as its name followed by one line per field. An algorithm defined in
+another package subtypes it and implements `solve(problem, alg, run::RunSettings)`.
+"""
 abstract type AbstractAlgorithm end
 
 """
@@ -60,13 +67,28 @@ struct CommonOptions
 end
 
 # Unannotated: `::System` would assert the UnionAll and lose the concrete parameters
-# that `WitnessSet{S}` return types depend on.
+# of the system.
 as_system(F::System) = F
 as_system(C::CompositionSystem)::System = System(C)
 as_system(F::FixedParameterSystem)::System =
     fix_parameters(as_system(F.system), F.parameters)
 
+"""
+    algorithm_tracker_options(alg::AbstractAlgorithm) -> TrackerOptions
+
+The [`TrackerOptions`](@ref) the algorithm `alg` tracks its paths with, its
+`tracker_options` keyword. An algorithm of another package that tracks paths adds
+a method.
+"""
 algorithm_tracker_options(alg::AbstractAlgorithm)::TrackerOptions = alg.common.tracker_options
+
+"""
+    algorithm_endgame_options(alg::AbstractAlgorithm) -> EndgameOptions
+
+The [`EndgameOptions`](@ref) of the endgame of the algorithm `alg`, its
+`endgame_options` keyword. An algorithm of another package that runs an endgame
+adds a method.
+"""
 algorithm_endgame_options(alg::AbstractAlgorithm)::EndgameOptions = alg.common.endgame_options
 
 """

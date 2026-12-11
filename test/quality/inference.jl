@@ -7,7 +7,6 @@ using DynamicPolynomials: @polyvar
     @testset "Monodromy" begin
         @inferred Monodromy()
         @inferred Monodromy(; max_loops_no_progress = 3)
-        @inferred Witness(Monodromy(); dim = 1)
     end
 
     @testset "TraceTest" begin

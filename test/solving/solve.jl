@@ -541,11 +541,6 @@ include("../helpers/solution_sets.jl")
             @test nsolutions(solve(slice(input, L), alg; executor = SerialExecutor(), seed = UInt32(3), show_progress = false)) == 2
             @test length(result_iterator(slice(input, L), alg; seed = UInt32(3))) == 2
         end
-        line = System([x + y - 3])
-        for input in (line, line ∘ System([x, y]))
-            W = solve(input, Witness(); executor = SerialExecutor(), seed = UInt32(4), show_progress = false)
-            @test degree(W) == 1
-        end
         @test_throws ArgumentError solve(
             P, Continuation([ComplexF64[1, 2]], [5.0] => [4.0]); executor = SerialExecutor(), show_progress = false,
         )

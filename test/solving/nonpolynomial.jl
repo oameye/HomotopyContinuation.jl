@@ -109,10 +109,6 @@ include("../helpers/solution_sets.jl")
 
         L = LinearSubspace(ComplexF64[1 1], ComplexF64[1])
         @test_throws ArgumentError solve(slice(F, L), TotalDegree(); executor = SerialExecutor(), show_progress = false)
-        @test_throws ArgumentError solve(
-            System([x / y - 1]; variables = [x, y]),
-            Witness(); executor = SerialExecutor(), show_progress = false,
-        )
     end
 
     @testset "polyhedral solve agrees between expression and polynomial frontends" begin
@@ -165,39 +161,5 @@ include("../helpers/solution_sets.jl")
             ComplexF64[3],
         )
         @test evaluate(H, ComplexF64[2, 0.5]) ≈ ComplexF64[0]
-    end
-
-    @testset "regeneration supports rational expressions and rejects nonalgebraic variables" begin
-        @var x y z
-        polynomial = System([x^2 + y^2 - z, x + y + z - 1]; variables = [x, y, z])
-        regeneration = solve(polynomial, Regeneration(); show_progress = false)
-        @test degree.(regeneration) == [2]
-        @test ncomponents(solve(polynomial, Decomposition())) == 1
-        witness = solve(polynomial, Witness(); show_progress = false)
-        @test degree(witness) == 2
-
-        rational = System(
-            [x^2 + y^2 - z, x / (y - 1) + y + z - 1];
-            variables = [x, y, z],
-        )
-        @test degree.(solve(rational, Regeneration(); show_progress = false)) == [4]
-
-        for equation in (
-                sqrt(x) + y - 1,
-                1 / sqrt(x) + y - 1,
-                x / (1 + sqrt(x)) + y - 1,
-                1 / sin(x) + y - 1,
-            )
-            F = System([equation, x * y - z]; variables = [x, y, z])
-            @test_throws ArgumentError solve(F, Regeneration(); show_progress = false)
-            @test_throws ArgumentError solve(F, Decomposition())
-        end
-
-        W = first(regeneration)
-        @test_throws ArgumentError intersect(W, 1 / sqrt(x), Intersection(); show_progress = false)
-        @test_throws ArgumentError intersect(W, x / (1 + sqrt(y)), Intersection(); show_progress = false)
-        @var w
-        foreign = @test_throws ArgumentError intersect(W, x^2 + w, Intersection(); show_progress = false)
-        @test occursin("also uses w", sprint(showerror, foreign.value))
     end
 end

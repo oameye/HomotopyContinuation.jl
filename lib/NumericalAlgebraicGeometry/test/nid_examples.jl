@@ -1,7 +1,5 @@
 using Test, Random
-using HomotopyContinuation
-using HomotopyContinuation: TrackerOptions, linear_subspace,
-    is_linear, dim, EquationSorting
+using HomotopyContinuation, NumericalAlgebraicGeometry
 using DynamicPolynomials: @polyvar
 import MultivariatePolynomials as MP
 

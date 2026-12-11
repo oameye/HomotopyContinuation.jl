@@ -173,11 +173,9 @@ Solve a polynomial system using homotopy continuation.
 
 The algorithm decides what is computed and so the type of the result:
 `solve(F, TotalDegree())`, `solve(slice(F, L), TotalDegree())` and every other
-path-tracking route return a [`Result`](@ref), `solve(F, Witness())` and
-`solve(F, L, Witness(TotalDegree()))` a [`WitnessSet`](@ref),
-`solve(F, Regeneration())` a vector of witness sets, `solve(F, Decomposition())` a
-[`NumericalIrreducibleDecomposition`](@ref), `solve(F, Monodromy())` a
+path-tracking route return a [`Result`](@ref), `solve(F, Monodromy())` a
 [`MonodromyResult`](@ref), and a [`ParameterSweep`](@ref) one entry per target.
+NumericalAlgebraicGeometry adds the witness set and decomposition algorithms.
 
 Every route takes a [`System`](@ref), a [`CompositionSystem`](@ref), a
 [`FixedParameterSystem`](@ref) or a [`SlicedSystem`](@ref) for `F`; build a `System` from polynomials or

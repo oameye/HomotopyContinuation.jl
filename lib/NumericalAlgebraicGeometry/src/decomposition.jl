@@ -59,13 +59,15 @@ function Decomposition(;
     )
 end
 
+algorithm_tracker_options(alg::Decomposition)::TrackerOptions = alg.tracker_options
+
 function decompose(
         Ws::Vector{WT},
         alg::Decomposition,
         run::RunSettings,
         reported_seed::UInt32,
     )::NumericalIrreducibleDecomposition{WT} where {WT <: WitnessSet}
-    rng = Random.MersenneTwister(run.seed)
+    rng = Random.MersenneTwister(seed(run))
     Ws = stable_sort!(copy(Ws), dim_greater)
     out = WT[]
     codes = Dict{Int, DecompositionCode.T}()
@@ -197,7 +199,7 @@ discovered_new_points(res::MonodromyResult)::Bool =
 breakup_run(
     G::System, starts::Vector{Vector{ComplexF64}}, L::LinearSubspace, alg::Decomposition,
     rng::Random.MersenneTwister, run::RunSettings,
-)::SubspaceMonodromyResult = solve(
+)::MonodromyResult{LinearSubspace{ComplexF64}, LinearSubspace{ComplexF64}} = solve(
     G,
     stage_monodromy(
         starts, L, alg.tracker_options, alg.monodromy_options, alg.atol, alg.rtol;
@@ -626,7 +628,7 @@ See [`Decomposition`](@ref) for the options.
 function solve(
         Ws::Vector{WT}, alg::Decomposition, run::RunSettings,
     )::NumericalIrreducibleDecomposition{WT} where {WT <: WitnessSet}
-    return decompose(Ws, alg, run, run.seed)
+    return decompose(Ws, alg, run, seed(run))
 end
 
 solve(
@@ -654,10 +656,10 @@ function solve(
         alg::Decomposition,
         run::RunSettings,
     )::NumericalIrreducibleDecomposition{WitnessSet{S}} where {S <: System}
-    rng = Random.MersenneTwister(run.seed)
+    rng = Random.MersenneTwister(seed(run))
     regeneration = Regeneration(;
         alg.tracker_options, alg.monodromy_options, alg.atol, alg.rtol,
     )
     Ws = solve(F, regeneration, with_seed(run, rand(rng, UInt32)))
-    return decompose(Ws, alg, with_seed(run, rand(rng, UInt32)), run.seed)
+    return decompose(Ws, alg, with_seed(run, rand(rng, UInt32)), seed(run))
 end
