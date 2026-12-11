@@ -77,7 +77,7 @@ function run(::Val{:decomposition})
     N = solve(
         sphere_and_plane(), IrreducibleDecomposition(); executor = SerialExecutor(), seed = SEED,
     )
-    return N, return_code(N), statistics(N)
+    return N, return_code(N), statistics(N), trace_tol(N), incomplete_tol(N)
 end
 
 function run(::Val{:witness_monodromy})

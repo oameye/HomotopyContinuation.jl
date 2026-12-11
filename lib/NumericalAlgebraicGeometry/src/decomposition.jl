@@ -24,6 +24,9 @@ sets are passed here.
   or warnings, each on a seed drawn from the run's `seed`.
 * `trace_tol = 1e-10`: the trace test of a witness superset or of a candidate
   component passes below this relative residual. Positive and finite.
+* `incomplete_tol = max(1e-6, trace_tol)`: the trace test of a witness superset
+  proves it incomplete above this relative residual, or above the error bound of its
+  points where that is larger, see [`trace_test`](@ref). At least `trace_tol`.
 * `max_iters = 50`: iterations of the splitting stage per witness superset.
   Non-negative.
 * `warning = true`: warn when a trace test fails or does not run, and when the
@@ -35,6 +38,7 @@ struct IrreducibleDecomposition <: AbstractAlgorithm
     tracker_options::TrackerOptions
     monodromy_options::MonodromyOptions
     trace_tol::Float64
+    incomplete_tol::Float64
     max_iters::Int
     warning::Bool
     atol::Float64
@@ -45,17 +49,23 @@ function IrreducibleDecomposition(;
         tracker_options::TrackerOptions = TrackerOptions(),
         monodromy_options::MonodromyOptions = MonodromyOptions(),
         trace_tol::Real = 1.0e-10,
+        incomplete_tol::Real = max(1.0e-6, trace_tol),
         max_iters::Int = 50,
         warning::Bool = true,
         atol::Real = 1.0e-14,
         rtol::Real = sqrt(eps()),
     )
     check_option(0 < trace_tol < Inf, :trace_tol, trace_tol, "positive and finite")
+    incomplete_tol >= trace_tol || throw(
+        ArgumentError(
+            "`incomplete_tol` ($incomplete_tol) must be at least `trace_tol` ($trace_tol).",
+        ),
+    )
     check_option(max_iters >= 0, :max_iters, max_iters, "non-negative")
     check_point_tolerances(atol, rtol)
     return IrreducibleDecomposition(
-        tracker_options, monodromy_options, Float64(trace_tol), max_iters, warning,
-        atol, rtol,
+        tracker_options, monodromy_options, Float64(trace_tol), Float64(incomplete_tol),
+        max_iters, warning, atol, rtol,
     )
 end
 
@@ -71,13 +81,13 @@ function decompose(
     Ws = stable_sort!(copy(Ws), dim_greater)
     out = WT[]
     codes = Dict{Int, DecompositionCode.T}()
+    bound = alg.incomplete_tol
 
     for witness in Ws
-        if degree(witness) > 0
-            dec, code = decompose_with_monodromy(witness, alg, rng, run)
-            append!(out, dec)
-            codes[dim(witness)] = max(code, get(codes, dim(witness), code))
-        end
+        dec, code, witness_bound = decompose_with_monodromy(witness, alg, rng, run)
+        append!(out, dec)
+        codes[dim(witness)] = max(code, get(codes, dim(witness), code))
+        bound = max(bound, witness_bound)
         isempty(witness.inconclusive) || push!(
             out,
             WitnessSet(
@@ -86,8 +96,17 @@ function decompose(
             ),
         )
     end
+    # A set that lost paths, stopped its fill-up or left points undecided can miss
+    # whole components, which no trace test sees, and the lower dimensions a
+    # regeneration derives from it can miss points.
+    for W in Ws
+        (return_code(W) == WitnessSetCode.SUCCESS && isempty(W.inconclusive)) && continue
+        for d in keys(codes)
+            d <= dim(W) && (codes[d] = max(codes[d], DecompositionCode.INCONCLUSIVE))
+        end
+    end
     return NumericalIrreducibleDecomposition(
-        WT[as_run_output(W, reported_seed) for W in out], codes,
+        WT[as_run_output(W, reported_seed) for W in out], codes, alg.trace_tol, bound,
         sum(W -> W.inconclusive_queries, Ws; init = 0), sum(W -> W.lost_paths, Ws; init = 0),
         count(W -> W.monodromy_stopped, Ws), reported_seed,
     )
@@ -273,7 +292,7 @@ end
 
 function decompose_with_monodromy(
         W::WT, alg::IrreducibleDecomposition, rng::Random.MersenneTwister, run::RunSettings,
-    )::Tuple{Vector{WT}, DecompositionCode.T} where {WT <: WitnessSet}
+    )::Tuple{Vector{WT}, DecompositionCode.T, Float64} where {WT <: WitnessSet}
     P = solutions(W)
     L = subspace(W)
     G = system(W)
@@ -284,53 +303,25 @@ function decompose_with_monodromy(
     rtol = alg.rtol
     decomposition = WT[]
 
-    if dim(L) >= n
+    if isempty(P) || dim(L) >= n
         for p in P
             push!(decomposition, WitnessSet(G, L, [p]; irreducibility = Irreducibility.IRREDUCIBLE))
         end
-        return decomposition, DecompositionCode.COMPLETE
+        return decomposition, DecompositionCode.COMPLETE, alg.incomplete_tol
     end
 
     res = breakup_run(G, P, L, alg, rng, run)
-    discovered = discovered_new_points(res)
-    code = if trace_gate(res) <= alg.trace_tol
-        DecompositionCode.COMPLETE
-    elseif statistics(res).trace_collected || discovered
-        DecompositionCode.INCOMPLETE
-    else
-        DecompositionCode.INCONCLUSIVE
-    end
-
-    if warning && code != DecompositionCode.COMPLETE
-        if statistics(res).trace_collected
-            @warn "Trying to decompose a non-complete set of witness points for " *
-                "codimension $(dim(L)) (trace test failed). Output contains all " *
-                "components for which the trace test succeeded."
-        elseif discovered
-            found = nresults(res) - statistics(res).valid_starts
-            @warn "Trying to decompose a non-complete set of witness points for " *
-                "codimension $(dim(L)) (monodromy found $found missing witness " *
-                "point(s)). Output contains all components for which the trace " *
-                "test succeeded."
-        elseif statistics(res).trace_paths == 0
-            @warn "The trace test for codimension $(dim(L)) did not run: no path " *
-                "reached the halfway subspace, so there is no trace to compare " *
-                "against. Output contains all components for which the trace test " *
-                "succeeded."
-        else
-            @warn "The trace test for codimension $(dim(L)) is inconclusive: " *
-                "the trace sums $(statistics(res).trace_paths) of $(nresults(res)) " *
-                "points ($(statistics(res).trace_dropped) paths failed around the " *
-                "trace loop), fewer " *
-                "than the witness set holds. Output contains all " *
-                "components for which the trace test succeeded."
-        end
-    end
 
     # One loop fragments a component into partial orbits and every run lists its
     # points anew, so orbits are merged by point identity across iterations, on the
     # chart of the first run.
     identity = DecompositionPointIdentity(n, chart(res))
+    # The run's starts are the input points refined, so they come first and only the
+    # points beyond them count as found.
+    for r in view(results(res), 1:statistics(res).valid_starts)
+        point_identity!(identity, r, atol, rtol)
+    end
+    ninput = length(identity.master)
     absorb_monodromy_result!(identity, res, atol, rtol)
     master = identity.master
     done = identity.done
@@ -435,7 +426,28 @@ function decompose_with_monodromy(
             "They are returned with irreducibility UNKNOWN."
     end
 
-    return decomposition, code
+    # Every point filed lies on a component that passed its own test, so the input's
+    # test is needed only for points left unresolved.
+    found = length(master) - ninput
+    code, bound = if found > 0
+        warning && @warn "The witness set of codimension $(dim(L)) lacked $found " *
+            "witness point(s), which the splitting found: components may be missing."
+        DecompositionCode.INCOMPLETE, alg.incomplete_tol
+    elseif unresolved_degree == 0
+        DecompositionCode.COMPLETE, alg.incomplete_tol
+    else
+        opts, test_run = trace_test_settings(;
+            alg.trace_tol, alg.incomplete_tol, alg.tracker_options,
+            executor = executor(run), seed = rand(rng, UInt32), show_progress = false,
+        )
+        t = trace_test_on_slice(G, L, master[1:ninput], identity.chart, rng, opts, test_run)
+        incomplete = return_code(t) == TraceTestCode.INCOMPLETE
+        warning && incomplete && @warn "The witness set of codimension $(dim(L)) " *
+            "fails its trace test (residual $(trace_residual(t))): components may be missing."
+        (incomplete ? DecompositionCode.INCOMPLETE : DecompositionCode.INCONCLUSIVE),
+            incomplete_tol(t)
+    end
+    return decomposition, code, bound
 end
 
 """
@@ -443,13 +455,19 @@ end
     DecompositionCode.INCONCLUSIVE
     DecompositionCode.INCOMPLETE
 
-The outcome of the trace test [`IrreducibleDecomposition`](@ref) runs on a witness superset
-before splitting it, read with [`return_code`](@ref). `COMPLETE` when it
-passed, so no component found is missing witness points; `INCOMPLETE`
-when it ran and failed, or the trace loop discovered missing witness points, so
-components miss witness points; `INCONCLUSIVE` when paths failed
-around the trace loop, so it could not decide. The components found are returned
-in every case.
+The verdict of [`IrreducibleDecomposition`](@ref) on the witness sets of one dimension,
+read with [`return_code`](@ref) and taken from the end of the splitting:
+* `COMPLETE`: every witness point lies on a component found, and this witness set and
+  those of higher dimension are `WitnessSetCode.SUCCESS` without
+  [`inconclusive_points`](@ref), so no component is missing points. A witness set
+  without points is complete when it is `SUCCESS`, and points of dimension 0 are their
+  own components.
+* `INCOMPLETE`: the splitting found witness points the set lacked, or the set fails its
+  trace test above `incomplete_tol(N)`, so components miss points.
+* `INCONCLUSIVE` otherwise: the set or one of higher dimension lost paths, stopped its
+  fill-up or left points undecided, or points stayed unresolved and the set's trace
+  test did not decide.
+The components found are returned in every case.
 """
 @enumx DecompositionCode::Int8 begin
     COMPLETE
@@ -466,6 +484,8 @@ dimension. Construct with [`IrreducibleDecomposition`](@ref).
 struct NumericalIrreducibleDecomposition{W <: WitnessSet} <: AbstractResult
     Witness_Sets::Dict{Int, Vector{W}}
     codes::Dict{Int, DecompositionCode.T}
+    trace_tol::Float64
+    incomplete_tol::Float64
     inconclusive_queries::Int
     lost_paths::Int
     stopped_fillups::Int
@@ -473,15 +493,17 @@ struct NumericalIrreducibleDecomposition{W <: WitnessSet} <: AbstractResult
 end
 
 function NumericalIrreducibleDecomposition(
-        Ws::Vector{WT}, codes::Dict{Int, DecompositionCode.T}, inconclusive_queries::Int,
-        lost_paths::Int, stopped_fillups::Int, seed::UInt32,
+        Ws::Vector{WT}, codes::Dict{Int, DecompositionCode.T}, trace_tol::Float64,
+        incomplete_tol::Float64, inconclusive_queries::Int, lost_paths::Int,
+        stopped_fillups::Int, seed::UInt32,
     ) where {WT <: WitnessSet}
     D = Dict{Int, Vector{WT}}()
     for witness in Ws
         push!(get!(D, dim(witness), WT[]), witness)
     end
     return NumericalIrreducibleDecomposition(
-        D, codes, inconclusive_queries, lost_paths, stopped_fillups, seed,
+        D, codes, trace_tol, incomplete_tol, inconclusive_queries, lost_paths,
+        stopped_fillups, seed,
     )
 end
 
@@ -595,10 +617,10 @@ statistics(
 """
     return_code(N::NumericalIrreducibleDecomposition; dims) -> DecompositionCode.T
 
-The worst [`DecompositionCode`](@ref) of the superset trace tests in the
-dimensions `dims`, by default every decomposed dimension: `INCOMPLETE`
-over `INCONCLUSIVE` over `COMPLETE`. A dimension whose superset had no
-witness points ran no test and does not count.
+The worst [`DecompositionCode`](@ref) of the dimensions `dims`, by default every
+dimension of a witness set the decomposition was given, also one without points:
+`INCOMPLETE` over `INCONCLUSIVE` over `COMPLETE`. A dimension it was not given does
+not count.
 """
 function return_code(
         N::NumericalIrreducibleDecomposition;
@@ -610,6 +632,22 @@ function return_code(
     end
     return code
 end
+
+"""
+    trace_tol(N::NumericalIrreducibleDecomposition) -> Float64
+
+The `trace_tol` of the [`IrreducibleDecomposition`](@ref) that computed `N`.
+"""
+trace_tol(N::NumericalIrreducibleDecomposition)::Float64 = N.trace_tol
+
+"""
+    incomplete_tol(N::NumericalIrreducibleDecomposition) -> Float64
+
+The largest threshold above which a trace test of `N` proved a witness set incomplete:
+the `incomplete_tol` of the [`IrreducibleDecomposition`](@ref), or the error bound of a
+witness set's points where that was larger, `Inf` where that bound was not finite.
+"""
+incomplete_tol(N::NumericalIrreducibleDecomposition)::Float64 = N.incomplete_tol
 
 function max_dim(N::NumericalIrreducibleDecomposition)::Int
     ks = keys(irreducible_components(N))
