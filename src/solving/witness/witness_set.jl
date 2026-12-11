@@ -331,13 +331,13 @@ end
 init_witness_slice(
     F::System, L::LinearSubspace, chart::Vector{ComplexF64},
     solver::TotalDegree, run::RunSettings,
-) = init_sliced_total_degree(F, L, chart, solver, run)
+) = CommonSolve.init(SlicedSystem(F, L, chart), solver, run)
 
 # The polyhedral route redraws its own chart, so the chart above is unused there.
 init_witness_slice(
     F::System, L::LinearSubspace, ::Vector{ComplexF64},
     solver::Polyhedral, run::RunSettings,
-) = CommonSolve.init(F, L, solver, run)
+) = CommonSolve.init(rebuild_sliced(F, L, seeded_chart(F, L, run.seed)), solver, run)
 
 # The gamma perturbation only rescales the linear equations by a unit complex, so
 # the start points stay exact.

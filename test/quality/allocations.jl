@@ -381,13 +381,13 @@ end
         end
     end
 
-    @testset "SlicedSystem" begin
+    @testset "LinearRowsSystem" begin
         for X in (ComplexF64, HC.ComplexDF64)
             @test isempty(
                 _unexempted_allocs(
                     HC.evaluate!,
                     (
-                        FSVec{ComplexF64}, HC.SlicedSystem{HC.SystemEvaluator},
+                        FSVec{ComplexF64}, HC.LinearRowsSystem{HC.SystemEvaluator},
                         FSVec{X}, FSVec{ComplexF64},
                     ),
                 )
@@ -397,7 +397,7 @@ end
             _unexempted_allocs(
                 HC.evaluate!,
                 (
-                    FSVec{HC.ComplexDF64}, HC.SlicedSystem{HC.SystemEvaluator},
+                    FSVec{HC.ComplexDF64}, HC.LinearRowsSystem{HC.SystemEvaluator},
                     FSVec{HC.ComplexDF64}, FSVec{ComplexF64},
                 ),
             )
@@ -406,7 +406,7 @@ end
             _unexempted_allocs(
                 HC.evaluate_and_jacobian!,
                 (
-                    FSVec{ComplexF64}, FSMat{ComplexF64}, HC.SlicedSystem{HC.SystemEvaluator},
+                    FSVec{ComplexF64}, FSMat{ComplexF64}, HC.LinearRowsSystem{HC.SystemEvaluator},
                     FSVec{ComplexF64}, FSVec{ComplexF64},
                 ),
             )
@@ -417,7 +417,7 @@ end
                     _unexempted_allocs(
                         HC.taylor!,
                         (
-                            FSVec{ComplexF64}, V, HC.SlicedSystem{HC.SystemEvaluator},
+                            FSVec{ComplexF64}, V, HC.LinearRowsSystem{HC.SystemEvaluator},
                             TaylorVector{N, ComplexF64}, P,
                         ),
                     )

@@ -189,7 +189,7 @@ The algorithm's `coords` option chooses the tracking coordinates:
 F = System([x^2 + y^2 - 5])
 L₁ = rand_subspace(2; codim = 1)
 L₂ = rand_subspace(2; codim = 1)
-S₁ = solutions(solve(F, L₁))
+S₁ = solutions(solve(slice(F, L₁)))
 result = solve(F, S₁, L₁, L₂)
 ```
 """

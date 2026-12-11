@@ -13,7 +13,7 @@ subspace_residual(L, x) =
         F = System([x^2 + y^2 - 5]; variables = [x, y])
         L₁ = rand_subspace(2; codim = 1)
         L₂ = rand_subspace(2; codim = 1)
-        S₁ = solutions(solve(F, L₁, TotalDegree(); show_progress = false))
+        S₁ = solutions(solve(slice(F, L₁), TotalDegree(); show_progress = false))
         @test length(S₁) == 2
 
         for kw in (
@@ -35,7 +35,7 @@ subspace_residual(L, x) =
         F = System([x^2 + y^2 - 5, x * y + 1]; variables = [x, y, z])
         K₁ = rand_subspace(3; dim = 2)
         K₂ = rand_subspace(3; dim = 2)
-        S = solutions(solve(F, K₁, TotalDegree(); show_progress = false))
+        S = solutions(solve(slice(F, K₁), TotalDegree(); show_progress = false))
         @test length(S) == 4
 
         for kw in (
@@ -54,7 +54,7 @@ subspace_residual(L, x) =
         F = System([x^2 + y^2 - z^2]; variables = [x, y, z])
         L₁ = rand_subspace(3; codim = 1, linear = true)
         L₂ = rand_subspace(3; codim = 1, linear = true)
-        S = solutions(solve(F, L₁, TotalDegree(); show_progress = false))
+        S = solutions(solve(slice(F, L₁), TotalDegree(); show_progress = false))
 
         for kw in (
                 NamedTuple(),
@@ -77,7 +77,7 @@ subspace_residual(L, x) =
         L₁ = rand_subspace(2; codim = 1)
         L₂ = rand_subspace(2; codim = 1)
         fixed = fix_parameters(F, [5.0])
-        S = solutions(solve(fixed, L₁, TotalDegree(); show_progress = false))
+        S = solutions(solve(slice(fixed, L₁), TotalDegree(); show_progress = false))
         res = solve(fixed, S, L₁, L₂, Continuation(); show_progress = false)
         @test nsolutions(res) == 2
         @test maximum(s -> abs(s[1]^2 + s[2]^2 - 5), solutions(res)) < 1.0e-10
@@ -89,7 +89,7 @@ subspace_residual(L, x) =
         F = System([x^2 + y^2 - 5]; variables = [x, y])
         L₁ = rand_subspace(2; codim = 1)
         L₂ = rand_subspace(2; codim = 1)
-        S = solutions(solve(F, L₁, TotalDegree(); show_progress = false))
+        S = solutions(solve(slice(F, L₁), TotalDegree(); show_progress = false))
 
         for coords in (SubspaceCoords.INTRINSIC, SubspaceCoords.EXTRINSIC)
             serial = solve(
@@ -143,7 +143,7 @@ subspace_residual(L, x) =
         F = System([x^2 + y^2 - 5]; variables = [x, y])
         L₁ = rand_subspace(2; codim = 1)
         L₂ = rand_subspace(2; codim = 1)
-        starts = solutions(solve(F, L₁, TotalDegree(); show_progress = false))
+        starts = solutions(solve(slice(F, L₁), TotalDegree(); show_progress = false))
         snapshot = deepcopy(starts)
 
         res = solve(F, starts, L₁, L₂, Continuation(); executor = SerialExecutor(), show_progress = false)
@@ -174,7 +174,7 @@ subspace_residual(L, x) =
         F = System([x^2 + y^2 - 5]; variables = [x, y])
         L₁ = rand_subspace(2; codim = 1)
         L₂ = rand_subspace(2; codim = 1)
-        S = solutions(solve(F, L₁, TotalDegree(); show_progress = false))
+        S = solutions(solve(slice(F, L₁), TotalDegree(); show_progress = false))
         res = solve(
             F,
             S,
@@ -194,7 +194,7 @@ subspace_residual(L, x) =
         @polyvar x y
         F = System([x^2 + y^2 - 5]; variables = [x, y])
         L₁, L₂, L₃ = (rand_subspace(2; codim = 1) for _ in 1:3)
-        S₁ = solutions(solve(F, L₁, TotalDegree(); show_progress = false))
+        S₁ = solutions(solve(slice(F, L₁), TotalDegree(); show_progress = false))
         for coords in (SubspaceCoords.INTRINSIC, SubspaceCoords.EXTRINSIC)
             T = SubspaceTracker(F, L₁, L₂; coords)
             for s in S₁

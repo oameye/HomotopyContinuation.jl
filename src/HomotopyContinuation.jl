@@ -98,6 +98,7 @@ export write_solutions, read_solutions, write_parameters, read_parameters
 @public TaylorVector, DoubleF64, ComplexDF64
 @public evaluate!, evaluate_and_jacobian!, taylor!
 @public StraightLineHomotopy, SubspaceTracker
+@public SlicedSystem, chart
 @public MatrixWorkspace, updated!, factorize!, iterative_refinement!
 @public skeel_row_scaling!, apply_row_scaling!
 @public inf_norm, inf_distance, euclidean_norm, euclidean_distance
@@ -146,7 +147,7 @@ include("solving/support.jl")
 include("core/linear_subspace.jl")
 include("core/total_degree_start_system.jl")
 include("core/affine_chart_system.jl")
-include("core/sliced_system.jl")
+include("core/linear_rows_system.jl")
 include("core/randomized_system.jl")
 include("core/composed_system.jl")
 include("core/bound_parameter_system.jl")
@@ -156,6 +157,7 @@ include("core/system.jl")
 include("core/serialization.jl")
 include("core/composition_system.jl")
 include("core/fixed_parameter_system.jl")
+include("core/sliced_system.jl")
 include("core/straight_line_homotopy.jl")
 include("core/linear_parameter_homotopy.jl")
 include("core/subspace_homotopies.jl")

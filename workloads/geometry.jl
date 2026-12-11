@@ -16,7 +16,7 @@ const GEOMETRY = (
 
 function run(::Val{:slice_solve})
     F, L = conic_and_line()
-    return solve(F, L, TotalDegree(); executor = SerialExecutor(), seed = SEED, show_progress = false)
+    return solve(slice(F, L), TotalDegree(); executor = SerialExecutor(), seed = SEED, show_progress = false)
 end
 
 function run(::Val{:slice_solve_projective})
@@ -24,12 +24,12 @@ function run(::Val{:slice_solve_projective})
     F = System([x^2 + y^2 - z^2]; variables = [x, y, z])
     Random.seed!(6)
     L = rand_subspace(3; codim = 1, linear = true)
-    return solve(F, L, TotalDegree(); executor = SerialExecutor(), seed = SEED, show_progress = false)
+    return solve(slice(F, L), TotalDegree(); executor = SerialExecutor(), seed = SEED, show_progress = false)
 end
 
 function run(::Val{:result_iterator_lazy})
     F, L = conic_and_line()
-    ri = result_iterator(F, L, TotalDegree(); seed = SEED)
+    ri = result_iterator(slice(F, L), TotalDegree(); seed = SEED)
     return first(ri), Result(restrict(ri, select_paths(is_real, ri)))
 end
 

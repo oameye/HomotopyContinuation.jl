@@ -146,9 +146,9 @@ end
     F = System([x^2 + y^2 - 4]; variables = [x, y])
     L₀ = rand_subspace(2; codim = 1)
     L₁ = rand_subspace(2; codim = 1)
-    ri = result_iterator(F, solutions(solve(F, L₀)), L₀, L₁)
+    ri = result_iterator(F, solutions(solve(slice(F, L₀))), L₀, L₁)
 
-    res = certify(slice(F, L₁), ri, quiet())
+    res = certify(System(slice(F, L₁)), ri, quiet())
 
     @test ncertified(res) == 2
     @test nsolutions(res) == 2

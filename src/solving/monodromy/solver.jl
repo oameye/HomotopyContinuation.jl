@@ -328,7 +328,7 @@ end
 
 with_certified_system(fn::F, G::System, chart::Vector{ComplexF64}) where {F} =
     isempty(chart) ? fn(G) :
-    fn(slice(G, full_subspace(nvariables(G)); chart = chart))
+    fn(rebuild_sliced(G, full_subspace(nvariables(G)), chart))
 with_certified_system(
     fn::F, G::System, L::LinearSubspace{ComplexF64}, chart::Vector{ComplexF64},
 ) where {F} = fn(rebuild_sliced(G, L, chart))

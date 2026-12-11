@@ -59,7 +59,6 @@ struct TotalDegreeRoute <: HomotopyRoute
     A::FSMat{ComplexF64}
     perm::Vector{Int}
     subspace::LinearSubspace{ComplexF64}
-    chart::Vector{ComplexF64}
     γ::ComplexF64
 end
 
@@ -68,15 +67,13 @@ TotalDegreeRoute(
     A::FSMat{ComplexF64} = FSMat{ComplexF64}(zeros(ComplexF64, 0, 0)),
     perm::Vector{Int} = Int[],
     subspace::LinearSubspace{ComplexF64} = full_subspace(nvariables(target)),
-    chart::Vector{ComplexF64} = ComplexF64[],
 )::TotalDegreeRoute = TotalDegreeRoute(
-    start, clone_system_evaluator(target), A, perm, subspace, chart, γ,
+    start, clone_system_evaluator(target), A, perm, subspace, γ,
 )
 
 function route_homotopy(r::TotalDegreeRoute)::StraightLineHomotopy
     ev = clone_system_evaluator(r.target)
-    sliced = codim(r.subspace) > 0 || !isempty(r.chart)
-    sliced_ev = sliced ? sliced_evaluator(ev, r.subspace, r.chart) : ev
+    sliced_ev = codim(r.subspace) > 0 ? sliced_evaluator(ev, r.subspace, ComplexF64[]) : ev
     target = isempty(r.perm) ? sliced_ev : randomized_evaluator(sliced_ev, r.A, r.perm)
     return StraightLineHomotopy(clone_system_evaluator(r.start), target; γ = r.γ)
 end

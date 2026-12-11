@@ -346,8 +346,7 @@ include("../helpers/solution_sets.jl")
             )
         end
         @test_throws ArgumentError solve(
-            F,
-            rand_subspace(2; codim = 1),
+            slice(F, rand_subspace(2; codim = 1)),
             TotalDegree(); executor = SerialExecutor(), show_progress = false,
         )
 
@@ -555,8 +554,8 @@ include("../helpers/solution_sets.jl")
         L = LinearSubspace(ComplexF64[1 -1], ComplexF64[0])
         P = FixedParameterSystem(System([x^2 + y^2 - a]; parameters = [a]), [5.0])
         for input in (circle, circle ∘ id, P)
-            @test nsolutions(solve(input, L, alg; executor = SerialExecutor(), seed = UInt32(3), show_progress = false)) == 2
-            @test length(result_iterator(input, L, alg; seed = UInt32(3))) == 2
+            @test nsolutions(solve(slice(input, L), alg; executor = SerialExecutor(), seed = UInt32(3), show_progress = false)) == 2
+            @test length(result_iterator(slice(input, L), alg; seed = UInt32(3))) == 2
         end
         line = System([x + y - 3])
         for input in (line, line ∘ System([x, y]))

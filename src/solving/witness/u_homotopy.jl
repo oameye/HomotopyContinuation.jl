@@ -252,7 +252,7 @@ function u_homotopy_systems(
     L = linear_subspace_u(W)
     K = linear_subspace(X)
 
-    F₀ = slice(System([eqs; h0]; variables = collect(vars), compile = CompileMode.INTERPRETED), L)
-    G₀ = slice(System([eqs; h]; variables = collect(vars), compile = CompileMode.INTERPRETED), K)
+    F₀ = rebuild_sliced(System([eqs; h0]; variables = collect(vars), compile = CompileMode.INTERPRETED), L, ComplexF64[])
+    G₀ = rebuild_sliced(System([eqs; h]; variables = collect(vars), compile = CompileMode.INTERPRETED), K, ComplexF64[])
     return F₀, G₀, d
 end

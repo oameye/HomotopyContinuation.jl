@@ -281,9 +281,9 @@ function with_polyhedral_system(f::F, S::System, alg::Polyhedral, seed::UInt32) 
     if is_homogeneous(S)
         check_single_group(S)
         check_projective_determined(S, "`Polyhedral`")
-        G = S
+        L = full_subspace(nvariables(S))
         return with_polyhedral_system(
-            f, sliced_solve_system(G, full_subspace(nvariables(G)), seed), alg, seed,
+            f, rebuild_sliced(S, L, seeded_chart(S, L, seed)), alg, seed,
         )
     end
     check_square_or_overdetermined(S)

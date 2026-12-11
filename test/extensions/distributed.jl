@@ -199,8 +199,7 @@ include("../helpers/solution_sets.jl")
         W = rand_subspace(3; codim = 1)
         starts_V = solutions(
             solve(
-                F_curve,
-                V,
+                slice(F_curve, V),
                 TotalDegree(); executor = SerialExecutor(), seed = UInt32(3), show_progress = false,
             ),
         )
@@ -360,14 +359,14 @@ include("../helpers/solution_sets.jl")
             V_lin = rand_subspace(3; codim = 1, linear = true)
             W_lin = rand_subspace(3; codim = 1, linear = true)
             W_aff = rand_subspace(3; codim = 1)
-            starts_cone = solutions(solve(F_cone, V_lin, td; executor = SerialExecutor()))
+            starts_cone = solutions(solve(slice(F_cone, V_lin), td; executor = SerialExecutor()))
             @test length(starts_cone) == 2
             hom = ParameterHomotopy(F_param, p₀, q)
             routes = [
                 "total degree" => exec -> solve(F, td; executor = exec),
                 "squared up" => exec -> solve(F_over, td; executor = exec),
                 "projective" => exec -> solve(System([x^2 + y^2 - z^2, x * y - z^2]), td; executor = exec),
-                "sliced" => exec -> solve(F_curve, V, td; executor = exec),
+                "sliced" => exec -> solve(slice(F_curve, V), td; executor = exec),
                 "variable groups" => exec -> solve(
                     System([x * y - 2, x^2 - 4]; variable_groups = [[x], [y]]), td; executor = exec,
                 ),

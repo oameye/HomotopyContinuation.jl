@@ -54,8 +54,8 @@ function init_projective(
     # Before the count check, whose message is confusing for grouped input.
     check_single_group(F)
     check_projective_determined(F, route)
-    G = as_system(F)
-    return CommonSolve.init(G, full_subspace(nvariables(G)), alg, run)
+    L = full_subspace(nvariables(F))
+    return CommonSolve.init(SlicedSystem(F, L, seeded_chart(F, L, run.seed)), alg, run)
 end
 
 function check_parameter_free(F::CloneableSystem, route::String)::Nothing
@@ -172,15 +172,15 @@ end
 Solve a polynomial system using homotopy continuation.
 
 The algorithm decides what is computed and so the type of the result:
-`solve(F, TotalDegree())`, `solve(F, L, TotalDegree())` and every other
+`solve(F, TotalDegree())`, `solve(slice(F, L), TotalDegree())` and every other
 path-tracking route return a [`Result`](@ref), `solve(F, Witness())` and
 `solve(F, L, Witness(TotalDegree()))` a [`WitnessSet`](@ref),
 `solve(F, Regeneration())` a vector of witness sets, `solve(F, Decomposition())` a
 [`NumericalIrreducibleDecomposition`](@ref), `solve(F, Monodromy())` a
 [`MonodromyResult`](@ref), and a [`Sweep`](@ref) one entry per target.
 
-Every route takes a [`System`](@ref), a [`CompositionSystem`](@ref) or a
-[`FixedParameterSystem`](@ref) for `F`; build a `System` from polynomials or
+Every route takes a [`System`](@ref), a [`CompositionSystem`](@ref), a
+[`FixedParameterSystem`](@ref) or a [`SlicedSystem`](@ref) for `F`; build a `System` from polynomials or
 [`Expression`](@ref)s first. A route that cannot use one of them throws an `ArgumentError` for it.
 
 `F` must be parameter-free; for a parametric system fix the values first with
@@ -306,7 +306,7 @@ function solve(
 end
 
 function CommonSolve.init(
-        F::Union{CompositionSystem, FixedParameterSystem}, alg::Polyhedral,
+        F::Union{CompositionSystem, FixedParameterSystem, SlicedSystem}, alg::Polyhedral,
         run::RunSettings{E},
     )::SolveCache{E} where {E <: AbstractExecutor}
     return CommonSolve.init(as_system(F), alg, run)

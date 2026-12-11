@@ -42,7 +42,7 @@ using LinearAlgebra: norm
     @testset "sliced" begin
         F = System([x^2 + y^2 - 5]; variables = [x, y])
         L = rand_subspace(2; codim = 1)
-        ri = result_iterator(F, L)
+        ri = result_iterator(slice(F, L))
         w = collect(ri)
         @test length(w) == 2
         @test w isa Vector{PathResult}
@@ -54,7 +54,7 @@ using LinearAlgebra: norm
         F = System([x^2 + y^2 - 5]; variables = [x, y])
         l₁ = rand_subspace(2; codim = 1)
         l₂ = rand_subspace(2; codim = 1)
-        r₁ = result_iterator(F, l₁)
+        r₁ = result_iterator(slice(F, l₁))
         r₂ = result_iterator(F, r₁, l₁, l₂)
         w₂ = collect(r₂)
         @test length(w₂) == 2
@@ -201,7 +201,7 @@ using LinearAlgebra: norm
         # foot of the perpendicular, so the trace is twice that point.
         C = System([x^2 + y^2 - 5]; variables = [x, y])
         L = rand_subspace(2; codim = 1)
-        ri = result_iterator(C, L)
+        ri = result_iterator(slice(C, L))
         @test trace(ri) ≈ sum(solution, collect(ri))
 
         # Diverging paths contribute nothing, and an empty selection sums to

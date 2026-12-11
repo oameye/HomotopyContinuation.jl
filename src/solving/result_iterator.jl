@@ -227,7 +227,6 @@ end
 
 """
     result_iterator(F, alg = TotalDegree(); seed) -> ResultIterator
-    result_iterator(F, L::LinearSubspace, alg = TotalDegree(); seed)
     result_iterator(F, starts, p_start, p_target, alg = Continuation(); seed)
     result_iterator(F, starts, L_start::LinearSubspace,
                     L_target::LinearSubspace, alg = Continuation(); seed)
@@ -246,7 +245,7 @@ A `ResultIterator` may be passed as the start solutions of another `solve` or
 @polyvar x y
 F = System([x^2 + y^2 - 5])
 L = rand_subspace(2; codim = 1)
-ri = result_iterator(F, L)
+ri = result_iterator(slice(F, L))
 first(ri)                  # tracks exactly one path
 real_paths = filter(is_real, ri)
 
