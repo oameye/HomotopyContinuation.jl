@@ -4,12 +4,8 @@ using HomotopyContinuation: TaylorVector, evaluate!, evaluate_and_jacobian!, tay
 using DynamicPolynomials: @polyvar, subs, differentiate
 using MultivariatePolynomials: coefficient
 
-@static if VERSION < v"1.11"
-    buffer(A::AbstractArray) = collect(A)
-else
-    using FixedSizeArrays: FixedSizeArrayDefault
-    buffer(A::AbstractArray) = FixedSizeArrayDefault(A)
-end
+using FixedSizeArrays: FixedSizeArrayDefault
+buffer(A::AbstractArray) = FixedSizeArrayDefault(A)
 
 function _parameter_solution_distance(a, b)
     isempty(a) && return Inf

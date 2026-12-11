@@ -4,8 +4,7 @@
 # Every measurement runs inside a typed function after warmup so testset-scope
 # boxing is not charged to the measured call. Each budget is a property, exact
 # zero or a comparison between two measurements of the same run, never a byte
-# count. Exact zeros require Julia >= 1.11, where `FSVec` is fixed-size and
-# allocation counters are task-local.
+# count.
 
 using Test
 using DynamicPolynomials: @polyvar
@@ -74,10 +73,8 @@ alloc_sweep(F, alg) = @allocated solve(F, alg; executor = SerialExecutor())
 
         a_tr = alloc_retarget_and_track(tr, H, p0, p2, x0)
         a_eg = alloc_retarget_and_track(eg, H, p0, p2, x0)
-        if VERSION >= v"1.11"
-            @test a_tr == 0
-            @test a_eg == 0
-        end
+        @test a_tr == 0
+        @test a_eg == 0
     end
 
     @testset "ParameterSweep marginal per-target allocation budget" begin
@@ -112,10 +109,8 @@ alloc_sweep(F, alg) = @allocated solve(F, alg; executor = SerialExecutor())
             alloc_set_subspaces(H_unit, L0, L2)
             alloc_target_parameters(H_unit, L1)
             alloc_target_parameters(H_unit, L2)
-            if VERSION >= v"1.11"
-                @test alloc_set_subspaces(H_unit, L0, L1) == 0
-                @test alloc_target_parameters(H_unit, L2) == 0
-            end
+            @test alloc_set_subspaces(H_unit, L0, L1) == 0
+            @test alloc_target_parameters(H_unit, L2) == 0
 
             H_gamma = make_H(ComplexF64(0.6, 0.8))
             alloc_set_subspaces(H_gamma, L0, L1)
@@ -123,14 +118,10 @@ alloc_sweep(F, alg) = @allocated solve(F, alg; executor = SerialExecutor())
             alloc_target_parameters(H_gamma, L1)
             alloc_target_parameters(H_gamma, L2)
             # `target_parameters!` keeps the already-rotated start subspace and hits the cache.
-            if VERSION >= v"1.11"
-                @test alloc_target_parameters(H_gamma, L2) == 0
-            end
+            @test alloc_target_parameters(H_gamma, L2) == 0
             # `set_subspaces!` with non-unit gamma reuses the rotated start subspace and
             # the cached geodesic.
-            if VERSION >= v"1.11"
-                @test alloc_set_subspaces(H_gamma, L0, L1) == 0
-            end
+            @test alloc_set_subspaces(H_gamma, L0, L1) == 0
             # An uncached retarget costs the same however many retargets came before, so
             # the geodesic cache stays bounded. Both measurements find the cache full.
             L_fresh = rand_subspace(rng, 3; codim = 2)
