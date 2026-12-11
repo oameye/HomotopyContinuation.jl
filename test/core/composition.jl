@@ -202,8 +202,7 @@ include("../helpers/solution_sets.jl")
         start = A \ (truth[1] - c)
 
         result = solve(
-            C, [start], p0,
-            Monodromy(; target_solutions_count = 2); executor = SerialExecutor(), show_progress = false, seed = UInt32(0x5cbe),
+            C, Monodromy([start], p0; target_solutions_count = 2); executor = SerialExecutor(), show_progress = false, seed = UInt32(0x5cbe),
         )
         @test nsolutions(result) == 2
         @test same_solution_set([A * s + c for s in solutions(result)], truth)
@@ -256,9 +255,9 @@ include("../helpers/solution_sets.jl")
         starts = [A \ (s - c) for s in truth]
         # Both solutions start the run, so a target of three is never reached and
         # no loop finds progress.
-        alg = Monodromy(; target_solutions_count = 3, max_loops_no_progress = 3)
+        alg = Monodromy(starts, p0; target_solutions_count = 3, max_loops_no_progress = 3)
         for F in (C, System(C))
-            result = solve(F, starts, p0, alg; executor = SerialExecutor(), show_progress = false, seed = UInt32(0x5cc3))
+            result = solve(F, alg; executor = SerialExecutor(), show_progress = false, seed = UInt32(0x5cc3))
             @test nsolutions(result) == 2
             @test return_code(result) == MonodromyCode.HEURISTIC_STOP
         end

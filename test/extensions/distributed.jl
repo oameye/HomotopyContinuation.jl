@@ -307,10 +307,10 @@ include("../helpers/solution_sets.jl")
             seed!(0x51ab)
             Lq = rand_subspace(length(q0); dim = 1, through = q0)
             q_opts = (; seed = UInt32(99), show_progress = false)
-            serial_q = solve(Q, [q0], Lq, Monodromy(; q_opts...); executor = SerialExecutor())
+            serial_q = solve(Q, Monodromy([q0], Lq; q_opts...); executor = SerialExecutor())
             @test nsolutions(serial_q) == 2 && return_code(serial_q) == MonodromyCode.SUCCESS
             for exec in (DistributedExecutor(), lockstep)
-                r = solve(Q, [q0], Lq, Monodromy(; q_opts...); executor = exec)
+                r = solve(Q, Monodromy([q0], Lq; q_opts...); executor = exec)
                 @test nsolutions(r) == 2
                 @test return_code(r) == MonodromyCode.SUCCESS
                 @test statistics(r).trace_collected && trace_residual(r) < 1.0e-10
@@ -324,12 +324,12 @@ include("../helpers/solution_sets.jl")
                 q_opts..., max_loops_no_progress = 2, permutations = true,
                 tracker_options = TrackerOptions(; max_steps = 2),
             )
-            serial_failing = solve(Q, [q0], Lq, Monodromy(; failing...); executor = SerialExecutor())
+            serial_failing = solve(Q, Monodromy([q0], Lq; failing...); executor = SerialExecutor())
             @test nsolutions(serial_failing) == 1
             @test all(iszero, permutations(serial_failing; reduced = false))
             @test occursin("• 0 tracked loops", sprint(show, serial_failing))
             for exec in (DistributedExecutor(), lockstep)
-                r = solve(Q, [q0], Lq, Monodromy(; failing...); executor = exec)
+                r = solve(Q, Monodromy([q0], Lq; failing...); executor = exec)
                 @test nsolutions(r) == 1
                 @test all(is_success, path_results(r))
                 @test return_code(r) == return_code(serial_failing) ==
@@ -341,7 +341,7 @@ include("../helpers/solution_sets.jl")
 
             timed = solve(
                 G,
-                Monodromy(; timeout = 0.0, target_solutions_count = 4, max_loops_no_progress = 50); executor = DistributedExecutor(), seed = UInt32(123), show_progress = false,
+                Monodromy(; target_solutions_count = 4, max_loops_no_progress = 50, monodromy_options = MonodromyOptions(; timeout = 0.0)); executor = DistributedExecutor(), seed = UInt32(123), show_progress = false,
             )
             @test return_code(timed) != MonodromyCode.SUCCESS
             @test return_code(timed) != MonodromyCode.HEURISTIC_STOP
@@ -448,7 +448,7 @@ include("../helpers/solution_sets.jl")
                     parameters = reduce(vcat, [last(part) for part in parts]),
                 )
                 # Without the lost process this runs until the timeout.
-                endless = Monodromy(; max_loops_no_progress = 10^6, timeout = 120.0)
+                endless = Monodromy(; max_loops_no_progress = 10^6, monodromy_options = MonodromyOptions(; timeout = 120.0))
                 task = @async solve(G, endless; executor = DistributedExecutor(lost), seed = UInt32(3), show_progress = false)
                 sleep(10.0)
                 @test !istaskdone(task)

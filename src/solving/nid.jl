@@ -208,7 +208,7 @@ discovered_new_points(res::MonodromyResult)::Bool =
     nresults(res) > statistics(res).valid_starts
 
 function decompose_with_monodromy(
-        W::WT, monodromy::Monodromy, options::MonodromyOptions, max_iters::Int,
+        W::WT, monodromy::Monodromy, options::MonodromySettings, max_iters::Int,
         warning::Bool, rng::Random.MersenneTwister, run::RunSettings,
         atol::Float64, rtol::Float64,
     )::Tuple{Vector{WT}, DecompositionCode.T} where {WT <: WitnessSet}
@@ -238,7 +238,7 @@ end
 
 function decompose_with_solver(
         MS::MonodromySolver, decomposition::Vector{WT}, G, L, cp, P, n::Int,
-        monodromy::Monodromy, options::MonodromyOptions, max_iters::Int,
+        monodromy::Monodromy, options::MonodromySettings, max_iters::Int,
         warning::Bool, rng::Random.MersenneTwister, run::RunSettings,
         atol::Float64, rtol::Float64,
     )::Tuple{Vector{WT}, DecompositionCode.T} where {WT <: WitnessSet}
@@ -384,7 +384,7 @@ function decompose_with_solver(
 end
 
 decompose_monodromy_options(
-    M::MonodromyOptions, atol::Float64, rtol::Float64,
+    M::MonodromySettings, atol::Float64, rtol::Float64,
 ) = with_fields(
     M,
     (

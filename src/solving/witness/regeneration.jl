@@ -373,7 +373,7 @@ solve(
 
 function monodromy_with_options(
         F::System, X::AbstractVector{<:AbstractVector}, L::LinearSubspace,
-        monodromy::Monodromy, opts::MonodromyOptions, run::RunSettings,
+        monodromy::Monodromy, opts::MonodromySettings, run::RunSettings,
     )::MonodromyResult
     cp = convert(LinearSubspace{ComplexF64}, L)
     # `monodromy_solve!` seeds its loops from the run's seed, so the chart takes a
@@ -413,7 +413,7 @@ end
 
 # The target count leaves slack in case a singular solution slips through.
 regeneration_monodromy_options(
-    M::MonodromyOptions, W, atol::Float64, rtol::Float64,
+    M::MonodromySettings, W, atol::Float64, rtol::Float64,
 ) = with_fields(
     M,
     (

@@ -89,12 +89,12 @@ function admit!(
 
     opts.single_loop_per_start_solution ||
         push!(jobs, monodromy_job(MS, id, r.loop_id, results))
-    if opts.reuse_loops == ReuseLoops.ALL
+    if opts.monodromy_options.reuse_loops == ReuseLoops.ALL
         for k in 1:nloops(MS)
             k != r.loop_id || continue
             push!(jobs, monodromy_job(MS, id, k, results))
         end
-    elseif opts.reuse_loops == ReuseLoops.RANDOM && nloops(MS) >= 2
+    elseif opts.monodromy_options.reuse_loops == ReuseLoops.RANDOM && nloops(MS) >= 2
         k = rand(rng, 2:nloops(MS))
         if k <= r.loop_id
             k -= 1
@@ -152,7 +152,7 @@ function (a::LoopAdmission{P})(
     # records a full permutation.
     if length(a.results) >= opts.target_solutions_count && !opts.permutations
         a.code = MonodromyCode.SUCCESS
-    elseif time() - a.t₀ > opts.timeout
+    elseif time() - a.t₀ > opts.monodromy_options.timeout
         a.code = MonodromyCode.TIMEOUT
     end
     return a.code != MonodromyCode.IN_PROGRESS
@@ -334,21 +334,15 @@ end
 
 """
     solve(F, alg::Monodromy; run...)
-    solve(F, sols, p, alg::Monodromy; run...)
-    solve(F, sols, L::LinearSubspace, alg::Monodromy; run...)
 
-Solve a polynomial system `F(x; p)` with specified parameters and initial
-solutions `sols` by monodromy techniques. This makes loops in the parameter
-space of `F` to find new solutions. If the parameters occur only *linearly* in
-`F`, a start pair `(x₀, p₀)` can be computed automatically; in this case `sols`
-and `p` can be omitted and the generated parameters can be obtained with
-[`base_point`](@ref) from the [`MonodromyResult`](@ref).
+Solve a polynomial system `F(x; p)` by monodromy: track loops in the parameter
+space of `F` from the start solutions and base of `alg` to find new solutions.
+With `Monodromy()`, which has neither, a start pair `(x₀, p₀)` is computed, which
+needs the parameters to occur *linearly* in `F`; [`base_point`](@ref) returns
+the parameters it drew.
 
-Polynomial input `F` becomes `System(F)`, which has no parameters; split the
-symbols with `System(F; variables, parameters)` to loop in a parameter space.
-
-With a [`LinearSubspace`](@ref) in place of `p` the system `[F(x); L(x)] = 0` is
-solved instead. To start from neither `sols` nor `L`, compute a witness set with
+With a [`LinearSubspace`](@ref) `L` as the base, the system `[F(x); L(x)] = 0` is
+solved instead. To start from neither points nor `L`, compute a witness set with
 `Witness(Monodromy(); dim)`. See also
 [`with_linear_subspace_homotopy`](@ref) for the `coords` option.
 
@@ -362,9 +356,10 @@ See [`Monodromy`](@ref) for the options.
 """
 function solve(
         F::CloneableSystem,
-        alg::Monodromy,
+        alg::Monodromy{MO, NoBase},
         run::RunSettings{E},
-    )::ParameterMonodromyResult where {E <: AbstractExecutor}
+    )::ParameterMonodromyResult where {MO, E <: AbstractExecutor}
+    check_monodromy_base(Vector{ComplexF64}, alg.coords, alg.options.group_actions)
     G = monodromy_system(F)
     # A tagged stream, uncorrelated with the loop draws `monodromy_solve!` seeds from
     # `seed`.
@@ -382,33 +377,25 @@ end
 
 function solve(
         F::CloneableSystem,
-        sols::SolutionsLike,
-        p::AbstractVector{<:Number},
-        alg::Monodromy,
+        alg::Monodromy{MO, Vector{ComplexF64}},
         run::RunSettings{E},
-    )::MonodromyResult where {E <: AbstractExecutor}
-    G = monodromy_system(F)
+    )::ParameterMonodromyResult where {MO, E <: AbstractExecutor}
     return monodromy_parameters(
-        G, monodromy_starts(sols), p, alg, run, tagged_rng(run.seed, 0x0000_0001),
+        monodromy_system(F), alg.starts, alg.base, alg, run,
+        tagged_rng(run.seed, 0x0000_0001),
     )
 end
 
 function solve(
         F::CloneableSystem,
-        sols::SolutionsLike,
-        L::LinearSubspace,
-        alg::Monodromy,
+        alg::Monodromy{MO, LinearSubspace{ComplexF64}},
         run::RunSettings{E},
-    )::MonodromyResult where {E <: AbstractExecutor}
-    G = monodromy_system(F)
+    )::SubspaceMonodromyResult where {MO, E <: AbstractExecutor}
     return monodromy_subspace(
-        G, monodromy_starts(sols), L, alg, run, tagged_rng(run.seed, 0x0000_0001),
+        monodromy_system(F), alg.starts, alg.base, alg, run,
+        tagged_rng(run.seed, 0x0000_0001),
     )
 end
-
-monodromy_starts(sols::AbstractVector{<:Number})::Vector{Vector{ComplexF64}} =
-    [Vector{ComplexF64}(ComplexF64.(sols))]
-monodromy_starts(sols::StartsLike)::Vector{Vector{ComplexF64}} = start_points(sols)
 
 """
     solve(F::System, R::MonodromyResult, p_target, alg = Continuation(); run...)
