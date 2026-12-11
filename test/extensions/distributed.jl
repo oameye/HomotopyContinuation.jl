@@ -2,7 +2,6 @@ using Test
 using HomotopyContinuation
 using DynamicPolynomials: @polyvar
 using Distributed: Distributed, addprocs, rmprocs, workers, remotecall_eval
-using Random: seed!
 using Serialization: serialize, deserialize
 
 function same_path_semantics(a, b)
@@ -194,9 +193,8 @@ include("../helpers/solution_sets.jl")
             )
         end
 
-        seed!(0x51ce)
-        V = rand_subspace(3; codim = 1)
-        W = rand_subspace(3; codim = 1)
+        V = rand_subspace(3; codim = 1, seed = 0x51ce)
+        W = rand_subspace(3; codim = 1, seed = 0x51cf)
         starts_V = solutions(
             solve(
                 slice(F_curve, V),
@@ -282,8 +280,7 @@ include("../helpers/solution_sets.jl")
             Q = System([x^2 + 2y^2 + 3z^2 + x * y - 1]; variables = [x, y, z])
             # Loops of lines through one point of the quadric.
             q0 = ComplexF64[1, 0, 0]
-            seed!(0x51ab)
-            Lq = rand_subspace(length(q0); dim = 1, through = q0)
+            Lq = rand_subspace(length(q0); dim = 1, through = q0, seed = 0x51ab)
             q_opts = (; seed = UInt32(99), show_progress = false)
             serial_q = solve(Q, Monodromy([q0], Lq); q_opts..., executor = SerialExecutor())
             @test nsolutions(serial_q) == 2 && return_code(serial_q) == MonodromyCode.SUCCESS
@@ -333,10 +330,9 @@ include("../helpers/solution_sets.jl")
             td = TotalDegree()
             q = ComplexF64[2.3, 0.9]
             F_cone = System([x^2 + y^2 - 2z^2]; variables = [x, y, z])
-            seed!(0x9a7e)
-            V_lin = rand_subspace(3; codim = 1, linear = true)
-            W_lin = rand_subspace(3; codim = 1, linear = true)
-            W_aff = rand_subspace(3; codim = 1)
+            V_lin = rand_subspace(3; codim = 1, linear = true, seed = 0x9a7e)
+            W_lin = rand_subspace(3; codim = 1, linear = true, seed = 0x9a7f)
+            W_aff = rand_subspace(3; codim = 1, seed = 0x9a80)
             starts_cone = solutions(solve(slice(F_cone, V_lin), td; opts..., executor = SerialExecutor()))
             @test length(starts_cone) == 2
             hom = ParameterHomotopy(F_param, p₀ => q)

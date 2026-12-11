@@ -54,9 +54,8 @@ include("../helpers/solution_sets.jl")
 
 @testset "Subspace homotopy through public continuation" begin
     @testset "intrinsic and extrinsic coordinates track exact witness points" begin
-        Random.seed!(11)
-        V = rand_subspace(3; dim = 1)
-        W = rand_subspace(3; dim = 1)
+        V = rand_subspace(3; dim = 1, seed = 11)
+        W = rand_subspace(3; dim = 1, seed = 12)
         starts = exact_quadric_slice_points(V)
         targets = exact_quadric_slice_points(W)
 
@@ -81,10 +80,9 @@ include("../helpers/solution_sets.jl")
     end
 
     @testset "the same start slice can be continued to independent targets" begin
-        Random.seed!(29)
-        V = rand_subspace(3; dim = 1)
+        V = rand_subspace(3; dim = 1, seed = 29)
         starts = exact_quadric_slice_points(V)
-        targets = [rand_subspace(3; dim = 1) for _ in 1:3]
+        targets = [rand_subspace(3; dim = 1, seed = 29 + k) for k in 1:3]
 
         for (k, W) in enumerate(targets)
             result = solve(
@@ -156,8 +154,8 @@ include("../helpers/solution_sets.jl")
 
     @testset "intrinsic evaluate!, Jacobian and taylor! agree with evaluate! derivatives" begin
         Random.seed!(12)
-        V = rand_subspace(3; dim = 1)
-        W = rand_subspace(3; dim = 1)
+        V = rand_subspace(3; dim = 1, seed = 12)
+        W = rand_subspace(3; dim = 1, seed = 13)
         H = IntrinsicSubspaceHomotopy(SUBSPACE_QUADRIC, V => W)
         @test size(H) == (1, 1)
         v = randn(ComplexF64, 1)
@@ -190,8 +188,8 @@ include("../helpers/solution_sets.jl")
                 for _ in 1:2
         ]
         F = System(polys; variables = x)
-        A = rand_subspace(4; codim = 2)
-        B = rand_subspace(4; codim = 2)
+        A = rand_subspace(4; codim = 2, seed = 41)
+        B = rand_subspace(4; codim = 2, seed = 42)
         H = ExtrinsicSubspaceHomotopy(F, A => B; gamma = 1)
         @test size(H) == (4, 4)
         @test_throws ArgumentError ExtrinsicSubspaceHomotopy(F, A => B; gamma = 0)

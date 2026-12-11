@@ -190,9 +190,9 @@ witness_rand_poly(vars, d; homogeneous = false) =
                 witness_rand_poly(x, 2; homogeneous = true),
             ]
         )
-        @test degree(solve(homogeneous, Witness(; dim = 1); show_progress = false)) == 16
-        @test degree(solve(homogeneous, Witness(; codim = 4); show_progress = false)) == 16
-        @test degree(solve(homogeneous, Witness(); show_progress = false)) == 16
+        @test degree(solve(homogeneous, Witness(; dim = 1); seed = 0x77, show_progress = false)) == 16
+        @test degree(solve(homogeneous, Witness(; codim = 4); seed = 0x77, show_progress = false)) == 16
+        @test degree(solve(homogeneous, Witness(); seed = 0x77, show_progress = false)) == 16
 
         affine = System(
             [
@@ -202,9 +202,9 @@ witness_rand_poly(vars, d; homogeneous = false) =
                 witness_rand_poly(x, 2),
             ]
         )
-        @test degree(solve(affine, Witness(; dim = 2); show_progress = false)) == 16
-        @test degree(solve(affine, Witness(; codim = 4); show_progress = false)) == 16
-        @test degree(solve(affine, Witness(); show_progress = false)) == 16
+        @test degree(solve(affine, Witness(; dim = 2); seed = 0x77, show_progress = false)) == 16
+        @test degree(solve(affine, Witness(; codim = 4); seed = 0x77, show_progress = false)) == 16
+        @test degree(solve(affine, Witness(); seed = 0x77, show_progress = false)) == 16
 
         @test_throws ArgumentError Witness(; dim = 1, codim = 1)
         @test_throws ArgumentError Witness(; dim = -1)
@@ -469,23 +469,24 @@ witness_rand_poly(vars, d; homogeneous = false) =
     end
 
     @testset "public sliced solves and witness-set moves" begin
-        Random.seed!(0x5eed)
         @polyvar a1 a2
         circle = System([a1^2 + a2^2 - 5]; variables = [a1, a2])
-        L1 = rand_subspace(2; codim = 1)
-        L2 = rand_subspace(2; codim = 1)
+        L1 = rand_subspace(2; codim = 1, seed = 0x5eed)
+        L2 = rand_subspace(2; codim = 1, seed = 0x5eee)
 
-        W1 = solve(circle, Witness(; subspace = L1); show_progress = false)
+        W1 = solve(circle, Witness(; subspace = L1); seed = 0x5eed, show_progress = false)
         @test degree(W1) == 2
-        W2 = move_slice(W1, L2)
+        W2 = move_slice(W1, L2; seed = 0x5eed, show_progress = false)
         @test degree(W2) == 2
         @test all(pt -> norm(L2(pt)) < 1.0e-10, solutions(W2))
 
         @polyvar a3
         sphere = a1^2 + a2^2 + a3^2 - 1
         parabola = a2 - a1^2
-        L = rand_subspace(3; codim = 1)
-        four_points = solve(System([sphere, parabola]), Witness(; subspace = L); show_progress = false)
+        L = rand_subspace(3; codim = 1, seed = 0x5eef)
+        four_points = solve(
+            System([sphere, parabola]), Witness(; subspace = L); seed = 0x5eed, show_progress = false,
+        )
         @test degree(four_points) == 4
         for pt in solutions(four_points)
             @test abs(sphere([a1, a2, a3] => pt)) < 1.0e-8

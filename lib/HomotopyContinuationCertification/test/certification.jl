@@ -12,6 +12,7 @@ using HomotopyContinuationCertification:
 import DynamicPolynomials as DP
 import Arblib
 using LinearAlgebra: det
+using Random: Random
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Certification tests: certify(), the Krawczyk operator, the arbitrary-precision
@@ -670,4 +671,21 @@ end
     @test occursin("is_certified = false", sprint(show, cert))
     @test isempty(solutions(r))
     @test_throws ArgumentError certify(F, 1.0, Certification(); show_progress = false)
+end
+
+@testset "certification draws no randomness" begin
+    @polyvar z w
+    F = System([z^2 - 1, w - z]; variables = [z, w])
+    candidates = [ComplexF64[1, 1], ComplexF64[-1, -1], ComplexF64[1 + 1.0e-13, 1]]
+    Random.seed!(0x5eed)
+    before = copy(Random.default_rng())
+    runs = map(1:2) do _
+        certify(F, candidates, Certification(); executor = SerialExecutor(), show_progress = false)
+    end
+    distinct = DistinctCertifiedSolutions(F)
+    add_solutions!(distinct, candidates; executor = SerialExecutor())
+    @test Random.default_rng() == before
+    @test certificate_index.(certificates(runs[1])) ==
+        certificate_index.(certificates(runs[2])) == [1, 2]
+    @test nsolutions(distinct) == 2
 end

@@ -270,8 +270,7 @@ end
         [subs(f, a => 1, b => 1, c => 1) for f in [c₁ * c₂, a * w[1] + b * w[2] - c]];
         variables = w,
     )
-    Random.seed!(0xbe02)
-    start_res = solve(F₁, TotalDegree(); show_progress = false)
+    start_res = solve(F₁, TotalDegree(); seed = UInt32(0xbe02), show_progress = false)
     @test nsolutions(start_res) == 4
     S4 = solve(
         F,
@@ -290,7 +289,7 @@ end
     Random.seed!(0xf002)
     r = solve(
         F, Continuation(solutions(mres), base_point(mres) => randn(ComplexF64, 4));
-        show_progress = false,
+        seed = UInt32(0xf002), show_progress = false,
     )
     @test nsolutions(r) == 21
 end

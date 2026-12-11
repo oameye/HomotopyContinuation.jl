@@ -400,7 +400,8 @@ ambient_dimension(n)::Int = throw(
 )
 
 """
-    rand_subspace([rng], [T::Type], n; dim | codim, linear = false, through)
+    rand_subspace([T::Type], n; dim | codim, linear = false, through, seed)
+    rand_subspace(rng::AbstractRNG, [T::Type], n; dim | codim, linear = false, through)
 
 Generate a random [`AffineSubspace`](@ref) of dimension `dim` or codimension
 `codim` (exactly one of them) in an ambient space of dimension `n`. `n` is an
@@ -413,9 +414,12 @@ With `through = x` the subspace contains the point `x`, a vector of length `n`;
 when also `linear`, it contains the whole line through `x` and the origin.
 
 The element type `T` defaults to `ComplexF64`, or to the float type of `x`
-when a point is given; pass `Float64` for a real extrinsic description. As with
-`rand` and `randn`, pass a random number generator `rng` as the first argument
-to draw from it instead of the global one.
+when a point is given; pass `Float64` for a real extrinsic description.
+
+Every draw descends from `seed`, an integer in `0:typemax(UInt32)` drawn from the
+system's entropy when not given, so the same `seed` gives the same subspace. A
+random number generator `rng` as the first argument is drawn from instead. The
+global random number generator is never used.
 """
 function rand_subspace(
         rng::Random.AbstractRNG, ::Type{T}, n;
@@ -444,17 +448,17 @@ rand_subspace_through(
 rand_subspace(
     ::Type{T}, n;
     dim = Unspecified(), codim = Unspecified(), linear::Bool = false,
-    through = Unspecified(),
+    through = Unspecified(), seed::Integer = random_seed(),
 ) where {T} = rand_subspace(
-    Random.default_rng(), T, n;
+    Random.MersenneTwister(checked_seed(seed)), T, n;
     dim = dim, codim = codim, linear = linear, through = through,
 )
 rand_subspace(
     n;
     dim = Unspecified(), codim = Unspecified(), linear::Bool = false,
-    through = Unspecified(),
+    through = Unspecified(), seed::Integer = random_seed(),
 ) = rand_subspace(
-    Random.default_rng(), n;
+    Random.MersenneTwister(checked_seed(seed)), n;
     dim = dim, codim = codim, linear = linear, through = through,
 )
 
@@ -493,7 +497,7 @@ random_subspace(
 ) = throw(ArgumentError("`through` takes a point, a vector of numbers, got $(typeof(x))."))
 
 """
-    rand_subspace!([rng], A::AbstractMatrix, b::AbstractVector; linear = false, through)
+    rand_subspace!(A::AbstractMatrix, b::AbstractVector; linear = false, through, seed)
 
 Redraw a random [`AffineSubspace`](@ref) into the given extrinsic description
 buffers `A` and `b`, whose sizes fix the codimension, and return it. `b` is
@@ -503,22 +507,20 @@ With `through = x` the subspace contains the point `x`. When also `linear`, the
 rows of `A` are projected off `x`, so the subspace contains the whole line
 through `x` and the origin.
 
+Every draw descends from `seed`, as for [`rand_subspace`](@ref).
+
 The returned subspace holds copies of `A` and `b`, so redrawing into the same
 buffers does not disturb a subspace handed out earlier.
 """
 function rand_subspace!(
-        rng::Random.AbstractRNG, A::AbstractMatrix, b::AbstractVector;
-        linear::Bool = false, through = Unspecified(),
+        A::AbstractMatrix, b::AbstractVector;
+        linear::Bool = false, through = Unspecified(), seed::Integer = random_seed(),
     )
     size(A, 1) == length(b) ||
         throw(ArgumentError("`A` has $(size(A, 1)) rows but `b` has $(length(b))."))
+    rng = Random.MersenneTwister(checked_seed(seed))
     return redraw_subspace!(rng, A, b, linear, through)
 end
-
-rand_subspace!(
-    A::AbstractMatrix, b::AbstractVector;
-    linear::Bool = false, through = Unspecified(),
-) = rand_subspace!(Random.default_rng(), A, b; linear = linear, through = through)
 
 function redraw_subspace!(
         rng::Random.AbstractRNG, A::AbstractMatrix, b::AbstractVector, linear::Bool,

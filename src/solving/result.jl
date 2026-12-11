@@ -523,4 +523,3 @@ start_points(
     starts::AbstractVector{<:AbstractVector{<:Number}},
 )::Vector{Vector{ComplexF64}} = [Vector{ComplexF64}(ComplexF64.(s)) for s in starts]
 start_points(r::Result)::Vector{Vector{ComplexF64}} = [copy(s) for s in solutions(r)]
-start_points(x) = bad_starts(x)

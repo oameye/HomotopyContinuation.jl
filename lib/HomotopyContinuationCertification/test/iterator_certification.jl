@@ -1,4 +1,5 @@
 using Test
+using Random: Random
 using HomotopyContinuation:
     @var, System, Polyhedral, SerialExecutor, ThreadedExecutor, fix_parameters, init,
     restrict, selection, is_success, solve, solutions, slice, rand_subspace,
@@ -25,6 +26,17 @@ quiet(;
     Certification(); leaf_size_bound, coordinate, boundaries,
     max_depth, certify_oversized_leaves,
 )
+
+@testset "iterator certification draws no randomness" begin
+    @var x y
+    F = System([x^2 - 1, y - 1]; variables = [x, y])
+    ri = init(F; executor = SerialExecutor(), seed = 0x17, show_progress = false)
+    Random.seed!(0x5eed)
+    before = copy(Random.default_rng())
+    res = certify(F, ri, quiet(; boundaries = -3:3); executor = SerialExecutor())
+    @test Random.default_rng() == before
+    @test nsolutions(res) == 2
+end
 
 @testset "iterator certification: parameter-free" begin
     @var x y

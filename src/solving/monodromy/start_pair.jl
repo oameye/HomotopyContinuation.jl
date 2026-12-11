@@ -25,15 +25,15 @@ when `max_tries` draws find no pair.
 """
 function find_start_pair(
         F::Union{System, CompositionSystem};
-        seed::Integer = rand(Random.RandomDevice(), UInt32),
+        seed::Integer = random_seed(),
         max_tries::Int = 1_000,
         atol::Float64 = 1.0e-12,
         rtol::Float64 = 1.0e-12,
     )::@NamedTuple{x::Vector{ComplexF64}, p::Vector{ComplexF64}}
-    check_option(0 <= seed <= typemax(UInt32), :seed, seed, "in 0:typemax(UInt32)")
+    s = checked_seed(seed)
     check_option(atol > 0, :atol, atol, "positive")
     pair = monodromy_start_pair(
-        F, Random.MersenneTwister(UInt32(seed)), max_tries, atol, rtol,
+        F, Random.MersenneTwister(s), max_tries, atol, rtol,
     )
     return (; pair.x, pair.p)
 end

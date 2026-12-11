@@ -32,7 +32,7 @@ end
 run(::Val{:witness_set_build}) = sphere_witness_set()
 
 run(::Val{:move_slice}) = move_slice(
-    sphere_witness_set(), rand_subspace(3; codim = 2); executor = SerialExecutor(), seed = SEED,
+    sphere_witness_set(), rand_subspace(3; codim = 2, seed = SEED); executor = SerialExecutor(), seed = SEED,
     show_progress = false,
 )
 

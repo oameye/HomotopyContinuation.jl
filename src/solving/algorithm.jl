@@ -30,11 +30,10 @@ end
 
 function RunSettings(;
         executor::AbstractExecutor = ThreadedExecutor(),
-        seed::Integer = rand(Random.RandomDevice(), UInt32),
+        seed::Integer = random_seed(),
         show_progress::Bool = true,
     )::RunSettings
-    check_option(0 <= seed <= typemax(UInt32), :seed, seed, "in 0:typemax(UInt32)")
-    return RunSettings(executor, UInt32(seed), show_progress)
+    return RunSettings(executor, checked_seed(seed), show_progress)
 end
 
 """
