@@ -84,6 +84,8 @@ function EndgameOptions(;
         min_cond::Real = 1.0e6,
         min_cond_growth::Real = 1.0e4,
         max_coord_growth::Real = 100.0,
+        # Regular roots of 3264 conics have condition numbers between 1e14 and `1/eps`,
+        # so a smaller default would drop them.
         singular_cond::Real = inv(eps(Float64)),
         singular_accuracy::Real = 1.0e-12,
         max_residual::Real = 1.0e-3,

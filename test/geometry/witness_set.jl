@@ -187,9 +187,9 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @polyvar x y
         F = System([x^2 + y^2 - 5]; variables = [x, y])
         one_step = TrackerOptions(; max_steps = 1)
-        for solver in (TotalDegree(), Polyhedral())
-            @test degree(solve(F, Witness(solver; show_progress = false))) == 2
-            W = solve(F, Witness(solver; tracker_options = one_step, show_progress = false))
+        for S in (TotalDegree, Polyhedral)
+            @test degree(solve(F, Witness(S(); show_progress = false))) == 2
+            W = solve(F, Witness(S(; tracker_options = one_step); show_progress = false))
             @test degree(W) == 0
         end
     end
@@ -202,6 +202,13 @@ witness_rand_poly(vars, d; homogeneous = false) =
         p * q * (y - 3) * (y - 5),
         p * (z - 3) * (z - 5),
     ]
+
+    @testset "a slice keeps no point of a higher-dimensional component" begin
+        for seed in UInt32(0x5eed) .+ UInt32.(0:7)
+            W = solve(System(reducible), Witness(; codim = 2, seed, show_progress = false))
+            @test degree(W) == 8
+        end
+    end
 
     @testset "membership" begin
         seed = UInt32(0x5eed)
@@ -298,8 +305,9 @@ witness_rand_poly(vars, d; homogeneous = false) =
             System(reducible),
             Witness(; codim = 2, seed, show_progress = false),
         )
-        starved = Witness(;
-            seed, show_progress = false, tracker_options = TrackerOptions(; max_steps = 1),
+        starved = Witness(
+            TotalDegree(; tracker_options = TrackerOptions(; max_steps = 1));
+            seed, show_progress = false,
         )
         t = trace_test(W, starved)
         @test return_code(t) == TraceTestCode.POINT_LOST
@@ -352,9 +360,9 @@ witness_rand_poly(vars, d; homogeneous = false) =
     @testset "a regular point next to a singular one arrives" begin
         @var u v
         F = System([(v - 1 - u^2) * (u - 1.0e-9)]; variables = [u, v])
-        alg = Witness(;
+        alg = Witness(
+            TotalDegree(; endgame_options = EndgameOptions(; singular_cond = 1.0e40));
             seed = UInt32(2), show_progress = false,
-            endgame_options = EndgameOptions(; singular_cond = 1.0e40),
         )
         W = solve(F, alg)
         @test degree(W) == 3

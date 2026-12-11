@@ -25,7 +25,7 @@ algorithm_show_progress(alg::AbstractAlgorithm)::Bool = alg.common.show_progress
 The seed every random choice of `alg` descends from, so the same seed reproduces
 the same run regardless of the state of the global random number generator.
 """
-seed(alg::AbstractAlgorithm)::UInt32 = alg.common.seed
+seed(alg::AbstractAlgorithm)::UInt32 = algorithm_seed(alg)
 
 with_seed(o::CommonOptions, seed::UInt32)::CommonOptions =
     CommonOptions(o.tracker_options, o.endgame_options, seed, o.show_progress)

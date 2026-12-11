@@ -42,10 +42,7 @@ function Membership(;
         atol::Real = 1.0e-14,
         rtol::Real = sqrt(eps()),
         tracker_options::TrackerOptions = TrackerOptions(),
-        endgame_options::EndgameOptions = EndgameOptions(;
-            max_endgame_steps = 100, max_endgame_extended_steps = 100,
-            singular_cond = 1.0e12,
-        ),
+        endgame_options::EndgameOptions = WITNESS_ENDGAME,
         seed::UInt32 = rand(Random.RandomDevice(), UInt32),
         show_progress::Bool = true,
     )

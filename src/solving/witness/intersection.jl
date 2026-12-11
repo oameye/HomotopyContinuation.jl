@@ -26,7 +26,7 @@ function Intersection(;
         rtol::Real = sqrt(eps()),
         tracker_options::TrackerOptions = TrackerOptions(),
         monodromy::Monodromy = equation_by_equation_monodromy(tracker_options),
-        endgame_options::EndgameOptions = REGENERATION_ENDGAME,
+        endgame_options::EndgameOptions = WITNESS_ENDGAME,
         seed::UInt32 = rand(Random.RandomDevice(), UInt32),
         show_progress::Bool = false,
     )
@@ -173,8 +173,13 @@ function Base.intersect(
     return intersect(W, H, reseed(alg, rand(rng, UInt32)), exec)
 end
 
-hypersurface_witness(alg::Intersection, seed::UInt32)::Witness{TotalDegree} =
-    Witness(with_seed(alg.common, seed), DimensionSpec.RANK, 0, TotalDegree(; seed))
+hypersurface_witness(alg::Intersection, seed::UInt32)::Witness{TotalDegree} = Witness(
+    TotalDegree(;
+        tracker_options = algorithm_tracker_options(alg),
+        endgame_options = algorithm_endgame_options(alg),
+    );
+    seed, show_progress = algorithm_show_progress(alg),
+)
 
 # Matches the flag the regeneration step builds.
 hypersurface_slice(rng::Random.MersenneTwister, n::Int, geometry::Geometry.T) =

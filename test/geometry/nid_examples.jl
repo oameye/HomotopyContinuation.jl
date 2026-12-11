@@ -11,15 +11,6 @@ function rand_poly(T, vars, d; homogeneous = false)
 end
 rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneous = homogeneous)
 
-# The first stage `Decomposition` builds by default, with `options` added.
-decomposition_regeneration(; options...) = Regeneration(;
-    endgame_options = EndgameOptions(;
-        max_endgame_steps = 100, max_endgame_extended_steps = 100,
-        singular_accuracy = 1.0e-10,
-    ),
-    show_progress = false, options...,
-)
-
 
 @testset "Numerical Irreducible Decomposition" begin
     @testset "Bricard6R" begin
@@ -89,13 +80,13 @@ decomposition_regeneration(; options...) = Regeneration(;
         )
 
         seed = UInt32(0x1234)
-        N_Bricard6R = solve(Bricard6R, Decomposition(decomposition_regeneration(); seed))
+        N_Bricard6R = solve(Bricard6R, Decomposition(Regeneration(; show_progress = false); seed))
         @test degrees(N_Bricard6R) == Dict(1 => [8])
         @test ncomponents(N_Bricard6R) == 1
 
         N_Bricard6R_c4 = solve(
             Bricard6R,
-            Decomposition(decomposition_regeneration(; max_codim = 4); seed),
+            Decomposition(Regeneration(; show_progress = false, max_codim = 4); seed),
         )
         @test ncomponents(N_Bricard6R_c4) == 0
     end
@@ -133,7 +124,7 @@ decomposition_regeneration(; options...) = Regeneration(;
         # assertion on an unseeded run is flaky. Seed for a deterministic
         # check; reproducibility relies on regeneration/decompose drawing
         # their randomness from the (seeded) global RNG.
-        N_ACR = solve(System(F_ACR), Decomposition(decomposition_regeneration(); seed = UInt32(0x1234)))
+        N_ACR = solve(System(F_ACR), Decomposition(Regeneration(; show_progress = false); seed = UInt32(0x1234)))
         @test degrees(N_ACR) == Dict(4 => [7])
     end
 
@@ -146,7 +137,7 @@ decomposition_regeneration(; options...) = Regeneration(;
 
         F = System([s * l * p for s in S for l in L for p in P])
 
-        NID = solve(F, Decomposition(decomposition_regeneration(); seed = 0x7a4845b9))
+        NID = solve(F, Decomposition(Regeneration(; show_progress = false); seed = 0x7a4845b9))
 
         @test ncomponents(NID; dims = [0]) == 1
         @test degrees(NID)[0] == [1]
@@ -181,7 +172,7 @@ decomposition_regeneration(; options...) = Regeneration(;
         @test degree.(R1) == degree.(R2)
         @test !advances_ambient(reg)
 
-        dec = () -> solve(F, Decomposition(decomposition_regeneration(); seed = s), Serial())
+        dec = () -> solve(F, Decomposition(Regeneration(; show_progress = false); seed = s), Serial())
         N1, N2 = from_two_states(dec)
         @test degrees(N1) == degrees(N2)
         @test !advances_ambient(dec)

@@ -1,15 +1,7 @@
-# A tighter singular-accuracy threshold than `REGENERATION_ENDGAME`, so points on
-# higher-dimensional components are rejected as singular.
-const DECOMPOSITION_ENDGAME = EndgameOptions(;
-    max_endgame_steps = 100, max_endgame_extended_steps = 100, singular_accuracy = 1.0e-10,
-)
-
 decompose_stage_monodromy() = Monodromy(;
     trace_test_tol = 1.0e-10, parameter_sampler = weighted_normal,
     show_progress = false, warning = false,
 )
-
-decomposition_regeneration() = Regeneration(; endgame_options = DECOMPOSITION_ENDGAME)
 
 """
     Decomposition(regeneration; monodromy, max_iters, warning, atol, rtol, seed)
@@ -25,10 +17,7 @@ result, and the outcome of its trace test by [`return_code`](@ref).
 
 Applied to a [`WitnessSet`](@ref) it runs only the splitting stage.
 
-The default `regeneration` is [`Regeneration`](@ref) with its own defaults except
-`endgame_options = EndgameOptions(; max_endgame_steps = 100,
-max_endgame_extended_steps = 100, singular_accuracy = 1e-10)`, which reject points
-on a higher-dimensional component as singular. A `regeneration` carries its own
+The default `regeneration` is `Regeneration()`. A `regeneration` carries its own
 options; the keywords below configure the splitting stage alone.
 
 ## Options
@@ -64,7 +53,7 @@ struct Decomposition{R <: Regeneration, M <: Monodromy} <: AbstractAlgorithm
 end
 
 function Decomposition(
-        regeneration::Regeneration = decomposition_regeneration();
+        regeneration::Regeneration = Regeneration();
         monodromy::Monodromy = decompose_stage_monodromy(),
         max_iters::Int = 50,
         warning::Bool = true,
@@ -80,7 +69,6 @@ function Decomposition(
 end
 
 algorithm_seed(alg::Decomposition)::UInt32 = alg.seed
-seed(alg::Decomposition)::UInt32 = alg.seed
 
 reseed(alg::Decomposition, seed::UInt32) = Decomposition(
     seed, alg.regeneration, alg.monodromy, alg.max_iters, alg.warning, alg.atol,
