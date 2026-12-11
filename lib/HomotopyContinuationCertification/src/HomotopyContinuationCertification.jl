@@ -43,7 +43,7 @@ using StraightLinePrograms:
     compile_exec_instructions
 
 import HomotopyContinuation: is_real, solution, solutions, real_solutions, nsolutions,
-    nreal, statistics
+    statistics
 
 include("interval_arithmetic.jl")
 include("interval_arblib.jl")
@@ -59,7 +59,7 @@ export certify, Certification, IteratorCertification,
     SolutionCertificate, ExtendedSolutionCertificate,
     certificates, solution_candidate, enclosure, krawczyk_enclosure,
     is_certified, is_real, is_complex, is_positive, solution,
-    solutions, real_solutions, nsolutions, nreal, statistics,
+    solutions, real_solutions, nsolutions, statistics,
     add_solution!, add_solutions!, AddSolutionCode, CertifiedDuplicates, write_certificates
 
 @public CertificationCache, BSPPartition, bsp, show_straight_line_program, certificate_index

@@ -190,7 +190,8 @@ function absorb_monodromy_result!(
         atol::Float64,
         rtol::Float64,
     )::Nothing
-    path_results = results(result)
+    # Every distinct endpoint, so the indices are those of the permutations.
+    path_results = results(result; singularity = Singularity.ANY)
     indices = Int[point_identity!(identity, r, atol, rtol) for r in path_results]
     Π = monodromy_permutations(result)
     for column in eachcol(Π), (i, j) in enumerate(column)
@@ -211,7 +212,7 @@ end
 # onto the trace loop, so no trace is collected even with zero dropped paths;
 # finding a point outside the input set already proves it incomplete.
 discovered_new_points(res::MonodromyResult)::Bool =
-    nresults(res) > statistics(res).valid_starts
+    nsolutions(res; singularity = Singularity.ANY) > statistics(res).valid_starts
 
 # One run of the splitting: trace-tested single loops that record permutations.
 # Each run needs a fresh seed off `rng`; reusing one rebuilds the identical loops
@@ -318,7 +319,7 @@ function decompose_with_monodromy(
     identity = DecompositionPointIdentity(n, chart(res))
     # The run's starts are the input points refined, so they come first and only the
     # points beyond them count as found.
-    for r in view(results(res), 1:statistics(res).valid_starts)
+    for r in view(results(res; singularity = Singularity.ANY), 1:statistics(res).valid_starts)
         point_identity!(identity, r, atol, rtol)
     end
     ninput = length(identity.master)

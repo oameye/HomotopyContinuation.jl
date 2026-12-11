@@ -109,6 +109,6 @@ function show_counts(io::IO, R::CertificationOutcome)
         s.uncertified, " uncertified)",
     )
     println(io, "• ", s.duplicates, " duplicates")
-    print(io, "• ", nsolutions(R), " distinct certified solutions (", nreal(R), " real)")
+    print(io, "• ", nsolutions(R), " distinct certified solutions (", nsolutions(R; only_real = true), " real)")
     return
 end

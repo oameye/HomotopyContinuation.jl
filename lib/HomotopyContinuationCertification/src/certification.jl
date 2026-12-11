@@ -271,23 +271,18 @@ function distinct_mask(R::CertificationResult)::BitVector
 end
 
 """
-    nsolutions(R)
+    nsolutions(R; only_real = false)
 
 Return the number of distinct certified solutions of a [`CertificationResult`](@ref),
-an [`IteratorCertificationResult`](@ref) or a [`DistinctCertifiedSolutions`](@ref).
+an [`IteratorCertificationResult`](@ref) or a [`DistinctCertifiedSolutions`](@ref);
+with `only_real = true`, of those certified to be real. A solution not counted
+then may still be real; see [`is_real`](@ref).
 """
-function nsolutions(R::CertificationResult)::Int
+function nsolutions(R::CertificationResult; only_real::Bool = false)::Int
+    only_real && return count(is_real, certificates(R))
     s = statistics(R)
     return s.certified - s.duplicates
 end
-
-"""
-    nreal(R)
-
-Return the number of distinct certified solutions of `R` certified to be real.
-A solution not counted here may still be real; see [`is_real`](@ref).
-"""
-nreal(R::CertificationResult)::Int = count(is_real, certificates(R))
 
 """
     show_straight_line_program([io::IO], R::CertificationResult)
@@ -946,7 +941,8 @@ The candidates are
 - every vector of a vector of solution vectors, or a single solution vector;
 - the solution of every given `PathResult`, singular ones included;
 - the nonsingular solutions `solutions(X)` of a `Result` or `MonodromyResult`.
-  Pass `results(X)` instead to certify the singular endpoints too.
+  Pass `results(X; singularity = Singularity.ANY)` instead to certify the
+  singular endpoints too.
 
 A `MonodromyResult` supplies its own parameters, so `p` is omitted for it. When
 those parameters are an `AffineSubspace` `L`, what is certified is the square
@@ -1107,8 +1103,8 @@ function Base.show(io::IO, ::MIME"text/plain", d::DistinctCertifiedSolutions)
     return show_counts(io, d)
 end
 
-nsolutions(d::DistinctCertifiedSolutions)::Int = length(d)
-nreal(d::DistinctCertifiedSolutions)::Int = count(is_real, certificates(d))
+nsolutions(d::DistinctCertifiedSolutions; only_real::Bool = false)::Int =
+    only_real ? count(is_real, certificates(d)) : length(d)
 
 function record_add!(d::DistinctCertifiedSolutions, status::AddSolutionCode.T)
     Threads.atomic_add!(d.tally.candidates, 1)

@@ -31,7 +31,7 @@ using HomotopyContinuation
         @test statistics(result).failed == 0
         @test npaths(result) == 2
         @test nsolutions(result) == 0
-        @test nsingular(result) == 1
+        @test nsolutions(result; singularity = Singularity.SINGULAR) == 1
         @test sort(length.(clusters(result))) == [2]
         root = only(results(result; singularity = Singularity.SINGULAR))
         @test abs(solution(root)[1] - 1) < 1.0e-8

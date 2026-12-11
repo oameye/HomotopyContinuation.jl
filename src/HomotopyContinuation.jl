@@ -46,8 +46,8 @@ export coefficients, coeffs_as_dense_poly
 export exponents_coefficients, poly_from_exponents_coefficients
 export to_number, evaluate, jacobian
 export CompileMode
-export solutions, real_solutions, nsolutions, nreal, nsingular, nnonsingular
-export nresults, results, multiplicity, Singularity
+export solutions, real_solutions, nsolutions
+export results, multiplicity, Singularity
 export is_success, is_singular, is_nonsingular, is_at_infinity, is_real, is_excess_solution
 export return_code, PathCode
 export is_failed
