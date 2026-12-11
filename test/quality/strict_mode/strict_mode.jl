@@ -63,6 +63,7 @@ const STATIC_CORE = Set(
         "tracking/endgame_tracker/classification.jl",
         "tracking/endgame_tracker/lifecycle.jl",
         "tracking/endgame_tracker/numerics.jl",
+        "tracking/endgame_tracker/precision.jl",
         "tracking/endgame_tracker/singular.jl",
         "tracking/endgame_tracker/tracking.jl",
         "tracking/newton_corrector.jl",
