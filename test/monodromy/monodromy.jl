@@ -200,34 +200,32 @@ include("../helpers/solution_sets.jl")
             F,
             Monodromy(; target_solutions_count = 2); executor = SerialExecutor(), seed = UInt32(21), show_progress = false,
         )
-        @test verify_solution_completeness(F, result, TraceTest(); show_progress = false) ==
-            Completeness.COMPLETE
-
-        incomplete = verify_solution_completeness(
-            F,
-            [solutions(result)[1]],
-            Vector(base_point(result)),
-            TraceTest(); seed = UInt32(1), show_progress = false,
-        )
-        @test incomplete == Completeness.INCOMPLETE
+        @test return_code(trace_test(result; show_progress = false)) == TraceTestCode.COMPLETE
 
         s = solutions(result)
         q0 = Vector(base_point(result))
-        verdict(sols) = verify_solution_completeness(
-            F, sols, q0, TraceTest(); executor = SerialExecutor(), seed = UInt32(1), show_progress = false,
+        verdict(sols; kwargs...) = trace_test(
+            F, sols, q0; executor = SerialExecutor(), seed = UInt32(1), show_progress = false,
+            kwargs...,
         )
+        @test return_code(verdict(s)) == TraceTestCode.COMPLETE
+        @test incomplete_tol(verdict(s)) == Inf
+        # The parameter form proves no point missing, since a complete fiber of a
+        # reducible incidence variety can leave a nonlinear trace.
+        @test return_code(verdict([s[1]])) == TraceTestCode.INCONCLUSIVE
         # A repeated point is one witness, not two.
-        @test verdict([s[1], s[1]]) == Completeness.INCOMPLETE
-        # A non-solution cannot be continued, so the trace is short a summand
-        # and no verdict is possible.
-        @test verdict([s[1], s[1] .+ 0.3]) == Completeness.INCONCLUSIVE
+        @test return_code(verdict([s[1], s[1]])) == TraceTestCode.INCONCLUSIVE
+        # A non-solution cannot be continued, so the trace is short a summand.
+        lost = verdict([s[1], s[1] .+ 0.3])
+        @test return_code(lost) == TraceTestCode.INCONCLUSIVE
+        @test isnan(trace_residual(lost))
         # Paths that cannot reach the auxiliary fiber leave no witnesses to test.
-        starved = TraceTest(; tracker_options = TrackerOptions(; max_steps = 1))
-        @test verify_solution_completeness(F, s, q0, starved; executor = SerialExecutor(), seed = UInt32(1), show_progress = false) ==
-            Completeness.INCONCLUSIVE
+        starved = verdict(s; tracker_options = TrackerOptions(; max_steps = 1))
+        @test return_code(starved) == TraceTestCode.INCONCLUSIVE
+        @test isnan(trace_residual(starved))
     end
 
-    @testset "the default completeness verdict holds the trace to 1e-14" begin
+    @testset "the parameter trace test holds the trace to 1e-14 by default" begin
         @polyvar x y a b c
         F = System(
             [x^2 + y^2 - 1, a * x + b * y + c]; variables = [x, y], parameters = [a, b, c],
@@ -239,15 +237,30 @@ include("../helpers/solution_sets.jl")
             ComplexF64[-0.6 - 0.8im, -1.2 + 0.4im] .+ 1.0e-10,
             ComplexF64[-0.6 + 0.8im, -1.2 - 0.4im] .+ 1.0e-10,
         ]
-        @test verify_solution_completeness(F, roots, p) == Completeness.INCOMPLETE
-        # A seed for reproducibility keeps the default tolerance.
-        @test verify_solution_completeness(
-            F, roots, p, TraceTest(); seed = UInt32(1), show_progress = false,
-        ) == Completeness.INCOMPLETE
-        loose = TraceTest(; trace_tol = 1.0e-6)
-        @test verify_solution_completeness(F, roots, p, loose; seed = UInt32(1), show_progress = false) == Completeness.COMPLETE
-        @test_throws ArgumentError TraceTest(; trace_tol = 0)
-        @test_throws ArgumentError TraceTest(; max_loops_no_progress = -1)
+        opts = (; seed = UInt32(1), show_progress = false)
+        t = trace_test(F, roots, p; opts...)
+        @test return_code(t) == TraceTestCode.INCONCLUSIVE
+        @test trace_tol(t) == 1.0e-14
+        @test 1.0e-14 < trace_residual(t) < 1.0e-6
+        @test return_code(trace_test(F, roots, p; trace_tol = 1.0e-6, opts...)) ==
+            TraceTestCode.COMPLETE
+        @test_throws ArgumentError trace_test(F, roots, p; trace_tol = 0)
+        @test_throws ArgumentError trace_test(F, roots, p; trace_tol = 1.0e-6, incomplete_tol = 1.0e-8)
+        @test_throws ArgumentError trace_test(F, roots, p; incomplete_tol = NaN)
+    end
+
+    # On the incidence variety of `x^2 - p^2`, the two lines `x = ±p` are separate
+    # components, so the point `p` alone is complete on the components through it.
+    @testset "the parameter trace test never says INCOMPLETE" begin
+        @polyvar x q
+        F = System([x^2 - q^2]; variables = [x], parameters = [q])
+        p = ComplexF64[0.7 + 0.2im]
+        opts = (; executor = SerialExecutor(), seed = UInt32(3), show_progress = false)
+        for xs in ([p], [p, -p])
+            t = trace_test(F, xs, p; opts...)
+            @test return_code(t) != TraceTestCode.INCOMPLETE
+            @test incomplete_tol(t) == Inf
+        end
     end
 
     @testset "start admission: singular non-roots are rejected, near-roots refined" begin
@@ -337,6 +350,18 @@ include("../helpers/solution_sets.jl")
         )
         @test nsolutions(stopped) == 4
         @test !statistics(stopped).trace_collected
+
+        # The collected trace is read at the run's threshold, whatever the keywords.
+        stored = trace_test(full; trace_tol = 1.0e-300, incomplete_tol = 1.0e-299)
+        @test return_code(stored) == TraceTestCode.COMPLETE
+        @test trace_tol(stored) == trace_tol(full)
+        @test incomplete_tol(stored) == Inf
+        @test trace_residual(stored) == trace_residual(full)
+        @test statistics(stored).seed == statistics(full).seed
+        # Without one, the witness-set test runs on the run's slice.
+        fresh = trace_test(stopped; opts...)
+        @test return_code(fresh) == TraceTestCode.COMPLETE
+        @test trace_tol(fresh) == 1.0e-14
     end
 
     @testset "the in-run trace test does not depend on the scale of the coordinates" begin

@@ -58,6 +58,23 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test trace_residual(trace_test(line; seed = UInt32(2), show_progress = false)) < 1.0e-12
     end
 
+    @testset "the witness-set trace test gives a verdict" begin
+        @polyvar x y
+        F = System([x^2 + y^2 - 1]; variables = [x, y])
+        opts = (; seed = UInt32(2), show_progress = false)
+        W = solve(F, Witness(; dim = 1); opts...)
+        half = WitnessSet(F, subspace(W), solutions(W)[1:1])
+        t = trace_test(W; opts...)
+        @test return_code(t) == TraceTestCode.COMPLETE
+        @test (trace_tol(t), incomplete_tol(t)) == (1.0e-14, 1.0e-6)
+        @test statistics(t).seed == UInt32(2)
+        r = trace_residual(trace_test(half; opts...))
+        @test return_code(trace_test(half; opts...)) == TraceTestCode.INCOMPLETE
+        @test return_code(trace_test(half; incomplete_tol = 2r, opts...)) ==
+            TraceTestCode.INCONCLUSIVE
+        @test_throws ArgumentError trace_test(W; trace_tol = 1.0e-6, incomplete_tol = 1.0e-8)
+    end
+
     @testset "a parametric system has no witness set" begin
         @polyvar x y p
         L = AffineSubspace([1 1], [-1])
@@ -313,11 +330,9 @@ witness_rand_poly(vars, d; homogeneous = false) =
             Witness(; codim = 2); seed = seed, show_progress = false,
         )
         tracker_options = TrackerOptions(; max_steps = 1)
-        starved = Witness(; solver = TotalDegree(; tracker_options))
-        t = trace_test(W, starved; seed = seed, show_progress = false)
-        @test return_code(t) == TraceTestCode.POINT_LOST
-        @test !has_trace_test(t)
-        @test_throws ArgumentError trace_residual(t)
+        t = trace_test(W; tracker_options, seed = seed, show_progress = false)
+        @test return_code(t) == TraceTestCode.INCONCLUSIVE
+        @test isnan(trace_residual(t))
         moved = @test_logs (:warn, r"did not arrive") move_slice(
             W, rand_subspace(3; codim = 1); tracker_options, seed = seed, show_progress = false,
         )
@@ -325,7 +340,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test statistics(moved).lost_paths == degree(W) - degree(moved)
         @test return_code(moved) == WitnessSetCode.PATHS_LOST
         @test return_code(W) == WitnessSetCode.SUCCESS
-        @test return_code(trace_test(W, Witness(); seed = seed)) == TraceTestCode.CONCLUSIVE
+        @test return_code(trace_test(W; seed = seed)) == TraceTestCode.COMPLETE
         @test_throws ArgumentError move_slice(W, rand_subspace(3; codim = 2); seed = seed)
     end
 
@@ -337,12 +352,11 @@ witness_rand_poly(vars, d; homogeneous = false) =
         )
         S = solutions(W)
         doubled = WitnessSet(system(W), subspace(W), [S; [S[1]]])
-        alg = Witness()
         moved = @test_logs (:warn, r"1 of \d+ witness point") move_slice(
             doubled, rand_subspace(3; codim = 1); seed = seed, show_progress = false,
         )
         @test degree(moved) == degree(W)
-        @test return_code(trace_test(doubled, alg; seed = seed, show_progress = false)) == TraceTestCode.POINT_LOST
+        @test return_code(trace_test(doubled; seed = seed, show_progress = false)) == TraceTestCode.INCONCLUSIVE
     end
 
     @testset "an inconclusive point that does not arrive is reported" begin
@@ -391,12 +405,12 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test count(m -> return_code(m) == MembershipCode.MEMBER, expected) == degree(W)
         L = rand_subspace(3; codim = 1)
         moved = solutions(move_slice(W, L; executor = SerialExecutor(), seed = seed, show_progress = false))
-        trace = trace_test(W, Witness(); executor = SerialExecutor(), seed = seed)
+        trace = trace_test(W; executor = SerialExecutor(), seed = seed)
         for exec in (ThreadedExecutor(), ThreadedExecutor(; ntasks = min(2, Threads.nthreads())))
             @test membership(W, P; executor = exec, seed = seed, show_progress = false) == expected
             @test solutions(move_slice(W, L; executor = exec, seed = seed, show_progress = false)) ==
                 moved
-            @test isequal(trace_test(W, Witness(); executor = exec, seed = seed), trace)
+            @test isequal(trace_test(W; executor = exec, seed = seed), trace)
         end
     end
 
@@ -524,7 +538,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test points_agree(solutions(a), solutions(b))
         @test !advances_ambient(move)
 
-        trace_route = () -> trace_test(W, Witness(); seed = seed)
+        trace_route = () -> trace_test(W; seed = seed)
         t1, t2 = from_two_states(trace_route)
         @test trace_residual(t1) ≈ trace_residual(t2)
         @test !advances_ambient(trace_route)

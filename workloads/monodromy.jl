@@ -6,7 +6,7 @@ const MONODROMY = (
     :monodromy_group_action,
     :monodromy_subspace_trace,
     :monodromy_continuation,
-    :verify_completeness,
+    :parameter_trace_test,
 )
 
 function monodromy_system()
@@ -56,13 +56,11 @@ function run(::Val{:monodromy_continuation})
     )
 end
 
-function run(::Val{:verify_completeness})
+function run(::Val{:parameter_trace_test})
     F = monodromy_system()
     R = solve(
         F, Monodromy(; target_solutions_count = 2);
         executor = SerialExecutor(), seed = 21, show_progress = false,
     )
-    return verify_solution_completeness(
-        F, R, TraceTest(); executor = SerialExecutor(), seed = UInt32(21), show_progress = false,
-    )
+    return trace_test(R; executor = SerialExecutor(), seed = UInt32(21), show_progress = false)
 end

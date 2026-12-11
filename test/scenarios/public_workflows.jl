@@ -113,9 +113,7 @@ end
     )
     @test nsolutions(result) == 2
     @test return_code(result) == MonodromyCode.SUCCESS
-    @test verify_solution_completeness(
-        F, result, TraceTest(); show_progress = false,
-    ) == Completeness.COMPLETE
+    @test return_code(trace_test(result; show_progress = false)) == TraceTestCode.COMPLETE
 end
 
 @testset "public lazy result route" begin
