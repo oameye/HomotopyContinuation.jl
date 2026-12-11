@@ -25,14 +25,21 @@ residual is not finite. NumericalAlgebraicGeometry adds `trace_test(W)` for a wi
 
 ## Options
 
-* `trace_tol = 1e-14`: the residual below which the points are complete. Positive.
+* `trace_tol = 1e-14`: the residual below which the points are complete. Positive and
+  finite.
 * `incomplete_tol = max(1e-6, trace_tol)`: the residual above which a point is
   missing. At least `trace_tol`.
-* `tracker_options = TrackerOptions()`, `endgame_options = EndgameOptions()`: for every
-  path the test tracks.
+* `tracker_options = TrackerOptions()`: for every path the test tracks.
+* `endgame_options = EndgameOptions()`: for the homotopies between slices or fibers; the
+  auxiliary run of the parameter forms is a monodromy and has no endgame.
 * `monodromy_options = MonodromyOptions()`: for the auxiliary run of the parameter forms.
 
-The run keywords `executor`, `seed` and `show_progress` apply as in [`solve`](@ref).
+The run keywords `executor`, `seed` and `show_progress` apply as in [`solve`](@ref). The
+parameter forms track their two homotopies serially, so `executor` reaches only their
+auxiliary run.
+
+A [`MonodromyResult`](@ref) over a `CompositionSystem` or a `FixedParameterSystem` is an
+`ArgumentError`: solve `System(F)` to test it.
 
 [^LRS18]: Leykin, Rodriguez, Sottile. "Trace test." Arnold Math. J. 4.1 (2018).
 """
@@ -130,7 +137,7 @@ function trace_test_settings(;
         endgame_options::EndgameOptions = EndgameOptions(),
         monodromy_options::MonodromyOptions = MonodromyOptions(), run...,
     )
-    check_option(trace_tol > 0, :trace_tol, trace_tol, "positive")
+    check_option(0 < trace_tol < Inf, :trace_tol, trace_tol, "positive and finite")
     incomplete_tol >= trace_tol || throw(
         ArgumentError(
             "`incomplete_tol` ($incomplete_tol) must be at least `trace_tol` ($trace_tol).",
@@ -181,7 +188,7 @@ implementation behind `trace_test(R)` of a subspace monodromy and NumericalAlgeb
 `trace_test(W)`.
 """
 function trace_test_on_slice(
-        F::CloneableSystem, L₀::AffineSubspace{ComplexF64},
+        F::System, L₀::AffineSubspace{ComplexF64},
         points::Vector{Vector{ComplexF64}}, chart::Vector{ComplexF64},
         rng::Random.MersenneTwister, opts::TraceTestOptions, run::RunSettings,
     )::TraceTestResult
@@ -234,9 +241,9 @@ function trace_test(R::MonodromyResult; kwargs...)::TraceTestResult
 end
 
 function trace_test(
-        R::MonodromyResult{S, AffineSubspace{ComplexF64}}, opts::TraceTestOptions,
+        R::MonodromyResult{<:System, AffineSubspace{ComplexF64}}, opts::TraceTestOptions,
         run::RunSettings,
-    )::TraceTestResult where {S}
+    )::TraceTestResult
     stats = statistics(R)
     if stats.trace_collected
         residual = R.trace_residual
@@ -254,11 +261,10 @@ trace_test(
     run::RunSettings,
 )::TraceTestResult = trace_test(system(R), solutions(R), base_point(R), opts, run)
 
-trace_test(::MonodromyResult{S, Vector{ComplexF64}}, ::TraceTestOptions, ::RunSettings) where {S} =
-    throw(
+trace_test(R::MonodromyResult, ::TraceTestOptions, ::RunSettings) = throw(
     ArgumentError(
-        "the parameter trace test builds equations from the system, so it needs a " *
-            "`System`; solve `System(F)` to test its fiber.",
+        "the trace test of a monodromy result needs it over a `System`, but it is over a " *
+            "`$(nameof(typeof(system(R))))`; solve `System(F)` to test it.",
     ),
 )
 

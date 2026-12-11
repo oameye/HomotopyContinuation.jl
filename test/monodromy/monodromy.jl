@@ -122,6 +122,7 @@ include("../helpers/solution_sets.jl")
             variables = z,
         )
         @test_throws ArgumentError Monodromy(; unique_points_rtol = NaN)
+        @test_throws ArgumentError Monodromy(; trace_tol = Inf)
         @test_throws ArgumentError Monodromy(; unique_points_rtol = "invalid")
         @test_throws ArgumentError solve(Q, Monodromy(); executor = SerialExecutor(), show_progress = false)
     end
@@ -245,22 +246,34 @@ include("../helpers/solution_sets.jl")
         @test return_code(trace_test(F, roots, p; trace_tol = 1.0e-6, opts...)) ==
             TraceTestCode.COMPLETE
         @test_throws ArgumentError trace_test(F, roots, p; trace_tol = 0)
+        @test_throws ArgumentError trace_test(F, roots, p; trace_tol = Inf)
         @test_throws ArgumentError trace_test(F, roots, p; trace_tol = 1.0e-6, incomplete_tol = 1.0e-8)
         @test_throws ArgumentError trace_test(F, roots, p; incomplete_tol = NaN)
     end
 
     # On the incidence variety of `x^2 - p^2`, the two lines `x = ±p` are separate
-    # components, so the point `p` alone is complete on the components through it.
+    # components: the point `p` alone is complete on the components through it, and
+    # the complete fiber `{p, -p}` has a nonlinear trace.
     @testset "the parameter trace test never says INCOMPLETE" begin
         @polyvar x q
         F = System([x^2 - q^2]; variables = [x], parameters = [q])
         p = ComplexF64[0.7 + 0.2im]
         opts = (; executor = SerialExecutor(), seed = UInt32(3), show_progress = false)
-        for xs in ([p], [p, -p])
-            t = trace_test(F, xs, p; opts...)
-            @test return_code(t) != TraceTestCode.INCOMPLETE
-            @test incomplete_tol(t) == Inf
-        end
+        @test return_code(trace_test(F, [p], p; opts...)) == TraceTestCode.COMPLETE
+        both = trace_test(F, [p, -p], p; opts...)
+        @test return_code(both) == TraceTestCode.INCONCLUSIVE
+        @test trace_residual(both) > 1.0e-6
+        @test incomplete_tol(both) == Inf
+    end
+
+    @testset "the trace test of a monodromy result needs a System" begin
+        @polyvar x q u
+        C = System([u^2 - 1]; variables = [u]) ∘
+            System([x^2 + q]; variables = [x], parameters = [q])
+        R = solve(
+            C, Monodromy(; max_loops_no_progress = 2); seed = UInt32(1), show_progress = false,
+        )
+        @test_throws ArgumentError trace_test(R)
     end
 
     @testset "start admission: singular non-roots are rejected, near-roots refined" begin
@@ -364,6 +377,8 @@ include("../helpers/solution_sets.jl")
     end
 
     @testset "the in-run trace test does not depend on the scale of the coordinates" begin
+        # A normaliser that overflowed bounds nothing.
+        @test isnan(trace_residual(ComplexF64[1 2 3], Inf))
         @polyvar x y
         for r in (1.0, 1.0e5)
             F = System([x^2 + y^2 - r^2]; variables = [x, y])
