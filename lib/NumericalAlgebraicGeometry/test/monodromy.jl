@@ -11,7 +11,7 @@ import MultivariatePolynomials as MP
             variables = z,
         )
         W = solve(
-            Q, Witness(Monodromy(); dim = 2);
+            Q, Witness(; solver = Monodromy(), dim = 2);
             executor = SerialExecutor(), seed = 99, show_progress = false,
         )
         @test W isa WitnessSet
@@ -24,16 +24,17 @@ import MultivariatePolynomials as MP
         end
         @test degree(
             solve(
-                Q, Witness(Monodromy(); codim = 1);
+                Q, Witness(; solver = Monodromy(), codim = 1);
                 executor = SerialExecutor(), seed = 99, show_progress = false,
             )
         ) == 2
 
         @test_throws ArgumentError solve(
-            Q, Witness(Monodromy(); dim = 1);
+            Q, Witness(; solver = Monodromy(), dim = 1);
             executor = SerialExecutor(), seed = 99, show_progress = false,
         )
-        @test_throws ArgumentError Witness(Monodromy())
+        @test_throws ArgumentError Witness(; solver = Monodromy())
+        @test_throws ArgumentError Witness(; solver = Monodromy(), subspace = rand_subspace(3; codim = 1))
     end
 
     @testset "a trace that summed no path does not stop the run" begin
@@ -44,8 +45,8 @@ import MultivariatePolynomials as MP
         )
         # Two steps cannot reach the halfway subspace, so every loop fails before
         # it contributes to the trace.
-        algorithm = Witness(
-            Monodromy(; max_loops_no_progress = 2, tracker_options = TrackerOptions(; max_steps = 2)); dim = 2
+        algorithm = Witness(;
+            solver = Monodromy(; max_loops_no_progress = 2, tracker_options = TrackerOptions(; max_steps = 2)), dim = 2
         )
         for exec in (SerialExecutor(), ThreadedExecutor())
             W = @test_logs (:warn, r"HEURISTIC_STOP") solve(Q, algorithm; executor = exec, seed = UInt32(99), show_progress = false)
@@ -62,8 +63,8 @@ import MultivariatePolynomials as MP
         )
         W = solve(
             Q,
-            Witness(
-                Monodromy(); dim = 2
+            Witness(;
+                solver = Monodromy(), dim = 2
             ); executor = SerialExecutor(), seed = UInt32(99), show_progress = false,
         )
         # The start set is complete, so the first generation finds nothing new and
@@ -81,8 +82,8 @@ import MultivariatePolynomials as MP
         Q = System([z[1]^3 + 2z[2]^2 * z[3] + 3z[3]^3 + z[1] * z[2] - 1]; variables = z)
         W = solve(
             Q,
-            Witness(
-                Monodromy(); dim = 2
+            Witness(;
+                solver = Monodromy(), dim = 2
             ); executor = SerialExecutor(), seed = UInt32(99), show_progress = false,
         )
         L = subspace(W)
@@ -136,8 +137,8 @@ import MultivariatePolynomials as MP
         # loops without progress stop early for a few seeds in a hundred.
         W = solve(
             Q,
-            Witness(
-                Monodromy(; max_loops_no_progress = 20); dim = 2
+            Witness(;
+                solver = Monodromy(; max_loops_no_progress = 20), dim = 2
             ); executor = SerialExecutor(), seed = UInt32(2), show_progress = false,
         )
         @test degree(W) == 2
@@ -156,7 +157,7 @@ end
     f1 = rand_poly(x, 6)
     F = System([f1]; variables = x)
     by_monodromy(dimension::NamedTuple; kwargs...) =
-        Witness(Monodromy(; kwargs...); dimension...)
+        Witness(; solver = Monodromy(; kwargs...), dimension...)
     W = solve(F, by_monodromy((; dim = 3)); executor = SerialExecutor(), seed = 0x00011e02, show_progress = false)
     @test degree(W) == 6
     @test trace_residual(trace_test(W)) < 1.0e-6

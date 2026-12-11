@@ -181,8 +181,8 @@ function Base.intersect(
     return map(W -> as_run_output(W, seed(run)), out)
 end
 
-hypersurface_witness(alg::Intersection)::Witness{TotalDegree} = Witness(
-    TotalDegree(;
+hypersurface_witness(alg::Intersection)::Witness{TotalDegree, Int} = Witness(;
+    solver = TotalDegree(;
         tracker_options = algorithm_tracker_options(alg),
         endgame_options = algorithm_endgame_options(alg),
     ),
@@ -213,9 +213,12 @@ function hypersurface_witness_set(
     )
     h = System([f]; parameters = Expression[], variables = vars)
     return with_numerator_system(f, h, vars) do G, Q
-        Wp = solve(
-            G, hypersurface_slice(rng, length(vars), geometry),
-            hypersurface_witness(alg), with_seed(run, rand(rng, UInt32)),
+        # An affine slice of a homogeneous hypersurface is wanted here, when the
+        # witness set it meets is affine, so the slice bypasses `Witness(; subspace)`.
+        L = hypersurface_slice(rng, length(vars), geometry)
+        hyper_run = with_seed(run, rand(rng, UInt32))
+        Wp = witness_set_on_slice(
+            G, L, Random.MersenneTwister(seed(hyper_run)), hypersurface_witness(alg), hyper_run,
         )
         R = drop_poles(Q, solutions(Wp))
         WitnessSet(h, subspace(Wp), R; geometry = geometry)
