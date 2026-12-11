@@ -363,12 +363,20 @@ function ParameterSweep(
     targets = last(ends)
     targets isa AbstractVector && isempty(targets) &&
         throw(ArgumentError("A `ParameterSweep` needs at least one target."))
-    start, targets = sweep_ends(ends)
-    check_subspace_coords(coords, start)
-    return ParameterSweep(
-        start_vectors(starts), start, targets,
+    return parameter_sweep(
+        start_vectors(starts), sweep_ends(ends),
         CommonOptions(tracker_options, endgame_options), coords, transform_result,
     )
+end
+
+# Typed on both ends at once, so inference never pairs a start of one kind with
+# targets of the other.
+function parameter_sweep(
+        starts::Vector{Vector{ComplexF64}}, (start, targets)::Tuple{X, Vector{X}},
+        common::CommonOptions, coords::SubspaceCoords.T, transform_result::TR,
+    )::ParameterSweep{X, TR} where {X, TR}
+    check_subspace_coords(coords, start)
+    return ParameterSweep(starts, start, targets, common, coords, transform_result)
 end
 
 function sweep_ends(
