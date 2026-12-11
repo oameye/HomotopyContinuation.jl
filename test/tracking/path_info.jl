@@ -73,7 +73,7 @@ end
 
     out = sprint(show, MIME("text/plain"), info)
     @test occursin("PathInfo:", out)
-    @test occursin("TRACKER_SUCCESS", out)
+    @test occursin("SUCCESS", out)
     @test count(==('│'), out) == 14 * (steps(info) + 1)
     @test !isempty(sprint(path_table, info))
 

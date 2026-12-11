@@ -62,4 +62,4 @@ end
 
 Whether single-path diagnostic tracking reached its requested target.
 """
-is_success(info::PathInfo)::Bool = info.return_code == TrackerCode.TRACKER_SUCCESS
+is_success(info::PathInfo)::Bool = info.return_code == TrackerCode.SUCCESS

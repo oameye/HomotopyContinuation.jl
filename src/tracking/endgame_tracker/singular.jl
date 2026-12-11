@@ -211,7 +211,7 @@ function singular_endgame_step!(eg::EndgameTracker)::Nothing
         end
     end
 
-    if tracker.state.code != TrackerCode.TRACKER_SUCCESS
+    if tracker.state.code != TrackerCode.SUCCESS
         give_up!(eg, tracker_code_to_endgame_code(tracker.state.code))
         return nothing
     end

@@ -216,7 +216,7 @@ function track_u_root(
         q = solution(pr)
         # A valid endpoint is trackable slightly back from t = 0.
         code = track!(st.tracker, q, 0.0, 0.1)
-        code == TrackerCode.TRACKER_SUCCESS && return UEndpoint(q, false)
+        code == TrackerCode.SUCCESS && return UEndpoint(q, false)
     end
     return UEndpoint(
         ComplexF64[], is_failed(pr) && last(last_path_point(pr)) >= endgame_start,
