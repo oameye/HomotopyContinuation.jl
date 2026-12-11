@@ -8,12 +8,6 @@ const HomEvalDF64FW = FunctionWrapper{
         FSVec{ComplexF64}, FSVec{ComplexDF64}, ComplexF64,
     },
 }
-# The endgame's singularity test differences residuals, which needs them unrounded.
-const HomEvalDF64OutFW = FunctionWrapper{
-    Nothing, Tuple{
-        FSVec{ComplexDF64}, FSVec{ComplexDF64}, ComplexF64,
-    },
-}
 const HomEvalJacFW = FunctionWrapper{
     Nothing, Tuple{
         FSVec{ComplexF64}, FSMat{ComplexF64},
@@ -39,7 +33,6 @@ const HomTaylor3FW = FunctionWrapper{
 struct CustomHomotopyFWs
     _evaluate!::HomEvalFW
     _evaluate_df64!::HomEvalDF64FW
-    _evaluate_df64_out!::HomEvalDF64OutFW
     _evaluate_and_jacobian!::HomEvalJacFW
     _taylor_1!::HomTaylor1FW
     _taylor_2!::HomTaylor2FW
@@ -51,7 +44,6 @@ function CustomHomotopyFWs(H::AbstractHomotopy)::CustomHomotopyFWs
     return CustomHomotopyFWs(
         HomEvalFW((u, x, t) -> (evaluate!(u, H, x, t); nothing)),
         HomEvalDF64FW((u, x, t) -> (evaluate!(u, H, x, t); nothing)),
-        HomEvalDF64OutFW((u, x, t) -> (evaluate!(u, H, x, t); nothing)),
         HomEvalJacFW((u, U, x, t) -> (evaluate_and_jacobian!(u, U, H, x, t); nothing)),
         HomTaylor1FW((u, x, t) -> (taylor!(u, Val(1), H, x, t); nothing)),
         HomTaylor2FW((u, tx, t) -> (taylor!(u, Val(2), H, tx, t); nothing)),
@@ -73,14 +65,6 @@ end
         x::FSVec{ComplexDF64}, t::ComplexF64,
     )::Nothing
     fw._evaluate_df64!(u, x, t)
-    return nothing
-end
-
-@noinline function custom_evaluate!(
-        u::FSVec{ComplexDF64}, fw::CustomHomotopyFWs,
-        x::FSVec{ComplexDF64}, t::ComplexF64,
-    )::Nothing
-    fw._evaluate_df64_out!(u, x, t)
     return nothing
 end
 
@@ -245,9 +229,17 @@ function evaluate!(
         HomotopyBackend.ExtrinsicSubspace(h) => evaluate!(u, h, x, t)
         HomotopyBackend.AffineChart(inner, chart) =>
             evaluate_on_chart!(u, inner, chart, x, t)
-        HomotopyBackend.Custom(fw) => custom_evaluate!(u, fw, x, t)
     end
     return nothing
+end
+
+# A custom homotopy writes its residual in double precision only.
+function residual_in_double_double(H::HomotopyEvaluator)::Bool
+    return @match H begin
+        HomotopyBackend.Custom(_) => false
+        HomotopyBackend.AffineChart(inner, _) => residual_in_double_double(inner)
+        _ => true
+    end
 end
 
 function evaluate_and_jacobian!(

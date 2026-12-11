@@ -31,6 +31,36 @@ function taylor!(u, ::Val{K}, ::CountedLine, tx, t) where {K}
     return nothing
 end
 
+# `(1 - t)(x - 1)(x - 1 - 1e-9) + γt(x² - 1)`, with an `evaluate!` that writes only
+# double-precision values.
+struct CloseRoots <: AbstractHomotopy end
+Base.size(::CloseRoots) = (1, 1)
+const CLOSE_ROOTS_γ = 0.3 + 0.7im
+close_roots_coeffs(t) =
+    (1 - t + CLOSE_ROOTS_γ * t, -(2 + 1.0e-9) * (1 - t), (1 + 1.0e-9) * (1 - t) - CLOSE_ROOTS_γ * t)
+function evaluate!(u::AbstractVector{ComplexF64}, ::CloseRoots, x, t)
+    a, b, c = close_roots_coeffs(t)
+    u[1] = a * x[1]^2 + b * x[1] + c
+    return nothing
+end
+function evaluate_and_jacobian!(u, U, H::CloseRoots, x, t)
+    evaluate!(u, H, x, t)
+    a, b, _ = close_roots_coeffs(t)
+    U[1, 1] = 2a * x[1] + b
+    return nothing
+end
+function taylor!(u, ::Val{1}, ::CloseRoots, x, t)
+    u[1] = (CLOSE_ROOTS_γ - 1) * x[1]^2 + (2 + 1.0e-9) * x[1] - (1 + 1.0e-9) - CLOSE_ROOTS_γ
+    return nothing
+end
+function taylor!(u, ::Val{K}, ::CloseRoots, tx, t) where {K}
+    a, b, _ = close_roots_coeffs(t)
+    x = tx[1]
+    sq(k) = sum(x[i] * x[k - i] for i in 0:k)
+    u[1] = a * sq(K) + (CLOSE_ROOTS_γ - 1) * sq(K - 1) + b * x[K] + (2 + 1.0e-9) * x[K - 1]
+    return nothing
+end
+
 _normalize_projective(x) = x ./ x[argmax(abs.(x))]
 
 function max_distance(tracked, reference)
@@ -58,6 +88,15 @@ end
         @test solutions(r) ≈ [ComplexF64[2]]
         # Only a non-`Serial` executor rebuilds the homotopy per task.
         @test LINE_COPIES[] > 0
+    end
+
+    # Roots `1e-9` apart are conditioned near 1e9, below `singular_cond`.
+    @testset "a custom homotopy returning double precision finds close regular roots" begin
+        r = solve(
+            CloseRoots(), [ComplexF64[1], ComplexF64[-1]],
+            Continuation(; seed = UInt32(1), show_progress = false),
+        )
+        @test nnonsingular(r) == 2
     end
 
     @testset "start-target fixed systems" begin

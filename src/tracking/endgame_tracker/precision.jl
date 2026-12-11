@@ -60,42 +60,50 @@ function jacobian_column!(
     return nothing
 end
 
-# A multiple root located in double precision lies within rounding of the root, where
-# its condition number in double-double is near 1/eps, as a regular root's can be. A
-# Newton step with the double-double Jacobian halves the distance to a double root and
-# so multiplies its condition number, while a regular root's stays put.
-const STABLE_COND_RATIO = 1.5
-const MAX_STABILITY_STEPS = 10
+# A multiple root can be conditioned like a regular one, in double-double as in double
+# precision: where the whole Jacobian vanishes, every coordinate approaches the root
+# alike. Newton converges quadratically to a regular root, so from the refined endpoint
+# its second step is far below its first. To a multiple root it converges linearly,
+# and the second step is at least about half the first. Double-double locates a root
+# with condition number `κ` only to about `κ * eps()^2` relative, so a first step
+# below that is rounding, at which the steps no longer shrink.
+const QUADRATIC_CONVERGENCE = 1.0e-3
 
 # Refines the endpoint in double-double and measures there the condition number
-# `scaled_cond` measures. The endpoint takes the refined point and, as its accuracy,
-# the size of the last step. An endpoint that refinement does not converge to, or whose
-# condition number below `singular_cond` does not settle under Newton, is not a regular
+# `scaled_cond` measures. The endpoint takes the point after two more Newton steps
+# and, as its accuracy, the size of the last. An endpoint that refinement does not
+# converge to, or to which Newton does not converge quadratically, is not a regular
 # root.
 function classify_in_double_double!(
         state::EndgameState, B::PrecisionBuffers, H::HomotopyEvaluator,
-        ws::MatrixWorkspace, norm::WeightedNorm, singular_cond::Float64,
+        ws::MatrixWorkspace, norm::WeightedNorm,
     )::Nothing
     if !refine_in_double_double!(B, H, state.solution, ws, state.col_scaling)
         state.cond = Inf
         return nothing
     end
     κ = jacobian_cond!(B, H, state.col_scaling)
-    stable = false
-    for _ in 1:MAX_STABILITY_STEPS
-        κ <= singular_cond || break
-        newton_step!(B, H, state.col_scaling)
-        κ_next = jacobian_cond!(B, H, state.col_scaling)
-        stable = κ_next < STABLE_COND_RATIO * κ
-        κ = κ_next
-        stable && break
-    end
+    quadratic = isfinite(κ) && converges_quadratically!(B, H, state.col_scaling, norm, κ)
     @inbounds for i in eachindex(state.solution)
         state.solution[i] = ComplexF64(B.x[i])
     end
     state.accuracy = weighted_norm(B.δ, norm)
-    state.cond = stable || κ > singular_cond ? κ : Inf
+    state.cond = quadratic ? κ : Inf
     return nothing
+end
+
+# Two Newton steps from `B.x`, the first with the factorization `jacobian_cond!` left
+# in `B` at condition number `κ`. A Jacobian it cannot factorize is not a regular
+# root's.
+function converges_quadratically!(
+        B::PrecisionBuffers, H::HomotopyEvaluator, col_scaling::FSVec{Float64},
+        norm::WeightedNorm, κ::Float64,
+    )::Bool
+    newton_step!(B, H, col_scaling)
+    δ₁ = weighted_norm(B.δ, norm)
+    isfinite(jacobian_cond!(B, H, col_scaling)) || return false
+    newton_step!(B, H, col_scaling)
+    return δ₁ <= κ * eps()^2 || weighted_norm(B.δ, norm) <= QUADRATIC_CONVERGENCE * δ₁
 end
 
 dd_abs(z::ComplexDF64)::Float64 = abs(ComplexF64(z))
