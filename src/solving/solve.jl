@@ -372,8 +372,10 @@ function solve_cache(
     length(p₁) == np || throw(
         ArgumentError("The ends have $(length(p₁)) parameter(s), but the system has $np."),
     )
+    points = tracked_starts(alg)
+    check_start_length(points, nvariables(F))
     route = ParameterRoute(F, p₁, p₀)
-    return SolveCache(run, TrackingPlan(route, tracked_starts(alg), alg.common, run), alg)
+    return SolveCache(run, TrackingPlan(route, points, alg.common, run), alg)
 end
 
 function solve_cache(::CloneableSystem, ::Continuation{HomotopyEnds}, ::RunSettings)

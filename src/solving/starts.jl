@@ -1,5 +1,3 @@
-# Defined here, before its iteration methods, because `StartsLike` names it.
-
 """
     ResultIterator
 
@@ -35,25 +33,6 @@ const PathsAlgorithm = Union{TotalDegree, Polyhedral, Continuation}
         ArgumentError(
             "`$verb` takes a `TotalDegree`, `Polyhedral` or `Continuation`, got " *
                 "`$(nameof(typeof(alg)))`; use `solve` for every other algorithm.",
-        ),
-    )
-end
-
-# A `Result` drops a regular endpoint its clustering merges with a singular one; a
-# `ResultIterator` never clusters and keeps it.
-const StartsLike = Union{
-    AbstractVector{<:AbstractVector{<:Number}}, Result, ResultIterator,
-}
-
-# Kept out of `StartsLike` so a flat vector stays an error on the other routes.
-const SolutionsLike = Union{StartsLike, AbstractVector{<:Number}}
-
-@noinline function bad_starts(x)
-    Base.@nospecialize x
-    throw(
-        ArgumentError(
-            "start solutions must be a vector of solution vectors, a `Result`, or a " *
-                "`ResultIterator`, got $(typeof(x)).",
         ),
     )
 end
