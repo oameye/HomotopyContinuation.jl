@@ -7,31 +7,61 @@ struct SubspaceRoute <: PathRoute
     coords::SubspaceCoords.T
 end
 
-worker_pool(::SubspaceRoute)::WorkerPool{SubspaceWorkerState} =
-    WorkerPool{SubspaceWorkerState}()
+worker_pool(::SubspaceRoute)::WorkerPool{SubspaceTracker} =
+    WorkerPool{SubspaceTracker}()
 
-path_worker(plan::TrackingPlan{SubspaceRoute})::SubspaceWorkerState =
+path_worker(plan::TrackingPlan{SubspaceRoute})::SubspaceTracker =
     subspace_worker(plan.route, plan.tracker_options, plan.endgame_options)
 
-function subspace_worker(
-        r::SubspaceRoute, tracker_options::TrackerOptions, endgame_options::EndgameOptions,
-    )::SubspaceWorkerState
-    ev = clone_system_evaluator(r.system)
-    charted = isempty(r.chart) ? ev : SystemEvaluator(AffineChartSystem(ev, r.chart))
-    intrinsic_ev = r.coords == SubspaceCoords.INTRINSIC ? charted : ev
-    intrinsic = IntrinsicSubspaceHomotopy(intrinsic_ev, r.start, r.target; gamma = r.gamma)
-    extrinsic = ExtrinsicSubspaceHomotopy(ev, r.start, r.target; gamma = r.gamma)
-    eg = if r.coords == SubspaceCoords.INTRINSIC
+subspace_worker(
+    r::SubspaceRoute, tracker_options::TrackerOptions, endgame_options::EndgameOptions,
+)::SubspaceTracker = SubspaceTracker(
+    r.system, r.start, r.target;
+    chart = r.chart, gamma = r.gamma, coords = r.coords, tracker_options, endgame_options,
+)
+
+function SubspaceTracker(
+        F::System, start::LinearSubspace, target::LinearSubspace;
+        chart::AbstractVector{<:Number} = ComplexF64[], gamma::Number = DEFAULT_GAMMA,
+        coords::SubspaceCoords.T = SubspaceCoords.INTRINSIC,
+        tracker_options::TrackerOptions = TrackerOptions(),
+        endgame_options::EndgameOptions = EndgameOptions(),
+    )::SubspaceTracker
+    check_subspace_pair(F, start, target)
+    chart = Vector{ComplexF64}(chart)
+    isempty(chart) || length(chart) == nvariables(F) || throw(
+        ArgumentError("The chart has length $(length(chart)), expected $(nvariables(F))."),
+    )
+    ev = clone_system_evaluator(F)
+    charted = isempty(chart) ? ev : SystemEvaluator(AffineChartSystem(ev, chart))
+    intrinsic_ev = coords == SubspaceCoords.INTRINSIC ? charted : ev
+    intrinsic = IntrinsicSubspaceHomotopy(intrinsic_ev, start, target; gamma)
+    extrinsic = ExtrinsicSubspaceHomotopy(ev, start, target; gamma)
+    eg = if coords == SubspaceCoords.INTRINSIC
         endgame_tracker(intrinsic, tracker_options, endgame_options)
-    elseif isempty(r.chart)
+    elseif isempty(chart)
         endgame_tracker(extrinsic, tracker_options, endgame_options)
     else
         endgame_tracker(
-            AffineChartHomotopy(extrinsic, r.chart), tracker_options, endgame_options,
+            AffineChartHomotopy(extrinsic, chart), tracker_options, endgame_options,
         )
     end
     u = FSVec{ComplexF64}(zeros(ComplexF64, size(intrinsic)[2]))
-    return SubspaceWorkerState(r.coords, intrinsic, extrinsic, eg, u)
+    return SubspaceTracker(coords, intrinsic, extrinsic, eg, u)
+end
+
+track(T::SubspaceTracker, x₀::AbstractVector{<:Number})::PathResult =
+    track_path!(T, convert(Vector{ComplexF64}, x₀), 0)
+
+function set_subspaces!(
+        T::SubspaceTracker, start::LinearSubspace, target::LinearSubspace,
+    )::Nothing
+    if T.coords == SubspaceCoords.INTRINSIC
+        set_subspaces!(T.intrinsic, start, target)
+    else
+        set_subspaces!(T.extrinsic, start, target)
+    end
+    return nothing
 end
 
 # Copied: the caller's `starts` outlives the result and a sweep reuses it per target.
@@ -43,7 +73,7 @@ function track_path!(
 end
 
 function track_path!(
-        ws::SubspaceWorkerState, x₀::Vector{ComplexF64}, k::Int,
+        ws::SubspaceTracker, x₀::Vector{ComplexF64}, k::Int,
     )::PathResult
     if ws.coords == SubspaceCoords.EXTRINSIC
         track!(ws.tracker, x₀)
@@ -74,7 +104,7 @@ function check_subspace_pair(
     return nothing
 end
 
-function check_subspace_square(ws::SubspaceWorkerState)::Nothing
+function check_subspace_square(ws::SubspaceTracker)::Nothing
     m, n = size(ws.tracker.tracker.homotopy)
     regime = ws.coords == SubspaceCoords.INTRINSIC ? "intrinsic" : "extrinsic"
     m == n || throw(

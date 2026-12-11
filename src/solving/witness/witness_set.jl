@@ -383,7 +383,7 @@ function move_witness_points(
     )
     plan = TrackingPlan(route, points, alg)
     prs = map_paths(
-        exec, WorkerPool{SubspaceWorkerState}(), plan, 1:length(points), NoReport(),
+        exec, WorkerPool{SubspaceTracker}(), plan, 1:length(points), NoReport(),
         NoStop(),
     )
     return Result(prs, length(points), algorithm_seed(alg))

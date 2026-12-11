@@ -1,5 +1,6 @@
 using Test
 using HomotopyContinuation
+using HomotopyContinuation: SubspaceTracker
 using DynamicPolynomials: @polyvar
 using LinearAlgebra: norm
 
@@ -189,5 +190,26 @@ subspace_residual(L, x) =
             @test length(last_path_point(pr)[1]) == 2
             @test residual(pr) < 1.0e-8
         end
+    end
+
+    @testset "a subspace tracker moves points and retargets" begin
+        @polyvar x y
+        F = System([x^2 + y^2 - 5]; variables = [x, y])
+        L₁, L₂, L₃ = (rand_subspace(2; codim = 1) for _ in 1:3)
+        S₁ = solutions(solve(F, L₁, TotalDegree(; show_progress = false)))
+        for coords in (SubspaceCoords.INTRINSIC, SubspaceCoords.EXTRINSIC)
+            T = SubspaceTracker(F, L₁, L₂; coords)
+            for s in S₁
+                pr = track(T, s)
+                @test is_success(pr)
+                @test subspace_residual(L₂, solution(pr)) < 1.0e-10
+            end
+            set_subspaces!(T, L₁, L₃)
+            pr = track(T, first(S₁))
+            @test is_success(pr)
+            @test subspace_residual(L₃, solution(pr)) < 1.0e-10
+        end
+        @test_throws ArgumentError SubspaceTracker(F, L₁, rand_subspace(3; codim = 1))
+        @test_throws ArgumentError SubspaceTracker(F, L₁, L₂; chart = [1.0])
     end
 end
