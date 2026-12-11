@@ -216,6 +216,13 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
         end
     end
 
+    @testset "a double point is reported, not dropped" begin
+        @polyvar x y
+        F = System([y - x^2, y]; variables = [x, y])
+        N = solve(F, IrreducibleDecomposition(; warning = false); seed = UInt32(3), show_progress = false)
+        @test return_code(N) != DecompositionCode.COMPLETE
+    end
+
     @testset "intersect with a hypersurface" begin
         # The hypersurface lives in the ambient space of the witness set and may leave
         # variables out. A homogeneous one is sliced affinely like any other.

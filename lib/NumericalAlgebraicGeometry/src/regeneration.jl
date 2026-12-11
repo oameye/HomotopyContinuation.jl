@@ -1,16 +1,25 @@
 # u-regeneration of Duff, Leykin and Rodriguez (https://arxiv.org/abs/2206.02869).
 
+# A singular endpoint of a u-homotopy path, with its accuracy relative to its norm: a
+# point on a higher-dimensional component or on a non-reduced one, which the stage
+# tells apart once its higher-dimensional sets are known.
+struct SingularEndpoint
+    point::Vector{ComplexF64}
+    rtol::Float64
+end
+
 mutable struct WitnessPoints
     L::AffineSubspace{ComplexF64}
     Lᵤ::AffineSubspace{ComplexF64}
     R::Vector{Vector{ComplexF64}}
+    singular::Vector{SingularEndpoint}
     inconclusive_queries::Int
     lost_paths::Int
     monodromy_stopped::Bool
 end
 
 WitnessPoints(L::AffineSubspace{ComplexF64}, Lᵤ::AffineSubspace{ComplexF64}, R::Vector{Vector{ComplexF64}}) =
-    WitnessPoints(L, Lᵤ, R, 0, 0, false)
+    WitnessPoints(L, Lᵤ, R, SingularEndpoint[], 0, 0, false)
 
 subspace(W::WitnessPoints) = W.L
 subspace_u(W::WitnessPoints) = W.Lᵤ
@@ -336,6 +345,10 @@ function solve(
                 tracker_options, endgame_options, rng,
             )
             fill_up!(out, alg, fill_state, run)
+            place_singular_endpoints!(
+                out, System(eqs[1:i]; parameters = empty(xvars), variables = xvars),
+                geometry, rng, run, atol, rtol,
+            )
         end
         next_progress!(progress)
     end

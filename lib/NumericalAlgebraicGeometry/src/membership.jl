@@ -346,6 +346,34 @@ membership_options(atol::Float64, rtol::Float64)::MembershipOptions = (;
     atol, rtol, tracker_options = TrackerOptions(), endgame_options = WITNESS_ENDGAME,
 )
 
+# A singular endpoint on a higher-dimensional set of the stage is junk, and any other
+# is a point of a non-reduced component, which its path could not deliver. The query
+# radius takes the endpoint's own accuracy, which near a singular point is far coarser
+# than `rtol`.
+function place_singular_endpoints!(
+        out::Vector{WitnessPoints}, F::System, geometry::Geometry.T,
+        rng::Random.MersenneTwister, run::RunSettings, atol::Float64, rtol::Float64,
+    )::Nothing
+    for c in eachindex(out)
+        E = out[c].singular
+        isempty(E) && continue
+        higher = [u_transform(out[k], F, geometry) for k in 1:(c - 1) if degree(out[k]) > 0]
+        for e in E
+            x = e.point[1:(end - 1)]
+            opts = membership_options(atol, max(rtol, e.rtol))
+            on_higher = any(higher) do Y
+                query(_) = membership_codes(
+                    [x], Y, opts, nested_run(run, rand(rng, UInt32)), true,
+                )
+                only(decide_membership!(query, query(1))) == MembershipCode.MEMBER
+            end
+            on_higher || (out[c].lost_paths += 1)
+        end
+        empty!(E)
+    end
+    return nothing
+end
+
 # Takes each set as complete, as `is_contained` does.
 function remove_contained_points!(
         out::Vector{<:WitnessSet}, rng::Random.MersenneTwister,
