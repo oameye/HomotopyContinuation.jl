@@ -2,6 +2,7 @@ using Test
 using Random: MersenneTwister, randn
 using LinearAlgebra: norm
 using HomotopyContinuation
+using HomotopyContinuation: find_start_pair
 
 composition_relerr(a, b) = maximum(abs, a .- b) / max(maximum(abs, b), 1.0)
 
@@ -219,8 +220,7 @@ include("../helpers/solution_sets.jl")
         c = randn(rng, ComplexF64, 2)
         C = family ∘ System(A * [x, y] + c; variables = [x, y])
 
-        pair = find_start_pair(C)
-        @test pair.found
+        pair = find_start_pair(C; seed = 0x5cc2)
         @test length(pair.x) == 2
         @test length(pair.p) == 2
         @test maximum(abs.(evaluate(C, pair.x, pair.p))) < 1.0e-9
@@ -233,8 +233,7 @@ include("../helpers/solution_sets.jl")
 
         parameter_free = System([x^2 + y^2 - 3, x + y - 1]; variables = [x, y]) ∘
             System(A * [x, y] + c; variables = [x, y])
-        free_pair = find_start_pair(parameter_free)
-        @test free_pair.found
+        free_pair = find_start_pair(parameter_free; seed = 0x5cc2)
         @test isempty(free_pair.p)
         @test maximum(abs.(evaluate(parameter_free, free_pair.x))) < 1.0e-9
     end

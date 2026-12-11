@@ -75,7 +75,6 @@ export intrinsic, extrinsic, is_linear, dim, codim, ambient_dim, SubspaceCoords
 export rand_subspace, rand_subspace!, translate, geodesic, geodesic_distance, coord_change
 export IntrinsicSubspaceHomotopy, ExtrinsicSubspaceHomotopy, set_subspaces!, set_parameters!
 export AffineChartHomotopy, on_affine_chart, with_linear_subspace_homotopy
-export find_start_pair, StartPair, is_parameterized
 export verify_solution_completeness, Completeness, TraceTest
 export MonodromyResult, MonodromyCode, permutations, trace
 export trace_residual, has_trace_test, base_point
@@ -113,8 +112,8 @@ export write_solutions, read_solutions, write_parameters, read_parameters
 @public AbstractExecutor, DEFAULT_REAL_TOL, chart
 @public RunSettings, executor, show_progress, ntasks, worker_ids, batch_size
 @public PathWork, WorkerPool, with_worker_state, map_paths, stops_after
-@public map_queue!, with_loop_trackers
-@public EndpointRtol
+@public map_queue!, with_loop_trackers, path_worker, NoReport, StepReport, NoStop
+@public EndpointRtol, find_start_pair
 
 const MP = MultivariatePolynomials
 

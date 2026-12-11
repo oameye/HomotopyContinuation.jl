@@ -71,8 +71,7 @@ end
 
 @testset "toric ED: start pairs, distances, dedup options" begin
     F, uv = toric_ed_system()
-    Random.seed!(0x008b8687)
-    start_pair = find_start_pair(F)
+    start_pair = find_start_pair(F; seed = 0x008b8687)
     x₀, p₀ = start_pair.x, start_pair.p
 
     # input of length > 1 (duplicated start solutions)
@@ -122,8 +121,7 @@ end
 
 @testset "toric ED: group action and reuse_loops" begin
     F, uv = toric_ed_system()
-    Random.seed!(0x008b868e)
-    start_pair = find_start_pair(F)
+    start_pair = find_start_pair(F; seed = 0x008b868e)
     x₀, p₀ = start_pair.x, start_pair.p
 
     roots_of_unity = toric_ed_roots_of_unity

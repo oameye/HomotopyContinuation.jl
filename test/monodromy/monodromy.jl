@@ -1,20 +1,19 @@
 using Test, Random
 using HomotopyContinuation
+using HomotopyContinuation: find_start_pair
 using DynamicPolynomials: @polyvar
 
 include("../helpers/solution_sets.jl")
 
 @testset "Monodromy" begin
     @testset "find_start_pair" begin
-        Random.seed!(0xf00d)
         @polyvar y[1:2] p[1:2]
         F = System(
             [y[1]^2 + y[2]^2 - p[1], y[1] + y[2] - p[2]];
             variables = y,
             parameters = p,
         )
-        pair = find_start_pair(F)
-        @test pair.found
+        pair = find_start_pair(F; seed = 0xf00d)
         @test abs(pair.x[1]^2 + pair.x[2]^2 - pair.p[1]) < 1.0e-10
         @test abs(pair.x[1] + pair.x[2] - pair.p[2]) < 1.0e-10
 
@@ -24,14 +23,12 @@ include("../helpers/solution_sets.jl")
             variables = y,
             parameters = q,
         )
-        pair2 = find_start_pair(G)
-        @test pair2.found
+        pair2 = find_start_pair(G; seed = 0xf00d)
         @test abs(pair2.x[1]^2 * pair2.p[1]^2 + pair2.x[2] * pair2.p[2]^3 - 1) < 1.0e-8
         @test abs(pair2.x[1] + pair2.x[2] - pair2.p[1]) < 1.0e-8
 
         @polyvar u
-        pair3 = find_start_pair(System([u^2 - 4]; variables = [u]))
-        @test pair3.found
+        pair3 = find_start_pair(System([u^2 - 4]; variables = [u]); seed = 0xf00d)
         @test isempty(pair3.p)
         @test abs(pair3.x[1]^2 - 4) < 1.0e-8
     end
