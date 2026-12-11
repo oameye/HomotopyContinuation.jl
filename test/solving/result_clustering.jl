@@ -22,9 +22,7 @@ function brute_force_clusters(r, atol, rtol; actions = ())
     for j in 1:k, l in (j + 1):k
         geometric = (flagged[idx[j]] || flagged[idx[l]]) && near(sols[j], sols[l])
         orbit = any(
-            act -> any(w -> near(w, sols[l]), act(sols[j])) ||
-                any(w -> near(w, sols[j]), act(sols[l])),
-            actions,
+            act -> near(act(sols[j]), sols[l]) || near(act(sols[l]), sols[j]), actions,
         )
         if geometric || orbit
             push!(adj[j], l)
@@ -85,7 +83,7 @@ cluster_of(r, i) = only(filter(∋(i), clusters(r)))
         @test nsolutions(r) == 4
         @test sort(length.(clusters(r))) == [1, 1, 1, 1]
 
-        swap(v) = ([v[2], v[1]],)
+        swap(v) = [v[2], v[1]]
         rs = recluster(r; group_actions = swap)
         @test sort(length.(clusters(rs))) == [1, 1, 2]
         @test all(==(1), multiplicity.(path_results(rs)))
@@ -170,7 +168,7 @@ cluster_of(r, i) = only(filter(∋(i), clusters(r)))
     @testset "orbit clustering matches the brute-force reference" begin
         @polyvar x y
         # Double roots at the fourth roots of unity and a simple root at 3.
-        rot(v) = (im .* v,)
+        rot(v) = im .* v
         F = System([(x^4 - 1)^2 * (x - 3)]; variables = [x])
         r = solve(F, TotalDegree(); executor = SerialExecutor(), seed = UInt32(0x0b17), show_progress = false)
         @test nsolutions(r; singularity = Singularity.ANY) == 5
@@ -183,8 +181,8 @@ cluster_of(r, i) = only(filter(∋(i), clusters(r)))
         )
 
         # [p(x), p(y)] is swap-symmetric; its roots are all pairs of roots of p.
-        swap(v) = ([v[2], v[1]],)
-        neg(v) = (-v,)
+        swap(v) = [v[2], v[1]]
+        neg(v) = -v
         G = System([(x^2 - 1)^2 * (x - 2), (y^2 - 1)^2 * (y - 2)])
         rg = solve(G, TotalDegree(); executor = SerialExecutor(), seed = UInt32(0x5a), show_progress = false)
         @test npaths(rg) == 25

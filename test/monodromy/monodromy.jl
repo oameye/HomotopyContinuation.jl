@@ -103,7 +103,7 @@ include("../helpers/solution_sets.jl")
 
         quotient = solve(
             F,
-            Monodromy([[2.0 + 0im]], [4.0 + 0im]; group_actions = s -> ([-s[1]],)); executor = SerialExecutor(), seed = UInt32(100), show_progress = false,
+            Monodromy([[2.0 + 0im]], [4.0 + 0im]; group_actions = s -> [-s[1]]); executor = SerialExecutor(), seed = UInt32(100), show_progress = false,
         )
         ordinary = solve(
             F,
