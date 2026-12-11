@@ -23,7 +23,7 @@ sets are passed here.
   permutations and sample with [`weighted_normal`](@ref), without a progress bar
   or warnings, each on a seed drawn from the run's `seed`.
 * `trace_tol = 1e-10`: the trace test of a witness superset or of a candidate
-  component passes below this relative residual. Positive.
+  component passes below this relative residual. Positive and finite.
 * `max_iters = 50`: iterations of the splitting stage per witness superset.
   Non-negative.
 * `warning = true`: warn when a trace test fails or does not run, and when the
@@ -50,7 +50,7 @@ function IrreducibleDecomposition(;
         atol::Real = 1.0e-14,
         rtol::Real = sqrt(eps()),
     )
-    check_option(trace_tol > 0, :trace_tol, trace_tol, "positive")
+    check_option(0 < trace_tol < Inf, :trace_tol, trace_tol, "positive and finite")
     check_option(max_iters >= 0, :max_iters, max_iters, "non-negative")
     check_point_tolerances(atol, rtol)
     return IrreducibleDecomposition(

@@ -402,7 +402,7 @@ Stopping:
   passes.
 * `trace_tol = 1e-6`: the trace test passes when the trace residual, the second
   difference of the traces relative to the norms of the points, is below this
-  tolerance. Positive.
+  tolerance. Positive and finite.
 
 Deduplication:
 * `duplicate_check = HeuristicDuplicates()`: how a new solution is recognized as
@@ -535,7 +535,7 @@ function Monodromy(
         unique_points_atol::Real = 1.0e-14,
         unique_points_rtol = EndpointRtol(),
     )
-    check_option(trace_tol > 0, :trace_tol, trace_tol, "positive")
+    check_option(0 < trace_tol < Inf, :trace_tol, trace_tol, "positive and finite")
     check_option(
         target_solutions_count >= 1, :target_solutions_count, target_solutions_count,
         "at least 1",

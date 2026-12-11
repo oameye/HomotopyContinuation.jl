@@ -459,12 +459,13 @@ The trace residual of the sums `sums = [s₋ s₀ s₊]` of the points on three 
 spaced slices, whose norms sum to `scale` over the three: `‖s₋ - 2s₀ + s₊‖ / scale`.
 The sums of a complete set of points move affinely with the slice, so the residual
 vanishes exactly then, up to the points' relative accuracy, and it does not change
-when the coordinates are scaled.
+when the coordinates are scaled. A non-finite `scale` gives `NaN`.
 """
 function trace_residual(sums::AbstractMatrix{ComplexF64}, scale::Float64)::Float64
     # The scale of the points and not the spread of the sums: the sums of a complete
     # fiber in the parameter form can stand still. Summed over the three slices, since
     # one of them may hold only the origin.
+    isfinite(scale) || return NaN
     return LA.norm(view(sums, :, 1) - 2 * view(sums, :, 2) + view(sums, :, 3)) / scale
 end
 

@@ -47,7 +47,7 @@ function run(::Val{:trace_test})
     @polyvar z[1:3]
     Q = System([z[1]^4 + 2z[2]^4 + 3z[3]^4 + z[1] * z[2] - 1]; variables = z)
     W = solve(Q, Witness(); executor = SerialExecutor(), seed = UInt32(5), show_progress = false)
-    return trace_residual(trace_test(W, Witness(); seed = UInt32(1)))
+    return trace_residual(trace_test(W; seed = UInt32(1)))
 end
 
 function sphere_and_plane()

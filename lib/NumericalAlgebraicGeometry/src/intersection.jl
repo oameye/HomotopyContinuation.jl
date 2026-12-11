@@ -65,7 +65,7 @@ function Base.intersect(
         endgame_options::EndgameOptions = WITNESS_ENDGAME,
         monodromy_options::MonodromyOptions = MonodromyOptions(), run...,
     )
-    check_option(trace_tol > 0, :trace_tol, trace_tol, "positive")
+    check_option(0 < trace_tol < Inf, :trace_tol, trace_tol, "positive and finite")
     check_point_tolerances(atol, rtol)
     G = V isa WitnessSet ? system(V) : V
     check_single_equation(G)
