@@ -106,7 +106,7 @@ struct NewtonCache
     J_wide::FSMat{ComplexF64}
 end
 
-NewtonCache(F::CloneableSystem)::NewtonCache = newton_cache(clone_system_evaluator(F))
+NewtonCache(F::CloneableSystem)::NewtonCache = newton_cache(system_evaluator(F))
 
 """
     LinearAlgebra.cond(cache::NewtonCache) -> Float64

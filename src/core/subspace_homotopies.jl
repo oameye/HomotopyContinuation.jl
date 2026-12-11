@@ -154,7 +154,7 @@ end
 # reapply; `gamma` keeps its meaning for a later `set_parameters!`.
 clone_homotopy(H::IntrinsicSubspaceHomotopy)::IntrinsicSubspaceHomotopy =
     IntrinsicSubspaceHomotopy(
-    clone_system_evaluator(H.system), apply_gamma(inv(H.gamma), H.start) => H.target;
+    system_evaluator(H.system), apply_gamma(inv(H.gamma), H.start) => H.target;
     gamma = H.gamma,
 )
 
@@ -214,7 +214,7 @@ function IntrinsicSubspaceHomotopy(
         F::System, ends::Pair{<:AffineSubspace, <:AffineSubspace};
         gamma::Number = DEFAULT_GAMMA,
     )
-    return IntrinsicSubspaceHomotopy(clone_system_evaluator(F), ends; gamma = gamma)
+    return IntrinsicSubspaceHomotopy(system_evaluator(F), ends; gamma = gamma)
 end
 
 Base.size(H::IntrinsicSubspaceHomotopy) = (size(H.system)[1], dim(H.start))
@@ -255,7 +255,7 @@ end
 
 clone_homotopy(H::ExtrinsicSubspaceHomotopy)::ExtrinsicSubspaceHomotopy =
     ExtrinsicSubspaceHomotopy(
-    clone_system_evaluator(H.system), apply_gamma(inv(H.gamma), H.start) => H.target;
+    system_evaluator(H.system), apply_gamma(inv(H.gamma), H.start) => H.target;
     gamma = H.gamma,
 )
 
@@ -301,7 +301,7 @@ function ExtrinsicSubspaceHomotopy(
         F::System, ends::Pair{<:AffineSubspace, <:AffineSubspace};
         gamma::Number = DEFAULT_GAMMA,
     )
-    return ExtrinsicSubspaceHomotopy(clone_system_evaluator(F), ends; gamma = gamma)
+    return ExtrinsicSubspaceHomotopy(system_evaluator(F), ends; gamma = gamma)
 end
 
 Base.size(H::ExtrinsicSubspaceHomotopy) =

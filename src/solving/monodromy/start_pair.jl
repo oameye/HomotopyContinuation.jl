@@ -71,7 +71,7 @@ end
     n = nvariables(C)
     np = nparameters(C)
     joint_cache = newton_cache(
-        SystemEvaluator(StartPairSystem(clone_system_evaluator(C))),
+        SystemEvaluator(StartPairSystem(system_evaluator(C))),
     )
     cache = NewtonCache(C)
     for _ in 1:max_tries

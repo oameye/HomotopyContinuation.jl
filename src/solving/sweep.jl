@@ -147,7 +147,7 @@ function path_worker(
     )::AmbientWorkerState{ParameterHomotopy}
     r = plan.route
     H = ParameterHomotopy(
-        clone_system_evaluator(r.system), r.start_parameters => r.target_parameters,
+        system_evaluator(r.system), r.start_parameters => r.target_parameters,
     )
     return AmbientWorkerState(
         H, endgame_tracker(H, plan.tracker_options, plan.endgame_options),

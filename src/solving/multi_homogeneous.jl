@@ -207,7 +207,7 @@ function init_multi_homogeneous(
         )
         # The excess check runs Newton on the charted but unfolded system, which
         # the folded homotopy does not expose.
-        ev = clone_system_evaluator(F)
+        ev = system_evaluator(F)
         charted = homogeneous ? sliced_evaluator(ev, L, ComplexF64[]) : ev
         push!(checkers, ExcessSolutionChecker(charted, A, perm, alg.excess_residual_tol))
         D = folded_group_degrees(D, perm_equations, N)
@@ -218,6 +218,6 @@ function init_multi_homogeneous(
     starts = multi_start_solutions(
         D, k, groups, C, homogeneous, n, bezout_assignments(D, k),
     )
-    route = TotalDegreeRoute(clone_system_evaluator(start), F, γ; A, perm, subspace = L)
+    route = TotalDegreeRoute(system_evaluator(start), F, γ; A, perm, subspace = L)
     return SolveCache(run, TrackingPlan(route, starts, alg.common, run, checkers), alg)
 end

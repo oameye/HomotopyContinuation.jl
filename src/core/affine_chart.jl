@@ -28,7 +28,7 @@ independently from a normal distribution, from `seed`, an integer in
 `0:typemax(UInt32)` drawn from the system's entropy when not given.
 """
 on_affine_chart(F::System; seed::Integer = random_seed()) = AffineChartSystem(
-    clone_system_evaluator(F), random_chart(checked_seed(seed), nvariables(F)),
+    system_evaluator(F), random_chart(checked_seed(seed), nvariables(F)),
 )
 on_affine_chart(H::AbstractHomotopy; seed::Integer = random_seed()) =
     AffineChartHomotopy(H, random_chart(checked_seed(seed), size(H)[2]))

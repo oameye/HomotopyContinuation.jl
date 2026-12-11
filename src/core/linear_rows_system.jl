@@ -31,7 +31,7 @@ function LinearRowsSystem(
 end
 
 clone_system(S::LinearRowsSystem)::LinearRowsSystem = LinearRowsSystem(
-    clone_system_evaluator(S.system), copy(S.Aᵗ), copy(S.b), copy(S.chart),
+    system_evaluator(S.system), copy(S.Aᵗ), copy(S.b), copy(S.chart),
 )
 
 nlinear(S::LinearRowsSystem)::Int = size(S.Aᵗ, 2)

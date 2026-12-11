@@ -33,7 +33,7 @@ function SubspaceTracker(
     isempty(chart) || length(chart) == nvariables(F) || throw(
         ArgumentError("The chart has length $(length(chart)), expected $(nvariables(F))."),
     )
-    ev = clone_system_evaluator(F)
+    ev = system_evaluator(F)
     charted = isempty(chart) ? ev : SystemEvaluator(AffineChartSystem(ev, chart))
     intrinsic_ev = coords == SubspaceCoords.INTRINSIC ? charted : ev
     intrinsic = IntrinsicSubspaceHomotopy(intrinsic_ev, start => target; gamma)

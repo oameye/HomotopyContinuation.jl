@@ -89,7 +89,8 @@ export SemialgebraicSetsHCSolver
 export write_solutions, read_solutions, write_parameters, read_parameters
 
 @public TaylorVector, DoubleF64, ComplexDF64
-@public evaluate!, evaluate_and_jacobian!, taylor!
+@public evaluate!, evaluate_and_jacobian!, taylor!, taylor_prefix!
+@public system_evaluator, EMPTY_PARAMS, FSVec, FSMat
 @public StraightLineHomotopy, SubspaceTracker
 @public SlicedSystem, chart
 @public MatrixWorkspace, updated!, factorize!, iterative_refinement!

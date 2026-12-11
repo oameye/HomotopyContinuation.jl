@@ -32,8 +32,8 @@ end
 
 const CloneableSystem = Union{System, CompositionSystem, FixedParameterSystem, SlicedSystem}
 
-clone_system_evaluator(S::SlicedSystem)::SystemEvaluator =
-    sliced_evaluator(clone_system_evaluator(S.system), S.subspace, S.chart)
+system_evaluator(S::SlicedSystem)::SystemEvaluator =
+    sliced_evaluator(system_evaluator(S.system), S.subspace, S.chart)
 
 nlinear_rows(S::SlicedSystem)::Int = codim(S.subspace) + (isempty(S.chart) ? 0 : 1)
 
