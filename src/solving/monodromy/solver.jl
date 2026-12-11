@@ -146,9 +146,8 @@ mutable struct MonodromySolver{
     const certified_solutions::CS
     const options::MO
     statistics::MonodromyStatistics
-    # The extra row of ones keeps the colinearity test meaningful for one and two
-    # variables.
     const trace::Matrix{ComplexF64}
+    trace_scale::Float64
     trace_paths::Int
     trace_dropped::Int
 end
@@ -203,7 +202,7 @@ function monodromy_solver_from_builder(
         group_actions = group_actions,
         triangle_inequality = options.triangle_inequality,
     )
-    trace = zeros(ComplexF64, n + 1, 3)
+    trace = zeros(ComplexF64, n, 3)
     return MonodromySolver(
         LoopWork(builder),
         WorkerPool([worker]),
@@ -213,6 +212,7 @@ function monodromy_solver_from_builder(
         options,
         MonodromyStatistics(),
         trace,
+        0.0,
         0,
         0,
     )
@@ -437,14 +437,14 @@ end
 
 function reset_trace!(MS::MonodromySolver)::Nothing
     MS.trace .= 0
-    MS.trace[end, :] .= 1
+    MS.trace_scale = 0.0
     MS.trace_paths = 0
     MS.trace_dropped = 0
     return nothing
 end
 
 # A trace that lost paths is short by their contribution, so a failed
-# colinearity test is attributed through this first.
+# trace test is attributed through this first.
 trace_complete(MS::MonodromySolver)::Bool = MS.trace_dropped == 0
 
 # The trace is a sum over all `nsolutions` points along the newest loop. A stop inside
@@ -452,12 +452,20 @@ trace_complete(MS::MonodromySolver)::Bool = MS.trace_dropped == 0
 trace_conclusive(MS::MonodromySolver, nsolutions::Int)::Bool =
     nsolutions > 0 && MS.trace_paths == nsolutions && trace_complete(MS)
 
-# The trace matrix is `[s₋₁ s₀ s₁; 1 1 1]` for the sums `s` over three parallel
-# slices; its smallest over largest singular value measures how far they are from a
-# line.
-function trace_colinearity(M::Matrix{ComplexF64})::Float64
-    σ = LA.svdvals(M)
-    return σ[3] / σ[1]
+"""
+    trace_residual(sums::AbstractMatrix{ComplexF64}, scale::Float64) -> Float64
+
+The trace residual of the sums `sums = [s₋ s₀ s₊]` of the points on three equally
+spaced slices, whose norms sum to `scale` over the three: `‖s₋ - 2s₀ + s₊‖ / scale`.
+The sums of a complete set of points move affinely with the slice, so the residual
+vanishes exactly then, up to the points' relative accuracy, and it does not change
+when the coordinates are scaled.
+"""
+function trace_residual(sums::AbstractMatrix{ComplexF64}, scale::Float64)::Float64
+    # The scale of the points and not the spread of the sums: the sums of a complete
+    # fiber in the parameter form can stand still. Summed over the three slices, since
+    # one of them may hold only the origin.
+    return LA.norm(view(sums, :, 1) - 2 * view(sums, :, 2) + view(sums, :, 3)) / scale
 end
 
 # The outer `max` keeps the clamp bounds ordered when sqrt(accuracy) < 1e-14.
@@ -488,6 +496,9 @@ end
 function accumulate_trace!(MS::MonodromySolver, columns::Matrix{ComplexF64})::Nothing
     for j in 1:3, i in axes(columns, 1)
         MS.trace[i, j] += columns[i, j]
+    end
+    for j in 1:3
+        MS.trace_scale += LA.norm(view(columns, :, j))
     end
     MS.trace_paths += 1
     return nothing

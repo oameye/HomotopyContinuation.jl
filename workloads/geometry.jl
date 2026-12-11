@@ -15,8 +15,7 @@ end
 function run(::Val{:slice_solve_projective})
     @polyvar x y z
     F = System([x^2 + y^2 - z^2]; variables = [x, y, z])
-    Random.seed!(6)
-    L = rand_subspace(3; codim = 1, linear = true)
+    L = rand_subspace(3; codim = 1, linear = true, seed = 6)
     return solve(slice(F, L), TotalDegree(); executor = SerialExecutor(), seed = SEED, show_progress = false)
 end
 
@@ -28,8 +27,8 @@ end
 
 function run(::Val{:subspace_geometry})
     Random.seed!(15)
-    A = rand_subspace(4; dim = 2)
-    B = rand_subspace(4; dim = 2)
+    A = rand_subspace(4; dim = 2, seed = 15)
+    B = rand_subspace(4; dim = 2, seed = 16)
     u = randn(ComplexF64, dim(A))
     x = coord_change(A, SubspaceCoords.INTRINSIC, SubspaceCoords.EXTRINSIC, u)
     path = geodesic(A, B)

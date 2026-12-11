@@ -400,8 +400,9 @@ Stopping:
   many solutions are found. Non-negative.
 * `stop_on_trace_test = true`: for loops of linear subspaces, stop once the trace test
   passes.
-* `trace_tol = 1e-6`: the trace test passes when the trace is collinear up to
-  this relative tolerance. Positive.
+* `trace_tol = 1e-6`: the trace test passes when the trace residual, the second
+  difference of the traces relative to the norms of the points, is below this
+  tolerance. Positive.
 
 Deduplication:
 * `duplicate_check = HeuristicDuplicates()`: how a new solution is recognized as

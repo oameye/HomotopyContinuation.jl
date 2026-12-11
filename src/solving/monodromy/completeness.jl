@@ -38,8 +38,8 @@ of solutions is the whole fiber.
 
 ## Options
 
-* `trace_tol = 1e-14`: the solutions are complete when the relative third
-  singular value of the trace matrix is below this tolerance. Positive. It is far
+* `trace_tol = 1e-14`: the solutions are complete when the trace residual is
+  below this tolerance. Positive. It is far
   tighter than the `trace_tol` that stops a [`Monodromy`](@ref) run, since a
   set short of one solution can leave a trace residual of order `1e-10`.
 * `max_loops_no_progress = 5`: the auxiliary monodromy run that computes witnesses
@@ -88,9 +88,8 @@ parameters `[t; p; v; a]`, computes additional witnesses on the `λ ≠ 0`
 component via monodromy (with the first parameter `t` fixed to zero), and
 then performs two parameter homotopies moving `t` along a random complex
 direction. The combined witness set is complete if and only if the traces of
-the three witness sets are colinear; the deviation from colinearity is
-measured by the relative third singular value of the trace matrix and
-compared against the `trace_tol` of the [`TraceTest`](@ref) `alg`, which
+the three witness sets move affinely with `t`; their second difference, relative to
+the norms of the points, is compared against the `trace_tol` of the [`TraceTest`](@ref) `alg`, which
 supplies every other setting as well.
 
 Returns a [`Completeness`](@ref) verdict: `COMPLETE`, `INCOMPLETE`, or
@@ -220,7 +219,7 @@ function verify_solution_completeness(
         return Completeness.INCONCLUSIVE
     end
 
-    trace_norm = trace_colinearity(ComplexF64[sum(S) sum(S1) sum(S2); 1 1 1])
+    trace_norm = trace_residual([sum(S) sum(S1) sum(S2)], sum(LA.norm, S) + sum(LA.norm, S1) + sum(LA.norm, S2))
 
     if show_progress
         @info "Norm of trace: $trace_norm"

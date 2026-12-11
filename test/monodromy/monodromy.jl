@@ -1,4 +1,4 @@
-using Test, Random
+using Test
 using HomotopyContinuation
 using HomotopyContinuation: find_start_pair
 using DynamicPolynomials: @polyvar
@@ -326,8 +326,7 @@ include("../helpers/solution_sets.jl")
         @polyvar x y z
         Q = System([x^4 + y^4 + z^4 + x * y - 1]; variables = [x, y, z])
         q0 = ComplexF64[1, 0, 0]
-        Random.seed!(0x51ab)
-        L = rand_subspace(3; dim = 1, through = q0)
+        L = rand_subspace(3; dim = 1, through = q0, seed = 0x51ab)
         opts = (; executor = SerialExecutor(), seed = UInt32(1), show_progress = false)
         full = solve(Q, Monodromy([q0], L); opts...)
         @test nsolutions(full) == 4
@@ -337,6 +336,20 @@ include("../helpers/solution_sets.jl")
         )
         @test nsolutions(stopped) == 4
         @test !statistics(stopped).trace_collected
+    end
+
+    @testset "the in-run trace test does not depend on the scale of the coordinates" begin
+        @polyvar x y
+        for r in (1.0, 1.0e5)
+            F = System([x^2 + y^2 - r^2]; variables = [x, y])
+            q0 = ComplexF64[r, 0]
+            L = rand_subspace(Random.MersenneTwister(7), 2; dim = 1, through = q0)
+            M = solve(
+                F, Monodromy([q0], L);
+                executor = SerialExecutor(), seed = UInt32(4), show_progress = false,
+            )
+            @test return_code(M) != MonodromyCode.SUCCESS || nsolutions(M) == 2
+        end
     end
 
 end

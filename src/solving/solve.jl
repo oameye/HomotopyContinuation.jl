@@ -228,7 +228,7 @@ npaths(System([x * y - 2, x^2 - 4]; variable_groups = [[x], [y]]))  # 2
 """
 function npaths(
         problem::Union{CloneableSystem, HomotopyLike}, alg::PathsAlgorithm = TotalDegree();
-        seed::Integer = rand(Random.RandomDevice(), UInt32),
+        seed::Integer = random_seed(),
     )::Int
     run = RunSettings(; executor = SerialExecutor(), seed, show_progress = false)
     return length(solve_cache(problem, alg, run).plan.starts)
@@ -243,9 +243,9 @@ end
 # The mixed volume rather than a solve, whose start solutions would be discarded.
 function npaths(
         F::CloneableSystem, alg::Polyhedral;
-        seed::Integer = rand(Random.RandomDevice(), UInt32),
+        seed::Integer = random_seed(),
     )::Int
-    s = RunSettings(; seed).seed
+    s = checked_seed(seed)
     return with_polyhedral_system(as_system(F), alg, s) do G
         support_mixed_volume(polyhedral_support(G, alg, s))
     end
