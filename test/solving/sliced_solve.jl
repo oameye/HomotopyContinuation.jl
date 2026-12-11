@@ -216,7 +216,7 @@ end
         S = slice(F, L)
         starts = solutions(solve(S, TotalDegree(); show_progress = false))
         @test_throws ArgumentError solve(
-            S, starts, L, rand_subspace(2; codim = 1); show_progress = false,
+            S, Continuation(starts, L => rand_subspace(2; codim = 1)); show_progress = false,
         )
     end
 end

@@ -194,12 +194,14 @@ end
 
 function path_worker(w::UWork)::UWorker
     H = StraightLineHomotopy(w.start => w.target; w.gamma)
-    H_chart = isempty(w.chart) ? H : AffineChartHomotopy(H, w.chart)
+    isempty(w.chart) && return u_worker(H, w)
+    return u_worker(AffineChartHomotopy(H, w.chart), w)
+end
+
+function u_worker(H::AbstractHomotopy, w::UWork)::UWorker
     return UWorker(
-        EndgameTracker(
-            H_chart; options = w.endgame_options, w.tracker_options,
-        ),
-        Tracker(H_chart; options = w.tracker_options),
+        EndgameTracker(H; options = w.endgame_options, w.tracker_options),
+        Tracker(H; options = w.tracker_options),
     )
 end
 

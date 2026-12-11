@@ -4,12 +4,8 @@ using HomotopyContinuation: TaylorVector, taylor!
 
 include("../helpers/cauchy_oracle.jl")
 
-@static if VERSION < v"1.11"
-    const Vec{T} = Vector{T}
-else
-    using FixedSizeArrays: FixedSizeVectorDefault
-    const Vec{T} = FixedSizeVectorDefault{T}
-end
+using FixedSizeArrays: FixedSizeVectorDefault
+const Vec{T} = FixedSizeVectorDefault{T}
 
 # `ParameterHomotopy(F, p₁, p₀)` evaluates `F(x(s); p(t) + (p₁ - p₀) s)`: order 1
 # takes a point `x` and differentiates along the parameter only, orders 2 and 3 take
