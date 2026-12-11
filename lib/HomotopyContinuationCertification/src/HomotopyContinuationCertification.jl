@@ -43,7 +43,7 @@ using StraightLinePrograms:
     compile_exec_instructions
 
 import HomotopyContinuation: is_real, solution, solutions, real_solutions, nsolutions,
-    nreal, statistics, ncertified
+    nreal, statistics
 
 include("interval_arithmetic.jl")
 include("interval_arblib.jl")

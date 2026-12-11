@@ -2,7 +2,7 @@ using Test, Random
 using LinearAlgebra
 using HomotopyContinuation
 using HomotopyContinuation: find_start_pair, permutations,
-    is_heuristic_stop, verify_solution_completeness,
+    verify_solution_completeness,
     SymmetricGroup, multiplicities, InfNorm
 using DynamicPolynomials: @polyvar, subs, differentiate, monomials, coefficient
 
@@ -30,7 +30,7 @@ end
 
     # out of the box: heuristic stop after finding all 21 solutions
     r0 = solve(F, Monodromy(); executor = SerialExecutor(), seed = UInt32(0x008b8683), show_progress = false)
-    @test is_heuristic_stop(r0)
+    @test return_code(r0) == MonodromyCode.HEURISTIC_STOP
     @test nsolutions(r0) == 21
 
     r = solve(
@@ -45,9 +45,9 @@ end
     # Same seed and serial execution reproduce the public solution sequence.
     r2 = solve(
         F,
-        Monodromy(; target_solutions_count = 21, max_loops_no_progress = 50); executor = SerialExecutor(), seed = seed(r), show_progress = false,
+        Monodromy(; target_solutions_count = 21, max_loops_no_progress = 50); executor = SerialExecutor(), seed = statistics(r).seed, show_progress = false,
     )
-    @test seed(r2) == seed(r)
+    @test statistics(r2).seed == statistics(r).seed
     @test length(solutions(r2)) == length(solutions(r))
     @test all(zip(solutions(r2), solutions(r))) do (x, y)
         maximum(abs.(x .- y)) < 1.0e-12
@@ -129,7 +129,7 @@ end
         p₀,
         Monodromy(); executor = SerialExecutor(), seed = UInt32(0x008b868d), show_progress = false,
     )
-    @test is_heuristic_stop(r)
+    @test return_code(r) == MonodromyCode.HEURISTIC_STOP
 end
 
 @testset "toric ED: group action and reuse_loops" begin

@@ -295,16 +295,30 @@ function monodromy_solve_body!(
     end
 
     traced = p isa LinearSubspace && trace_conclusive(MS, length(results))
+    stats = MS.statistics
     return MonodromyResult(
         retcode,
         results,
         p,
+        copy(MS.work.builder.chart),
         MS.loops,
-        MS.statistics,
+        (;
+            tracked_loops = stats.tracked_loops[],
+            generated_loops = stats.generated_loops[],
+            tracking_failures = stats.tracking_failures[],
+            certified_duplicates = stats.certified_duplicates[],
+            certification_attempts = stats.certification_attempts[],
+            discarded_uncertified = stats.uncertified_discards[],
+            valid_starts = isempty(stats.solutions) ? length(results) :
+                first(stats.solutions),
+            trace_collected = traced,
+            trace_paths = MS.trace_paths,
+            trace_dropped = MS.trace_dropped,
+            seed,
+            certified_check = MS.options.duplicate_check == DuplicateCheck.CERTIFIED,
+        ),
+        stats.permutations,
         MS.options.equivalence_classes,
-        MS.options.duplicate_check,
-        seed,
-        traced,
         traced ? trace_colinearity(MS.trace) : 0.0,
     )
 end

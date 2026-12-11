@@ -49,14 +49,14 @@ include("../helpers/solution_sets.jl")
             Monodromy(; permutations = true); executor = SerialExecutor(), seed = UInt32(4242), show_progress = false,
         )
         @test nsolutions(result) == 2
-        @test return_code(result) == MonodromyCode.SUCCESS || is_heuristic_stop(result)
+        @test return_code(result) in (MonodromyCode.SUCCESS, MonodromyCode.HEURISTIC_STOP)
         for x in solutions(result)
             p0 = base_point(result)
             @test abs(x[1]^2 + x[2]^2 - p0[1]) < 1.0e-8
             @test abs(x[1] + x[2] - p0[2]) < 1.0e-8
         end
 
-        @test !has_trace_test(result)
+        @test !statistics(result).trace_collected
         @test_throws ArgumentError trace_residual(result)
 
         perm = permutations(result)
@@ -366,7 +366,7 @@ include("../helpers/solution_sets.jl")
             @test (return_code(r) == MonodromyCode.SUCCESS) == (nsolutions(r) == 4)
             if nsolutions(r) < 4
                 incomplete_runs += 1
-                @test is_heuristic_stop(r)
+                @test return_code(r) == MonodromyCode.HEURISTIC_STOP
                 @test trace_residual(r) > 1.0e-6
             end
         end
@@ -433,7 +433,7 @@ include("../helpers/solution_sets.jl")
             Monodromy(; max_loops_no_progress = 2); executor = SerialExecutor(), seed = UInt32(300), show_progress = false,
         )
         @test nsolutions(stopped) == 2
-        @test is_heuristic_stop(stopped)
+        @test return_code(stopped) == MonodromyCode.HEURISTIC_STOP
         @test return_code(stopped) == MonodromyCode.HEURISTIC_STOP
     end
 
@@ -450,8 +450,8 @@ include("../helpers/solution_sets.jl")
             Monodromy(; target_solutions_count = 2); executor = SerialExecutor(), seed = UInt32(404), show_progress = false,
         )
         @test nsolutions(heuristic) == 2
-        @test_throws ArgumentError ncertified(heuristic)
-        @test ndiscarded_uncertified(heuristic) == 0
+        @test !statistics(heuristic).certified_check
+        @test statistics(heuristic).discarded_uncertified == 0
 
         @test_throws TypeError Monodromy(; duplicate_check = :certified)
         @test_throws ArgumentError solve(
@@ -470,12 +470,12 @@ include("../helpers/solution_sets.jl")
         opts = (; executor = SerialExecutor(), seed = UInt32(1), show_progress = false)
         full = solve(Q, [q0], L, Monodromy(); opts...)
         @test nsolutions(full) == 4
-        @test has_trace_test(full) && trace_residual(full) < 1.0e-10
+        @test statistics(full).trace_collected && trace_residual(full) < 1.0e-10
         stopped = solve(
             Q, [q0], L, Monodromy(; target_solutions_count = 4); opts...,
         )
         @test nsolutions(stopped) == 4
-        @test !has_trace_test(stopped)
+        @test !statistics(stopped).trace_collected
     end
 
 end
