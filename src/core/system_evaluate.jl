@@ -103,14 +103,7 @@ Exact for a [`System`](@ref), decided from the coefficients themselves. Any othe
 system is decided by evaluating at one random real point, and so is correct with
 probability one.
 """
-is_real(F::System)::Bool = all_real_coefficients(expressions(F))
-
-function all_real_coefficients(exprs::AbstractVector{Expression})::Bool
-    for e in exprs
-        has_real_coefficients(e) || return false
-    end
-    return true
-end
+is_real(F::System)::Bool = has_real_coefficients(expressions(F))
 
 function is_real(
         F::Union{SystemEvaluator, CompositionSystem, FixedParameterSystem, AbstractSystem};

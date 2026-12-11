@@ -56,13 +56,8 @@ function System(
         (group_degrees, is_homogeneous) =
             variable_group_degrees(normalized, variables, variable_groups)
     )
-    spec = SystemSpec(
-        build_instruction_sequence_from_expressions(normalized, variables, parameters, false),
-        build_instruction_sequence_from_expressions(normalized, variables, parameters, true),
-        (length(polys), length(variables)), length(parameters),
-    )
     return build_system(
-        lower(spec, compile), normalized, parameters, variables, degrees, scales,
+        lower(SystemSpec(normalized, variables, parameters), compile), normalized, parameters, variables, degrees, scales,
         variable_groups, group_degrees, is_homogeneous,
     )
 end
@@ -172,37 +167,17 @@ function system_variables(
     return as_variables(infer())
 end
 
-function as_variables(vars::AbstractVector)::Vector{Expression}
-    Base.@nospecialize vars
-    out = Vector{Expression}(undef, length(vars))
-    for (i, v) in enumerate(vars)
-        out[i] = v isa Expression ? v : polynomial_variable(v)
-    end
-    return out
-end
-
-as_variables(vars::Vector{Expression})::Vector{Expression} = vars
-
-function as_expressions(polys::AbstractVector)::Vector{Expression}
-    Base.@nospecialize polys
-    out = Vector{Expression}(undef, length(polys))
-    for (i, p) in enumerate(polys)
-        out[i] = convert(Expression, p)
-    end
-    return out
-end
-
-Base.size(F::System)::Tuple{Int, Int} = F.kernels.spec.size
+Base.size(F::System)::Tuple{Int, Int} = size(F.kernels)
 @inline function with_system_shape(f::F, S::System) where {F}
     m, n = size(S)
     return m < n ? f(UnderdeterminedShape()) :
         m == n ? f(SquareShape()) : f(OverdeterminedShape())
 end
 degrees(F::System)::Vector{Int} = F.degrees
-compile_mode(F::System)::CompileMode.T = F.kernels.mode
+compile_mode(F::System)::CompileMode.T = compile_mode(F.kernels)
 
 # The tapes of the returned evaluator belong to the caller.
-clone_system_evaluator(F::System)::SystemEvaluator = F.kernels()
+clone_system_evaluator(F::System)::SystemEvaluator = SystemEvaluator(F.kernels)
 
 """
     equation_scales(F) -> Vector{Float64}
@@ -270,7 +245,7 @@ must not be mutated.
 instruction_sequences(
     F::System,
 )::@NamedTuple{evaluate::InstructionSequence, jacobian::InstructionSequence} =
-    (evaluate = F.kernels.spec.eval_sequence, jacobian = F.kernels.spec.jacobian_sequence)
+    instruction_sequences(F.kernels)
 
 multi_degrees(F::System)::Matrix{Int} =
     isempty(F.variable_groups) ? reshape(F.degrees, 1, :) : F.group_degrees
@@ -331,20 +306,6 @@ end
     return out
 end
 
-@noinline function variable_group_degrees(
-        polys::Vector{Expression}, variables::Vector{Expression},
-        groups::Vector{Vector{Int}},
-    )::Tuple{Matrix{Int}, Bool}
-    D = Matrix{Int}(undef, length(groups), length(polys))
-    homogeneous = true
-    for (j, group) in enumerate(groups)
-        degs, hom = expression_degrees(polys, variables[group])
-        D[j, :] .= degs
-        homogeneous &= hom
-    end
-    return D, homogeneous
-end
-
 # Dividing an equation by a constant leaves `V(F)` unchanged, so scales outside this band
 # are brought towards unity; a zero or non-finite scale is left alone.
 const MIN_NORM_SCALE = 1.0e-6
@@ -366,24 +327,6 @@ function normalize_expressions(
         return divide_coefficients(e, scale)
     end
     return normalized, scales
-end
-
-function divide_coefficients(e::Expression, scale::Float64)::Expression
-    isone(scale) && return e
-    terms = @match e begin
-        SymExpr.EAdd(args) => args::Vector{Expression}
-        _ => Expression[e]
-    end
-    return eadd(Expression[divide_coefficient(t, scale) for t in terms])
-end
-
-function divide_coefficient(term::Expression, scale::Float64)::Expression
-    @match term begin
-        SymExpr.ENum(val) => return SymExpr.ENum(val / scale)
-        _ => nothing
-    end
-    base, c = split_coefficient(term)
-    return emul(Expression[SymExpr.ENum(c / scale), base])
 end
 
 function build_system(

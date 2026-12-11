@@ -8,6 +8,7 @@ mutable struct TapeCompiler
     const param_slots::Vector{Int32}
     const cse_defs::Dict{Int32, Int32}
     const cse_slots::Dict{Int32, Int32}
+    const value_numbers::Dict{Tuple{OpType.T, Int32, Int32, Int32, Int32}, Int32}
     next_slot::Int32
     one_slot::Int32
     minus_one_slot::Int32
@@ -25,6 +26,7 @@ function TapeCompiler(nvars::Int, nparams::Int)
         Vector{Int32}(undef, nparams),
         Dict{Int32, Int32}(),
         Dict{Int32, Int32}(),
+        Dict{Tuple{OpType.T, Int32, Int32, Int32, Int32}, Int32}(),
         Int32(0),
         SLOT_NONE,
         SLOT_NONE,
@@ -49,9 +51,15 @@ function get_constant_slot!(c::TapeCompiler, val::ComplexF64)::Int32
     return slot
 end
 
+# Every operation is pure and every slot is written once, so an instruction that repeats
+# an earlier one reuses its slot. This shares the inverse of a base among all its powers.
 function emit!(c::TapeCompiler, op::OpType.T, a1::Int32, a2::Int32 = a1, a3::Int32 = a2, a4::Int32 = a3)::Int32
+    key = (op, a1, a2, a3, a4)
+    slot = get(c.value_numbers, key, SLOT_NONE)
+    slot != SLOT_NONE && return slot
     c.next_slot -= Int32(1)
     push!(c.instructions, make_instruction((a1, a2, a3, a4), op, c.next_slot))
+    c.value_numbers[key] = c.next_slot
     return c.next_slot
 end
 
@@ -65,8 +73,6 @@ is_two_slot(c::TapeCompiler, s::Int32)::Bool =
 tape_add!(c::TapeCompiler, a::Int32, b::Int32)::Int32 = emit!(c, OpType.OP_ADD, a, b)
 tape_neg!(c::TapeCompiler, a::Int32)::Int32 = emit!(c, OpType.OP_NEG, a)
 tape_sub!(c::TapeCompiler, a::Int32, b::Int32)::Int32 = emit!(c, OpType.OP_SUB, a, b)
-tape_div!(c::TapeCompiler, a::Int32, b::Int32)::Int32 =
-    is_one_slot(c, b) ? a : emit!(c, OpType.OP_DIV, a, b)
 
 function tape_mul!(c::TapeCompiler, a::Int32, b::Int32)::Int32
     is_one_slot(c, a) && return b
@@ -83,7 +89,10 @@ function tape_muladd!(c::TapeCompiler, a::Int32, b::Int32, d::Int32)::Int32
     return emit!(c, OpType.OP_MULADD, a, b, d)
 end
 
+# A negative power is a positive power of the inverse, so that every power of one base,
+# and every quotient by it, shares a single division.
 function tape_pow!(c::TapeCompiler, a::Int32, k::Int)::Int32
+    k < 0 && return tape_pow!(c, emit!(c, OpType.OP_INV, a), -k)
     if k == 0
         return get_constant_slot!(c, one(ComplexF64))
     elseif k == 1
@@ -92,19 +101,9 @@ function tape_pow!(c::TapeCompiler, a::Int32, k::Int)::Int32
         return emit!(c, OpType.OP_SQR, a)
     elseif k == 3
         return emit!(c, OpType.OP_CB, a)
-    elseif k == -1
-        return emit!(c, OpType.OP_INV, a)
-    elseif k == -2
-        return emit!(c, OpType.OP_INVSQR, a)
     else
         # OP_POW_INT: second arg is the integer exponent stored directly
-        c.next_slot -= Int32(1)
-        slot = c.next_slot
-        push!(
-            c.instructions,
-            make_instruction((a, Int32(k), Int32(k), Int32(k)), OpType.OP_POW_INT, slot),
-        )
-        return slot
+        return emit!(c, OpType.OP_POW_INT, a, Int32(k))
     end
 end
 
@@ -121,8 +120,7 @@ function compile_funcsym!(
         c::TapeCompiler, g::SGraph, kind::SFuncKind.T, args::Vector{Int32},
     )::Int32
     kind == SFuncKind.SFUNC_ADD && return compile_sum!(c, g, args)
-    kind == SFuncKind.SFUNC_MUL && return compile_mul!(c, g, args)
-    throw(ArgumentError("the tape compiler has no lowering for an `SFuncSym` power"))
+    return compile_mul!(c, g, args)
 end
 
 function compile_node!(c::TapeCompiler, g::SGraph, expr::Int32)::Int32
@@ -154,24 +152,6 @@ function split_off_minus_one(g::SGraph, args::Vector{Int32})::Tuple{Int, Vector{
     return 1, args
 end
 
-function compile_split_into_num_denom!(c::TapeCompiler, g::SGraph, args::Vector{Int32})
-    nums = Int32[]
-    denoms = Int32[]
-    for arg in args
-        if is_kind(g, arg, SKind.S_POW)
-            exp = node_int(g, arg)
-            base = compile_node!(c, g, node_arg(g, arg, 1))
-            if exp < 0
-                push!(denoms, tape_pow!(c, base, -exp))
-            else
-                push!(nums, tape_pow!(c, base, exp))
-            end
-        else
-            push!(nums, compile_node!(c, g, arg))
-        end
-    end
-    return nums, denoms
-end
 
 function tree_reduce!(c::TapeCompiler, parts::Vector{Int32}, op4::OpType.T, op3::OpType.T, op2::F)::Int32 where {F}
     while length(parts) > 1
@@ -197,23 +177,9 @@ end
 function compile_mul!(c::TapeCompiler, g::SGraph, args::Vector{Int32})::Int32
     (m, args2) = split_off_minus_one(g, args)
     m_slot = get_constant_slot!(c, ComplexF64(m))
-    if isempty(args2)
-        return m_slot
-    elseif length(args2) == 1
-        return tape_mul!(c, m_slot, compile_node!(c, g, args2[1]))
-    end
-    nums, denoms = compile_split_into_num_denom!(c, g, args2)
-    num_prod = compile_prod_parts!(c, nums)
-    denom_prod = compile_prod_parts!(c, denoms)
-    local ref::Int32
-    if num_prod == SLOT_NONE
-        ref = emit!(c, OpType.OP_INV, denom_prod)
-    elseif denom_prod == SLOT_NONE
-        ref = num_prod
-    else
-        ref = tape_div!(c, num_prod, denom_prod)
-    end
-    return tape_mul!(c, m_slot, ref)
+    isempty(args2) && return m_slot
+    factors = Int32[compile_node!(c, g, arg) for arg in args2]
+    return tape_mul!(c, m_slot, compile_prod_parts!(c, factors))
 end
 
 function split_into_positives_negatives(g::SGraph, args::Vector{Int32})

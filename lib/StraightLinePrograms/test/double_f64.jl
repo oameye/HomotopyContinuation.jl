@@ -1,6 +1,6 @@
 using Test
 using Random: Random
-using HomotopyContinuation: DoubleF64, ComplexDF64
+using StraightLinePrograms: DoubleF64, ComplexDF64
 
 setprecision(BigFloat, 256)
 
@@ -291,6 +291,13 @@ end
         end
     end
 
+    @testset "exp retains low-limb accuracy" begin
+        for (hi, lo) in ((0.3, 0x1p-56), (-0.7, -0x1p-57), (10.0, 0x1p-50))
+            x = DoubleF64(hi, lo)
+            @test relerr(BigFloat(exp(x)), exp(BigFloat(x))) < 1.0e-29
+        end
+    end
+
     @test sincos(DoubleF64(0.7)) == (sin(DoubleF64(0.7)), cos(DoubleF64(0.7)))
     @test exp(DoubleF64(0.0)) == DoubleF64(1.0)
     @test iszero(sinh(DoubleF64(0.0)))
@@ -429,5 +436,44 @@ end
         ComplexDF64(zero(DoubleF64), -one(DoubleF64))
     for f in (tan, tanh, log, asin, acos)
         @test abs(f(ComplexDF64(DoubleF64(1.0e6), DoubleF64(3.0e6)))) < Inf
+    end
+
+    @testset "hypot" begin
+        for (a, b) in (
+                (DoubleF64(3.0), DoubleF64(4.0)),
+                (DoubleF64(1.0) / DoubleF64(3.0), DoubleF64(2.0) / DoubleF64(7.0)),
+                (DoubleF64(1.0e200), DoubleF64(2.5e200)),
+                (DoubleF64(1.0e-290), DoubleF64(3.0e-290)),
+                (DoubleF64(1.0e-300), DoubleF64(3.0e-300)),
+                (DoubleF64(1.0e-308), DoubleF64(3.0e-308)),
+                (DoubleF64(1.0e300), DoubleF64(1.0e-300)),
+            )
+            r = hypot(a, b)
+            rb = hypot(BigFloat(a), BigFloat(b))
+            # Near `floatmin(Float64)` the low limb enters Float64 subnormals (`nextfloat(0.0)`).
+            @test abs(BigFloat(r) - rb) <= max(rb * 1.0e-30, 2 * BigFloat(nextfloat(0.0)))
+            @test hypot(b, a) == r
+            @test hypot(-a, b) == r
+            @test hypot(a, -b) == r
+        end
+
+        # Overflow returns +Inf (never NaN or (Inf, -Inf)).
+        for (a, b) in (
+                (DoubleF64(1.5e308), DoubleF64(1.5e308)),
+                (DoubleF64(floatmax(Float64)), DoubleF64(2.0e300)),
+                (DoubleF64(floatmax(Float64)), DoubleF64(3.0e300)),
+            )
+            r = hypot(a, b)
+            @test isinf(r) && !signbit(r)
+            @test isinf(BigFloat(r)) && BigFloat(r) > 0
+        end
+
+        # Special IEEE cases: Inf dominates NaN, signed zeros give +0.0.
+        @test isinf(hypot(DoubleF64(Inf), DoubleF64(NaN)))
+        @test isinf(hypot(DoubleF64(NaN), DoubleF64(-Inf)))
+        @test isnan(hypot(DoubleF64(NaN), DoubleF64(1.0)))
+        @test isnan(hypot(DoubleF64(1.0), DoubleF64(NaN)))
+        z = hypot(DoubleF64(-0.0), DoubleF64(-0.0))
+        @test iszero(z) && !signbit(z)
     end
 end

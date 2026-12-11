@@ -17,9 +17,11 @@ Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 RuntimeGeneratedFunctions = "7e49a35a-f44a-4d26-94aa-eba1b4ca6b47"
 SemialgebraicSets = "8e049039-38e8-557d-ae3a-bc521ccf6204"
 Serialization = "9e88b42a-f829-5b0c-bbe9-9e923198166b"
+StraightLinePrograms = "5231aeee-04f4-4fcd-bc42-195721b33047"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [sources]
+StraightLinePrograms = {path = "../lib/StraightLinePrograms"}
 HomotopyContinuation = {path = ".."}
 
 [compat]

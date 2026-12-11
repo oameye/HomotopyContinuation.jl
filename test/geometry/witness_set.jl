@@ -42,19 +42,9 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test_throws MethodError trace_test(W; seed = UInt32(1))
     end
 
-    @testset "polynomial input forms" begin
-        @polyvar x y
-        f = x^2 + y^2 - 5
-        @test degree(solve(f, Witness(; show_progress = false))) == 2
-        @test degree(solve([f], Witness(; show_progress = false))) == 2
-
+    @testset "a parametric system has no witness set" begin
+        @polyvar x y p
         L = LinearSubspace([1 1], [-1])
-        for input in (f, [f])
-            W = solve(input, L, Witness(; show_progress = false))
-            @test sort(real.(solutions(W))) ≈ [[-2, 1], [1, -2]]
-        end
-
-        @polyvar p
         Fpar = System([x^2 + y^2 - p]; variables = [x, y], parameters = [p])
         @test_throws ArgumentError WitnessSet(Fpar, L, Vector{Vector{ComplexF64}}())
     end
@@ -382,11 +372,15 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test solutions(moved)[1] ≈ [1.0e-9, 1] atol = 1.0e-12
     end
 
+    # Regeneration removes the points where the slice meets the surface `p = 0`, which
+    # a `Witness` slice keeps whenever rounding leaves them below `singular_cond`.
     @testset "executors agree on membership and witness moves" begin
         seed = UInt32(0x5eed)
-        W = solve(
-            System(reducible),
-            Witness(; codim = 2, seed, show_progress = false),
+        W = only(
+            filter(
+                V -> dim(V) == 1,
+                solve(System(reducible), Regeneration(; seed, show_progress = false)),
+            ),
         )
         P = [solutions(W); [randn(3) for _ in 1:3]]
         alg = Membership(; seed, show_progress = false)
@@ -477,7 +471,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
         sphere = a1^2 + a2^2 + a3^2 - 1
         parabola = a2 - a1^2
         L = rand_subspace(3; codim = 1)
-        four_points = solve([sphere, parabola], L, Witness(; show_progress = false))
+        four_points = solve(System([sphere, parabola]), L, Witness(; show_progress = false))
         @test degree(four_points) == 4
         for pt in solutions(four_points)
             @test abs(sphere([a1, a2, a3] => pt)) < 1.0e-8

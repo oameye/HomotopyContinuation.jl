@@ -11,8 +11,10 @@ LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 MultivariatePolynomials = "102ac46a-7ee4-5c85-9060-abc95bfdeaa3"
 ParallelTestRunner = "d3525ed8-44d0-4b2c-a655-542cee43accc"
 Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
+StraightLinePrograms = "5231aeee-04f4-4fcd-bc42-195721b33047"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [sources]
+StraightLinePrograms = {path = "../../StraightLinePrograms"}
 HomotopyContinuation = {path = "../../.."}
 HomotopyContinuationCertification = {path = ".."}

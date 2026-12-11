@@ -101,16 +101,6 @@ function check_polynomial(C::CompositionSystem, route::String)::Nothing
     )
 end
 
-solve(F::EquationInput, args...) = solve(as_system(F), args...)
-CommonSolve.init(F::Union{AbstractVector{Expression}, Expression}, args...) =
-    CommonSolve.init(as_system(F), args...)
-# `CommonSolve.init` and the polynomial types are both foreign, so a package type
-# must follow the input, or the method would be type piracy.
-CommonSolve.init(
-    F::Union{AbstractVector{<:MP.AbstractPolynomialLike}, MP.AbstractPolynomialLike},
-    x::Union{AbstractAlgorithm, AbstractExecutor, LinearSubspace}, args...,
-) = CommonSolve.init(as_system(F), x, args...)
-
 function CommonSolve.init(
         F::CloneableSystem, alg::TotalDegree = TotalDegree(),
         exec::E = Threaded(),
@@ -189,9 +179,9 @@ path-tracking route return a [`Result`](@ref), `solve(F, Witness())` and
 [`NumericalIrreducibleDecomposition`](@ref), `solve(F, Monodromy())` a
 [`MonodromyResult`](@ref), and a [`Sweep`](@ref) one entry per target.
 
-Every route takes a [`System`](@ref), a [`CompositionSystem`](@ref), a
-[`FixedParameterSystem`](@ref), a vector of polynomials or of
-[`Expression`](@ref)s, or a single one, for `F`. A route that cannot use one of them throws an `ArgumentError` for it.
+Every route takes a [`System`](@ref), a [`CompositionSystem`](@ref) or a
+[`FixedParameterSystem`](@ref) for `F`; build a `System` from polynomials or
+[`Expression`](@ref)s first. A route that cannot use one of them throws an `ArgumentError` for it.
 
 `F` must be parameter-free; for a parametric system fix the values first with
 [`fix_parameters`](@ref).
@@ -248,8 +238,6 @@ npaths(F::CloneableSystem, alg::Polyhedral)::Int =
     with_polyhedral_system(as_system(F), alg) do G
     support_mixed_volume(polyhedral_support(G, alg))
 end
-
-npaths(F::EquationInput, args...)::Int = npaths(as_system(F), args...)
 
 """
     mixed_volume(F::System) -> Int

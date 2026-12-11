@@ -31,6 +31,11 @@ end
 
 # `MP.variables` is undefined on `MP.RationalPoly`. `parameters` are matched by name
 # since they may arrive as MP variables or as `Expression`s.
+"""
+    rational_variables(polys, parameters) -> Vector
+
+The variables of the numerators and denominators of the rational functions `polys`, in MultivariatePolynomials order, other than `parameters`.
+"""
 @noinline function rational_variables(polys, parameters)
     Base.@nospecialize polys parameters
     all_vars = empty(MP.variables(numerator(first(polys))))
@@ -46,6 +51,11 @@ end
     return all_vars
 end
 
+"""
+    effective_variables_excluding(polys, parameters) -> Vector
+
+The variables of the MultivariatePolynomials polynomials `polys` in creation order, other than `parameters`.
+"""
 @noinline function effective_variables_excluding(polys, parameters)
     Base.@nospecialize polys parameters
     all_vars = collect_variables(polys)
@@ -59,4 +69,34 @@ end
         push!(vars, v)
     end
     return vars
+end
+
+"""
+    as_variables(vars) -> Vector{Expression}
+
+`vars` as [`Expression`](@ref) variables, converting MultivariatePolynomials variables by name.
+"""
+function as_variables(vars::AbstractVector)::Vector{Expression}
+    Base.@nospecialize vars
+    out = Vector{Expression}(undef, length(vars))
+    for (i, v) in enumerate(vars)
+        out[i] = v isa Expression ? v : polynomial_variable(v)
+    end
+    return out
+end
+
+as_variables(vars::Vector{Expression})::Vector{Expression} = vars
+
+"""
+    as_expressions(polys) -> Vector{Expression}
+
+`polys`, MultivariatePolynomials polynomials or [`Expression`](@ref)s, converted to `Expression`s.
+"""
+function as_expressions(polys::AbstractVector)::Vector{Expression}
+    Base.@nospecialize polys
+    out = Vector{Expression}(undef, length(polys))
+    for (i, p) in enumerate(polys)
+        out[i] = convert(Expression, p)
+    end
+    return out
 end

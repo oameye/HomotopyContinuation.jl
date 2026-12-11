@@ -1,6 +1,7 @@
 using Test
 using JET: JET
 using HomotopyContinuation: HomotopyContinuation
+using StraightLinePrograms: StraightLinePrograms
 using HomotopyContinuationCertification: HomotopyContinuationCertification as Cert
 
 include(joinpath(dirname(dirname(@__DIR__)), "workloads.jl"))
@@ -16,13 +17,14 @@ const TASKS = "OhMyThreads `@tasks` checks its captures and builds its chunking 
 const INTERVAL_TREES = "IntervalTrees' B-tree nodes hold abstractly typed fields"
 
 const CERTIFICATION_EXEMPTIONS = Dict(
-    (:certify_all!, "lib/HomotopyContinuationCertification/src/certification.jl") => TASKS,
-    (:add_all!, "lib/HomotopyContinuationCertification/src/certification.jl") => TASKS,
-    (:draw_progress!, "lib/HomotopyContinuationCertification/src/iterator_certification.jl") => PROGRESS,
-    (:finish_progress!, "lib/HomotopyContinuationCertification/src/iterator_certification.jl") => PROGRESS,
-    (:add_certificate!, "lib/HomotopyContinuationCertification/src/certification.jl") => INTERVAL_TREES,
-    (:guaranteed_duplicate_certificate, "lib/HomotopyContinuationCertification/src/certification.jl") => INTERVAL_TREES,
-    (:show, "lib/HomotopyContinuationCertification/src/certification.jl") => "Arblib formats a ball through a keyword `string`",
+    (:certify_all!, "lib/HomotopyContinuationCertification/src/certification.jl", "OhMyThreads.Implementation.tforeach") => TASKS,
+    (:add_all!, "lib/HomotopyContinuationCertification/src/certification.jl", "OhMyThreads.Implementation.tforeach") => TASKS,
+    (:draw_progress!, "lib/HomotopyContinuationCertification/src/iterator_certification.jl", "ProgressMeter.update!") => PROGRESS,
+    (:finish_progress!, "lib/HomotopyContinuationCertification/src/iterator_certification.jl", "ProgressMeter.finish!") => PROGRESS,
+    (:add_certificate!, "lib/HomotopyContinuationCertification/src/certification.jl", "IntervalTrees.iterate") => INTERVAL_TREES,
+    (:add_certificate!, "lib/HomotopyContinuationCertification/src/certification.jl", "IntervalTrees.setindex!") => INTERVAL_TREES,
+    (:guaranteed_duplicate_certificate, "lib/HomotopyContinuationCertification/src/certification.jl", "IntervalTrees.iterate") => INTERVAL_TREES,
+    (:show, "lib/HomotopyContinuationCertification/src/certification.jl", "Arblib.string") => "Arblib formats a ball through a keyword `string`",
 )
 
 foreach(name -> CertificationWorkloads.run(Val(name)), CertificationWorkloads.workloads())
@@ -37,6 +39,6 @@ const SPECIALIZATIONS = compiled_specializations(TARGETS)
     test_jet_workloads(
         CertificationWorkloads.run, CertificationWorkloads.workloads(), SPECIALIZATIONS;
         targets = TARGETS, exemptions = CERTIFICATION_EXEMPTIONS,
-        inherited_owners = (HomotopyContinuation, HomotopyContinuation.ModelKit), inherited = EXEMPTIONS,
+        inherited_owners = (HomotopyContinuation, StraightLinePrograms), inherited = EXEMPTIONS,
     )
 end

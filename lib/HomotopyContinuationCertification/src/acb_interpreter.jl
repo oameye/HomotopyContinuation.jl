@@ -7,10 +7,6 @@ Base.@propagate_inbounds function acb_op_cb!(t, x, m)
 end
 Base.@propagate_inbounds acb_op_cos!(t, x, m) = Arblib.cos!(t, x)
 Base.@propagate_inbounds acb_op_inv!(t, x, m) = Arblib.inv!(t, x)
-Base.@propagate_inbounds function acb_op_invsqr!(t, x, m)
-    Arblib.sqr!(m[1], x)
-    return Arblib.inv!(t, m[1])
-end
 Base.@propagate_inbounds acb_op_neg!(t, x, m) = Arblib.neg!(t, x)
 Base.@propagate_inbounds acb_op_sin!(t, x, m) = Arblib.sin!(t, x)
 Base.@propagate_inbounds acb_op_sqr!(t, x, m) = Arblib.sqr!(t, x)
@@ -43,7 +39,6 @@ Base.@propagate_inbounds acb_op_acos!(t, x::Arblib.AcbOrRef, m) =
     acb_on_inverse_trig_cut(x) ? Arblib.indeterminate!(t) : Arblib.acos!(t, x)
 
 Base.@propagate_inbounds acb_op_add!(t, x, y, m) = Arblib.add!(t, x, y)
-Base.@propagate_inbounds acb_op_div!(t, x, y, m) = Arblib.div!(t, x, y)
 Base.@propagate_inbounds acb_op_mul!(t, x, y, m) = Arblib.mul!(t, x, y)
 Base.@propagate_inbounds acb_op_sub!(t, x, y, m) = Arblib.sub!(t, x, y)
 Base.@propagate_inbounds acb_op_pow_int!(t, x, k, m) = Arblib.pow!(t, x, convert(Int, k))

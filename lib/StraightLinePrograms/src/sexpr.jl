@@ -4,7 +4,6 @@
 @enumx SFuncKind::Int8 begin
     SFUNC_ADD
     SFUNC_MUL
-    SFUNC_POW
 end
 
 @enumx SUnaryKind::Int8 begin
@@ -213,11 +212,7 @@ end
 
 function rebuild_funcsym(g::SGraph, kind::SFuncKind.T, args::Vector{Int32})::Int32
     kind == SFuncKind.SFUNC_ADD && return canonical_add(g, args)
-    kind == SFuncKind.SFUNC_MUL && return canonical_mul(g, args)
-    if kind == SFuncKind.SFUNC_POW && length(args) == 2 && is_kind(g, args[2], SKind.S_CONST)
-        return spow!(g, args[1], Int(real(node_val(g, args[2]))))
-    end
-    return sfuncsym!(g, kind, args)
+    return canonical_mul(g, args)
 end
 
 function rebuild_expr(g::SGraph, expr::Int32, args::Vector{Int32})::Int32
