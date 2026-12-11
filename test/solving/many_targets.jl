@@ -35,8 +35,8 @@ using Random: seed!
     @testset "threaded matches serial for $n target(s)" for n in (1, 2, 3, 7, 20)
         tg = params[1:n]
         opts = (; seed = UInt32(0x5EED), show_progress = false)
-        rs = solve(F, S₀, p₀, tg, Sweep(; opts...); executor = SerialExecutor())
-        rt = solve(F, S₀, p₀, tg, Sweep(; opts...); executor = ThreadedExecutor())
+        rs = solve(F, S₀, p₀, tg, Sweep(); opts..., executor = SerialExecutor())
+        rt = solve(F, S₀, p₀, tg, Sweep(); opts..., executor = ThreadedExecutor())
         @test length(rs) == length(rt) == n
         @test [last(t) for t in rt] == tg
         for k in 1:n
@@ -147,11 +147,9 @@ using Random: seed!
         for coords in (SubspaceCoords.INTRINSIC, SubspaceCoords.EXTRINSIC),
                 nt in TASK_COUNTS
             tg = subspaces[1:n]
-            opts = (;
-                coords = coords, seed = UInt32(0x5EED), show_progress = false,
-            )
-            rs = solve(f, S, L₀, tg, Sweep(; opts...); executor = SerialExecutor())
-            rt = solve(f, S, L₀, tg, Sweep(; opts...); executor = ThreadedExecutor(; ntasks = nt))
+            opts = (; seed = UInt32(0x5EED), show_progress = false)
+            rs = solve(f, S, L₀, tg, Sweep(; coords); opts..., executor = SerialExecutor())
+            rt = solve(f, S, L₀, tg, Sweep(; coords); opts..., executor = ThreadedExecutor(; ntasks = nt))
             @test length(rs) == length(rt) == n
             for k in 1:n
                 @test last(rt[k]) === tg[k]
@@ -167,11 +165,9 @@ using Random: seed!
     @testset "target subspaces, order independent" begin
         for coords in (SubspaceCoords.INTRINSIC, SubspaceCoords.EXTRINSIC)
             tg = subspaces[1:6]
-            opts = (;
-                coords = coords, seed = UInt32(0x5EED), show_progress = false,
-            )
-            fwd = solve(f, S, L₀, tg, Sweep(; opts...); executor = SerialExecutor())
-            rev = reverse(solve(f, S, L₀, reverse(tg), Sweep(; opts...); executor = SerialExecutor()))
+            opts = (; seed = UInt32(0x5EED), show_progress = false)
+            fwd = solve(f, S, L₀, tg, Sweep(; coords); opts..., executor = SerialExecutor())
+            rev = reverse(solve(f, S, L₀, reverse(tg), Sweep(; coords); opts..., executor = SerialExecutor()))
             for k in eachindex(tg)
                 by = z -> (round(real(z[1]); digits = 9), round(imag(z[1]); digits = 9))
                 a = sort(solutions(first(fwd[k])); by = by)
@@ -252,16 +248,15 @@ using Random: seed!
         shown(r::Result) = [sprint(show, MIME("text/plain"), pr) for pr in path_results(r)]
         execs = (ThreadedExecutor(), (ThreadedExecutor(; ntasks = nt) for nt in TASK_COUNTS)...)
         opts = (; seed = UInt32(0x5EED), show_progress = false)
-        rs = solve(F, S₀, p₀, params, Sweep(; opts...); executor = SerialExecutor())
+        rs = solve(F, S₀, p₀, params, Sweep(); opts..., executor = SerialExecutor())
         for exec in execs
-            rt = solve(F, S₀, p₀, params, Sweep(; opts...); executor = exec)
+            rt = solve(F, S₀, p₀, params, Sweep(); opts..., executor = exec)
             @test [shown(first(t)) for t in rt] == [shown(first(t)) for t in rs]
         end
         for coords in (SubspaceCoords.INTRINSIC, SubspaceCoords.EXTRINSIC)
-            sub = (; coords, opts...)
-            rs = solve(f, S, L₀, subspaces, Sweep(; sub...); executor = SerialExecutor())
+            rs = solve(f, S, L₀, subspaces, Sweep(; coords); opts..., executor = SerialExecutor())
             for exec in execs
-                rt = solve(f, S, L₀, subspaces, Sweep(; sub...); executor = exec)
+                rt = solve(f, S, L₀, subspaces, Sweep(; coords); opts..., executor = exec)
                 @test [shown(first(t)) for t in rt] == [shown(first(t)) for t in rs]
             end
         end
