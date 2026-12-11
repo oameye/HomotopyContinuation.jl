@@ -7,8 +7,8 @@ using HomotopyContinuation: @polyvar, @var, System, TotalDegree, Monodromy,
     SerialExecutor, ThreadedExecutor, solve, solutions, init
 using HomotopyContinuationCertification: Certification, CertifiedDuplicates,
     IteratorCertification, certify,
-    certificates, interval, DistinctCertifiedSolutions, add_solution!, add_solutions!,
-    write_certificates, ncertified, nreal, statistics, real_solutions, is_real
+    certificates, enclosure, DistinctCertifiedSolutions, add_solution!, add_solutions!,
+    write_certificates, nsolutions, nreal, statistics, real_solutions, is_real
 
 const SEED = UInt32(0x1234)
 
@@ -65,7 +65,7 @@ function run(::Val{:certificate_queries})
         write_certificates(path, cert)
         return read(path, String)
     end
-    return ncertified(cert), nreal(cert), statistics(cert), is_real(c), interval(c),
+    return nsolutions(cert), nreal(cert), statistics(cert), is_real(c), enclosure(c),
         text
 end
 
