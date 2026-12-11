@@ -1,5 +1,6 @@
 using Test
 using HomotopyContinuation
+using HomotopyContinuation: SubspaceTracker
 using DynamicPolynomials: @polyvar
 using LinearAlgebra: norm
 

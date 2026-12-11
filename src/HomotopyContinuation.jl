@@ -62,7 +62,7 @@ export statistics, ResultStatistics
 export solution, accuracy, residual, steps, accepted_steps, rejected_steps
 export winding_number, condition_jacobian, last_path_point
 export path_number, start_solution, valuation
-export TrackerOptions, EndgameOptions, Tracker, EndgameTracker, SubspaceTracker, track, track!
+export TrackerOptions, EndgameOptions, Tracker, EndgameTracker, track, track!
 export path_iterator, path_info, PathInfo, PathStep, path_table
 export ParameterHomotopy, Homotopy, expressions, equation_scales
 export nvariables, nparameters, variables, parameters, variable_groups
@@ -96,7 +96,8 @@ export SemialgebraicSetsHCSolver
 export write_solutions, read_solutions, write_parameters, read_parameters
 
 @public TaylorVector, DoubleF64, ComplexDF64
-@public evaluate!, evaluate_and_jacobian!, taylor!, StraightLineHomotopy
+@public evaluate!, evaluate_and_jacobian!, taylor!
+@public StraightLineHomotopy, SubspaceTracker
 @public MatrixWorkspace, updated!, factorize!, iterative_refinement!
 @public skeel_row_scaling!, apply_row_scaling!
 @public inf_norm, inf_distance, euclidean_norm, euclidean_distance
