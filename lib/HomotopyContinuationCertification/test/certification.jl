@@ -433,6 +433,9 @@ end
         end
         @test filed[1] == filed[2]
         @test filed[1] == ((; candidates = 6, certified = 5, uncertified = 1, duplicates = 3), [1, 2])
+
+        # Index 0 would let `merge!` file a certificate under an index `dest` holds.
+        @test_throws ArgumentError add_solution!(DistinctCertifiedSolutions(F), S[1], 0)
     end
 
     @testset "extended-precision Arb fallback" begin

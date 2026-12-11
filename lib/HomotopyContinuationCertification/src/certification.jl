@@ -1198,6 +1198,7 @@ function add_solution!(
         k::Integer = reserve_indices!(d, 1);
         cache::CertificationCache = d.cache,
     )::Tuple{AddSolutionCode.T, Int}
+    k >= 1 || throw(ArgumentError("a solution index must be at least 1, got $k."))
     Threads.atomic_max!(d.tally.largest_index, Int(k))
     return offer!(d, convert(Vector{ComplexF64}, s), Int(k), cache)
 end
