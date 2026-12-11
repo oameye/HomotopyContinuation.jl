@@ -28,26 +28,21 @@ RuntimeGeneratedFunctions.init(@__MODULE__)
 
 const MP = MultivariatePolynomials
 
-@static if VERSION < v"1.11"
-    const FSVec{T} = Vector{T}
-    const FSMat{T} = Matrix{T}
-else
-    const FSVec{T} = FixedSizeArrays.FixedSizeVectorDefault{T}
-    const FSMat{T} = FixedSizeArrays.FixedSizeMatrixDefault{T}
-end
+const FSVec{T} = FixedSizeArrays.FixedSizeVectorDefault{T}
+const FSMat{T} = FixedSizeArrays.FixedSizeMatrixDefault{T}
 
 @doc """
     FSVec{T}
 
 Vector whose length is fixed at construction, the runtime-sized buffer of every kernel.
-A `FixedSizeVectorDefault{T}` from FixedSizeArrays, and a `Vector{T}` before Julia 1.11.
+A `FixedSizeVectorDefault{T}` from FixedSizeArrays.
 """ FSVec
 
 @doc """
     FSMat{T}
 
 Matrix whose size is fixed at construction, the runtime-sized buffer of every kernel.
-A `FixedSizeMatrixDefault{T}` from FixedSizeArrays, and a `Matrix{T}` before Julia 1.11.
+A `FixedSizeMatrixDefault{T}` from FixedSizeArrays.
 """ FSMat
 
 include("sorting.jl")
