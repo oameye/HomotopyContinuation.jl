@@ -6,6 +6,5 @@ using Aqua: Aqua
     Aqua.test_all(
         NAG;
         deps_compat = (; ignore = [:HomotopyContinuation]),
-        persistent_tasks = VERSION >= v"1.11",
     )
 end

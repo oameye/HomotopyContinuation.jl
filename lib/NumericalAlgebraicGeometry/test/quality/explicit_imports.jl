@@ -16,15 +16,13 @@ using ExplicitImports: ExplicitImports,
     @test check_no_stale_explicit_imports(NAG; allow_unanalyzable) === nothing
     @test check_all_explicit_imports_via_owners(NAG) === nothing
     @test check_all_qualified_accesses_via_owners(NAG) === nothing
-    @static if VERSION >= v"1.11"
-        @test check_all_explicit_imports_are_public(NAG) === nothing
-        offenders = Symbol[]
-        for (_, rows) in ExplicitImports.improper_qualified_accesses(NAG, pathof(NAG))
-            for row in rows
-                row.accessing_from === HomotopyContinuation && !row.public_access &&
-                    push!(offenders, row.name)
-            end
+    @test check_all_explicit_imports_are_public(NAG) === nothing
+    offenders = Symbol[]
+    for (_, rows) in ExplicitImports.improper_qualified_accesses(NAG, pathof(NAG))
+        for row in rows
+            row.accessing_from === HomotopyContinuation && !row.public_access &&
+                push!(offenders, row.name)
         end
-        @test isempty(offenders)
     end
+    @test isempty(offenders)
 end
