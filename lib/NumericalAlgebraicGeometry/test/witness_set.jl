@@ -312,6 +312,24 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test all(V -> isempty(inconclusive_points(V)), out)
     end
 
+    # On a non-reduced component every witness point is singular, so its paths end
+    # singular and the component has no witness set to show.
+    @testset "singular endpoints count as lost paths" begin
+        @polyvar x y
+        opts = (; seed = UInt32(1), show_progress = false)
+        double_line = System([x^2]; variables = [x, y])
+        W = solve(double_line, Witness(); opts...)
+        @test degree(W) == 0
+        @test statistics(W).lost_paths == 2
+        @test return_code(W) == WitnessSetCode.PATHS_LOST
+        mixed = solve(System([x^2 * y]; variables = [x, y]), Witness(); opts...)
+        @test degree(mixed) == 1
+        @test return_code(mixed) == WitnessSetCode.PATHS_LOST
+        @test any(V -> return_code(V) == WitnessSetCode.PATHS_LOST, solve(double_line, Regeneration(); opts...))
+        circle = solve(System([x^2 + y^2 - 1]; variables = [x, y]), Witness(); opts...)
+        @test return_code(circle) == WitnessSetCode.SUCCESS
+    end
+
     @testset "a regeneration path that fails is counted, not dropped" begin
         @polyvar x y z
         W = solve(
@@ -349,10 +367,14 @@ witness_rand_poly(vars, d; homogeneous = false) =
     # test has no residual instead of reporting one.
     @testset "a witness point that does not arrive is reported" begin
         seed = UInt32(0x5eed)
-        W = solve(
+        sliced = solve(
             System(reducible),
             Witness(; codim = 2); seed = seed, show_progress = false,
         )
+        # The slice's singular endpoints on the surface `p = 0` are lost paths of
+        # `sliced`; rebuilt from its points, `W` counts only what its moves lose.
+        @test return_code(sliced) == WitnessSetCode.PATHS_LOST
+        W = WitnessSet(system(sliced), subspace(sliced), solutions(sliced))
         tracker_options = TrackerOptions(; max_steps = 1)
         t = trace_test(W; tracker_options, seed = seed, show_progress = false)
         @test return_code(t) == TraceTestCode.INCONCLUSIVE

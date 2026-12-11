@@ -168,10 +168,11 @@ inconclusive_points(W::WitnessSet)::Vector{Vector{ComplexF64}} = W.inconclusive
     statistics(W::WitnessSet) -> NamedTuple
 
 The counts of the run that computed `W`, and its seed:
-* `lost_paths`: the paths towards witness points that failed: the u-homotopy paths
-  of [`Regeneration`](@ref) or `intersect` that failed before reaching
-  the endgame, and the points that did not arrive when `W` was moved to a new
-  subspace;
+* `lost_paths`: the paths towards witness points that failed: the paths of
+  [`Witness`](@ref) that failed or ended singular, as on a non-reduced component,
+  the u-homotopy paths of [`Regeneration`](@ref) or `intersect` that failed before
+  reaching the endgame, and the points that did not arrive when `W` was moved to a
+  new subspace;
 * `inconclusive_queries`: the points of this slice [`Regeneration`](@ref) or
   `intersect` could not test against a later hypersurface, because the
   membership query failed on every attempt (`MembershipCode.INCONCLUSIVE`); such a
@@ -338,17 +339,21 @@ function checked_dimension(k::Integer, name::Symbol)::Int
 end
 
 # The slice draws its chart off `rng` and the solve its seed after it, so one seed
-# reproduces subspace and solve.
+# reproduces subspace and solve. The witness points are the nonsingular endpoints; a
+# path that failed or ended singular, as on a non-reduced component, may have been
+# heading for one and is lost.
 function witness_init(
         F::System,
         L::AffineSubspace,
         rng::Random.MersenneTwister,
         alg::Witness{<:SliceSolver},
         run::RunSettings,
-    )::Vector{Vector{ComplexF64}}
+    )::Tuple{Vector{Vector{ComplexF64}}, Int}
     S = slice(F, L; seed = rand(rng, UInt32))
     res = solve(S, alg.solver, with_seed(run, rand(rng, UInt32)))
-    return [solution(pr) for pr in results(res; singularity = Singularity.NONSINGULAR)]
+    points = [solution(pr) for pr in results(res; singularity = Singularity.NONSINGULAR)]
+    lost = count(pr -> is_failed(pr) || (is_success(pr) && is_singular(pr)), path_results(res))
+    return points, lost
 end
 
 # Each move draws its own chart and gamma from a seed off `rng`; points on a
@@ -473,7 +478,8 @@ function witness_set_on_slice(
         F::System, L::AffineSubspace, rng::Random.MersenneTwister,
         alg::Witness{<:SliceSolver}, run::RunSettings,
     )::WitnessSet
-    return as_run_output(WitnessSet(F, L, witness_init(F, L, rng, alg, run)), seed(run))
+    points, lost = witness_init(F, L, rng, alg, run)
+    return as_run_output(WitnessSet(F, L, points; lost_paths = lost), seed(run))
 end
 
 """

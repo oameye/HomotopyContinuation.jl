@@ -183,5 +183,7 @@ function hypersurface_witness_set(
     L = hypersurface_slice(rng, nvariables(V), geometry)
     hyper_run = with_seed(run, rand(rng, UInt32))
     Wp = witness_set_on_slice(V, L, Random.MersenneTwister(seed(hyper_run)), alg, hyper_run)
-    return WitnessSet(V, subspace(Wp), solutions(Wp); geometry = geometry)
+    return WitnessSet(
+        V, subspace(Wp), solutions(Wp); geometry, lost_paths = statistics(Wp).lost_paths,
+    )
 end

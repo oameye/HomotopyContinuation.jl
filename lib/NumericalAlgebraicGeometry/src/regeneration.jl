@@ -92,8 +92,8 @@ function initialize_hypersurfaces(
     for i in eachindex(fs)
         h = System([fs[i]]; parameters = empty(vars), variables = vars)
         out[i] = with_numerator_system(fs[i], h, vars) do G, Q
-            R = witness_init(G, L, rng, hyper_alg, hyper_run)
-            WitnessSet(h, L, drop_poles(Q, R))
+            R, lost = witness_init(G, L, rng, hyper_alg, hyper_run)
+            WitnessSet(h, L, drop_poles(Q, R); lost_paths = lost)
         end
     end
     return out
@@ -315,6 +315,7 @@ function solve(
             for p in solutions(H[1])
                 push!(out[1], p)
             end
+            out[1].lost_paths += statistics(H[1]).lost_paths
         else
             F_prev = System(
                 eqs[1:(i - 1)]; parameters = empty(vars), variables = vars,
