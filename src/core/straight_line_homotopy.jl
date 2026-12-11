@@ -18,8 +18,7 @@ struct StraightLineHomotopy <: AbstractHomotopy
 end
 
 function StraightLineHomotopy(
-        start::SystemEvaluator, target::SystemEvaluator;
-        γ::ComplexF64,
+        start::SystemEvaluator, target::SystemEvaluator, γ::ComplexF64,
     )
     m, n = size(target)
     size(start) == (m, n) || throw(
@@ -68,14 +67,14 @@ function StraightLineHomotopy(
     γ = ComplexF64(gamma)
     (iszero(γ) || !isfinite(γ)) &&
         throw(ArgumentError("`gamma` must be a nonzero finite number, got $gamma."))
-    return StraightLineHomotopy(clone_system_evaluator(G), clone_system_evaluator(F); γ)
+    return StraightLineHomotopy(system_evaluator(G), system_evaluator(F), γ)
 end
 
 Base.size(H::StraightLineHomotopy) = size(H.target)
 
 clone_homotopy(H::StraightLineHomotopy)::StraightLineHomotopy =
     StraightLineHomotopy(
-    clone_system_evaluator(H.start), clone_system_evaluator(H.target); γ = H.γ,
+    system_evaluator(H.start), system_evaluator(H.target), H.γ,
 )
 
 function evaluate!(
@@ -137,6 +136,13 @@ function taylor!(
     return nothing
 end
 
+"""
+    taylor_prefix!(dst::TaylorVector{K}, src::TaylorVector{N}) -> nothing
+
+Copy the first `K` coefficients of every series in `src` into `dst`, which has the
+same length and `K ≤ N`, so that a `TaylorVector` built for a higher order feeds a
+`taylor!` call of a lower order.
+"""
 @inline function taylor_prefix!(
         dst::TaylorVector{K, T},
         src::TaylorVector{N, T},

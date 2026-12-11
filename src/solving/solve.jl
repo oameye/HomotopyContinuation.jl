@@ -149,7 +149,7 @@ function init_total_degree(
     )::SolveCache{E} where {E <: AbstractExecutor}
     n = nvariables(F)
     A, perm, excess_checker =
-        square_up(rng, clone_system_evaluator(F), degrees(F), alg.excess_residual_tol)
+        square_up(rng, system_evaluator(F), degrees(F), alg.excess_residual_tol)
     degs = degrees(F)[perm[1:n]]
     route = TotalDegreeRoute(total_degree_startevaluator(degs), F, γ; A, perm)
     plan = TrackingPlan(

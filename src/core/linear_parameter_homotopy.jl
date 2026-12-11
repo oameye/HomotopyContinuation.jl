@@ -68,7 +68,7 @@ end
 
 ParameterHomotopy(
     F::System, ends::Pair{<:AbstractVector{<:Number}, <:AbstractVector{<:Number}},
-) = ParameterHomotopy(clone_system_evaluator(F), ends)
+) = ParameterHomotopy(system_evaluator(F), ends)
 
 Base.size(H::LinearParameterHomotopy) = size(H.system)
 
@@ -92,7 +92,7 @@ end
 
 clone_homotopy(H::LinearParameterHomotopy{S}) where {S} =
     LinearParameterHomotopy{S}(
-    clone_system_evaluator(H.system), H.start_p => H.target_p,
+    system_evaluator(H.system), H.start_p => H.target_p,
 )
 
 function check_parameter_length(

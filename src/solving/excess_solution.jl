@@ -38,7 +38,7 @@ randomization_permutation(degrees::Vector{Int})::Vector{Int} =
 square_up(
     rng::Random.MersenneTwister, F::CloneableSystem, residual_tol::Float64,
 )::Tuple{FSMat{ComplexF64}, Vector{Int}, ExcessSolutionChecker} =
-    square_up(rng, clone_system_evaluator(F), degrees(F), residual_tol)
+    square_up(rng, system_evaluator(F), degrees(F), residual_tol)
 
 function square_up(
         rng::Random.MersenneTwister, evaluator::SystemEvaluator, degs::Vector{Int},

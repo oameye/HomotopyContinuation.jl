@@ -3,7 +3,7 @@ const EvaluableSystem = Union{SystemEvaluator, CloneableSystem, AbstractSystem}
 # A bare `AbstractSystem` is evaluated directly: wrapping it in a `SystemEvaluator` per
 # call costs more than the evaluation.
 evaluation_target(S::SystemEvaluator)::SystemEvaluator = S
-evaluation_target(F::CloneableSystem)::SystemEvaluator = clone_system_evaluator(F)
+evaluation_target(F::CloneableSystem)::SystemEvaluator = system_evaluator(F)
 evaluation_target(F::AbstractSystem) = F
 
 evaluate_once!(u::FSVec{ComplexF64}, F::System, x::FSVec{ComplexF64}, p::FSVec{ComplexF64})::Nothing =
