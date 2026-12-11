@@ -80,7 +80,7 @@ end
 
 function run(::Val{:decomposition})
     N = solve(
-        sphere_and_plane(), Decomposition(Regeneration()); executor = SerialExecutor(), seed = SEED,
+        sphere_and_plane(), Decomposition(); executor = SerialExecutor(), seed = SEED,
     )
     return N, return_code(N), nlost_paths(N)
 end

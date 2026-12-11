@@ -8,10 +8,16 @@ state is built from it.
 """
 abstract type PathWork{R} end
 
-# A worker state shares nothing mutable with another; a work whose workers do
-# returns `false` from `builds_independent_workers`.
+"""
+    path_worker(work::PathWork)
+
+A new worker state for `work`, the state `work(state, item)` runs on, built once
+per task or process. The one method a work implements beside its call.
+"""
 function path_worker end
 
+# A worker state shares nothing mutable with another; a work whose workers do
+# returns `false`.
 builds_independent_workers(::PathWork)::Bool = true
 
 """
@@ -102,6 +108,11 @@ end
 
 # `report(i, r)` sees each admitted result once, never concurrently; `stop(r)` is pure.
 
+"""
+    NoReport()
+
+The report of a [`map_paths`](@ref) call that reports nothing.
+"""
 struct NoReport end
 
 (::NoReport)(::Int, _)::Nothing = nothing
@@ -120,6 +131,12 @@ function (r::PathReport)(::Int, pr::PathResult)::Nothing
     return nothing
 end
 
+"""
+    StepReport(progress)
+
+The report of a [`map_paths`](@ref) call that advances `progress` by one step per
+result, through [`next_progress!`](@ref).
+"""
 struct StepReport{P}
     progress::P
 end
@@ -177,6 +194,11 @@ function record_failure!(ledger::PathLedger, k::Int)::Nothing
     return nothing
 end
 
+"""
+    NoStop()
+
+The stop criterion of a [`map_paths`](@ref) call that never stops early.
+"""
 struct NoStop end
 
 (::NoStop)(_)::Bool = false

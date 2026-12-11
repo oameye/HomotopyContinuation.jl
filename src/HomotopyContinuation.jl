@@ -53,7 +53,7 @@ export is_success, is_singular, is_nonsingular, is_at_infinity, is_real, is_exce
 export return_code, PathResultCode
 export is_failed
 export TotalDegree, Polyhedral, Result, PathResult, mixed_volume
-export Continuation, Sweep, Monodromy, Witness, Membership
+export Continuation, ParameterSweep, Monodromy, Witness, Membership
 export Regeneration, Intersection, Decomposition, EquationSorting
 export excess_residual_tol
 export path_results, seed, npaths, failed, at_infinity
@@ -74,12 +74,11 @@ export LinearSubspace, ExtrinsicDescription, IntrinsicDescription
 export intrinsic, extrinsic, is_linear, dim, codim, ambient_dim, SubspaceCoords
 export rand_subspace, rand_subspace!, translate, geodesic, geodesic_distance, coord_change
 export IntrinsicSubspaceHomotopy, ExtrinsicSubspaceHomotopy, set_subspaces!, set_parameters!
-export AffineChartHomotopy, on_affine_chart, with_linear_subspace_homotopy
-export find_start_pair, StartPair, is_parameterized
+export AffineChartHomotopy, on_affine_chart
 export verify_solution_completeness, Completeness, TraceTest
-export MonodromyResult, MonodromyCode, is_heuristic_stop, permutations, trace
+export MonodromyResult, MonodromyCode, permutations, trace
 export trace_residual, has_trace_test, base_point
-export ReuseLoops, DuplicateCheck, ncertified, ndiscarded_uncertified
+export ReuseLoops, DuplicateCheck, MonodromyOptions
 export independent_normal, weighted_normal
 export slice
 export ResultIterator, result_iterator, selection, select_paths, restrict, start_solutions
@@ -111,11 +110,11 @@ export write_solutions, read_solutions, write_parameters, read_parameters
 @public monodromy_file_certified!, monodromy_certified_endpoint
 @public TrackerCode, EndgameCode, start_parameters!, target_parameters!
 @public AbstractSolutionResult, AbstractResult, AbstractHomotopy
-@public AbstractExecutor, DEFAULT_REAL_TOL
+@public AbstractExecutor, DEFAULT_REAL_TOL, chart
 @public RunSettings, executor, show_progress, ntasks, worker_ids, batch_size
 @public PathWork, WorkerPool, with_worker_state, map_paths, stops_after
-@public map_queue!, with_loop_trackers
-@public EndpointRtol
+@public map_queue!, with_loop_trackers, path_worker, NoReport, StepReport, NoStop
+@public EndpointRtol, find_start_pair
 
 const MP = MultivariatePolynomials
 

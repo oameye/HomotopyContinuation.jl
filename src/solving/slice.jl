@@ -124,8 +124,7 @@ function check_parameter_free(S::SlicedSystem, route::String)::Nothing
 end
 
 function CommonSolve.init(
-        ::SlicedSystem, ::StartsLike, ::LinearSubspace, ::LinearSubspace,
-        ::Continuation, ::RunSettings,
+        ::SlicedSystem, ::Continuation{SubspaceEnds}, ::RunSettings,
     )
     throw(
         ArgumentError(

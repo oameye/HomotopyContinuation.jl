@@ -374,8 +374,7 @@ end
         G = System([z[1]^2 + z[2]^2 - 1]; variables = z)
         L = HCN.LinearSubspace([1.0 + 0im 0.0 + 0im], [0.0 + 0im])
         r = solve(
-            G, [[0.0 + 0im, 1.0 + 0im], [0.0 + 0im, -1.0 + 0im]], L,
-            Monodromy(; target_solutions_count = 2); executor = SerialExecutor(), show_progress = false, seed = UInt32(0x51ce),
+            G, Monodromy([[0.0 + 0im, 1.0 + 0im], [0.0 + 0im, -1.0 + 0im]], L; target_solutions_count = 2); executor = SerialExecutor(), show_progress = false, seed = UInt32(0x51ce),
         )
         @test nsolutions(r) == 2
         cert = certify(G, r, Certification(); executor = SerialExecutor(), show_progress = false)

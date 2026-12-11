@@ -1,20 +1,19 @@
 using Test, Random
 using HomotopyContinuation
+using HomotopyContinuation: find_start_pair
 using DynamicPolynomials: @polyvar
 
 include("../helpers/solution_sets.jl")
 
 @testset "Monodromy" begin
     @testset "find_start_pair" begin
-        Random.seed!(0xf00d)
         @polyvar y[1:2] p[1:2]
         F = System(
             [y[1]^2 + y[2]^2 - p[1], y[1] + y[2] - p[2]];
             variables = y,
             parameters = p,
         )
-        pair = find_start_pair(F)
-        @test pair.found
+        pair = find_start_pair(F; seed = 0xf00d)
         @test abs(pair.x[1]^2 + pair.x[2]^2 - pair.p[1]) < 1.0e-10
         @test abs(pair.x[1] + pair.x[2] - pair.p[2]) < 1.0e-10
 
@@ -24,14 +23,12 @@ include("../helpers/solution_sets.jl")
             variables = y,
             parameters = q,
         )
-        pair2 = find_start_pair(G)
-        @test pair2.found
+        pair2 = find_start_pair(G; seed = 0xf00d)
         @test abs(pair2.x[1]^2 * pair2.p[1]^2 + pair2.x[2] * pair2.p[2]^3 - 1) < 1.0e-8
         @test abs(pair2.x[1] + pair2.x[2] - pair2.p[1]) < 1.0e-8
 
         @polyvar u
-        pair3 = find_start_pair(System([u^2 - 4]; variables = [u]))
-        @test pair3.found
+        pair3 = find_start_pair(System([u^2 - 4]; variables = [u]); seed = 0xf00d)
         @test isempty(pair3.p)
         @test abs(pair3.x[1]^2 - 4) < 1.0e-8
     end
@@ -49,14 +46,14 @@ include("../helpers/solution_sets.jl")
             Monodromy(; permutations = true); executor = SerialExecutor(), seed = UInt32(4242), show_progress = false,
         )
         @test nsolutions(result) == 2
-        @test return_code(result) == MonodromyCode.SUCCESS || is_heuristic_stop(result)
+        @test return_code(result) in (MonodromyCode.SUCCESS, MonodromyCode.HEURISTIC_STOP)
         for x in solutions(result)
             p0 = base_point(result)
             @test abs(x[1]^2 + x[2]^2 - p0[1]) < 1.0e-8
             @test abs(x[1] + x[2] - p0[2]) < 1.0e-8
         end
 
-        @test !has_trace_test(result)
+        @test !statistics(result).trace_collected
         @test_throws ArgumentError trace_residual(result)
 
         perm = permutations(result)
@@ -89,17 +86,13 @@ include("../helpers/solution_sets.jl")
 
         from_result = solve(
             F,
-            base,
-            p0,
-            Monodromy(; target_solutions_count = 2); executor = SerialExecutor(), seed = UInt32(5), show_progress = false,
+            Monodromy(base, p0; target_solutions_count = 2); executor = SerialExecutor(), seed = UInt32(5), show_progress = false,
         )
         @test nsolutions(from_result) == 2
 
         from_one = solve(
             F,
-            [solutions(base)[1]],
-            p0,
-            Monodromy(; target_solutions_count = 2, max_loops_no_progress = 50); executor = SerialExecutor(), seed = UInt32(5), show_progress = false,
+            Monodromy([solutions(base)[1]], p0; target_solutions_count = 2, max_loops_no_progress = 50); executor = SerialExecutor(), seed = UInt32(5), show_progress = false,
         )
         @test nsolutions(from_one) == 2
     end
@@ -110,15 +103,11 @@ include("../helpers/solution_sets.jl")
 
         quotient = solve(
             F,
-            [[2.0 + 0im]],
-            [4.0 + 0im],
-            Monodromy(; group_actions = s -> ([-s[1]],)); executor = SerialExecutor(), seed = UInt32(100), show_progress = false,
+            Monodromy([[2.0 + 0im]], [4.0 + 0im]; group_actions = s -> ([-s[1]],)); executor = SerialExecutor(), seed = UInt32(100), show_progress = false,
         )
         ordinary = solve(
             F,
-            [[2.0 + 0im]],
-            [4.0 + 0im],
-            Monodromy(); executor = SerialExecutor(), seed = UInt32(100), show_progress = false,
+            Monodromy([[2.0 + 0im]], [4.0 + 0im]); executor = SerialExecutor(), seed = UInt32(100), show_progress = false,
         )
 
         @test nsolutions(quotient) == 1
@@ -193,9 +182,9 @@ include("../helpers/solution_sets.jl")
         )
         # The start set is complete, so the first generation finds nothing new and
         # passes the trace; the heuristic fires at the same check.
-        algorithm = Monodromy(; max_loops_no_progress = 1)
+        algorithm = Monodromy(solutions(W), linear_subspace(W); max_loops_no_progress = 1)
         for exec in (SerialExecutor(), ThreadedExecutor())
-            r = solve(Q, solutions(W), linear_subspace(W), algorithm; executor = exec, seed = UInt32(5), show_progress = false)
+            r = solve(Q, algorithm; executor = exec, seed = UInt32(5), show_progress = false)
             @test return_code(r) == MonodromyCode.SUCCESS
             @test nsolutions(r) == 2
         end
@@ -232,9 +221,9 @@ include("../helpers/solution_sets.jl")
         )
         L = linear_subspace(W)
         start = solutions(W)[1:1]
-        sub = Monodromy()
-        serial_sub = solve(Q, start, L, sub; executor = SerialExecutor(), seed = UInt32(8), show_progress = false)
-        threaded_sub = solve(Q, start, L, sub; executor = ThreadedExecutor(), seed = UInt32(8), show_progress = false)
+        sub = Monodromy(start, L)
+        serial_sub = solve(Q, sub; executor = SerialExecutor(), seed = UInt32(8), show_progress = false)
+        threaded_sub = solve(Q, sub; executor = ThreadedExecutor(), seed = UInt32(8), show_progress = false)
         @test return_code(threaded_sub) == return_code(serial_sub)
         @test solutions(threaded_sub) == solutions(serial_sub)
         @test trace_residual(threaded_sub) === trace_residual(serial_sub)
@@ -253,7 +242,7 @@ include("../helpers/solution_sets.jl")
             F, Monodromy(; target_solutions_count = 4); executor = ThreadedExecutor(), seed = UInt32(3), show_progress = false,
         )
         # Without the interrupt this runs until the timeout.
-        endless = Monodromy(; max_loops_no_progress = 10^6, timeout = 60.0)
+        endless = Monodromy(; max_loops_no_progress = 10^6, monodromy_options = MonodromyOptions(; timeout = 60.0))
         t₀ = time()
         task = @async solve(F, endless; executor = ThreadedExecutor(), seed = UInt32(3), show_progress = false)
         sleep(1.0)
@@ -359,14 +348,13 @@ include("../helpers/solution_sets.jl")
         incomplete_runs = 0
         for seed in 1:10, loops in (1, 2)
             r = solve(
-                Q, [P[1]], L,
-                Monodromy(; max_loops_no_progress = loops); executor = SerialExecutor(), seed = UInt32(seed), show_progress = false,
+                Q, Monodromy([P[1]], L; max_loops_no_progress = loops); executor = SerialExecutor(), seed = UInt32(seed), show_progress = false,
             )
             @test nsolutions(r) <= 4
             @test (return_code(r) == MonodromyCode.SUCCESS) == (nsolutions(r) == 4)
             if nsolutions(r) < 4
                 incomplete_runs += 1
-                @test is_heuristic_stop(r)
+                @test return_code(r) == MonodromyCode.HEURISTIC_STOP
                 @test trace_residual(r) > 1.0e-6
             end
         end
@@ -378,8 +366,7 @@ include("../helpers/solution_sets.jl")
         @polyvar x p
         F = System([x^2 - p]; variables = [x], parameters = [p])
         run(starts) = solve(
-            F, starts, ComplexF64[1],
-            Monodromy(; target_solutions_count = 2, max_loops_no_progress = 5); executor = SerialExecutor(), seed = UInt32(3), show_progress = false,
+            F, Monodromy(starts, ComplexF64[1]; target_solutions_count = 2, max_loops_no_progress = 5); executor = SerialExecutor(), seed = UInt32(3), show_progress = false,
         )
 
         # x = 0 is not a root of x² - 1 and has a singular derivative.
@@ -423,7 +410,7 @@ include("../helpers/solution_sets.jl")
         for reuse in (ReuseLoops.ALL, ReuseLoops.RANDOM, ReuseLoops.NONE)
             result = solve(
                 F,
-                Monodromy(; reuse_loops = reuse, target_solutions_count = 2); executor = SerialExecutor(), seed = UInt32(303), show_progress = false,
+                Monodromy(; target_solutions_count = 2, monodromy_options = MonodromyOptions(; reuse_loops = reuse)); executor = SerialExecutor(), seed = UInt32(303), show_progress = false,
             )
             @test nsolutions(result) == 2
         end
@@ -433,7 +420,7 @@ include("../helpers/solution_sets.jl")
             Monodromy(; max_loops_no_progress = 2); executor = SerialExecutor(), seed = UInt32(300), show_progress = false,
         )
         @test nsolutions(stopped) == 2
-        @test is_heuristic_stop(stopped)
+        @test return_code(stopped) == MonodromyCode.HEURISTIC_STOP
         @test return_code(stopped) == MonodromyCode.HEURISTIC_STOP
     end
 
@@ -450,8 +437,8 @@ include("../helpers/solution_sets.jl")
             Monodromy(; target_solutions_count = 2); executor = SerialExecutor(), seed = UInt32(404), show_progress = false,
         )
         @test nsolutions(heuristic) == 2
-        @test_throws ArgumentError ncertified(heuristic)
-        @test ndiscarded_uncertified(heuristic) == 0
+        @test !statistics(heuristic).certified_check
+        @test statistics(heuristic).discarded_uncertified == 0
 
         @test_throws TypeError Monodromy(; duplicate_check = :certified)
         @test_throws ArgumentError solve(
@@ -468,14 +455,14 @@ include("../helpers/solution_sets.jl")
         Random.seed!(0x51ab)
         L = rand_subspace(3; dim = 1, through = q0)
         opts = (; seed = UInt32(1), show_progress = false)
-        full = solve(Q, [q0], L, Monodromy(; opts...); executor = SerialExecutor())
+        full = solve(Q, Monodromy([q0], L; opts...); executor = SerialExecutor())
         @test nsolutions(full) == 4
-        @test has_trace_test(full) && trace_residual(full) < 1.0e-10
+        @test statistics(full).trace_collected && trace_residual(full) < 1.0e-10
         stopped = solve(
-            Q, [q0], L, Monodromy(; target_solutions_count = 4, opts...); executor = SerialExecutor(),
+            Q, Monodromy([q0], L; target_solutions_count = 4, opts...); executor = SerialExecutor(),
         )
         @test nsolutions(stopped) == 4
-        @test !has_trace_test(stopped)
+        @test !statistics(stopped).trace_collected
     end
 
 end

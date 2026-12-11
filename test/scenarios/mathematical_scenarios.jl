@@ -49,7 +49,7 @@ include("../helpers/solution_sets.jl")
         @test length(starts) == 4
 
         targets = [ComplexF64[10, 3], ComplexF64[13, 6]]
-        tracked = solve(F, starts, p0, targets, Sweep(); executor = SerialExecutor(), show_progress = false)
+        tracked = solve(F, ParameterSweep(starts, p0 => targets); executor = SerialExecutor(), show_progress = false)
         @test length(tracked) == length(targets)
         for ((result, p), target) in zip(tracked, targets)
             @test p == target

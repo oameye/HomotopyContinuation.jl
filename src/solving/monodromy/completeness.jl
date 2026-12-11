@@ -163,8 +163,7 @@ function verify_solution_completeness(
 
     qq = randn(rng, ComplexF64, m)
     qq_res = solve(
-        F, sols[1:min(n, length(sols))], q0, qq,
-        Continuation(; tracker_options, endgame_options),
+        F, Continuation(sols[1:min(n, length(sols))], q0 => qq; tracker_options, endgame_options),
         RunSettings(; executor = SerialExecutor(), seed = rand(rng, UInt32), show_progress),
     )
     if nsolutions(qq_res) != min(n, length(sols))
@@ -176,8 +175,9 @@ function verify_solution_completeness(
     base_params = [q0; qq .- q0; a0]
 
     additional_mres = solve(
-        verify_system, Y, [0.0; base_params],
-        Monodromy(;
+        verify_system,
+        Monodromy(
+            Y, [0.0; base_params];
             parameter_sampler = zero_first_parameter_sampler, tracker_options,
             max_loops_no_progress = alg.max_loops_no_progress,
         ),
@@ -199,8 +199,8 @@ function verify_solution_completeness(
     S = [map(s -> [s; 0], sols); additional_sols]
     γ = randn(rng, ComplexF64)
     res1 = solve(
-        verify_system, S, [0.0; base_params], [0.5 * γ; base_params],
-        Continuation(; tracker_options, endgame_options),
+        verify_system,
+        Continuation(S, [0.0; base_params] => [0.5 * γ; base_params]; tracker_options, endgame_options),
         RunSettings(; executor = SerialExecutor(), seed = rand(rng, UInt32), show_progress),
     )
     S1 = solutions(res1)
@@ -210,8 +210,8 @@ function verify_solution_completeness(
     end
 
     res2 = solve(
-        verify_system, S1, [0.5 * γ; base_params], [1.0 * γ; base_params],
-        Continuation(; tracker_options, endgame_options),
+        verify_system,
+        Continuation(S1, [0.5 * γ; base_params] => [1.0 * γ; base_params]; tracker_options, endgame_options),
         RunSettings(; executor = SerialExecutor(), seed = rand(rng, UInt32), show_progress),
     )
     S2 = solutions(res2)

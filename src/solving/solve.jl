@@ -65,7 +65,7 @@ function check_parameter_free(F::CloneableSystem, route::String)::Nothing
             "$route requires a parameter-free system, but the system has $np " *
                 "parameter(s). Fix them first with `fix_parameters(F, p)`, or track " *
                 "from known start solutions with a parameter homotopy " *
-                "(`solve(F, starts, p_start, p_target)`).",
+                "(`solve(F, Continuation(starts, p₁ => p₀))`).",
         ),
     )
     return nothing
@@ -139,7 +139,7 @@ function init_total_degree(
     )::SolveCache{E} where {E <: AbstractExecutor}
     degs = degrees(F)
     route = TotalDegreeRoute(total_degree_startevaluator(degs), F, γ)
-    plan = TrackingPlan(route, total_degree_start_solutions(degs), alg, run)
+    plan = TrackingPlan(route, total_degree_start_solutions(degs), alg.common, run)
     return SolveCache(run, plan, alg)
 end
 
@@ -153,7 +153,7 @@ function init_total_degree(
     degs = degrees(F)[perm[1:n]]
     route = TotalDegreeRoute(total_degree_startevaluator(degs), F, γ; A, perm)
     plan = TrackingPlan(
-        route, total_degree_start_solutions(degs), alg, run, ExcessCheckers([excess_checker]),
+        route, total_degree_start_solutions(degs), alg.common, run, ExcessCheckers([excess_checker]),
     )
     return SolveCache(run, plan, alg)
 end
@@ -177,7 +177,7 @@ path-tracking route return a [`Result`](@ref), `solve(F, Witness())` and
 `solve(F, L, Witness(TotalDegree()))` a [`WitnessSet`](@ref),
 `solve(F, Regeneration())` a vector of witness sets, `solve(F, Decomposition())` a
 [`NumericalIrreducibleDecomposition`](@ref), `solve(F, Monodromy())` a
-[`MonodromyResult`](@ref), and a [`Sweep`](@ref) one entry per target.
+[`MonodromyResult`](@ref), and a [`ParameterSweep`](@ref) one entry per target.
 
 Every route takes a [`System`](@ref), a [`CompositionSystem`](@ref), a
 [`FixedParameterSystem`](@ref) or a [`SlicedSystem`](@ref) for `F`; build a `System` from polynomials or
@@ -313,46 +313,44 @@ function CommonSolve.init(
 end
 
 """
-    solve(F::System, starts, p_start, p_target, alg = Continuation(); run...)
+    solve(F, alg::Continuation; run...)
+    solve(H::AbstractHomotopy, alg::Continuation; run...)
 
-Track the solutions `starts` of `F(x; p_start)` to `F(x; p_target)` along a
-parameter homotopy, moving the parameters linearly and leaving the equations
-untouched.
+Track the start points of `alg` along the path its ends give: `F` between the
+parameters or the slices of the ends, from the start system of the ends to `F`,
+or along the homotopy `H`, which carries both ends. See [`Continuation`](@ref).
 
-`starts` may be a vector of solution vectors, a [`Result`](@ref), or a
-[`ResultIterator`](@ref), as on every route that takes start solutions.
+A homotopy's start points are in `H`'s own coordinates, except for an
+[`AffineChartHomotopy`](@ref), which takes projective representatives. Any
+executor but `SerialExecutor()`, the default `ThreadedExecutor()` included,
+rebuilds `H` per task, since it owns the buffers it evaluates through; custom
+homotopies use `deepcopy` by default, so a type that cannot be deep-copied safely
+or cheaply is tracked with `executor = SerialExecutor()`.
 
 # Example
 ```julia
-@polyvar x y a
-F = System([x^2 - a, y^2 - a]; variables = [x, y], parameters = [a])
-r₁ = solve(fix_parameters(F, [1.0]))
-solve(F, r₁, [1.0], [4.0])
+@polyvar x y a b
+F = System([x^2 - a, x * y - a + b]; variables = [x, y], parameters = [a, b])
+solve(F, Continuation([[1, 1]], [1, 0] => [2, 4]))
+solve(ParameterHomotopy(F, [1, 0], [2, 4]), Continuation([[1, 1]]))
 ```
 """
 function solve(
-        F::CloneableSystem,
-        starts::StartsLike,
-        p_start::AbstractVector{<:Number},
-        p_target::AbstractVector{<:Number},
-        alg::Continuation,
+        problem::Union{CloneableSystem, HomotopyLike}, alg::Continuation,
         run::RunSettings{E},
     )::Result where {E <: AbstractExecutor}
-    return CommonSolve.solve!(
-        CommonSolve.init(F, starts, p_start, p_target, alg, run),
-    )
+    cache::SolveCache = CommonSolve.init(problem, alg, run)
+    return CommonSolve.solve!(cache)
 end
 
+# Charting mutates the points, and the algorithm may be run again.
+tracked_starts(alg::Union{Continuation, ParameterSweep})::Vector{Vector{ComplexF64}} =
+    map(copy, alg.starts)
+
 function CommonSolve.init(
-        F::CloneableSystem,
-        starts::StartsLike,
-        p_start::AbstractVector{<:Number},
-        p_target::AbstractVector{<:Number},
-        alg::Continuation,
-        run::RunSettings{E},
+        F::CloneableSystem, alg::Continuation{ParameterEnds}, run::RunSettings{E},
     )::SolveCache{E} where {E <: AbstractExecutor}
     check_square_or_overdetermined(F)
-    check_no_subspace_coords(alg.coords, "A parameter homotopy")
     F isa FixedParameterSystem && throw(
         ArgumentError(
             "a parameter homotopy moves the parameters, which a " *
@@ -366,38 +364,21 @@ function CommonSolve.init(
                 "no parameters.",
         ),
     )
-    length(p_start) == np || throw(
-        ArgumentError(
-            "p_start has length $(length(p_start)), but the system has $np parameter(s).",
-        ),
+    p₁, p₀ = alg.ends.start, alg.ends.target
+    length(p₁) == np || throw(
+        ArgumentError("The ends have $(length(p₁)) parameter(s), but the system has $np."),
     )
-    length(p_target) == np || throw(
-        ArgumentError(
-            "p_target has length $(length(p_target)), but the system has $np parameter(s).",
-        ),
-    )
-
-    route = ParameterRoute(F, ComplexF64.(p_start), ComplexF64.(p_target))
-    return SolveCache(run, TrackingPlan(route, start_points(starts), alg, run), alg)
+    route = ParameterRoute(F, p₁, p₀)
+    return SolveCache(run, TrackingPlan(route, tracked_starts(alg), alg.common, run), alg)
 end
 
-for f in (:(solve), :(CommonSolve.init))
-    @eval begin
-        $f(
-            F::CloneableSystem, starts::StartsLike, p_start::AbstractVector{<:Number},
-            p_target::AbstractVector{<:Number}, run::RunSettings{E},
-        ) where {E <: AbstractExecutor} =
-            $f(F, starts, p_start, p_target, Continuation(), run)
-
-        $f(
-            ::CloneableSystem, starts, ::AbstractVector{<:Number},
-            ::AbstractVector{<:Number}, ::Continuation,
-            ::RunSettings,
-        ) = bad_starts(starts)
-
-        $f(
-            ::CloneableSystem, starts, ::AbstractVector{<:Number},
-            ::AbstractVector{<:Number}, ::RunSettings,
-        ) = bad_starts(starts)
-    end
+function CommonSolve.init(::CloneableSystem, ::Continuation{HomotopyEnds}, ::RunSettings)
+    throw(
+        ArgumentError(
+            "`Continuation(starts)` tracks a homotopy, which carries both ends of " *
+                "its path; a system needs them given: `Continuation(starts, p₁ => p₀)` " *
+                "for parameters, `Continuation(starts, L₁ => L₀)` for slices, or " *
+                "`Continuation(starts, G)` for a start system `G`.",
+        ),
+    )
 end

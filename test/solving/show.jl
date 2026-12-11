@@ -6,7 +6,9 @@ using HomotopyContinuation
     F = System([x^2 + a * y - 1, y^2 - x]; parameters = [a])
     objects = Any[
         F, ParameterHomotopy(F, [1.0], [2.0]),
-        TotalDegree(), Polyhedral(), Witness(), Continuation(), Sweep(), Monodromy(),
+        TotalDegree(), Polyhedral(), Witness(), Monodromy(),
+        Continuation([[1.0, 0.0]], [1.0] => [2.0]), Continuation([[1.0, 0.0]]),
+        ParameterSweep([[1.0, 0.0]], [1.0] => [[2.0]]),
         Membership(), Regeneration(), Intersection(), Decomposition(),
         TrackerOptions(), EndgameOptions(), SerialExecutor(), ThreadedExecutor(), DistributedExecutor(),
     ]

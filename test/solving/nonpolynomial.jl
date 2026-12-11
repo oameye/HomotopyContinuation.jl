@@ -35,8 +35,7 @@ include("../helpers/solution_sets.jl")
         ]
         F = System(x - functions; variables = x, parameters = [t])
         result = solve(
-            F, [at(π / 4)], ComplexF64[π / 4], ComplexF64[π / 8],
-            Continuation(); executor = SerialExecutor(), show_progress = false,
+            F, Continuation([at(π / 4)], ComplexF64[π / 4] => ComplexF64[π / 8]); executor = SerialExecutor(), show_progress = false,
         )
         @test nsolutions(result) == 1
         @test only(solutions(result)) ≈ at(π / 8)
@@ -49,8 +48,7 @@ include("../helpers/solution_sets.jl")
         starts = [ComplexF64[r, 1 - r] for r in roots(2.0)]
 
         result = solve(
-            F, starts, ComplexF64[4], ComplexF64[9],
-            Continuation(); executor = SerialExecutor(), show_progress = false,
+            F, Continuation(starts, ComplexF64[4] => ComplexF64[9]); executor = SerialExecutor(), show_progress = false,
         )
         @test nfailed(result) == 0
         @test nsolutions(result) == 2
@@ -174,7 +172,7 @@ include("../helpers/solution_sets.jl")
         polynomial = System([x^2 + y^2 - z, x + y + z - 1]; variables = [x, y, z])
         regeneration = solve(polynomial, Regeneration(); show_progress = false)
         @test degree.(regeneration) == [2]
-        @test ncomponents(solve(polynomial, Decomposition(Regeneration()))) == 1
+        @test ncomponents(solve(polynomial, Decomposition())) == 1
         witness = solve(polynomial, Witness(); show_progress = false)
         @test degree(witness) == 2
 
@@ -192,7 +190,7 @@ include("../helpers/solution_sets.jl")
             )
             F = System([equation, x * y - z]; variables = [x, y, z])
             @test_throws ArgumentError solve(F, Regeneration(); show_progress = false)
-            @test_throws ArgumentError solve(F, Decomposition(Regeneration()))
+            @test_throws ArgumentError solve(F, Decomposition())
         end
 
         W = first(regeneration)
