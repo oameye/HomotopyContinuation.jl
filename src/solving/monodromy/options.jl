@@ -196,8 +196,7 @@ Sample a linear subspace `A x = a` where the entries of `A` and `a` are drawn
 from the complex normal distribution with variances `|B[i,j]|^2` and `|b[i]|^2`,
 where `L = {B x = b}`. Unlike [`independent_normal`](@ref), this preserves the
 zero structure of `L` (entries where `B`/`b` vanish stay zero), which is
-essential for the structured flag subspaces used in [`Regeneration`](@ref) and
-[`Decomposition`](@ref).
+essential for the structured flag subspaces of a regeneration.
 
 Usable as the `parameter_sampler` of [`Monodromy`](@ref), whose contract
 is `sampler(rng, p)`.
@@ -217,8 +216,8 @@ end
 """
     MonodromyOptions(; timeout = Inf, reuse_loops = ReuseLoops.ALL, check_start_solutions = true)
 
-What a monodromy stage may vary: taken by [`Monodromy`](@ref),
-[`Regeneration`](@ref), [`Decomposition`](@ref) and [`Intersection`](@ref).
+What a monodromy stage may vary: taken by [`Monodromy`](@ref), and by the
+algorithms of NumericalAlgebraicGeometry that run monodromy stages.
 
 * `timeout = Inf`: stop a run after this many seconds. A stage that makes several
   runs applies it to each. Non-negative.
@@ -311,11 +310,11 @@ points `starts` (one point or a collection) are solutions, and
 `solve(F, Monodromy(starts, L))` loops the [`LinearSubspace`](@ref) `L` that
 `starts` lie on, which intersects `F = 0` with `L`. Without starts and base,
 `solve(F, Monodromy())` computes a start pair itself, which needs the parameters to
-occur linearly in `F`, and `Witness(Monodromy(); dim)` loops a subspace it draws.
+occur linearly in `F`.
 
 A parameter-free system has no parameter space to loop in. To compute a witness
-set of one of its components by monodromy, pass this algorithm to
-[`Witness`](@ref).
+set of one of its components by monodromy, pass this algorithm to `Witness` of
+NumericalAlgebraicGeometry.
 
 ## Options
 

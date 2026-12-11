@@ -184,7 +184,8 @@ the equation are dropped.
   so that a path that degenerates fails fast.
 """
 struct Regeneration <: AbstractAlgorithm
-    common::CommonOptions
+    tracker_options::TrackerOptions
+    endgame_options::EndgameOptions
     monodromy_options::MonodromyOptions
     trace_tol::Float64
     sorted::EquationSorting.T
@@ -207,10 +208,13 @@ function Regeneration(;
     check_option(trace_tol > 0, :trace_tol, trace_tol, "positive")
     check_point_tolerances(atol, rtol)
     return Regeneration(
-        CommonOptions(tracker_options, endgame_options), monodromy_options,
-        Float64(trace_tol), sorted, max_codim, atol, rtol,
+        tracker_options, endgame_options, monodromy_options, Float64(trace_tol), sorted,
+        max_codim, atol, rtol,
     )
 end
+
+algorithm_tracker_options(alg::Regeneration)::TrackerOptions = alg.tracker_options
+algorithm_endgame_options(alg::Regeneration)::EndgameOptions = alg.endgame_options
 
 """
     solve(F, alg::Regeneration; run...)
@@ -254,7 +258,7 @@ function solve(
         ),
     )
     check_regeneration_input(F, "`regeneration`")
-    rng = Random.MersenneTwister(run.seed)
+    rng = Random.MersenneTwister(seed(run))
 
     xvars = collect(variables(F))
     vars = copy(xvars)
@@ -302,7 +306,7 @@ function solve(
     ℓ_coeffs = geometry == Geometry.PROJECTIVE ? randn(rng, n) : Float64[]
     ℓ = linear_form(eqs, xvars, ℓ_coeffs)
 
-    progress = run.show_progress ? make_progress(neqs, "Regenerating witness sets: ") :
+    progress = show_progress(run) ? make_progress(neqs, "Regenerating witness sets: ") :
         NoProgress()
     for i in 1:neqs
         if i == 1

@@ -252,10 +252,12 @@ struct Witness{S <: Union{SliceSolver, Monodromy}} <: AbstractAlgorithm
     solver::S
 end
 
-function show_fields(io::IO, alg::Witness)::Nothing
+function Base.show(io::IO, ::MIME"text/plain", alg::Witness)
+    print(io, "Witness")
     alg.dimension == DimensionSpec.DIM && print(io, "\n • dim → ", alg.k)
     alg.dimension == DimensionSpec.CODIM && print(io, "\n • codim → ", alg.k)
-    show_field(io, :solver, alg.solver)
+    print(io, "\n • solver → ")
+    show(io, alg.solver)
     return nothing
 end
 
@@ -379,13 +381,13 @@ W = solve(F, Witness())   # Witness set for dimension 1 of degree 2
 ```
 """
 function solve(
-        F::CloneableSystem,
+        F::SystemInput,
         alg::Witness{<:SliceSolver},
         run::RunSettings,
     )::WitnessSet
     F = as_system(F)
     check_parameter_free(F, "`Witness`")
-    rng = Random.MersenneTwister(run.seed)
+    rng = Random.MersenneTwister(seed(run))
     n = nvariables(F)
     projective = is_homogeneous(F)
     variety_dim = if alg.dimension == DimensionSpec.RANK
@@ -408,11 +410,11 @@ function solve(
 end
 
 function solve(
-        F::CloneableSystem,
+        F::SystemInput,
         alg::Witness{<:Monodromy},
         run::RunSettings,
     )::WitnessSet
-    rng = Random.MersenneTwister(run.seed)
+    rng = Random.MersenneTwister(seed(run))
     solver = alg.solver
     solver_run = with_seed(run, rand(rng, UInt32))
     G = as_system(F)
@@ -437,18 +439,18 @@ function solve(
 end
 
 function solve(
-        F::CloneableSystem,
+        F::SystemInput,
         L::LinearSubspace,
         alg::Witness{<:SliceSolver},
         run::RunSettings,
     )::WitnessSet
     F = as_system(F)
     check_parameter_free(F, "`Witness`")
-    return witness_set(F, L, Random.MersenneTwister(run.seed), alg, run)
+    return witness_set(F, L, Random.MersenneTwister(seed(run)), alg, run)
 end
 
 solve(
-    ::CloneableSystem, ::LinearSubspace, ::Witness{<:Monodromy},
+    ::SystemInput, ::LinearSubspace, ::Witness{<:Monodromy},
     ::RunSettings,
 ) = throw(
     ArgumentError(
@@ -480,7 +482,7 @@ function solve(
                 "linear subspace since the given witness set is projective.",
         )
     end
-    rng = Random.MersenneTwister(run.seed)
+    rng = Random.MersenneTwister(seed(run))
     R = arrived_points(move_witness_points(W.F, W.R, W.L, L, rng, alg, run))
     U = isempty(W.undecided) ? W.undecided :
         arrived_points(move_witness_points(W.F, W.undecided, W.L, L, rng, alg, run))
@@ -502,67 +504,6 @@ function solve(
         undecided_queries = W.undecided_queries, lost_paths = W.lost_paths + lost,
         monodromy_stopped = W.monodromy_stopped,
     )
-end
-
-"""
-    TraceTestCode.CONCLUSIVE
-    TraceTestCode.POINT_LOST
-
-How a [`trace_test`](@ref) ended: `CONCLUSIVE` when every witness point reached
-both translates and the residual was computed, `POINT_LOST` when a witness point
-did not arrive at a translate as a distinct nonsingular solution, so no residual
-exists.
-"""
-@enumx TraceTestCode::Int8 begin
-    CONCLUSIVE
-    POINT_LOST
-end
-
-"""
-    TraceTestResult
-
-The outcome of [`trace_test`](@ref): its [`return_code`](@ref), a
-[`TraceTestCode`](@ref), and, when [`has_trace_test`](@ref) holds, the
-[`trace_residual`](@ref).
-"""
-struct TraceTestResult
-    code::TraceTestCode.T
-    residual::Float64
-end
-
-return_code(t::TraceTestResult)::TraceTestCode.T = t.code
-
-"""
-    has_trace_test(t::TraceTestResult) -> Bool
-
-Whether the trace test is conclusive, so that [`trace_residual`](@ref) exists.
-"""
-has_trace_test(t::TraceTestResult)::Bool = t.code == TraceTestCode.CONCLUSIVE
-
-"""
-    trace_residual(t::TraceTestResult) -> Float64
-
-The relative deviation of the three barycenters from a line: the smallest over
-the largest singular value of the trace matrix, which vanishes for a complete
-witness set. Throws an `ArgumentError` unless [`has_trace_test`](@ref) holds.
-"""
-function trace_residual(t::TraceTestResult)::Float64
-    has_trace_test(t) || throw(
-        ArgumentError(
-            "a witness point did not arrive at a translate, so the trace test has " *
-                "no residual; check `has_trace_test(t)` first.",
-        ),
-    )
-    return t.residual
-end
-
-function Base.show(io::IO, t::TraceTestResult)
-    if has_trace_test(t)
-        print(io, "TraceTestResult: residual ", t.residual)
-    else
-        print(io, "TraceTestResult: ", t.code)
-    end
-    return
 end
 
 """
@@ -594,7 +535,7 @@ function trace_test(
     F = W.F
     S₀ = W.R
     isempty(S₀) && throw(ArgumentError("the trace test needs a witness set with points."))
-    rng = Random.MersenneTwister(run.seed)
+    rng = Random.MersenneTwister(seed(run))
 
     # One chart for the witness points and both translates, so the barycenters compare.
     chart = W.geometry == Geometry.PROJECTIVE ?
@@ -625,5 +566,6 @@ function trace_test(
     s₋₁ = sum(on_one_chart(R₋₁))
 
     M = [reshape(s₋₁, :, 1) reshape(s₀, :, 1) reshape(s₁, :, 1); ones(ComplexF64, 1, 3)]
-    return TraceTestResult(TraceTestCode.CONCLUSIVE, trace_colinearity(M))
+    σ = LA.svdvals(M)
+    return TraceTestResult(TraceTestCode.CONCLUSIVE, σ[3] / σ[1])
 end

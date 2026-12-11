@@ -53,8 +53,7 @@ export is_success, is_singular, is_nonsingular, is_at_infinity, is_real, is_exce
 export return_code, PathResultCode
 export is_failed
 export TotalDegree, Polyhedral, Result, PathResult, mixed_volume
-export Continuation, ParameterSweep, Monodromy, Witness, Membership
-export Regeneration, Intersection, Decomposition, EquationSorting
+export Continuation, ParameterSweep, Monodromy
 export excess_residual_tol
 export path_results, seed, npaths, failed, at_infinity
 export recluster, clusters, cluster_of
@@ -83,12 +82,8 @@ export independent_normal, weighted_normal
 export slice
 export ResultIterator, result_iterator, selection, select_paths, restrict, start_solutions
 export total_degree_start_solutions
-export WitnessSet, trace_test, TraceTestResult, TraceTestCode, membership, MembershipCode
-export undecided_points, undecided_queries, nlost_paths, WitnessSetCode
-export system, linear_subspace, irreducibility, Irreducibility, degree
-export NumericalIrreducibleDecomposition
-export ncomponents, witness_sets, degrees
-export irreducible_components, unresolved_witness_sets, unresolved_degree, DecompositionCode
+export trace_test, TraceTestResult, TraceTestCode
+export system, linear_subspace, degree, degrees
 export newton, NewtonResult, NewtonCache, NewtonReturnCode
 export SerialExecutor, ThreadedExecutor, DistributedExecutor
 export SemialgebraicSetsHCSolver
@@ -115,7 +110,8 @@ export write_solutions, read_solutions, write_parameters, read_parameters
 @public PathWork, WorkerPool, with_worker_state, map_paths, stops_after
 @public map_queue!, with_loop_trackers, path_worker, NoReport, StepReport, NoStop
 @public EndpointRtol, find_start_pair, rebase
-@public random_gamma, on_chart!
+@public random_gamma, on_chart!, is_homogeneous, AbstractAlgorithm
+@public algorithm_tracker_options, algorithm_endgame_options
 
 const MP = MultivariatePolynomials
 
@@ -202,12 +198,7 @@ include("solving/track_paths.jl")
 include("solving/sweep.jl")
 include("solving/result_iterator.jl")
 include("solving/monodromy.jl")
-include("solving/witness/witness_set.jl")
-include("solving/witness/regeneration.jl")
-include("solving/witness/u_homotopy.jl")
-include("solving/witness/membership.jl")
-include("solving/witness/intersection.jl")
-include("solving/nid.jl")
+include("solving/trace_test.jl")
 include("solving/run_keywords.jl")
 
 include("precompile.jl")

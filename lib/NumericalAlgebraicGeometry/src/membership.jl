@@ -33,7 +33,8 @@ moving the witness points to a subspace through the query point.
   of grinding through the full endgame.
 """
 struct Membership <: AbstractAlgorithm
-    common::CommonOptions
+    tracker_options::TrackerOptions
+    endgame_options::EndgameOptions
     atol::Float64
     rtol::Float64
 end
@@ -46,10 +47,12 @@ function Membership(;
     )
     check_point_tolerances(atol, rtol)
     return Membership(
-        CommonOptions(tracker_options, endgame_options),
-        Float64(atol), Float64(rtol),
+        tracker_options, endgame_options, Float64(atol), Float64(rtol),
     )
 end
+
+algorithm_tracker_options(alg::Membership)::TrackerOptions = alg.tracker_options
+algorithm_endgame_options(alg::Membership)::EndgameOptions = alg.endgame_options
 
 function check_point_tolerances(atol::Real, rtol::Real)::Nothing
     check_option(atol >= 0, :atol, atol, "non-negative")
@@ -148,7 +151,7 @@ function membership(
         alg::Membership,
         run::RunSettings,
     )::Vector{MembershipCode.T} where {S <: System}
-    rng = Random.MersenneTwister(run.seed)
+    rng = Random.MersenneTwister(seed(run))
     n = size(W.F)[2]
     # One chart for all queries, so the compared representatives are consistent.
     chart = W.geometry == Geometry.PROJECTIVE ? randn(rng, ComplexF64, n) : ComplexF64[]
@@ -162,7 +165,7 @@ function membership(
         W, collect(P), chart, gamma, x0, Rs, algorithm_tracker_options(alg),
         algorithm_endgame_options(alg), alg.atol, alg.rtol,
     )
-    return run_membership(work, run, run.show_progress)
+    return run_membership(work, run, show_progress(run))
 end
 
 struct MembershipWork{S <: System, V} <: PathWork{MembershipCode.T}
@@ -187,9 +190,9 @@ function run_membership(
     # Branching once compiles each call against one concrete report type.
     return if show_progress
         progress = make_progress(length(P), "Testing membership: ")
-        map_paths(run.executor, pool, work, 1:length(P), StepReport(progress), NoStop())
+        map_paths(executor(run), pool, work, 1:length(P), StepReport(progress), NoStop())
     else
-        map_paths(run.executor, pool, work, 1:length(P), NoReport(), NoStop())
+        map_paths(executor(run), pool, work, 1:length(P), NoReport(), NoStop())
     end
 end
 

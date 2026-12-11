@@ -1,8 +1,6 @@
 # The run keywords enter here, once per problem kind: every `solve` and `init`
 # method takes the `RunSettings` as its last argument.
-const SolveProblem = Union{
-    CloneableSystem, HomotopyLike, WitnessSet, AbstractVector{<:WitnessSet},
-}
+const SolveProblem = Union{CloneableSystem, HomotopyLike}
 
 for f in (:solve, :(CommonSolve.init))
     @eval function $f(problem::SolveProblem, args...; run...)
