@@ -216,6 +216,32 @@ function evaluate!(
     return nothing
 end
 
+function evaluate!(
+        u::FSVec{ComplexDF64}, H::HomotopyEvaluator,
+        x::FSVec{ComplexDF64}, t::ComplexF64,
+    )::Nothing
+    @match H begin
+        HomotopyBackend.StraightLine(h) => evaluate!(u, h, x, t)
+        HomotopyBackend.Parameter(h) => evaluate!(u, h, x, t)
+        HomotopyBackend.Coefficient(h) => evaluate!(u, h, x, t)
+        HomotopyBackend.Toric(h) => evaluate!(u, h, x, t)
+        HomotopyBackend.IntrinsicSubspace(h) => evaluate!(u, h, x, t)
+        HomotopyBackend.ExtrinsicSubspace(h) => evaluate!(u, h, x, t)
+        HomotopyBackend.AffineChart(inner, chart) =>
+            evaluate_on_chart!(u, inner, chart, x, t)
+    end
+    return nothing
+end
+
+# A custom homotopy writes its residual in double precision only.
+function residual_in_double_double(H::HomotopyEvaluator)::Bool
+    return @match H begin
+        HomotopyBackend.Custom(_) => false
+        HomotopyBackend.AffineChart(inner, _) => residual_in_double_double(inner)
+        _ => true
+    end
+end
+
 function evaluate_and_jacobian!(
         u::FSVec{ComplexF64}, U::FSMat{ComplexF64}, H::HomotopyEvaluator,
         x::FSVec{ComplexF64}, t::ComplexF64,

@@ -486,6 +486,15 @@ end
         @test isempty(_unexempted_allocs(HC.singular_endgame_step!, (EndgameTracker,)))
         @test isempty(_unexempted_allocs(HC.tracking_stopped!, (EndgameTracker,)))
         @test isempty(_unexempted_allocs(HC.step!, (EndgameTracker,)))
+        @test isempty(
+            _unexempted_allocs(
+                HC.classify_in_double_double!,
+                (
+                    EndgameState, HC.PrecisionBuffers, HomotopyEvaluator,
+                    MatrixWorkspace, WeightedNorm,
+                ),
+            )
+        )
     end
 
 end

@@ -67,7 +67,7 @@ end
 # The two terms cancel along the path (H(x,t) ≈ 0), so evaluate both systems
 # with DF64 output and combine in extended precision, rounding only on store.
 function evaluate!(
-        u::FSVec{ComplexF64}, H::StraightLineHomotopy,
+        u::Union{FSVec{ComplexF64}, FSVec{ComplexDF64}}, H::StraightLineHomotopy,
         x::FSVec{ComplexDF64}, t::ComplexF64,
     )::Nothing
     evaluate!(H.ū_start, H.start, x, EMPTY_PARAMS)
@@ -75,7 +75,7 @@ function evaluate!(
     γt = H.γ * t
     t1 = one(ComplexF64) - t
     @inbounds for i in eachindex(H.ū_start)
-        u[i] = ComplexF64(γt * H.ū_start[i] + t1 * H.ū_target[i])
+        u[i] = eltype(u)(γt * H.ū_start[i] + t1 * H.ū_target[i])
     end
     return nothing
 end

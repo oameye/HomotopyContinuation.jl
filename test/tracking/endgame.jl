@@ -2,6 +2,7 @@ using Test
 using HomotopyContinuation
 using DynamicPolynomials: @polyvar
 using LinearAlgebra: norm
+using Random: MersenneTwister
 
 include("../helpers/test_systems.jl")
 
@@ -220,6 +221,67 @@ include("../helpers/test_systems.jl")
         @test nresults(result) == 2
         @test nsingular(result) == 1
         @test nnonsingular(result) == 1
+    end
+
+    # The plane meets the surface `p = 0` in a curve, so the endpoints there are not
+    # isolated, yet rounding leaves their condition numbers below `1/eps`.
+    @testset "endpoints on a positive-dimensional solution set are singular" begin
+        @polyvar x y z
+        p = (x * y - x^2) + 1 - z
+        q = x^4 + x^2 - y - 1
+        F = System(
+            [p * q * (x - 3) * (x - 5), p * q * (y - 3) * (y - 5), p * (z - 3) * (z - 5)],
+        )
+        for seed in UInt32(0x5eed) .+ UInt32.(0:7)
+            L = rand_subspace(MersenneTwister(seed), 3; codim = 1)
+            result = solve(F, L, TotalDegree(; seed, show_progress = false))
+            @test nnonsingular(result) == 8
+        end
+    end
+
+    # Both paths stay smooth to the double root, so the endpoints lie within rounding of
+    # it and their double-precision condition numbers sit near `1/eps`. In the second
+    # case the regular equation in `y` hides the degenerate residual in `x`.
+    @testset "a double root reached by two smooth paths is singular" begin
+        @var x y p
+        F = System([(x - 1)^2 - p^2, (y - 1) - (x - 1) / 2]; variables = [x, y], parameters = [p])
+        for (c, seed) in ((0.7 + 0.3im, 1), (0.4906654828297057 + 0.8367326214332934im, 219))
+            result = solve(
+                F, [[1 + c, 1 + c / 2], [1 - c, 1 - c / 2]], [c], [0.0],
+                Continuation(; seed = UInt32(seed), show_progress = false),
+            )
+            @test nsingular(result) == 1
+            @test nsolutions(result) == 0
+        end
+    end
+
+    # Roots `2e-15` apart are conditioned near 5e14, below `1/eps`, and their
+    # double-precision residual is already near the double-double level.
+    @testset "two regular roots close together stay regular" begin
+        @var x
+        result = solve(
+            System([(x - 1) * (x - 1 - 2.0e-15)]),
+            TotalDegree(; seed = UInt32(1), show_progress = false),
+        )
+        @test nnonsingular(result) == 2
+    end
+
+    # The whole Jacobian vanishes at the quadruple root, so every coordinate approaches
+    # it alike and the condition number stays bounded along the smooth paths.
+    @testset "a root where the whole Jacobian vanishes is singular" begin
+        @var x y p
+        c = 0.7 + 0.3im
+        for s in (1.0e-6, 1.0e-8)
+            F = System(
+                [(x - 1)^2 - p^2, (y - 1)^2 - s^2 * p^2]; variables = [x, y], parameters = [p],
+            )
+            starts = [[1 + σ * c, 1 + τ * s * c] for σ in (1, -1) for τ in (1, -1)]
+            result = solve(
+                F, starts, [c], [0.0], Continuation(; seed = UInt32(1), show_progress = false),
+            )
+            @test all(is_singular, path_results(result))
+            @test nnonsingular(result) == 0
+        end
     end
 
     @testset "at_infinity_check governs at-infinity labelling of a large endpoint residual" begin

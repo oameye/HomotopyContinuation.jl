@@ -184,10 +184,10 @@ end
     return nothing
 end
 
+# A double-double output needs a double-double point.
 function evaluate!(
-        u::FSVec{ComplexF64}, H::LinearParameterHomotopy,
-        x::Union{FSVec{ComplexF64}, FSVec{ComplexDF64}}, t::ComplexF64,
-    )::Nothing
+        u::FSVec{U}, H::LinearParameterHomotopy, x::FSVec{X}, t::ComplexF64,
+    )::Nothing where {X <: Union{ComplexF64, ComplexDF64}, U <: Union{ComplexF64, X}}
     update_p!(H, t)
     evaluate!(u, H.system, x, H.p_t)
     return nothing

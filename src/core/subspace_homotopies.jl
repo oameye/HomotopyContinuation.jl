@@ -621,7 +621,7 @@ function evaluate!(
 end
 
 function evaluate!(
-        u::FSVec{ComplexF64}, H::IntrinsicSubspaceHomotopy,
+        u::Union{FSVec{ComplexF64}, FSVec{ComplexDF64}}, H::IntrinsicSubspaceHomotopy,
         v::FSVec{ComplexDF64}, t::ComplexF64,
     )::Nothing
     γ = γ!(H, t)
@@ -739,7 +739,7 @@ function evaluate!(
 end
 
 function evaluate!(
-        u::FSVec{ComplexF64}, H::ExtrinsicSubspaceHomotopy,
+        u::Union{FSVec{ComplexF64}, FSVec{ComplexDF64}}, H::ExtrinsicSubspaceHomotopy,
         x::FSVec{ComplexDF64}, t::ComplexF64,
     )::Nothing
     γ = γ!(H, t)
@@ -753,7 +753,7 @@ function evaluate!(
         for j in 1:n
             acc += γ[j, i] * x[j]
         end
-        u[m + i] = ComplexF64(acc)
+        u[m + i] = eltype(u)(acc)
     end
     return nothing
 end

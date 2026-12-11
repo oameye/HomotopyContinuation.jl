@@ -101,8 +101,13 @@ function accept_singular_from_workspace!(eg::EndgameTracker, strict::Bool)::Bool
     end
 
     state.cond = κ_end
-    state.singular = true
     state.code = EndgameCode.SUCCESS
+    # A prediction accepted when the endgame gave up is unverified.
+    if m > 1 || !strict
+        state.singular = true
+    else
+        classify_endpoint!(eg, ws)
+    end
     return true
 end
 

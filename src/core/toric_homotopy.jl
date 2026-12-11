@@ -256,10 +256,10 @@ function update_toric_d3t_coeffs!(H::ToricHomotopy, t::ComplexF64)::Nothing
     return nothing
 end
 
+# A double-double output needs a double-double point.
 function evaluate!(
-        u::FSVec{ComplexF64}, H::ToricHomotopy,
-        x::Union{FSVec{ComplexF64}, FSVec{ComplexDF64}}, t::ComplexF64,
-    )::Nothing
+        u::FSVec{U}, H::ToricHomotopy, x::FSVec{X}, t::ComplexF64,
+    )::Nothing where {X <: Union{ComplexF64, ComplexDF64}, U <: Union{ComplexF64, X}}
     update_toric_coeffs!(H, t)
     evaluate!(u, H.system, x, H.coeffs)
     return nothing

@@ -40,11 +40,11 @@ end
 # The chart row of `[H(x, t); chart'x - 1]` for an inner homotopy that writes only its
 # own rows. `HomotopyEvaluator` reuses these for its affine-chart variant.
 @inline function evaluate_on_chart!(
-        u::FSVec{ComplexF64}, inner, chart::Vector{ComplexF64},
+        u::Union{FSVec{ComplexF64}, FSVec{ComplexDF64}}, inner, chart::Vector{ComplexF64},
         x::Union{FSVec{ComplexF64}, FSVec{ComplexDF64}}, t::ComplexF64,
     )::Nothing
     evaluate!(u, inner, x, t)
-    u[size(inner)[1] + 1] = ComplexF64(evaluate_chart(chart, x))
+    u[size(inner)[1] + 1] = eltype(u)(evaluate_chart(chart, x))
     return nothing
 end
 
@@ -73,7 +73,7 @@ end
 end
 
 evaluate!(
-    u::FSVec{ComplexF64}, H::AffineChartHomotopy,
+    u::Union{FSVec{ComplexF64}, FSVec{ComplexDF64}}, H::AffineChartHomotopy,
     x::Union{FSVec{ComplexF64}, FSVec{ComplexDF64}}, t::ComplexF64,
 )::Nothing = evaluate_on_chart!(u, H.homotopy, H.chart, x, t)
 
