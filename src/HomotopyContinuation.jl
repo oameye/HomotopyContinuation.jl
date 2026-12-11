@@ -96,7 +96,7 @@ export write_solutions, read_solutions, write_parameters, read_parameters
 @public skeel_row_scaling!, apply_row_scaling!
 @public WeightedNorm
 @public NoProgress, next_progress!, make_progress, make_progress_spinner
-@public TraceTestResult, trace_test_settings, trace_test_on_slice, arrived_points
+@public TraceTestResult, trace_test_settings, trace_test_on_slice, slice_traces, arrived_points
 @public InstructionSequence, Interpreter, execute!, instruction_sequences
 @public init, solve!, foreach_path, replay_ntasks
 @public AbstractCertifiedSolutions, AbstractCertifiedCandidate, AddSolutionCode

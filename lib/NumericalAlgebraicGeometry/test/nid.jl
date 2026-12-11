@@ -194,6 +194,28 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
         @test degree.(irreducible_components(N)[1]) == [2]
     end
 
+    @testset "a path jump does not join two components" begin
+        @polyvar x y
+        F = System([(x^2 + y^2 - 1) * (x^2 + y^2 - 1.02)]; variables = [x, y])
+        tracker_options = TrackerOptions(; a = 0.9, β_τ = 3.0)
+        for s in UInt32.(1:10)
+            N = solve(
+                F, IrreducibleDecomposition(; tracker_options, warning = false);
+                seed = s, show_progress = false,
+            )
+            @test all(V -> degree(V) == 2, get(irreducible_components(N), 1, []))
+        end
+    end
+
+    @testset "a nearly flat curve is one component" begin
+        @polyvar x y
+        F = System([y - 1.0e-12 * x^3]; variables = [x, y])
+        for s in UInt32.(1:8)
+            N = solve(F, IrreducibleDecomposition(); seed = s, show_progress = false)
+            @test degree.(irreducible_components(N)[1]) == [3]
+        end
+    end
+
     @testset "intersect with a hypersurface" begin
         # The hypersurface lives in the ambient space of the witness set and may leave
         # variables out. A homogeneous one is sliced affinely like any other.
