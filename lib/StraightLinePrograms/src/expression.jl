@@ -170,7 +170,13 @@ Base.transpose(e::Expression)::Expression = e
 Base.promote_rule(::Type{Expression}, ::Type{<:Real}) = Expression
 Base.promote_rule(::Type{Expression}, ::Type{<:Complex}) = Expression
 Expression(x::Expression)::Expression = x
-Expression(x::Number)::Expression = Expression(SymExpr.ENum(ComplexF64(x)))
+Expression(x::Number)::Expression = Expression(SymExpr.ENum(checked_constant(x)))
+
+function checked_constant(x::Number)::ComplexF64
+    c = ComplexF64(x)
+    isfinite(c) || throw(ArgumentError("a constant must be finite in ComplexF64, got $c from $x"))
+    return c
+end
 
 # Beyond this many distinct keys a linear scan stops beating a hash lookup.
 const LINEAR_SCAN_MAX = 8
@@ -431,10 +437,12 @@ Base.sinh(a::Expression)::Expression = Expression(efn_node(SUnaryKind.UNARY_SINH
 Base.cosh(a::Expression)::Expression = Expression(efn_node(SUnaryKind.UNARY_COSH, a.node))
 Base.tanh(a::Expression)::Expression = Expression(efn_node(SUnaryKind.UNARY_TANH, a.node))
 
-Base.:^(a::Expression, r::Real)::Expression = Expression(erpow_node(a.node, ComplexF64(r)))
-Base.:^(a::Expression, r::Complex)::Expression = Expression(erpow_node(a.node, ComplexF64(r)))
+Base.:^(a::Expression, r::Real)::Expression = Expression(erpow_node(a.node, checked_constant(r)))
+Base.:^(a::Expression, r::Complex)::Expression =
+    Expression(erpow_node(a.node, checked_constant(r)))
 # Disambiguates against `^(::Number, ::Rational)`.
-Base.:^(a::Expression, r::Rational)::Expression = Expression(erpow_node(a.node, ComplexF64(r)))
+Base.:^(a::Expression, r::Rational)::Expression =
+    Expression(erpow_node(a.node, checked_constant(r)))
 
 # The exponent has to be numeric: the tape has no instruction for a symbolic one.
 function Base.:^(a::Expression, b::Expression)::Expression
@@ -1242,7 +1250,7 @@ function Expression(poly::MP.AbstractPolynomialLike)::Expression
     Base.@nospecialize poly
     terms = SymExprT[]
     for term in MP.terms(poly)
-        coeff = ComplexF64(MP.coefficient(term))
+        coeff = checked_constant(MP.coefficient(term))
         iszero(coeff) && continue
         factors = SymExprT[SymExpr.ENum(coeff)]
         mono = MP.monomial(term)
