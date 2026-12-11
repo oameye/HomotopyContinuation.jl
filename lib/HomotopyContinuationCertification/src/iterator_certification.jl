@@ -704,6 +704,7 @@ function certify(
         show_progress::Bool = true,
         cache::CertificationCache = CertificationCache(F),
     )::IteratorCertificationResult
+    check_cache(cache, F)
     ri, predicate = iterator_and_predicate(it)
     cert_params = certification_parameters(F, p; prec = alg.max_precision)
     # The progress branch is taken once, so each call compiles against one

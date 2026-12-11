@@ -668,6 +668,18 @@ end
 
 # `ntasks` caches, one per task, since `certify_solution` mutates a cache's
 # buffers. The caller's own cache is reused as the first rather than discarded.
+# A cache holds the tapes of one system; one of another system of the same size would
+# certify that system instead.
+function check_cache(cache::CertificationCache, F::System)::Nothing
+    cache.system === F && return nothing
+    throw(
+        ArgumentError(
+            "`cache` was built for another system; pass `CertificationCache(F)` " *
+                "of the system being certified.",
+        ),
+    )
+end
+
 function cache_set(
         F::System, cache::CertificationCache, ntasks::Int,
     )::Vector{CertificationCache}
@@ -1041,6 +1053,7 @@ function certify(
         show_progress::Bool = true,
         cache::CertificationCache = CertificationCache(F),
     )
+    check_cache(cache, F)
     exec = local_executor(executor)
     cert_params = certification_parameters(F, p; prec = alg.max_precision)
     return certify_candidates(
@@ -1066,6 +1079,15 @@ function certify(
         cache::CertificationCache = CertificationCache((parameter_base_point(R); F)),
     )
     p = parameter_base_point(R)
+    return certify(F, solutions(R), p, alg; executor, show_progress, cache)
+end
+
+function certify(
+        F::System, R::MonodromyResult, p::AbstractVector, alg::Certification = Certification();
+        executor::AbstractExecutor = ThreadedExecutor(),
+        show_progress::Bool = true,
+        cache::CertificationCache = CertificationCache((parameter_base_point(R); F)),
+    )
     return certify(F, solutions(R), p, alg; executor, show_progress, cache)
 end
 
@@ -1282,6 +1304,7 @@ function add_solution!(
         cache::CertificationCache = d.cache,
     )::Tuple{AddSolutionCode.T, Int}
     k >= 1 || throw(ArgumentError("a solution index must be at least 1, got $k."))
+    check_cache(cache, d.system)
     Threads.atomic_max!(d.tally.largest_index, Int(k))
     return offer!(d, convert(Vector{ComplexF64}, s), Int(k), cache)
 end
@@ -1411,6 +1434,7 @@ function add_solutions!(
         show_progress::Bool = true,
         cache::CertificationCache = d.cache,
     )
+    check_cache(cache, d.system)
     exec = local_executor(executor)
     next = reserve_indices!(d, length(S))
     if show_progress
