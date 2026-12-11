@@ -457,6 +457,29 @@ end
 
 Monodromy(; options...) = Monodromy(Vector{ComplexF64}[], NoBase(); options...)
 
+"""
+    rebase(alg::Monodromy, starts, base) -> Monodromy
+
+The algorithm `Monodromy(starts, base; options...)` for the options of `alg`, a
+`Monodromy(; options...)` without starts and base. `base` is a parameter vector or
+a [`LinearSubspace`](@ref), checked against the options as the constructor checks
+it. Throws an `ArgumentError` when `alg` has a base already.
+"""
+function rebase(alg::Monodromy, starts, base)::Monodromy
+    alg.base isa NoBase || throw(
+        ArgumentError(
+            "the monodromy algorithm has its starts and base already; rebase a " *
+                "`Monodromy(; options...)`.",
+        ),
+    )
+    B = monodromy_base(base)
+    check_monodromy_base(typeof(B), alg.coords, alg.options.group_actions)
+    return Monodromy(
+        alg.common, alg.options, alg.coords, alg.catch_interrupt, alg.warning,
+        monodromy_starts(starts), B,
+    )
+end
+
 function Monodromy(
         starts, base;
         coords::SubspaceCoords.T = SubspaceCoords.AUTO,
