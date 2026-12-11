@@ -1145,19 +1145,16 @@ function has_real_coefficients_node(e::SymExprT)::Bool
         SymExpr.EAdd(args) => all(has_real_coefficients_node, args)
         SymExpr.EMul(args) => all(has_real_coefficients_node, args)
         SymExpr.EPow(base, _) => has_real_coefficients_node(base)
-        SymExpr.ERPow(base, exp) => isreal(exp) && (
-            is_constant_node(base) ? number_in(base, >(0)) :
-                has_real_coefficients_node(base)
-        )
-        SymExpr.EFn(kind, arg) => is_constant_node(arg) ?
-            real_function_of_constant(kind, arg) : has_real_coefficients_node(arg)
+        SymExpr.ERPow(base, exp) => isreal(exp) && number_in(base, >(0))
+        SymExpr.EFn(kind, arg) => real_function_of(kind, arg)
     end
 end
 
-# A function or rational power of a constant is left unevaluated, so its value is
-# real only where its argument provably lies in the function's real domain; a
-# nested constant is not decided and counts as not real.
-function real_function_of_constant(kind::SUnaryKind.T, arg::SymExprT)::Bool
+# A real argument can leave the real domain of `sqrt`, `log`, `asin`, `acos` and of a
+# rational power: a parameter taking a negative value, or an unevaluated constant. Such
+# a function is real only of a number provably inside that domain; a nested constant or
+# a symbol counts as not real.
+function real_function_of(kind::SUnaryKind.T, arg::SymExprT)::Bool
     kind == SUnaryKind.UNARY_SQRT && return number_in(arg, >=(0))
     kind == SUnaryKind.UNARY_LOG && return number_in(arg, >(0))
     (kind == SUnaryKind.UNARY_ASIN || kind == SUnaryKind.UNARY_ACOS) &&
