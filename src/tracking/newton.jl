@@ -3,12 +3,14 @@
 
 How [`newton`](@ref) stopped, as [`return_code`](@ref) reports it:
 
-* `SUCCESS`: an update met the `atol`/`rtol` criterion, or the
-  `min_contraction_iters` bound accepted the iterate.
+* `SUCCESS`: the last update, taken once updates stop contracting or at
+  `max_iters`, met the `atol`/`rtol` criterion, or the `min_contraction_iters`
+  bound accepted the iterate.
 * `REJECTED`: an update failed to contract and to converge, the first
   update exceeded `max_abs_norm_first_update` or `max_rel_norm_first_update`, or
   an update was not finite.
-* `MAX_ITERS`: `max_iters` iterations ran without a verdict.
+* `MAX_ITERS`: `max_iters` iterations ran, each contracting, and the last update
+  missed the `atol`/`rtol` criterion.
 """
 @enumx NewtonCode::Int8 begin
     SUCCESS
@@ -167,8 +169,8 @@ A non-finite Newton update returns `REJECTED` with the iterate it was
 computed at.
 
 ## Options
-- `atol::Float64 = 1e-8`: converged when `‖Δxᵢ‖ < atol`.
-- `rtol::Float64 = atol`: converged when `‖Δxᵢ‖ < max(atol, rtol · ‖x₀‖)`.
+- `atol::Float64 = 1e-8`: converged when `‖Δxᵢ‖ ≤ atol`.
+- `rtol::Float64 = atol`: converged when `‖Δxᵢ‖ ≤ max(atol, rtol · ‖x₀‖)`.
 - `max_iters::Int = 20`: maximum number of iterations.
 - `extended_precision::Bool = false`: evaluate `F(x)` in extended precision.
 - `contraction_factor::Float64 = 1.0`: accept only if `‖Δxᵢ‖ < a · ‖Δxᵢ₋₁‖` (`a` squares each accepted step).
@@ -271,7 +273,7 @@ function newton_iterate(
             if norm_Δxᵢ < a * norm_Δxᵢ₋₁
                 norm_Δxᵢ₋₁ = norm_Δxᵢ
                 a *= a
-            elseif i > min_contraction_iters || norm_Δxᵢ < max(atol, rtol * norm_x)
+            elseif i > min_contraction_iters || norm_Δxᵢ <= max(atol, rtol * norm_x)
                 return NewtonResult(
                     NewtonCode.SUCCESS, Vector{ComplexF64}(x),
                     norm_Δxᵢ, res, i, norm_Δxᵢ / norm_Δxᵢ₋₁,
@@ -295,8 +297,11 @@ function newton_iterate(
         end
     end
 
+    # A linearly convergent iteration, as at a multiple root, contracts on every step and
+    # never stalls, so its last update decides.
+    code = norm_Δxᵢ <= max(atol, rtol * norm_x) ? NewtonCode.SUCCESS : NewtonCode.MAX_ITERS
     return NewtonResult(
-        NewtonCode.MAX_ITERS, Vector{ComplexF64}(x),
+        code, Vector{ComplexF64}(x),
         norm_Δxᵢ, res, max_iters, norm_Δxᵢ / norm_Δxᵢ₋₁,
     )
 end
