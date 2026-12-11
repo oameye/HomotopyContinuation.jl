@@ -92,8 +92,8 @@ function initialize_hypersurfaces(
     for i in eachindex(fs)
         h = System([fs[i]]; parameters = empty(vars), variables = vars)
         out[i] = with_numerator_system(fs[i], h, vars) do G, Q
-            R = witness_init(G, L, rng, hyper_alg, hyper_run)
-            WitnessSet(h, L, drop_poles(Q, R))
+            R, lost = witness_init(G, L, rng, hyper_alg, hyper_run)
+            WitnessSet(h, L, drop_poles(Q, R); lost_paths = lost)
         end
     end
     return out
@@ -315,6 +315,7 @@ function solve(
             for p in solutions(H[1])
                 push!(out[1], p)
             end
+            out[1].lost_paths += statistics(H[1]).lost_paths
         else
             F_prev = System(
                 eqs[1:(i - 1)]; parameters = empty(vars), variables = vars,
@@ -324,6 +325,11 @@ function solve(
                 tracker_options, endgame_options, rng,
             )
             intersect_all!(out, H, intersect_state, run, atol, rtol)
+            # A point missing from `H[i]` can send a point of any set this stage
+            # touches the wrong way, so each of them may miss one.
+            for k in 1:min(i, length(out))
+                out[k].lost_paths += statistics(H[i]).lost_paths
+            end
             Fᵢ = System(eqs[1:i]; parameters = empty(vars), variables = vars)
             fill_state = RegenerationState(
                 eqs, vars, u, i, codim, Fᵢ, geometry, ℓ, ℓ_coeffs,
