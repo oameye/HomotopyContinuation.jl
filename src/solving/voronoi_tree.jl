@@ -49,6 +49,7 @@ HomotopyContinuation.satisfies_triangle_inequality(::MyMetric) = true
 satisfies_triangle_inequality(_)::Bool = false
 satisfies_triangle_inequality(::InfNorm)::Bool = true
 satisfies_triangle_inequality(::EuclideanNorm)::Bool = true
+satisfies_triangle_inequality(::WeightedNorm)::Bool = true
 
 function VoronoiTree{T}(
         d::Int;
