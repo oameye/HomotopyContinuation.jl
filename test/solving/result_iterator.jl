@@ -1,8 +1,8 @@
 using Test
 using HomotopyContinuation
 using HomotopyContinuation: SerialExecutor, Result, PathResult, TotalDegree, Polyhedral,
-    solution, is_success, is_real, seed, path_results, nsolutions, solutions,
-    nexcess_solutions, path_number, start_solution, total_degree_start_solutions,
+    solution, is_success, is_real, statistics, path_results, nsolutions, solutions,
+    path_number, start_solution, total_degree_start_solutions,
     System, Continuation, trace
 using CommonSolve: CommonSolve
 using DynamicPolynomials: @polyvar
@@ -25,7 +25,7 @@ using LinearAlgebra: norm
         # tracking is lazy: one path at a time
         @test first(ri) isa PathResult
         eager = solve(F, alg; executor = SerialExecutor(), seed = UInt32(5))
-        @test seed(ri) == seed(eager) == UInt32(5)
+        @test statistics(ri).seed == statistics(eager).seed == UInt32(5)
         @test nsolutions(Result(ri)) == nsolutions(eager)
     end
 
@@ -158,8 +158,8 @@ using LinearAlgebra: norm
         F = System([x^2 + y^2 - 5, x * y - 1, x - y + 1]; variables = [x, y])
         ri = result_iterator(F)
         res = Result(ri)
-        @test nexcess_solutions(res) ==
-            nexcess_solutions(solve(F, TotalDegree(); executor = SerialExecutor(), show_progress = false))
+        @test statistics(res).excess_solution ==
+            statistics(solve(F, TotalDegree(); executor = SerialExecutor(), show_progress = false)).excess_solution
     end
 
     @testset "show" begin

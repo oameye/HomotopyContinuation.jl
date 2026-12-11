@@ -178,7 +178,7 @@ end
             r = solve(fix_parameters(Fo, [5, 2]), alg; run...)
             ref = solve(Go, alg; run...)
             @test nsolutions(r) == nsolutions(ref)
-            @test nexcess_solutions(r) == nexcess_solutions(ref)
+            @test statistics(r).excess_solution == statistics(ref).excess_solution
             @test _key(r) ≈ _key(ref)
         end
     end

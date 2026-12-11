@@ -10,7 +10,7 @@ include("../helpers/solution_sets.jl")
         result = solve(F, TotalDegree(); executor = SerialExecutor(), seed = UInt32(0x44), show_progress = false)
 
         @test nsolutions(result) == 4
-        @test nfailed(result) == 0
+        @test statistics(result).failed == 0
         @test length(real_solutions(result)) == 4
         for sol in solutions(result)
             @test abs(sol[1]^2 - 1) < 1.0e-8
@@ -66,7 +66,7 @@ end
     generated = solve(compiled, algorithm; executor = SerialExecutor(), seed = UInt32(0x1234), show_progress = false)
     threaded = solve(interpreted, algorithm; executor = ThreadedExecutor(), seed = UInt32(0x1234), show_progress = false)
 
-    @test nfailed(serial) == 0
+    @test statistics(serial).failed == 0
     @test nsolutions(serial) == nsolutions(generated) == nsolutions(threaded)
     @test same_solution_set(solutions(serial), solutions(generated))
     @test same_solution_set(solutions(serial), solutions(threaded))
@@ -79,7 +79,7 @@ end
         F, TotalDegree(); executor = SerialExecutor(), seed = UInt32(0x42), show_progress = false,
     )
 
-    @test nfailed(result) == 0
+    @test statistics(result).failed == 0
     @test nsolutions(result) == 2
     @test same_solution_set(
         solutions(result),

@@ -238,7 +238,7 @@ run's `seed`, so the same `seed` gives the same witness supersets regardless of 
 state of the global random number generator.
 
 A witness superset that may miss points says so in its [`return_code`](@ref), and
-[`nlost_paths`](@ref) counts its failed paths. Such a set is returned even when it
+the `lost_paths` of its [`statistics`](@ref) counts its failed paths. Such a set is returned even when it
 has no points left.
 """
 function solve(
@@ -347,7 +347,7 @@ function solve(
     # higher-dimensional component; they lie on that component's witness set.
     remove_contained_points!(result, rng, run, atol, rtol)
     filter!(has_points, result)
-    return result
+    return WitnessSet{S}[as_run_output(W, seed(run)) for W in result]
 end
 
 function randomize_equations(

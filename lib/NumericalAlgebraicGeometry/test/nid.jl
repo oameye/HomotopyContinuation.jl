@@ -52,12 +52,16 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
         # seed
         s = 0x42c9d504
         N = solve(F, IrreducibleDecomposition(); seed = s)
-        @test seed(N) == s
+        @test statistics(N).seed == s
+        @test statistics(N).stopped_fillups == 0
+        @test all(Iterators.flatten(values(witness_sets(N)))) do W
+            statistics(W).from_run && statistics(W).seed == s
+        end
 
         # Without an explicit seed a random one is drawn and recorded, so the
         # result always carries a seed that reproduces it.
         N = solve(F, IrreducibleDecomposition())
-        @test seed(N) isa UInt32
+        @test statistics(N).seed isa UInt32
 
         # seed roundtrip / stability
         N = solve(F, IrreducibleDecomposition(); seed = 0xc770fa47)

@@ -27,8 +27,9 @@ witness_geometry(F::System, L::AffineSubspace)::Geometry.T =
 What the computation of a [`WitnessSet`](@ref) knows it may have missed, read with
 [`return_code`](@ref). `SUCCESS` when nothing is known to be missing.
 `MONODROMY_STOPPED` when the last [`Monodromy`](@ref) run that filled the set
-ended short of `MonodromyCode.SUCCESS`. `PATHS_LOST` when [`nlost_paths`](@ref) is
-positive. `INCONCLUSIVE_QUERIES` when [`inconclusive_queries`](@ref) is positive. When
+ended short of `MonodromyCode.SUCCESS`. `PATHS_LOST` when `statistics(W).lost_paths`
+is positive. `INCONCLUSIVE_QUERIES` when `statistics(W).inconclusive_queries` is
+positive. When
 several hold, the first in this list is returned. A witness set other than
 `SUCCESS` may miss witness points.
 """
@@ -48,11 +49,11 @@ Store the points `points` of `V(F) ∩ L` as a witness set. `F` is the system,
 nonsingular solutions are kept). `inconclusive` holds points of `V(F) ∩ L` whose
 place a membership query could not decide, see [`inconclusive_points`](@ref); they
 are not witness points and do not count towards the degree. `inconclusive_queries`
-counts the points of this slice that a hypersurface query could not place, see
-[`inconclusive_queries`](@ref). `lost_paths` counts the paths towards witness points
-that failed, see [`nlost_paths`](@ref), and `monodromy_stopped` records that the
-monodromy run that filled the set stopped short of success; both enter its
-[`return_code`](@ref).
+counts the points of this slice that a hypersurface query could not place.
+`lost_paths` counts the paths towards witness points that failed, and
+`monodromy_stopped` records that the monodromy run that filled the set stopped
+short of success; all three enter its [`return_code`](@ref), and the counts its
+[`statistics`](@ref). A set built here is not from a run and has seed `0`.
 """
 struct WitnessSet{S <: System} <: AbstractResult
     F::S
@@ -64,6 +65,8 @@ struct WitnessSet{S <: System} <: AbstractResult
     inconclusive_queries::Int
     lost_paths::Int
     monodromy_stopped::Bool
+    from_run::Bool
+    seed::UInt32
 end
 
 function WitnessSet(
@@ -86,7 +89,15 @@ function WitnessSet(
     )
     return WitnessSet(
         F, convert(AffineSubspace{ComplexF64}, L), R, geometry, irreducibility,
-        inconclusive, inconclusive_queries, lost_paths, monodromy_stopped,
+        inconclusive, inconclusive_queries, lost_paths, monodromy_stopped, false, UInt32(0),
+    )
+end
+
+# The run that returns `W` reports its seed on it.
+function as_run_output(W::WitnessSet{S}, s::UInt32)::WitnessSet{S} where {S}
+    return WitnessSet(
+        W.F, W.L, W.R, W.geometry, W.irreducibility, W.inconclusive, W.inconclusive_queries,
+        W.lost_paths, W.monodromy_stopped, true, s,
     )
 end
 
@@ -154,24 +165,29 @@ kept here rather than dropped or counted as witness points;
 inconclusive_points(W::WitnessSet)::Vector{Vector{ComplexF64}} = W.inconclusive
 
 """
-    inconclusive_queries(W::WitnessSet) -> Int
+    statistics(W::WitnessSet) -> NamedTuple
 
-How many points of this slice [`Regeneration`](@ref) or [`Intersection`](@ref)
-could not test against a later hypersurface: the membership query failed on every
-attempt (`MembershipCode.INCONCLUSIVE`). Such a point is regenerated into the next
-codimension as a point off the hypersurface, so a positive count means `W` may
-miss up to that many witness points.
-"""
-inconclusive_queries(W::WitnessSet)::Int = W.inconclusive_queries
+The counts of the run that computed `W`, and its seed:
+* `lost_paths`: the paths towards witness points that failed: the u-homotopy paths
+  of [`Regeneration`](@ref) or [`Intersection`](@ref) that failed before reaching
+  the endgame, and the points that did not arrive when `W` was moved to a new
+  subspace;
+* `inconclusive_queries`: the points of this slice [`Regeneration`](@ref) or
+  [`Intersection`](@ref) could not test against a later hypersurface, because the
+  membership query failed on every attempt (`MembershipCode.INCONCLUSIVE`); such a
+  point is regenerated into the next codimension as a point off the hypersurface;
+* `from_run`: whether a run computed `W`, `false` for a set built from given points;
+* `seed`: the seed of that run, `0` when `from_run` is `false`.
 
+A positive `lost_paths` or `inconclusive_queries` means `W` may miss up to that
+many witness points.
 """
-    nlost_paths(W::WitnessSet) -> Int
-
-How many paths towards witness points of `W` failed: the u-homotopy paths of
-[`Regeneration`](@ref) or [`Intersection`](@ref) that failed before reaching the
-endgame, and the points that did not arrive when `W` was moved to a new subspace. A positive count means `W` may miss up to that many witness points.
-"""
-nlost_paths(W::WitnessSet)::Int = W.lost_paths
+statistics(
+    W::WitnessSet,
+)::@NamedTuple{lost_paths::Int, inconclusive_queries::Int, from_run::Bool, seed::UInt32} = (;
+    lost_paths = W.lost_paths, inconclusive_queries = W.inconclusive_queries,
+    from_run = W.from_run, seed = W.seed,
+)
 
 """
     return_code(W::WitnessSet) -> WitnessSetCode.T
@@ -361,8 +377,8 @@ Compute a [`WitnessSet`](@ref) for `F` and the given (affine) linear subspace `L
 
 Move the witness set `W` to the new linear subspace `L`. A point whose path
 fails, ends singular or ends on the endpoint of another path is lost; the moved
-set keeps one copy of a shared endpoint, adds the lost points to its
-[`nlost_paths`](@ref) and a warning counts them.
+set keeps one copy of a shared endpoint, adds the lost points to the
+`lost_paths` of its [`statistics`](@ref) and a warning counts them.
 The [`inconclusive_points`](@ref) move along, and a second warning counts those lost.
 
 `F` may be any system input [`solve`](@ref) takes, and must be parameter-free;
@@ -433,10 +449,11 @@ function solve(
         "Monodromy stopped with $(return_code(result)) before the trace test " *
             "passed: the witness set may be incomplete."
     )
-    return WitnessSet(
+    W = WitnessSet(
         G, L, solutions(result);
         monodromy_stopped = return_code(result) != MonodromyCode.SUCCESS,
     )
+    return as_run_output(W, seed(run))
 end
 
 function solve(
@@ -465,7 +482,7 @@ function witness_set_on_slice(
         F::System, L::AffineSubspace, rng::Random.MersenneTwister,
         alg::Witness{<:SliceSolver}, run::RunSettings,
     )::WitnessSet
-    return WitnessSet(F, L, witness_init(F, L, rng, alg, run))
+    return as_run_output(WitnessSet(F, L, witness_init(F, L, rng, alg, run)), seed(run))
 end
 
 solve(W::WitnessSet, L::AffineSubspace, run::RunSettings)::WitnessSet =
@@ -499,12 +516,13 @@ function solve(
             "arrive at the new subspace as distinct nonsingular solutions and were " *
             "dropped."
     )
-    return WitnessSet(
+    moved = WitnessSet(
         W.F, convert(AffineSubspace{ComplexF64}, L), R;
         geometry = is_linear(L) ? W.geometry : Geometry.AFFINE, inconclusive = U,
         inconclusive_queries = W.inconclusive_queries, lost_paths = W.lost_paths + lost,
         monodromy_stopped = W.monodromy_stopped,
     )
+    return as_run_output(moved, seed(run))
 end
 
 """
@@ -557,7 +575,7 @@ function trace_test(
     L₁ = on_chart_subspace(translate(L₀, v))
     L₋₁ = on_chart_subspace(translate(L₀, -v))
 
-    lost = TraceTestResult(TraceTestCode.POINT_LOST, NaN)
+    lost = TraceTestResult(TraceTestCode.POINT_LOST, NaN, seed(run))
     R₁ = arrived_points(move_witness_points(F, S₀, L₀, L₁, rng, alg, run))
     length(R₁) == degree(W) || return lost
     R₋₁ = arrived_points(move_witness_points(F, S₀, L₀, L₋₁, rng, alg, run))
@@ -568,5 +586,5 @@ function trace_test(
 
     M = [reshape(s₋₁, :, 1) reshape(s₀, :, 1) reshape(s₁, :, 1); ones(ComplexF64, 1, 3)]
     σ = LA.svdvals(M)
-    return TraceTestResult(TraceTestCode.CONCLUSIVE, σ[3] / σ[1])
+    return TraceTestResult(TraceTestCode.CONCLUSIVE, σ[3] / σ[1], seed(run))
 end

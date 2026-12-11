@@ -3,7 +3,7 @@ function track_all_paths(cache::SolveCache, progress)::Result
         cache.executor, cache.workers, cache.plan, 1:length(cache.plan.starts),
         path_report(progress), cache.early_stop,
     )
-    # `tracked_paths` is what ran, which is what `nfailed` is derived from.
+    # `tracked_paths` is what ran, which is what `statistics(r).failed` is derived from.
     return finalize_result(prs, length(prs), cache.plan.seed, cache.plan.excess_checkers)
 end
 

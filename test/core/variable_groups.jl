@@ -122,7 +122,7 @@ end
         result = run_td(overdetermined, 5)
         @test npaths(result) == 5
         @test nsolutions(result) == 2
-        @test nexcess_solutions(result) == 2
+        @test statistics(result).excess_solution == 2
         @test same_points(solutions(result), solutions(grouped))
     end
 
@@ -155,7 +155,7 @@ end
         result = run_td(overdetermined, 5)
         @test npaths(result) == 5
         @test nsolutions(result) == 2
-        @test nexcess_solutions(result) == 2
+        @test statistics(result).excess_solution == 2
         for s in solutions(result)
             @test abs(s[1] * s[3] - s[2] * s[4]) < 1.0e-8
             @test abs(s[1]^2 - s[2]^2) < 1.0e-8

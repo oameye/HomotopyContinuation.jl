@@ -35,7 +35,7 @@ include("../helpers/solution_sets.jl")
         # y = 1 - x² reduces the system to x³ - x + 1/2 = 0: three finite
         # roots, and the fourth total-degree path diverges.
         @test nsolutions(result) == 3
-        @test nat_infinity(result) == 1
+        @test statistics(result).at_infinity == 1
         @test count(r -> return_code(r) == PathCode.SUCCESS, path_results(result)) == 3
         @test count(r -> return_code(r) == PathCode.AT_INFINITY, path_results(result)) == 1
         for sol in solutions(result)
@@ -240,7 +240,7 @@ include("../helpers/solution_sets.jl")
             @test npaths(result) == 9
             @test count(is_success, path_results(result)) == 2
             @test nsolutions(result) == 2
-            @test nexcess_solutions(result) == 3
+            @test statistics(result).excess_solution == 3
         end
 
         G = System(
@@ -370,7 +370,7 @@ include("../helpers/solution_sets.jl")
             @test nnonsingular(serial) == nnonsingular(threaded) == 3
             # Three finite roots; every further path (one for TotalDegree,
             # none for Polyhedral) diverges.
-            @test nat_infinity(serial) == nat_infinity(threaded) == npaths(serial) - 3
+            @test statistics(serial).at_infinity == statistics(threaded).at_infinity == npaths(serial) - 3
             @test count(is_success, path_results(serial)) ==
                 count(is_success, path_results(threaded))
             @test same_solution_set(solutions(serial), solutions(threaded); atol = 1.0e-6)
@@ -453,7 +453,7 @@ include("../helpers/solution_sets.jl")
             )
             @test hits[] >= 1
             @test 0 < npaths(stopped) < 9
-            @test nfailed(stopped) == 0
+            @test statistics(stopped).failed == 0
             @test length(path_results(stopped)) == npaths(stopped)
 
             never = solve(
