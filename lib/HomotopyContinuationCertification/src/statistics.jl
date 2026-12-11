@@ -67,7 +67,7 @@ function statistics(R::CertificationResult)::CertificationCounts
     certified = count(c -> c.certified, R.certificates)
     return (;
         candidates, certified, uncertified = candidates - certified,
-        duplicates = sum(group -> length(group) - 1, R.duplicates; init = 0),
+        duplicates = sum(cluster -> length(cluster) - 1, R.clusters; init = 0),
     )
 end
 

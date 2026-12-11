@@ -218,44 +218,44 @@ end
 """
     CertificationResult
 
-The result of [`certify`](@ref) for multiple solutions. Holds the individual
-[`SolutionCertificate`](@ref)s and groups of certificates that share a true solution.
+The result of [`certify`](@ref) for multiple solution candidates. It answers
+[`solutions`](@ref), [`real_solutions`](@ref), [`nsolutions`](@ref),
+[`statistics`](@ref), [`certificates`](@ref) and [`clusters`](@ref).
 """
 struct CertificationResult{C <: AbstractSolutionCertificate}
+    # One per candidate, in the order given, the uncertified ones included.
     certificates::Vector{C}
-    duplicates::Vector{Vector{Int}}
+    clusters::Vector{Vector{Int}}
     slp::InstructionSequence
 end
 
 """
-    certificates(R::CertificationResult; multiple_results = false, only_real = false)
+    certificates(R::CertificationResult; only_real = false)
 
 Return one certified [`SolutionCertificate`](@ref) per distinct certified
-solution, the one of the lowest-numbered candidate. `only_real` keeps the
-certificates of real solutions. With `multiple_results = true` every certificate
-is returned instead, one per candidate in the order given, including the
-uncertified ones and the duplicates.
+solution, the one of the lowest-numbered candidate, in the order of
+[`clusters`](@ref). `only_real` keeps the certificates of solutions certified
+real.
 """
-function certificates(
-        R::CertificationResult{C};
-        multiple_results::Bool = false,
-        only_real::Bool = false,
-    )::Vector{C} where {C}
-    keep = multiple_results ? trues(length(R.certificates)) : distinct_mask(R)
+function certificates(R::CertificationResult{C}; only_real::Bool = false)::Vector{C} where {C}
     out = C[]
-    for (c, k) in zip(R.certificates, keep)
-        k && (!only_real || is_real(c)) && push!(out, c)
+    for cluster in R.clusters
+        c = R.certificates[first(cluster)]
+        (!only_real || is_real(c)) && push!(out, c)
     end
     return out
 end
 
-function distinct_mask(R::CertificationResult)::BitVector
-    keep = BitVector(map(c -> c.certified, R.certificates))
-    for group in R.duplicates, k in 2:length(group)
-        keep[group[k]] = false
-    end
-    return keep
-end
+"""
+    clusters(R::CertificationResult) -> Vector{Vector{Int}}
+
+The certified candidates grouped by the true solution they approximate, as
+indices into the candidates given to [`certify`](@ref), in the order given. Each
+cluster is sorted, so its first index is the representative whose certificate
+[`certificates`](@ref) returns, and the clusters are sorted by it. An uncertified
+candidate is in no cluster.
+"""
+clusters(R::CertificationResult)::Vector{Vector{Int}} = map(copy, R.clusters)
 
 """
     nsolutions(R; only_real = false)
@@ -267,8 +267,7 @@ then may still be real; see [`is_real`](@ref).
 """
 function nsolutions(R::CertificationResult; only_real::Bool = false)::Int
     only_real && return count(is_real, certificates(R))
-    s = statistics(R)
-    return s.certified - s.duplicates
+    return length(R.clusters)
 end
 
 """
@@ -305,7 +304,7 @@ function write_certificates(filename::AbstractString, R::CertificationResult)
         println(f, "## Summary")
         show(f, MIME"text/plain"(), R)
         println(f, "\n\n## Certificates")
-        for cert in certificates(R; multiple_results = true)
+        for cert in R.certificates
             show(f, cert)
             println(f)
         end
@@ -346,11 +345,12 @@ end
 
 # Certificates are bucketed per interval key: two distinct certificates can share a
 # `squared_distance_interval` key, and a one-per-key map would drop one of them.
-struct DistinctSolutionCertificates{S <: AbstractSolutionCertificate}
-    reference_point::Vector{ComplexF64}
-    stored::Vector{S}
+# Mutable because `empty!` replaces the tree, which has no `empty!` of its own.
+mutable struct DistinctSolutionCertificates{S <: AbstractSolutionCertificate}
+    const reference_point::Vector{ComplexF64}
+    const stored::Vector{S}
     distinct_tree::IntervalTrees.IntervalMap{Float64, Vector{S}}
-    acb_solution_candidate::AcbMatrix
+    const acb_solution_candidate::AcbMatrix
 end
 
 function DistinctSolutionCertificates(
@@ -377,6 +377,12 @@ default_reference_point(n::Int)::Vector{ComplexF64} =
 
 Base.length(d::DistinctSolutionCertificates) = length(d.stored)
 
+function Base.empty!(d::DistinctSolutionCertificates{S}) where {S}
+    empty!(d.stored)
+    d.distinct_tree = IntervalTrees.IntervalMap{Float64, Vector{S}}()
+    return d
+end
+
 all_certificates(d::DistinctSolutionCertificates{S}) where {S} = copy(d.stored)
 Base.show(io::IO, d::DistinctSolutionCertificates) =
     print(io, "DistinctSolutionCertificates with $(length(d)) certificates")
@@ -387,17 +393,24 @@ function add_certificate!(
     ) where {S <: AbstractSolutionCertificate}
     d = squared_distance_interval(cert, distinct_sols.reference_point)
     bucket_for_d = S[]
+    # Every match is scanned, so the representative is the lowest-numbered match
+    # whatever order the tree yields them in.
+    matched = false
+    representative = cert
     for match in intersect(distinct_sols.distinct_tree, d)
         bucket = IntervalTrees.value(match)
         for certᵢ in bucket
-            if Bool(Arblib.overlaps(cert.I, certᵢ.I))
-                return (false, certᵢ)
+            Bool(Arblib.overlaps(cert.I, certᵢ.I)) || continue
+            if !matched || certificate_index(certᵢ) < certificate_index(representative)
+                representative = certᵢ
             end
+            matched = true
         end
         if first(match) == first(d) && last(match) == last(d)
             bucket_for_d = bucket
         end
     end
+    matched && return (false, representative)
     isempty(bucket_for_d) && (distinct_sols.distinct_tree[d] = bucket_for_d)
     push!(bucket_for_d, cert)
     push!(distinct_sols.stored, cert)
@@ -409,6 +422,7 @@ function guaranteed_duplicate_certificate(
         s::AbstractVector{ComplexF64},
     ) where {S}
     d = squared_distance_interval(s, distinct_sols.reference_point)
+    found = S[]
     assigned = false
     for match in intersect(distinct_sols.distinct_tree, d)
         if !assigned
@@ -418,12 +432,15 @@ function guaranteed_duplicate_certificate(
             assigned = true
         end
         for certᵢ in IntervalTrees.value(match)
-            if Bool(Arblib.contains(certᵢ.I, distinct_sols.acb_solution_candidate))
-                return S[certᵢ]
+            Bool(Arblib.contains(certᵢ.I, distinct_sols.acb_solution_candidate)) || continue
+            if isempty(found)
+                push!(found, certᵢ)
+            elseif certificate_index(certᵢ) < certificate_index(only(found))
+                found[1] = certᵢ
             end
         end
     end
-    return S[]
+    return found
 end
 
 struct CertificationParameters
@@ -860,21 +877,22 @@ function certify_impl(
     distinct_sols = DistinctSolutionCertificates(
         n; extended_certificate = (CertT === ExtendedSolutionCertificate),
     )
-    duplicates_dict = Dict{Int, Vector{Int}}()
+    # Filed in index order, so a representative is the lowest index of its cluster
+    # and the clusters come out sorted by it.
+    clusters = Vector{Int}[]
+    cluster_of_representative = Dict{Int, Int}()
     for cert in certs
         cert.certified || continue
         is_distinct, distinct_cert = add_certificate!(distinct_sols, cert)
-        is_distinct && continue
-        key = distinct_cert.index
-        if haskey(duplicates_dict, key)
-            push!(duplicates_dict[key], cert.index)
+        if is_distinct
+            push!(clusters, [cert.index])
+            cluster_of_representative[cert.index] = length(clusters)
         else
-            duplicates_dict[key] = [key, cert.index]
+            push!(clusters[cluster_of_representative[distinct_cert.index]], cert.index)
         end
     end
-    duplicates = isempty(duplicates_dict) ? Vector{Int}[] : collect(values(duplicates_dict))
 
-    return CertificationResult(certs, duplicates, instruction_sequences(F).evaluate)
+    return CertificationResult(certs, clusters, instruction_sequences(F).evaluate)
 end
 
 # A quiet run takes no lock: `next_progress!` of a `NoProgress` meter is a no-op.
@@ -1036,7 +1054,8 @@ The distinct solutions are read with [`solutions`](@ref), [`real_solutions`](@re
 and [`certificates`](@ref), and counted with [`nsolutions`](@ref) and [`statistics`](@ref).
 Offering candidates is thread-safe.
 """
-struct DistinctCertifiedSolutions{S <: System, C <: AbstractSolutionCertificate}
+struct DistinctCertifiedSolutions{S <: System, C <: AbstractSolutionCertificate} <:
+    AbstractCertifiedSolutions
     system::S
     parameters::CertificationParameters
     alg::Certification
@@ -1092,6 +1111,22 @@ end
 
 nsolutions(d::DistinctCertifiedSolutions; only_real::Bool = false)::Int =
     only_real ? count(is_real, certificates(d)) : length(d)
+
+"""
+    empty!(d::DistinctCertifiedSolutions)
+
+Remove every stored certificate from `d` and reset its [`statistics`](@ref), keeping
+its system, parameters and options, and return `d`.
+"""
+function Base.empty!(d::DistinctCertifiedSolutions)
+    Base.@lock d.access_lock begin
+        empty!(d.distinct)
+        d.tally.candidates[] = 0
+        d.tally.duplicates[] = 0
+        d.tally.uncertified[] = 0
+    end
+    return d
+end
 
 function record_add!(d::DistinctCertifiedSolutions, status::AddSolutionCode.T)
     Threads.atomic_add!(d.tally.candidates, 1)
@@ -1174,8 +1209,7 @@ end
     certificates(d::DistinctCertifiedSolutions; only_real = false)
 
 Return the certificates of the distinct certified solutions stored in `d`, or of
-the real ones with `only_real`. `d` keeps no duplicate, so there is no
-`multiple_results`.
+the ones certified real with `only_real`.
 """
 function certificates(
         d::DistinctCertifiedSolutions{S, C}; only_real::Bool = false,

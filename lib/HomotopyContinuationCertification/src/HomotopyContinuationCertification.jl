@@ -42,7 +42,7 @@ using StraightLinePrograms:
     ExecInstruction, ExecInstructionT, OpType, op_call, generate_execute_arms,
     compile_exec_instructions
 
-import HomotopyContinuation: is_real, solution, solutions, real_solutions, nsolutions,
+import HomotopyContinuation: is_real, solution, solutions, real_solutions, nsolutions, clusters,
     statistics
 
 include("interval_arithmetic.jl")
@@ -56,7 +56,7 @@ include("monodromy_certification.jl")
 
 export certify, Certification, IteratorCertification,
     CertificationResult, IteratorCertificationResult, DistinctCertifiedSolutions,
-    certificates, solution_candidate, enclosure, krawczyk_enclosure,
+    certificates, clusters, solution_candidate, enclosure, krawczyk_enclosure,
     is_real, is_complex, is_positive, solution,
     solutions, real_solutions, nsolutions, statistics,
     add_solution!, add_solutions!, AddSolutionCode, CertifiedDuplicates
