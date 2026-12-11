@@ -12,13 +12,8 @@ include("../helpers/cauchy_oracle.jl")
 const MODES = (CompileMode.INTERPRETED, CompileMode.COMPILED, CompileMode.COMPILED_ALL)
 
 # The mutating entry points take the fixed-size buffers the package tracks with.
-@static if VERSION < v"1.11"
-    buffer(v::AbstractVector{T}) where {T} = Vector{T}(v)
-    buffer(M::AbstractMatrix{T}) where {T} = Matrix{T}(M)
-else
-    buffer(v::AbstractVector{T}) where {T} = FixedSizeVectorDefault{T}(v)
-    buffer(M::AbstractMatrix{T}) where {T} = FixedSizeMatrixDefault{T}(M)
-end
+buffer(v::AbstractVector{T}) where {T} = FixedSizeVectorDefault{T}(v)
+buffer(M::AbstractMatrix{T}) where {T} = FixedSizeMatrixDefault{T}(M)
 
 function taylor_vector(X::AbstractMatrix{ComplexF64})
     tv = TaylorVector{size(X, 1), ComplexF64}(size(X, 2))

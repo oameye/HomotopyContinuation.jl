@@ -15,9 +15,7 @@ using HomotopyContinuation: ParameterHomotopy, ComplexDF64, evaluate!,
 using DynamicPolynomials: @polyvar
 using LinearAlgebra: cond, ldiv!
 using Random: Random, MersenneTwister, randn
-@static if VERSION >= v"1.11"
-    using FixedSizeArrays: FixedSizeVectorDefault, FixedSizeMatrixDefault
-end
+using FixedSizeArrays: FixedSizeVectorDefault, FixedSizeMatrixDefault
 
 include(joinpath(@__DIR__, "exemptions.jl"))
 
@@ -503,18 +501,11 @@ end
 # Measured allocations of the mutating entry points
 #
 # AllocCheck proves the absence of allocation sites statically; these measure
-# the shipped configuration at runtime. Before Julia 1.11 the buffers are
-# ordinary Vectors and the counter is process wide, so only later versions
-# assert zero.
+# the shipped configuration at runtime.
 # ---------------------------------------------------------------------------
 
-@static if VERSION < v"1.11"
-    buffer(v::AbstractVector{T}) where {T} = Vector{T}(v)
-    buffer(M::AbstractMatrix{T}) where {T} = Matrix{T}(M)
-else
-    buffer(v::AbstractVector{T}) where {T} = FixedSizeVectorDefault{T}(v)
-    buffer(M::AbstractMatrix{T}) where {T} = FixedSizeMatrixDefault{T}(M)
-end
+buffer(v::AbstractVector{T}) where {T} = FixedSizeVectorDefault{T}(v)
+buffer(M::AbstractMatrix{T}) where {T} = FixedSizeMatrixDefault{T}(M)
 
 function taylor_vector(X::AbstractMatrix{ComplexF64})
     tv = TaylorVector{size(X, 1), ComplexF64}(size(X, 2))
@@ -573,9 +564,7 @@ end
         x = buffer(zeros(ComplexF64, n))
         refactorize_and_solve!(x, WS, b)
         ldiv!(x, WS, b)
-        if VERSION >= v"1.11"
-            @test (@allocated refactorize_and_solve!(x, WS, b)) == 0
-            @test (@allocated ldiv!(x, WS, b)) == 0
-        end
+        @test (@allocated refactorize_and_solve!(x, WS, b)) == 0
+        @test (@allocated ldiv!(x, WS, b)) == 0
     end
 end
