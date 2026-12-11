@@ -55,7 +55,7 @@ end
 
 export Witness, Membership, Regeneration, Intersection, Decomposition, EquationSorting
 export WitnessSet, membership, MembershipCode, WitnessSetCode
-export undecided_points, undecided_queries, nlost_paths
+export inconclusive_points, inconclusive_queries, nlost_paths
 export irreducibility, Irreducibility
 export NumericalIrreducibleDecomposition, ncomponents, witness_sets
 export irreducible_components, unresolved_witness_sets, unresolved_degree, DecompositionCode

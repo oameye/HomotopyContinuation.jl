@@ -4,7 +4,7 @@ mutable struct WitnessPoints
     L::AffineSubspace{ComplexF64}
     Lᵤ::AffineSubspace{ComplexF64}
     R::Vector{Vector{ComplexF64}}
-    undecided_queries::Int
+    inconclusive_queries::Int
     lost_paths::Int
     monodromy_stopped::Bool
 end
@@ -22,16 +22,16 @@ Base.push!(W::WitnessPoints, p::Vector{ComplexF64}) = push!(W.R, p)
 
 # Kept while it reports a possible loss, so the report survives losing every point.
 has_points(W::WitnessPoints)::Bool =
-    degree(W) > 0 || W.undecided_queries > 0 || W.lost_paths > 0 || W.monodromy_stopped
+    degree(W) > 0 || W.inconclusive_queries > 0 || W.lost_paths > 0 || W.monodromy_stopped
 has_points(W::WitnessSet)::Bool =
-    degree(W) > 0 || !isempty(W.undecided) || return_code(W) != WitnessSetCode.SUCCESS
+    degree(W) > 0 || !isempty(W.inconclusive) || return_code(W) != WitnessSetCode.SUCCESS
 
 function u_transform(W::WitnessPoints, F::System, geometry::Geometry.T)::WitnessSet
     E = extrinsic(W.Lᵤ)
     E2 = ExtrinsicDescription(E.A[:, 1:(end - 1)], E.b; orthonormal = false)
     strip(P) = Vector{ComplexF64}[p[1:(end - 1)] for p in P]
     return WitnessSet(
-        F, AffineSubspace(E2), strip(W.R); geometry, undecided_queries = W.undecided_queries,
+        F, AffineSubspace(E2), strip(W.R); geometry, inconclusive_queries = W.inconclusive_queries,
         lost_paths = W.lost_paths, monodromy_stopped = W.monodromy_stopped,
     )
 end

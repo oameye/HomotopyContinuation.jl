@@ -115,7 +115,7 @@ function track_middle_segment!(
     tr = ws.tracker.tracker
     u = tracker_input!(ws)
     code = track!(tr, u, complex(1.0), complex(0.0), ω, μ, extended_precision)
-    code == TrackerCode.TRACKER_SUCCESS || return false
+    code == TrackerCode.SUCCESS || return false
     tracker_output!(ws, tr.state.x)
     return true
 end

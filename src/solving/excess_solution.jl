@@ -121,7 +121,7 @@ function check_excess_solution(c::ExcessSolutionChecker, r::PathResult)::PathRes
         newton_refines(c, r.solution, r.accuracy)
     end
     (genuine || residual_within_tol(c, r.solution)) && return r
-    return with_return_code(r, PathResultCode.PATH_EXCESS_SOLUTION)
+    return with_return_code(r, PathCode.EXCESS_SOLUTION)
 end
 
 const ExcessCheckers = Vector{ExcessSolutionChecker}

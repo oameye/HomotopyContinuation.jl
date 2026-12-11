@@ -22,13 +22,13 @@ witness_geometry(F::System, L::AffineSubspace)::Geometry.T =
     WitnessSetCode.SUCCESS
     WitnessSetCode.MONODROMY_STOPPED
     WitnessSetCode.PATHS_LOST
-    WitnessSetCode.UNDECIDED_QUERIES
+    WitnessSetCode.INCONCLUSIVE_QUERIES
 
 What the computation of a [`WitnessSet`](@ref) knows it may have missed, read with
 [`return_code`](@ref). `SUCCESS` when nothing is known to be missing.
 `MONODROMY_STOPPED` when the last [`Monodromy`](@ref) run that filled the set
 ended short of `MonodromyCode.SUCCESS`. `PATHS_LOST` when [`nlost_paths`](@ref) is
-positive. `UNDECIDED_QUERIES` when [`undecided_queries`](@ref) is positive. When
+positive. `INCONCLUSIVE_QUERIES` when [`inconclusive_queries`](@ref) is positive. When
 several hold, the first in this list is returned. A witness set other than
 `SUCCESS` may miss witness points.
 """
@@ -36,20 +36,20 @@ several hold, the first in this list is returned. A witness set other than
     SUCCESS
     MONODROMY_STOPPED
     PATHS_LOST
-    UNDECIDED_QUERIES
+    INCONCLUSIVE_QUERIES
 end
 
 """
-    WitnessSet(F, L, points; undecided = [], undecided_queries = 0, lost_paths = 0,
+    WitnessSet(F, L, points; inconclusive = [], inconclusive_queries = 0, lost_paths = 0,
                monodromy_stopped = false)
 
 Store the points `points` of `V(F) ∩ L` as a witness set. `F` is the system,
 `L` the (affine) linear subspace, and `points` the witness points (only the
-nonsingular solutions are kept). `undecided` holds points of `V(F) ∩ L` whose
-place a membership query could not decide, see [`undecided_points`](@ref); they
-are not witness points and do not count towards the degree. `undecided_queries`
+nonsingular solutions are kept). `inconclusive` holds points of `V(F) ∩ L` whose
+place a membership query could not decide, see [`inconclusive_points`](@ref); they
+are not witness points and do not count towards the degree. `inconclusive_queries`
 counts the points of this slice that a hypersurface query could not place, see
-[`undecided_queries`](@ref). `lost_paths` counts the paths towards witness points
+[`inconclusive_queries`](@ref). `lost_paths` counts the paths towards witness points
 that failed, see [`nlost_paths`](@ref), and `monodromy_stopped` records that the
 monodromy run that filled the set stopped short of success; both enter its
 [`return_code`](@ref).
@@ -60,8 +60,8 @@ struct WitnessSet{S <: System} <: AbstractResult
     R::Vector{Vector{ComplexF64}}
     geometry::Geometry.T
     irreducibility::Irreducibility.T
-    undecided::Vector{Vector{ComplexF64}}
-    undecided_queries::Int
+    inconclusive::Vector{Vector{ComplexF64}}
+    inconclusive_queries::Int
     lost_paths::Int
     monodromy_stopped::Bool
 end
@@ -72,8 +72,8 @@ function WitnessSet(
         R::Vector{Vector{ComplexF64}};
         geometry::Geometry.T = witness_geometry(F, L),
         irreducibility::Irreducibility.T = Irreducibility.UNKNOWN,
-        undecided::Vector{Vector{ComplexF64}} = Vector{ComplexF64}[],
-        undecided_queries::Int = 0,
+        inconclusive::Vector{Vector{ComplexF64}} = Vector{ComplexF64}[],
+        inconclusive_queries::Int = 0,
         lost_paths::Int = 0,
         monodromy_stopped::Bool = false,
     )
@@ -86,7 +86,7 @@ function WitnessSet(
     )
     return WitnessSet(
         F, convert(AffineSubspace{ComplexF64}, L), R, geometry, irreducibility,
-        undecided, undecided_queries, lost_paths, monodromy_stopped,
+        inconclusive, inconclusive_queries, lost_paths, monodromy_stopped,
     )
 end
 
@@ -143,26 +143,26 @@ codim(W::WitnessSet)::Int = dim(W.L)
 irreducibility(W::WitnessSet)::Irreducibility.T = W.irreducibility
 
 """
-    undecided_points(W::WitnessSet)
+    inconclusive_points(W::WitnessSet)
 
 The points of `V(F) ∩ L` that [`Regeneration`](@ref) or
 [`Intersection`](@ref) could not place: the membership query that decides whether
-the point is junk failed on every attempt (`MembershipCode.UNDECIDED`). They are
+the point is junk failed on every attempt (`MembershipCode.INCONCLUSIVE`). They are
 kept here rather than dropped or counted as witness points;
 [`Decomposition`](@ref) reports them as an unresolved witness set.
 """
-undecided_points(W::WitnessSet)::Vector{Vector{ComplexF64}} = W.undecided
+inconclusive_points(W::WitnessSet)::Vector{Vector{ComplexF64}} = W.inconclusive
 
 """
-    undecided_queries(W::WitnessSet) -> Int
+    inconclusive_queries(W::WitnessSet) -> Int
 
 How many points of this slice [`Regeneration`](@ref) or [`Intersection`](@ref)
 could not test against a later hypersurface: the membership query failed on every
-attempt (`MembershipCode.UNDECIDED`). Such a point is regenerated into the next
+attempt (`MembershipCode.INCONCLUSIVE`). Such a point is regenerated into the next
 codimension as a point off the hypersurface, so a positive count means `W` may
 miss up to that many witness points.
 """
-undecided_queries(W::WitnessSet)::Int = W.undecided_queries
+inconclusive_queries(W::WitnessSet)::Int = W.inconclusive_queries
 
 """
     nlost_paths(W::WitnessSet) -> Int
@@ -182,16 +182,16 @@ have missed witness points, and why.
 function return_code(W::WitnessSet)::WitnessSetCode.T
     W.monodromy_stopped && return WitnessSetCode.MONODROMY_STOPPED
     W.lost_paths > 0 && return WitnessSetCode.PATHS_LOST
-    W.undecided_queries > 0 && return WitnessSetCode.UNDECIDED_QUERIES
+    W.inconclusive_queries > 0 && return WitnessSetCode.INCONCLUSIVE_QUERIES
     return WitnessSetCode.SUCCESS
 end
 
 function Base.show(io::IO, W::WitnessSet)
     print(io, "Witness set for dimension $(dim(W)) of degree $(degree(W))")
-    u = length(W.undecided)
-    u > 0 && print(io, " and $u undecided point(s)")
-    q = W.undecided_queries
-    q > 0 && print(io, ", $q undecided hypersurface quer$(q == 1 ? "y" : "ies")")
+    u = length(W.inconclusive)
+    u > 0 && print(io, " and $u inconclusive point(s)")
+    q = W.inconclusive_queries
+    q > 0 && print(io, ", $q inconclusive hypersurface quer$(q == 1 ? "y" : "ies")")
     l = W.lost_paths
     l > 0 && print(io, ", $l lost path(s)")
     W.monodromy_stopped && print(io, ", monodromy stopped before its trace test passed")
@@ -363,7 +363,7 @@ Move the witness set `W` to the new linear subspace `L`. A point whose path
 fails, ends singular or ends on the endpoint of another path is lost; the moved
 set keeps one copy of a shared endpoint, adds the lost points to its
 [`nlost_paths`](@ref) and a warning counts them.
-The [`undecided_points`](@ref) move along, and a second warning counts those lost.
+The [`inconclusive_points`](@ref) move along, and a second warning counts those lost.
 
 `F` may be any system input [`solve`](@ref) takes, and must be parameter-free;
 fix the values first with [`fix_parameters`](@ref): the parameters are
@@ -485,24 +485,24 @@ function solve(
     end
     rng = Random.MersenneTwister(seed(run))
     R = arrived_points(move_witness_points(W.F, W.R, W.L, L, rng, alg, run))
-    U = isempty(W.undecided) ? W.undecided :
-        arrived_points(move_witness_points(W.F, W.undecided, W.L, L, rng, alg, run))
+    U = isempty(W.inconclusive) ? W.inconclusive :
+        arrived_points(move_witness_points(W.F, W.inconclusive, W.L, L, rng, alg, run))
     lost = degree(W) - length(R)
     lost > 0 && @warn(
         "$lost of $(degree(W)) witness point(s) did not arrive at the new " *
             "subspace as distinct nonsingular solutions: the moved witness set is " *
             "incomplete."
     )
-    lost_undecided = length(W.undecided) - length(U)
-    lost_undecided > 0 && @warn(
-        "$lost_undecided of $(length(W.undecided)) undecided point(s) did not " *
+    lost_inconclusive = length(W.inconclusive) - length(U)
+    lost_inconclusive > 0 && @warn(
+        "$lost_inconclusive of $(length(W.inconclusive)) inconclusive point(s) did not " *
             "arrive at the new subspace as distinct nonsingular solutions and were " *
             "dropped."
     )
     return WitnessSet(
         W.F, convert(AffineSubspace{ComplexF64}, L), R;
-        geometry = is_linear(L) ? W.geometry : Geometry.AFFINE, undecided = U,
-        undecided_queries = W.undecided_queries, lost_paths = W.lost_paths + lost,
+        geometry = is_linear(L) ? W.geometry : Geometry.AFFINE, inconclusive = U,
+        inconclusive_queries = W.inconclusive_queries, lost_paths = W.lost_paths + lost,
         monodromy_stopped = W.monodromy_stopped,
     )
 end

@@ -1144,7 +1144,7 @@ function record_add!(d::DistinctCertifiedSolutions, status::AddSolutionCode.T)
     Threads.atomic_add!(d.tally.candidates, 1)
     if status == AddSolutionCode.DUPLICATE
         Threads.atomic_add!(d.tally.duplicates, 1)
-    elseif status == AddSolutionCode.NOT_CERTIFIED
+    elseif status == AddSolutionCode.INCONCLUSIVE
         Threads.atomic_add!(d.tally.uncertified, 1)
     end
     return nothing
@@ -1196,8 +1196,8 @@ function certify_candidate!(
         d.alg.max_precision, d.alg.refine_solution,
     )
     if !is_certified(cert)
-        record_add!(d, AddSolutionCode.NOT_CERTIFIED)
-        return (AddSolutionCode.NOT_CERTIFIED, 0, cert)
+        record_add!(d, AddSolutionCode.INCONCLUSIVE)
+        return (AddSolutionCode.INCONCLUSIVE, 0, cert)
     end
     return (AddSolutionCode.CERTIFIED_DISTINCT, 0, cert)
 end

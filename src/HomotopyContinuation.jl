@@ -50,7 +50,7 @@ export solutions, real_solutions, nsolutions, nreal, nsingular, nnonsingular, na
 export nexcess_solutions, nfailed
 export nresults, results, multiplicity, Singularity
 export is_success, is_singular, is_nonsingular, is_at_infinity, is_real, is_excess_solution
-export return_code, PathResultCode
+export return_code, PathCode
 export is_failed
 export TotalDegree, Polyhedral, Result, PathResult, mixed_volume
 export Continuation, ParameterSweep, Monodromy
@@ -84,7 +84,7 @@ export ResultIterator, result_iterator, selection, select_paths, restrict, start
 export total_degree_start_solutions
 export trace_test, TraceTestResult, TraceTestCode
 export system, subspace, degree, degrees
-export newton, NewtonResult, NewtonCache, NewtonReturnCode
+export newton, NewtonResult, NewtonCache, NewtonCode
 export SerialExecutor, ThreadedExecutor, DistributedExecutor
 export SemialgebraicSetsHCSolver
 export write_solutions, read_solutions, write_parameters, read_parameters

@@ -111,7 +111,7 @@ function intersect_all!(
     return nothing
 end
 
-# Undecided points go up a codimension and `W` counts them. The test moves H's points
+# Inconclusive points go up a codimension and `W` counts them. The test moves H's points
 # along `system(H)`: they are not on `V(Fᵢ)`, so `state.Fᵢ` gives false positives.
 function points_off_hypersurface!(
         W::WitnessPoints, H::WitnessSet, state::RegenerationState,
@@ -119,7 +119,7 @@ function points_off_hypersurface!(
     )
     codes = is_contained(W, H, state, run, atol, rtol)
     P = solutions(W)
-    W.undecided_queries += count(==(MembershipCode.UNDECIDED), codes)
+    W.inconclusive_queries += count(==(MembershipCode.INCONCLUSIVE), codes)
     member = codes .== MembershipCode.MEMBER
     P_next = P[.!member]
     keepat!(P, member)
@@ -216,7 +216,7 @@ function track_u_root(
         q = solution(pr)
         # A valid endpoint is trackable slightly back from t = 0.
         code = track!(st.tracker, q, 0.0, 0.1)
-        code == TrackerCode.TRACKER_SUCCESS && return UEndpoint(q, false)
+        code == TrackerCode.SUCCESS && return UEndpoint(q, false)
     end
     return UEndpoint(
         ComplexF64[], is_failed(pr) && last(last_path_point(pr)) >= endgame_start,

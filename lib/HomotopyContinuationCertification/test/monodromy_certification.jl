@@ -2,7 +2,7 @@ using Test
 using HomotopyContinuation:
     @polyvar, System, Monodromy, with_monodromy_solver, add_endpoint!, SerialExecutor, ThreadedExecutor,
     solve, solutions, nsolutions, nresults, results, is_singular,
-    winding_number, slice, base_point, AffineSubspace, PathResult, PathResultCode,
+    winding_number, slice, base_point, AffineSubspace, PathResult, PathCode,
     DuplicateCheck, SubspaceCoords, statistics,
     return_code, MonodromyCode,
     accuracy, residual, condition_jacobian, path_results, TrackerOptions
@@ -69,7 +69,7 @@ certified(base...; kwargs...) = Monodromy(
         # certification decides the point is a simple solution, so it is accepted
         # and stored as non-singular.
         singular_endpoint = PathResult(
-            PathResultCode.PATH_SUCCESS, ComplexF64[1.0 + 1.0e-7], 0.0, 1.0e-6, 1.0,
+            PathCode.SUCCESS, ComplexF64[1.0 + 1.0e-7], 0.0, 1.0e-6, 1.0,
             1.0e-6, 3.2e-7, 1.0e10, 2, true, 0, 0, 0, false, ComplexF64[1.0], 0.0, 1,
             ComplexF64[1.0], Float64[], 1,
         )
@@ -97,7 +97,7 @@ certified(base...; kwargs...) = Monodromy(
         # A point that is no solution certifies as neither, and is discarded.
         # Refinement is off: Newton would pull it onto a solution first.
         far_off = PathResult(
-            PathResultCode.PATH_SUCCESS, ComplexF64[100.0], 0.0, 0.0, 0.0, 0.0, 0.0,
+            PathCode.SUCCESS, ComplexF64[100.0], 0.0, 0.0, 0.0, 0.0, 0.0,
             1.0, 1, false, 0, 0, 0, false, ComplexF64[100.0], 0.0, 2,
             ComplexF64[100.0], Float64[], 1,
         )

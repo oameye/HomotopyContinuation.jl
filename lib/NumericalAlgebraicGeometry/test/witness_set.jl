@@ -230,7 +230,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
 
     # A query whose moves fail cannot rule the point out: a point on the variety
     # must not come back as a non-member.
-    @testset "a failed membership query is undecided" begin
+    @testset "a failed membership query is inconclusive" begin
         seed = UInt32(0x5eed)
         W = solve(
             System(reducible),
@@ -238,7 +238,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
         )
         on = solutions(solve(W, rand_subspace(3; codim = 1), Witness(); seed = seed))[1]
         starved = Membership(; tracker_options = TrackerOptions(; max_steps = 1))
-        @test membership(on, W, starved; seed = seed, show_progress = false) == MembershipCode.UNDECIDED
+        @test membership(on, W, starved; seed = seed, show_progress = false) == MembershipCode.INCONCLUSIVE
         @test membership(randn(3), W, starved; seed = seed, show_progress = false) == MembershipCode.NOT_MEMBER
         @test membership(on, W, Membership(); seed = seed, show_progress = false) ==
             MembershipCode.MEMBER
@@ -247,9 +247,9 @@ witness_rand_poly(vars, d; homogeneous = false) =
     # A hypersurface query that cannot be decided must not take a start path away
     # from the next codimension, nor leave a point off V(F) on a witness set. The
     # hypersurface witness set below has no valid witness points, so every point
-    # that passes the residual reject gets an undecided query; one of them lies
+    # that passes the residual reject gets an inconclusive query; one of them lies
     # 1e-6 off the twisted cubic, which is found only if that point is regenerated.
-    @testset "an undecided hypersurface query still regenerates its point" begin
+    @testset "an inconclusive hypersurface query still regenerates its point" begin
         @polyvar x y z
         sphere = x^2 + y^2 + z^2 - 1
         f1 = sphere * (x * z - y^2)
@@ -268,8 +268,8 @@ witness_rand_poly(vars, d; homogeneous = false) =
         out = intersect(W, H, Intersection(); seed = UInt32(3))
         curves = filter(V -> dim(V) == 1, out)
         @test sum(degree, curves; init = 0) == 4
-        @test sum(undecided_queries, out) == 3
-        @test all(V -> isempty(undecided_points(V)), out)
+        @test sum(inconclusive_queries, out) == 3
+        @test all(V -> isempty(inconclusive_points(V)), out)
     end
 
     @testset "a regeneration path that fails is counted, not dropped" begin
@@ -332,7 +332,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test return_code(trace_test(doubled, alg; seed = seed, show_progress = false)) == TraceTestCode.POINT_LOST
     end
 
-    @testset "an undecided point that does not arrive is reported" begin
+    @testset "an inconclusive point that does not arrive is reported" begin
         seed = UInt32(0x5eed)
         W = solve(
             System(reducible),
@@ -340,13 +340,13 @@ witness_rand_poly(vars, d; homogeneous = false) =
         )
         off = randn(MersenneTwister(7), ComplexF64, 3)
         V = WitnessSet(
-            system(W), subspace(W), solutions(W); undecided = [off],
+            system(W), subspace(W), solutions(W); inconclusive = [off],
         )
-        moved = @test_logs (:warn, r"1 of 1 undecided point") solve(
+        moved = @test_logs (:warn, r"1 of 1 inconclusive point") solve(
             V, rand_subspace(3; codim = 1), Witness(); seed = seed, show_progress = false,
         )
         @test degree(moved) == degree(W)
-        @test isempty(undecided_points(moved))
+        @test isempty(inconclusive_points(moved))
     end
 
     @testset "a regular point next to a singular one arrives" begin
