@@ -4,13 +4,13 @@
 The answer of one membership query, see [`membership`](@ref):
 `MembershipCode.MEMBER` when a moved witness point reaches the query point,
 `MembershipCode.NOT_MEMBER` when the point is off the system or every move ends
-elsewhere, and `MembershipCode.UNDECIDED` when no move reaches it and at least one
+elsewhere, and `MembershipCode.INCONCLUSIVE` when no move reaches it and at least one
 failed (`is_failed`), so the query cannot rule it out.
 """
 @enumx MembershipCode::Int8 begin
     MEMBER
     NOT_MEMBER
-    UNDECIDED
+    INCONCLUSIVE
 end
 
 """
@@ -67,7 +67,7 @@ end
 
 Test whether the point `p` (resp. each point in `P`) lies on the algebraic set
 encoded by the witness set `W`. Returns a [`MembershipCode`](@ref) (resp. one
-per point): `MEMBER`, `NOT_MEMBER`, or `UNDECIDED` when a witness-point move
+per point): `MEMBER`, `NOT_MEMBER`, or `INCONCLUSIVE` when a witness-point move
 failed and none reached the point, so the query neither confirms nor rules it
 out. Asking again with another `seed` usually decides it.
 For a projective witness set the query points are projective representatives
@@ -141,7 +141,7 @@ function membership_query!(
             return MembershipCode.MEMBER
         end
     end
-    return failed ? MembershipCode.UNDECIDED : MembershipCode.NOT_MEMBER
+    return failed ? MembershipCode.INCONCLUSIVE : MembershipCode.NOT_MEMBER
 end
 
 
@@ -252,7 +252,7 @@ const MEMBERSHIP_RETRIES = 2
 # a failed path are unchanged.
 function decide_membership!(query::Q, codes::Vector{MembershipCode.T})::Vector{MembershipCode.T} where {Q}
     for _ in 1:MEMBERSHIP_RETRIES
-        idx = findall(==(MembershipCode.UNDECIDED), codes)
+        idx = findall(==(MembershipCode.INCONCLUSIVE), codes)
         isempty(idx) && break
         codes[idx] = query(idx)
     end
@@ -326,10 +326,10 @@ function remove_contained_points!(
     stable_sort!(out, dim_greater)
     for i in eachindex(out)
         Wi = out[i]
-        P = [Wi.R; Wi.undecided]
+        P = [Wi.R; Wi.inconclusive]
         isempty(P) && continue
         keep = trues(length(P))
-        undecided = [falses(length(Wi.R)); trues(length(Wi.undecided))]
+        inconclusive = [falses(length(Wi.R)); trues(length(Wi.inconclusive))]
         for j in 1:(i - 1)
             dim(out[j]) > dim(Wi) || continue
             idx = findall(keep)
@@ -343,12 +343,12 @@ function remove_contained_points!(
             end
             for (k, code) in zip(idx, codes)
                 code == MembershipCode.MEMBER && (keep[k] = false)
-                code == MembershipCode.UNDECIDED && (undecided[k] = true)
+                code == MembershipCode.INCONCLUSIVE && (inconclusive[k] = true)
             end
         end
         out[i] = WitnessSet(
-            Wi.F, Wi.L, P[keep .& .!undecided]; geometry = Wi.geometry,
-            undecided = P[keep .& undecided], undecided_queries = Wi.undecided_queries,
+            Wi.F, Wi.L, P[keep .& .!inconclusive]; geometry = Wi.geometry,
+            inconclusive = P[keep .& inconclusive], inconclusive_queries = Wi.inconclusive_queries,
             lost_paths = Wi.lost_paths, monodromy_stopped = Wi.monodromy_stopped,
         )
     end

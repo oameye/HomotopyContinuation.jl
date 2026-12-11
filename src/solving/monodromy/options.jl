@@ -60,12 +60,12 @@ end
 
 The verdict on a solution offered to an accumulator of certified-distinct solutions:
 `CERTIFIED_DISTINCT` (certified, and distinct from every stored solution), `DUPLICATE`
-(certified, and the same true solution as a stored one) or `NOT_CERTIFIED`.
+(certified, and the same true solution as a stored one) or `INCONCLUSIVE`.
 """
 @enumx AddSolutionCode::Int8 begin
     CERTIFIED_DISTINCT
     DUPLICATE
-    NOT_CERTIFIED
+    INCONCLUSIVE
 end
 
 @noinline certification_required() = throw(

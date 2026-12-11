@@ -5,7 +5,7 @@ import HomotopyContinuation as HC
 using StraightLinePrograms: StraightLinePrograms
 using HomotopyContinuation: System, StraightLineHomotopy, HomotopyEvaluator,
     Tracker, TrackerCode, TrackerOptions,
-    NewtonCorrector, NewtonCode, NewtonCorrectorResult,
+    NewtonCorrector, CorrectorCode, NewtonCorrectorResult,
     Predictor, PredictionMethod,
     Jacobian, MatrixWorkspace, WeightedNorm,
     TaylorVector, EndgameTracker, EndgameCode, EndgameOptions,
