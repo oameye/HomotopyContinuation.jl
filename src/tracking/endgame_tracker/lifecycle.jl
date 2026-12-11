@@ -156,7 +156,10 @@ end
 # replaces with the size of its last update. The prediction can start outside the
 # region where Newton converges quadratically, where an update need not shrink, so
 # every step is taken.
-const PREDICTION_REFINE_STEPS = 10
+# The budget is the smallest that refines every regular root of the close pair in
+# `((x-1)^2 - ε)(x+2)(x-3im)` down to ε = 1e-16 over 30 seeds; 20 steps walk some
+# predictions onto the neighbouring root at ε = 1e-20.
+const PREDICTION_REFINE_STEPS = 12
 
 function refine_prediction!(eg::EndgameTracker)::Nothing
     μ = Inf
