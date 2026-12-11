@@ -4,7 +4,6 @@ using HomotopyContinuation:
     @polyvar, @var, System, solve, solutions, is_real, path_results,
     nsolutions, Expression, differentiate, TotalDegree, Monodromy, SerialExecutor,
     ThreadedExecutor
-using StraightLinePrograms: execute!
 using HomotopyContinuationCertification:
     Certification, certify, certificates, clusters, is_complex, is_positive,
     enclosure, krawczyk_enclosure, solution, solution_candidate, certificate_index,
@@ -129,6 +128,27 @@ end
             @test abs(v[1]^2 + v[2]^2 - 1) < 1.0e-12
             @test abs(v[1] - v[2]) < 1.0e-12
         end
+    end
+
+    @testset "complex parameters make no root real" begin
+        # `x = ±(1 + p)` is not real at `p = 1e-30im`, although the coefficients are.
+        @var x p
+        F = System([x^2 - (1 + p)^2]; variables = [x], parameters = [p])
+        complex_p = certificates(certify(F, [[1.0 + 0im]], [1.0e-30im]; show_progress = false))
+        @test !is_real(only(complex_p))
+        @test !is_positive(only(complex_p))
+        real_p = certificates(certify(F, [[1.0 + 0im]], [0.5]; show_progress = false))
+        @test is_real(only(real_p))
+    end
+
+    @testset "max_precision below 128 runs no Arb fallback" begin
+        # Two roots 2e-10 apart certify only through Arb, which starts at 128 bits.
+        @polyvar x a
+        G = System([(x - 1)^2 - a]; variables = [x], parameters = [a])
+        starts = [[1 + 1.0e-10], [1 - 1.0e-10]]
+        low = certify(G, starts, [1.0e-20], Certification(; max_precision = 64); show_progress = false)
+        @test isempty(certificates(low))
+        @test length(certificates(certify(G, starts, [1.0e-20]; show_progress = false))) == 2
     end
 
     @testset "Reality Check" begin

@@ -433,7 +433,9 @@ function best_split(
     best = lo
     imbalance = typemax(Int)
     for k in 1:(n - 1)
-        cut = entries[order[k]].hi + ε
+        # An `ε` below half an ulp of `hi` rounds back onto it; the cut must lie
+        # strictly above the enclosure.
+        cut = max(entries[order[k]].hi + ε, nextfloat(entries[order[k]].hi))
         cut < lower_bound_after[k + 1] || continue
         lo < cut < hi || continue
         score = abs(2k - n)
@@ -587,7 +589,8 @@ function certify_iterator(
     selected = findall(selection(ri))
     ntasks = min(replay_ntasks(ri), max(length(selected), 1))
     ctx = IteratorCertificationContext(
-        F, cert_params, is_real(F), predicate, alg, default_reference_point(n),
+        F, cert_params, is_real_problem(F, cert_params), predicate, alg,
+        default_reference_point(n),
         cache_set(F, cache, ntasks), selected,
         IteratorCertificationStats(), CertifiedPoint[], meter,
     )

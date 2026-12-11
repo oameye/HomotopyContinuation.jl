@@ -10,8 +10,8 @@ Options for [`certify`](@ref).
 
 ## Options
 
-- `max_precision = 256`: largest precision, in bits, of the Arb fallback. At
-  least `53`.
+- `max_precision = 256`: largest precision, in bits, of the Arb fallback, which
+  starts at 128 bits, so below 128 only the `Float64` test runs. At least `53`.
 - `refine = true`: refine each solution with Newton's method before
   certifying it.
 - `extended_certificate = false`: additionally store the Krawczyk operator data.
@@ -455,6 +455,11 @@ function CertificationParameters(p::AbstractVector; prec::Int = 256)
     )
 end
 
+# A real root of `F` at complex parameters need not be real, so realness needs the
+# enclosure of every parameter to have the imaginary part exactly zero.
+is_real_problem(F::System, p::CertificationParameters)::Bool =
+    is_real(F) && all(z -> imag(z) == Interval(0.0), p.interval_params)
+
 function certification_parameters(F::System, p::AbstractVector; prec::Int = 256)
     length(p) == nparameters(F) || throw(
         ArgumentError(
@@ -822,6 +827,8 @@ function certify_solution(
         )
     end
 
+    # The Arb fallback starts at 128 bits, which a lower `max_precision` rules out.
+    max_precision < 128 && return uncertified_certificate(CertT, candidate, index, 53)
     return extended_prec_certify_solution(
         F, candidate, x̃₀, C, cert_params, cert_cache, index, is_real_system, CertT,
         max_precision,
@@ -884,7 +891,7 @@ function certify_all!(
         progress::Progress,
     )::Nothing where {CertT <: AbstractSolutionCertificate, Progress}
     N = length(solution_candidates)
-    is_real_system = is_real(F)
+    is_real_system = is_real_problem(F, p)
     max_precision = alg.max_precision
     refine = alg.refine
     if ntasks(exec) > 1 && N > 1
@@ -1124,7 +1131,7 @@ function DistinctCertifiedSolutions(
         cert_params,
         alg,
         CertificationCache(F),
-        is_real(F),
+        is_real_problem(F, cert_params),
         ReentrantLock(),
         DistinctSolutionCertificates{C}(default_reference_point(n)),
         DistinctCertifiedSolutionsTally(),
