@@ -535,7 +535,7 @@ include("../helpers/solution_sets.jl")
         end
 
         circle = System([x^2 + y^2 - 5])
-        L = LinearSubspace(ComplexF64[1 -1], ComplexF64[0])
+        L = AffineSubspace(ComplexF64[1 -1], ComplexF64[0])
         P = FixedParameterSystem(System([x^2 + y^2 - a]; parameters = [a]), [5.0])
         for input in (circle, circle ∘ id, P)
             @test nsolutions(solve(slice(input, L), alg; executor = SerialExecutor(), seed = UInt32(3), show_progress = false)) == 2

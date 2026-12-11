@@ -2,7 +2,7 @@ using Test
 using HomotopyContinuation:
     @polyvar, System, Monodromy, with_monodromy_solver, add_endpoint!, SerialExecutor, ThreadedExecutor,
     solve, solutions, nsolutions, nresults, results, is_singular,
-    winding_number, slice, base_point, LinearSubspace, PathResult, PathResultCode,
+    winding_number, slice, base_point, AffineSubspace, PathResult, PathResultCode,
     DuplicateCheck, SubspaceCoords, statistics,
     return_code, MonodromyCode,
     accuracy, residual, condition_jacobian, path_results, TrackerOptions
@@ -138,7 +138,7 @@ certified(base...; kwargs...) = Monodromy(
     @testset "linear subspace (intrinsic = $intrinsic)" for intrinsic in (false, true)
         @polyvar z[1:2]
         G = System([z[1]^2 + z[2]^2 - 1]; variables = z)
-        L = LinearSubspace([1.0 + 0im 0.0 + 0im], [0.0 + 0im])
+        L = AffineSubspace([1.0 + 0im 0.0 + 0im], [0.0 + 0im])
         r = solve(
             G,
             certified(

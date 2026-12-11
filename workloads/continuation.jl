@@ -118,8 +118,8 @@ end
 function run(::Val{:subspace_tracker_track})
     @polyvar x y
     F = System([x^2 + y^2 - 5]; variables = [x, y])
-    L₁ = LinearSubspace([1.0 -1.0], [0.0])
-    L₂ = LinearSubspace([1.0 1.0], [1.0])
+    L₁ = AffineSubspace([1.0 -1.0], [0.0])
+    L₂ = AffineSubspace([1.0 1.0], [1.0])
     s = sqrt(2.5)
     return track(HomotopyContinuation.SubspaceTracker(F, L₁, L₂), [s, s])
 end

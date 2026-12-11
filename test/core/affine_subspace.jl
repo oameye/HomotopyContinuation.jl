@@ -2,7 +2,7 @@ using Test, Random
 using LinearAlgebra
 using HomotopyContinuation
 
-@testset "LinearSubspace round trips" begin
+@testset "AffineSubspace round trips" begin
     Random.seed!(7)
     L = rand_subspace(5; dim = 2)
     @test dim(L) == 2
@@ -86,9 +86,9 @@ end
     @test extrinsic(Lt).b ≈ extrinsic(L).b + v atol = 1.0e-13
 end
 
-@testset "LinearSubspace API" begin
+@testset "AffineSubspace API" begin
     Random.seed!(16)
-    A = LinearSubspace([1 0 3; 2 1 3], [5, -2])
+    A = AffineSubspace([1 0 3; 2 1 3], [5, -2])
     @test dim(A) == dim(intrinsic(A)) == dim(extrinsic(A)) == 1
     @test codim(A) == codim(intrinsic(A)) == codim(extrinsic(A)) == 2
     @test ambient_dim(A) == 3
@@ -115,7 +115,7 @@ end
     @test copy(A) !== A
 
     C = rand_subspace(Float64, 3; dim = 1)
-    @test C isa LinearSubspace{Float64}
+    @test C isa AffineSubspace{Float64}
     @test geodesic_distance(A, C) > 0
     γ = geodesic(A, C)
     γ1 = γ(1)
@@ -123,7 +123,7 @@ end
     @test dim(γ1) == dim(A)
 
     A2 = translate(A, [1, 1])
-    A3 = LinearSubspace(extrinsic(A).A, extrinsic(A).b + [1, 1])
+    A3 = AffineSubspace(extrinsic(A).A, extrinsic(A).b + [1, 1])
     for L in (A2, A3)
         point = L(randn(ComplexF64, dim(L)), SubspaceCoords.INTRINSIC)
         other = L === A2 ? A3 : A2
@@ -187,7 +187,7 @@ end
     end
 end
 
-@testset "LinearSubspace endpoint dimensions" begin
+@testset "AffineSubspace endpoint dimensions" begin
     for L in (
             rand_subspace(3; dim = 0),
             rand_subspace(3; codim = 3),
@@ -253,7 +253,7 @@ end
     δb = ComplexF64[0.2 + 0.3im, -0.7im, 1.1 - 0.4im]
     Lt = translate(L, δb)
 
-    @test Lt isa LinearSubspace{ComplexF64}
+    @test Lt isa AffineSubspace{ComplexF64}
     @test extrinsic(Lt).b ≈ ComplexF64.(extrinsic(L).b) + δb
-    @test L isa LinearSubspace{Float64}
+    @test L isa AffineSubspace{Float64}
 end

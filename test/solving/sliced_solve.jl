@@ -42,7 +42,7 @@ end
         @test isempty(HomotopyContinuation.chart(G))
         @test length(HomotopyContinuation.chart(slice(projective, projective_slice))) == 3
         @test system(G) === F
-        @test linear_subspace(G) == L
+        @test subspace(G) == L
         @test_throws ArgumentError slice(projective, rand_subspace(2; codim = 1))
     end
 

@@ -15,7 +15,7 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
     F = System([x * y]; variables = [x, y])
     # Exact complete witness set of V(xy): x + y = 1 meets the two
     # irreducible lines at (1,0) and (0,1).
-    L = LinearSubspace(ComplexF64[1 1], ComplexF64[1])
+    L = AffineSubspace(ComplexF64[1 1], ComplexF64[1])
     W = WitnessSet(F, L, [ComplexF64[1, 0], ComplexF64[0, 1]])
     @test degree(W) == 2
 
@@ -41,7 +41,7 @@ end
 @testset "Decomposition tracks with its tracker options" begin
     @polyvar x y
     F = System([x * y]; variables = [x, y])
-    L = LinearSubspace(ComplexF64[1 1], ComplexF64[1])
+    L = AffineSubspace(ComplexF64[1 1], ComplexF64[1])
     W = WitnessSet(F, L, [ComplexF64[1, 0], ComplexF64[0, 1]])
     decompose(max_steps) = solve(
         W,
@@ -61,7 +61,7 @@ end
     @polyvar x y
     F = System([x^2 + y^2 - 5]; variables = [x, y])
     W = solve(F, Witness(); executor = SerialExecutor(), seed = UInt32(0x92), show_progress = false)
-    half = WitnessSet(F, linear_subspace(W), solutions(W)[1:1])
+    half = WitnessSet(F, subspace(W), solutions(W)[1:1])
     for seed in (UInt32(0x92), UInt32.(1:20)...)
         N = solve(half, Decomposition(; warning = false); executor = SerialExecutor(), seed = seed)
         @test return_code(N) == DecompositionCode.TRACE_TEST_FAILED
@@ -73,7 +73,7 @@ end
 @testset "undecided queries alone add no empty witness set" begin
     @polyvar x y
     F = System([x * y]; variables = [x, y])
-    L = LinearSubspace(ComplexF64[1 1], ComplexF64[1])
+    L = AffineSubspace(ComplexF64[1 1], ComplexF64[1])
     W = WitnessSet(
         F, L, [ComplexF64[1, 0], ComplexF64[0, 1]]; undecided_queries = 2, lost_paths = 1,
     )

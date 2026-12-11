@@ -58,7 +58,7 @@ struct TotalDegreeRoute <: HomotopyRoute
     target::SystemEvaluator
     A::FSMat{ComplexF64}
     perm::Vector{Int}
-    subspace::LinearSubspace{ComplexF64}
+    subspace::AffineSubspace{ComplexF64}
     γ::ComplexF64
 end
 
@@ -66,7 +66,7 @@ TotalDegreeRoute(
     start::SystemEvaluator, target::CloneableSystem, γ::ComplexF64;
     A::FSMat{ComplexF64} = FSMat{ComplexF64}(zeros(ComplexF64, 0, 0)),
     perm::Vector{Int} = Int[],
-    subspace::LinearSubspace{ComplexF64} = full_subspace(nvariables(target)),
+    subspace::AffineSubspace{ComplexF64} = full_subspace(nvariables(target)),
 )::TotalDegreeRoute = TotalDegreeRoute(
     start, clone_system_evaluator(target), A, perm, subspace, γ,
 )

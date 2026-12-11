@@ -245,7 +245,7 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
 
         Ws = witness_sets(N)
         W1, W2 = first(Ws[2]), first(Ws[1])
-        @test all(W -> is_linear(linear_subspace(W)), [W1, W2])
+        @test all(W -> is_linear(subspace(W)), [W1, W2])
         # Every rescaling of a point of a projective component is a member. The
         # slice through a rescaled witness point of the curve shares a plane
         # with the witness slice, so the membership homotopy follows a geodesic

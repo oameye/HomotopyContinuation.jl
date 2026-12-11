@@ -112,8 +112,8 @@ function Base.intersect(
     ℓ_coeffs = geometry == Geometry.PROJECTIVE ? randn(rng, length(vars)) : Float64[]
     ℓ = linear_form([eqs; h], vars, ℓ_coeffs)
 
-    flagW = get_flag(1:2, linear_subspace(W), rng)
-    flagH = get_flag(1:1, linear_subspace(H), rng)
+    flagW = get_flag(1:2, subspace(W), rng)
+    flagH = get_flag(1:1, subspace(H), rng)
     cW = flag_u_value(flagW)
     cH = flag_u_value(flagH)
 
@@ -217,6 +217,6 @@ function hypersurface_witness_set(
             hypersurface_witness(alg), with_seed(run, rand(rng, UInt32)),
         )
         R = drop_poles(Q, solutions(Wp))
-        WitnessSet(h, linear_subspace(Wp), R; geometry = geometry)
+        WitnessSet(h, subspace(Wp), R; geometry = geometry)
     end
 end

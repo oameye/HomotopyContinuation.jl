@@ -32,8 +32,8 @@ function retarget!(
     return nothing
 end
 function retarget!(
-        ws::MonodromyWorkerState{LinearSubspace{ComplexF64}},
-        p::LinearSubspace{ComplexF64}, q::LinearSubspace{ComplexF64},
+        ws::MonodromyWorkerState{AffineSubspace{ComplexF64}},
+        p::AffineSubspace{ComplexF64}, q::AffineSubspace{ComplexF64},
     )::Nothing
     if isempty(ws.intrinsic)
         set_subspaces!(ws.extrinsic[1], p, q)
@@ -52,7 +52,7 @@ function set_loop_segment!(
     throw(ArgumentError("Vector-parameter loops have 3 segments, got $segment."))
 end
 function set_loop_segment!(
-        ws::MonodromyWorkerState, loop::MonodromyLoop{LinearSubspace{ComplexF64}},
+        ws::MonodromyWorkerState, loop::MonodromyLoop{AffineSubspace{ComplexF64}},
         segment::Int,
     )::Nothing
     segment == 1 && return retarget!(ws, loop.p, loop.p₀₁)
@@ -247,8 +247,8 @@ function monodromy_worker(
 end
 
 function monodromy_worker(
-        sys_eval::SystemEvaluator, b::MonodromyBuilder{S, LinearSubspace{ComplexF64}},
-    )::MonodromyWorkerState{LinearSubspace{ComplexF64}} where {S}
+        sys_eval::SystemEvaluator, b::MonodromyBuilder{S, AffineSubspace{ComplexF64}},
+    )::MonodromyWorkerState{AffineSubspace{ComplexF64}} where {S}
     L = b.base
     parameter = ParameterHomotopy[]
     if b.coords == SubspaceCoords.INTRINSIC
@@ -330,12 +330,12 @@ with_certified_system(fn::F, G::System, chart::Vector{ComplexF64}) where {F} =
     isempty(chart) ? fn(G) :
     fn(rebuild_sliced(G, full_subspace(nvariables(G)), chart))
 with_certified_system(
-    fn::F, G::System, L::LinearSubspace{ComplexF64}, chart::Vector{ComplexF64},
+    fn::F, G::System, L::AffineSubspace{ComplexF64}, chart::Vector{ComplexF64},
 ) where {F} = fn(rebuild_sliced(G, L, chart))
 with_certified_system(::F, G::SystemLike, ::Vector{ComplexF64}) where {F} =
     certification_needs_equations(G)
 with_certified_system(
-    ::F, G::SystemLike, ::LinearSubspace{ComplexF64}, ::Vector{ComplexF64},
+    ::F, G::SystemLike, ::AffineSubspace{ComplexF64}, ::Vector{ComplexF64},
 ) where {F} = certification_needs_equations(G)
 
 function with_certified_accumulator(
@@ -356,7 +356,7 @@ end
 
 function with_certified_accumulator(
         f::Fn, F::SystemLike, options::MonodromySettings,
-        L::LinearSubspace{ComplexF64}, chart::Vector{ComplexF64},
+        L::AffineSubspace{ComplexF64}, chart::Vector{ComplexF64},
     ) where {Fn}
     options.duplicate_check == DuplicateCheck.CERTIFIED ||
         return f(NoCertifiedSolutions())
@@ -394,7 +394,7 @@ function with_monodromy_solver(
 end
 
 function with_monodromy_solver(
-        f::Fn, F::SystemLike, L::LinearSubspace{ComplexF64}, options::MonodromySettings,
+        f::Fn, F::SystemLike, L::AffineSubspace{ComplexF64}, options::MonodromySettings,
         tracker_options::TrackerOptions, coords::SubspaceCoords.T,
         rng::Random.AbstractRNG,
         start_solutions::AbstractVector{<:AbstractVector},
@@ -513,7 +513,7 @@ function track_loop!(
     x = ws.x_buffer
     copyto!(x, x_start)
 
-    if P === LinearSubspace{ComplexF64} && collect_trace
+    if P === AffineSubspace{ComplexF64} && collect_trace
         x₀ = copy(x)
         set_loop_segment!(ws, loop, 1)
         track_middle_segment!(ws, ω, μ, extended_precision) ||
