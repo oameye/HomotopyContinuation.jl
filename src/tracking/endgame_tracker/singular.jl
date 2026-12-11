@@ -59,60 +59,121 @@ function predict_endpoint!(eg::EndgameTracker)::Float64
     return acc
 end
 
-function predict_and_finalize!(eg::EndgameTracker, max_steps::Bool)::Nothing
+function clamp_singular_solution!(eg::EndgameTracker)::Float64
     state = eg.state
-    tracker = eg.tracker
     val = eg.val
-    opts = eg.options
     m = state.winding_number
     n = length(state.solution)
-
-    κ_sample = state.sample_conds[min(state.singular_steps + 1, 3)]
-
     zero_cond = 1.0 / (m + 1)
     clamped = 0.0
     @inbounds for i in 1:n
-        if val.val_x[i] < zero_cond
-            state.solution[i] = state.prediction[i]
-        else
+        if val.val_x[i] >= zero_cond
+            clamped = max(clamped, fast_abs(state.solution[i]))
             state.solution[i] = zero(ComplexF64)
-            clamped = max(clamped, fast_abs(state.prediction[i]))
         end
     end
     # Error of the clamped vector, bounded by the prediction error plus the
     # displacement clamping introduced. Relative, as `state.accuracy` is.
     norm_sol = inf_norm(state.solution)
-    acc_clamped = state.accuracy + (norm_sol > 1.0e-8 ? clamped / norm_sol : clamped)
+    return state.accuracy + (norm_sol > 1.0e-8 ? clamped / norm_sol : clamped)
+end
 
-    ws = tracker.state.jacobian.workspace
-    evaluate_and_jacobian!(
-        tracker.corrector.r, ws.A, tracker.homotopy,
-        state.solution, complex(0.0),
-    )
-    updated!(ws)
+function accept_singular_from_workspace!(eg::EndgameTracker, strict::Bool)::Bool
+    state = eg.state
+    opts = eg.options
+    ws = eg.tracker.state.jacobian.workspace
+    m = state.winding_number
+    n = length(state.solution)
+
+    state.accuracy < opts.singular_max_accuracy || return false
+
     κ_0 = scaled_cond(ws, state.col_scaling)
     J0_norm = inf_norm_matrix(ws.A, unit_weight)
+    κ_end = max(κ_0, inv(J0_norm))
+    isnan(κ_end) && return false
 
-    accepted = state.accuracy < opts.singular_max_accuracy && (
-        (
-            m > 1 && κ_sample > opts.min_cond &&
-                nanmax(κ_0, inv(J0_norm)) > κ_sample
-        ) ||
+    if strict
+        κ_sample = state.sample_conds[min(state.singular_steps + 1, 3)]
+        ok = (m > 1 && κ_sample > opts.min_cond && κ_end > κ_sample) ||
             (m == 1 && κ_0 > 1.0e12) ||
-            max_steps ||
             (n == 1 && inv(J0_norm) < opts.min_cond)
-    )
-
-    if accepted
-        state.cond = max(κ_0, inv(J0_norm))
-        state.singular = true
-        state.code = EndgameCode.SUCCESS
-    elseif !max_steps
-        latch_best_singular!(state, opts, acc_clamped)
-        switch_to_regular!(eg)
-    else
-        state.code = EndgameCode.TERMINATED_MAX_STEPS
+        ok || return false
     end
+
+    state.cond = κ_end
+    state.singular = true
+    state.code = EndgameCode.SUCCESS
+    return true
+end
+
+function try_accept_singular!(eg::EndgameTracker, strict::Bool)::Bool
+    state = eg.state
+    opts = eg.options
+    state.accuracy < opts.singular_max_accuracy || return false
+    res = verify_endpoint_residual!(eg)
+    (isfinite(res) && res <= opts.max_residual) || return false
+    return accept_singular_from_workspace!(eg, strict)
+end
+
+function predict_and_finalize!(eg::EndgameTracker)::Nothing
+    state = eg.state
+    opts = eg.options
+
+    acc_clamped = clamp_singular_solution!(eg)
+    if state.accuracy < opts.singular_max_accuracy
+        res = verify_endpoint_residual!(eg)
+        if isfinite(res) && res <= opts.max_residual
+            accept_singular_from_workspace!(eg, true) && return nothing
+            latch_best_singular!(state, opts, acc_clamped)
+        end
+    end
+    switch_to_regular!(eg)
+    return nothing
+end
+
+function give_up!(eg::EndgameTracker, failure_code::EndgameCode.T)::Nothing
+    state = eg.state
+    opts = eg.options
+    ts = eg.tracker.state
+    ws_clobbered = false
+
+    if state.in_singular_endgame && state.singular_steps >= 2
+        clamp_singular_solution!(eg)
+        if state.accuracy < opts.singular_max_accuracy
+            try_accept_singular!(eg, false) && return nothing
+            ws_clobbered = true
+        end
+    end
+
+    if state.best_singular_accuracy < opts.singular_max_accuracy
+        prev_winding = state.winding_number
+        copyto!(state.solution, state.best_singular)
+        state.accuracy = state.best_singular_accuracy
+        state.winding_number = state.best_singular_winding
+        try_accept_singular!(eg, false) && return nothing
+        state.winding_number = prev_winding
+        ws_clobbered = true
+    end
+
+    # A standing at-infinity candidate is what stopped a path out of steps; without this the
+    # same divergent path is at-infinity on one seed and out-of-steps on another.
+    if opts.at_infinity_check && eg.val.samples >= 2
+        if ws_clobbered
+            ws = ts.jacobian.workspace
+            evaluate_and_jacobian!(
+                eg.tracker.corrector.r, ws.A, eg.tracker.homotopy,
+                ts.x, ts.segment.t,
+            )
+            updated!(ws)
+        end
+        check_at_infinity!(eg, true) && return nothing
+    end
+
+    copyto!(state.solution, ts.x)
+    state.accuracy = ts.accuracy
+    state.cond = ts.cond_J_ẋ
+    state.singular = false
+    state.code = failure_code
     return nothing
 end
 
@@ -129,35 +190,15 @@ function singular_endgame_step!(eg::EndgameTracker)::Nothing
     while tracker.state.code == TrackerCode.TRACKING
         step!(tracker)
         state.steps_eg += 1
-        max_steps = false
-        if state.steps_eg >= opts.max_endgame_steps
-            max_steps = true
-        elseif ext_steps(tracker.state) - state.ext_steps_eg_start >=
-                opts.max_endgame_extended_steps
-            max_steps = true
-        end
-        if max_steps
-            if !isnan(state.accuracy) && state.accuracy < opts.singular_max_accuracy
-                state.singular = true
-                state.code = EndgameCode.SUCCESS
-            elseif state.singular_steps >= 2
-                predict_and_finalize!(eg, true)
-            elseif !check_at_infinity_at_giveup!(eg)
-                state.code = EndgameCode.TERMINATED_MAX_STEPS
-            end
+        budget_code = endgame_budget_failure(eg)
+        if budget_code != EndgameCode.TRACKING
+            give_up!(eg, budget_code)
             return nothing
         end
     end
 
     if tracker.state.code != TrackerCode.TRACKER_SUCCESS
-        if state.singular_steps >= 2
-            predict_and_finalize!(eg, true)
-        else
-            state.accuracy = tracker.state.accuracy
-            copyto!(state.solution, tracker.state.x)
-            state.cond = tracker.state.cond_J_ẋ
-            state.code = tracker_code_to_endgame_code(tracker.state.code)
-        end
+        give_up!(eg, tracker_code_to_endgame_code(tracker.state.code))
         return nothing
     end
 
@@ -166,7 +207,13 @@ function singular_endgame_step!(eg::EndgameTracker)::Nothing
     n = length(state.solution)
     m̂, m̂_err = estimate_winding_number(eg.val, n, opts.max_winding_number)
     if m̂_err > 0.1 || m̂ != state.winding_number
-        latch_best_singular!(state, opts, state.accuracy)
+        if state.singular_steps >= 2 &&
+                state.accuracy < min(opts.singular_max_accuracy, state.best_singular_accuracy)
+            res = verify_endpoint_residual!(eg)
+            if isfinite(res) && res <= opts.max_residual
+                latch_best_singular!(state, opts, state.accuracy)
+            end
+        end
         switch_to_regular!(eg)
         return nothing
     end
@@ -188,11 +235,14 @@ function singular_endgame_step!(eg::EndgameTracker)::Nothing
         return nothing
     end
 
-    if acc < state.accuracy && state.accuracy > 1.0e-12
+    if isfinite(acc) && !(state.accuracy <= acc)
         state.accuracy = acc
         copyto!(state.solution, state.prediction)
+        if state.accuracy <= 1.0e-12
+            predict_and_finalize!(eg)
+        end
     else
-        predict_and_finalize!(eg, false)
+        predict_and_finalize!(eg)
     end
 
     return nothing

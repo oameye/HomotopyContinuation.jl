@@ -38,10 +38,12 @@ algorithm as `endgame_options`.
   singular. Positive.
 * `singular_accuracy = 1e-12`: an endpoint whose accuracy, the norm of the last
   Newton update, exceeds this is singular. Positive.
-* `max_residual = 1e-3`: a regular endpoint whose relative residual at `t = 0`
-  exceeds this is at infinity. Positive.
+* `max_residual = 1e-3`: maximum relative residual at `t = 0` accepted for an
+  endpoint. A regular endpoint exceeding this is at infinity when
+  `at_infinity_check` is true, and otherwise fails with an accuracy limit.
+  Positive.
 * `refine_steps = 3`: Newton steps in extended precision at the endpoint, after a
-  first one that always runs. Non-negative.
+  first one that always runs when `extended_precision` is enabled. Non-negative.
 * `λ = 0.25`: factor by which the singular endgame shrinks `t` per sample.
   In `(0, 1)`.
 

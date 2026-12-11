@@ -11,7 +11,7 @@ Assume the package starts today with every real requirement known, decide what t
 - **Single source of truth.** Every definition, parameter, piece of state and standard has one authoritative place. State has one owner and is written only through that owner's functions.
 - **One canonical implementation.** One implementation per meaning and responsibility. No parallel implementations, duplicated logic, temporary patches or compatibility layers. Serial, threaded and distributed execution drive the same core.
 - **Deep modules.** Hide complexity behind a small stable interface. No forwarding layers, no wrappers that only rename, no abstraction that leaks what it wraps.
-- **High cohesion, low coupling.** Each layer has one responsibility and dependencies point one way: primitives, model kit, core, tracking, solving. No cycles, no cross-layer access, no shared mutable state. The certification package and the extensions use the public interface.
+- **High cohesion, low coupling.** Each layer has one responsibility and dependencies point one way: StraightLinePrograms, primitives, core, tracking, solving. No cycles, no cross-layer access, no shared mutable state. The certification package and the extensions use the public interface.
 - **Locality of change.** Changing one concept touches one logical place. A change that forces synchronised edits across unrelated files is a design defect to fix first.
 - **Deletion over accumulation.** When a new standard lands, migrate every caller and delete the old one in the same change. Old and new never coexist, and breaking changes need no deprecation.
 - **Enforced by machine.** A standard worth keeping is checked by the type system or a gate, so that removed disorder cannot return.

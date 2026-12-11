@@ -79,13 +79,14 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
             variables = [z2x, z2y, z2z, z3x, z3y, z3z, z4x, z4y, z4z, z5x, z5y, z5z],
         )
 
-        N_Bricard6R = solve(Bricard6R, Decomposition(Regeneration(; show_progress = false)))
+        seed = UInt32(0x1234)
+        N_Bricard6R = solve(Bricard6R, Decomposition(Regeneration(; show_progress = false); seed))
         @test degrees(N_Bricard6R) == Dict(1 => [8])
         @test ncomponents(N_Bricard6R) == 1
 
         N_Bricard6R_c4 = solve(
             Bricard6R,
-            Decomposition(Regeneration(; show_progress = false, max_codim = 4)),
+            Decomposition(Regeneration(; show_progress = false, max_codim = 4); seed),
         )
         @test ncomponents(N_Bricard6R_c4) == 0
     end
@@ -123,7 +124,7 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
         # assertion on an unseeded run is flaky. Seed for a deterministic
         # check; reproducibility relies on regeneration/decompose drawing
         # their randomness from the (seeded) global RNG.
-        N_ACR = solve(F_ACR, Decomposition(Regeneration(; show_progress = false); seed = UInt32(0x1234)))
+        N_ACR = solve(System(F_ACR), Decomposition(Regeneration(; show_progress = false); seed = UInt32(0x1234)))
         @test degrees(N_ACR) == Dict(4 => [7])
     end
 
@@ -147,7 +148,7 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
     # stream on the way.
     @testset "seeds determine the result" begin
         @polyvar x y z
-        F = [x * y, x * z]
+        F = System([x * y, x * z])
         s = UInt32(0xBEEF)
 
         function from_two_states(f)

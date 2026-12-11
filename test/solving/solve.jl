@@ -92,31 +92,6 @@ include("../helpers/solution_sets.jl")
         @test nsolutions(CommonSolve.solve!(parameter_cache)) == 2
     end
 
-    @testset "init takes an expression vector in every form solve does" begin
-        @var u v
-        circle = [u^2 + v^2 - 1, u - v]
-        @test nsolutions(CommonSolve.solve!(CommonSolve.init(circle))) == 2
-        @test nsolutions(CommonSolve.solve!(CommonSolve.init(circle, Serial()))) == 2
-        @test nsolutions(CommonSolve.solve!(CommonSolve.init(u^2 - 1))) == 2
-
-        L₁ = rand_subspace(2; codim = 1)
-        L₂ = rand_subspace(2; codim = 1)
-        @test nsolutions(CommonSolve.solve!(CommonSolve.init(circle[1], L₁))) == 2
-        @test nsolutions(CommonSolve.solve!(CommonSolve.init(circle[1:1], L₁, Serial()))) == 2
-        starts = solutions(solve(circle[1:1], L₁, TotalDegree(; show_progress = false)))
-        moved = CommonSolve.solve!(CommonSolve.init(circle[1:1], starts, L₁, L₂))
-        @test nsolutions(moved) == 2
-    end
-
-    @testset "init takes a polynomial vector followed by a package type" begin
-        @polyvar x y
-        polys = [x^2 - 1, y - 2]
-        @test nsolutions(CommonSolve.solve!(CommonSolve.init(polys, Serial()))) == 2
-        @test nsolutions(CommonSolve.solve!(CommonSolve.init(polys[1], TotalDegree()))) == 2
-        L = rand_subspace(2; codim = 1)
-        @test nsolutions(CommonSolve.solve!(CommonSolve.init(x^2 + y^2 - 1, L))) == 2
-    end
-
     @testset "Result display" begin
         @polyvar x y
         result = solve(System([x - 1, y - 2]), TotalDegree(; show_progress = false))
@@ -592,21 +567,19 @@ include("../helpers/solution_sets.jl")
         id = System([x, y])
         alg = TotalDegree(; seed = UInt32(3), show_progress = false)
 
-        square = [x^2 + y^2 - 5, x * y - 2]
-        F = System(square)
+        F = System([x^2 + y^2 - 5, x * y - 2])
         for input in (
-                square, System(square) ∘ id,
+                F, F ∘ id,
                 FixedParameterSystem(System([x^2 + y^2 - a, x * y - 2]; parameters = [a]), [5.0]),
             )
             @test npaths(input, Polyhedral()) == npaths(F, Polyhedral())
             @test nsolutions(solve(input, Polyhedral(; show_progress = false), Serial())) == 4
         end
 
-        circle = [x^2 + y^2 - 5]
+        circle = System([x^2 + y^2 - 5])
         L = LinearSubspace(ComplexF64[1 -1], ComplexF64[0])
-        @test nsolutions(solve(System(circle), L, alg, Serial())) == 2
         P = FixedParameterSystem(System([x^2 + y^2 - a]; parameters = [a]), [5.0])
-        for input in (circle, System(circle) ∘ id, P)
+        for input in (circle, circle ∘ id, P)
             @test nsolutions(solve(input, L, alg, Serial())) == 2
             @test length(result_iterator(input, L, alg)) == 2
         end
@@ -619,30 +592,5 @@ include("../helpers/solution_sets.jl")
             P, [ComplexF64[1, 2]], [5.0], [4.0],
             Continuation(; show_progress = false), Serial(),
         )
-    end
-
-    @testset "every route takes a vector of expressions" begin
-        @var x y
-        seed = UInt32(3)
-        square = [x^2 + y^2 - 5, x * y - 2]
-        @test nsolutions(solve(square, TotalDegree(; seed, show_progress = false), Serial())) == 4
-        @test nsolutions(solve(square, Polyhedral(; seed, show_progress = false), Serial())) == 4
-        @test npaths(square, TotalDegree()) == 4
-        @test nsolutions(solve(x^2 - 2, TotalDegree(; seed, show_progress = false), Serial())) == 2
-
-        L = LinearSubspace(ComplexF64[1 -1], ComplexF64[0])
-        circle = [x^2 + y^2 - 5]
-        @test nsolutions(solve(circle, L, TotalDegree(; seed, show_progress = false), Serial())) == 2
-        @test length(result_iterator(circle, L, TotalDegree(; seed, show_progress = false))) == 2
-
-        line = [x + y - 3]
-        @test degree(solve(line, Witness(; seed, show_progress = false), Serial())) == 1
-        by_monodromy = Witness(Monodromy(; show_progress = false); dim = 1, seed, show_progress = false)
-        @test degree(solve(line, by_monodromy, Serial())) == 1
-        @test sum(degree, solve([x * y - 1], Regeneration(; seed, show_progress = false), Serial())) == 2
-        decomposition = Decomposition(Regeneration(; show_progress = false); seed)
-        @test ncomponents(solve([x * (y - 1)], decomposition, Serial())) == 2
-        # Expressions declare no parameters, so a parameter route has nothing to move.
-        @test_throws ArgumentError solve(square, Monodromy(; seed, show_progress = false), Serial())
     end
 end

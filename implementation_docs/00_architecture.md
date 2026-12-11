@@ -94,9 +94,9 @@ The split is architectural: certification types contain Arblib values, while nor
 The intended dependency direction is:
 
 ```text
-primitives
+StraightLinePrograms (lib/)
    ↑
-model_kit
+primitives
    ↑
 core
    ↑

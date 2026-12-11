@@ -287,15 +287,7 @@ function opts_cse_visit!(
             push!(muls, expr)
         end
     elseif k == SKind.S_POW
-        b = node_arg(g, expr, 1)
-        exp = node_int(g, expr)
-        opts_cse_visit!(g, b, adds, muls, opt_subs, seen)
-        if exp < 0
-            opt_subs[expr] = sfuncsym!(
-                g, SFuncKind.SFUNC_POW,
-                Int32[spow!(g, b, -exp), sconst!(g, ComplexF64(-1))],
-            )
-        end
+        opts_cse_visit!(g, node_arg(g, expr, 1), adds, muls, opt_subs, seen)
     elseif k == SKind.S_RPOW || k == SKind.S_NEG || k == SKind.S_UNARY
         # `S_NEG` stands for SymEngine's `Mul(-1, x)`.
         opts_cse_visit!(g, node_arg(g, expr, 1), adds, muls, opt_subs, seen)

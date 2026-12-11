@@ -5,21 +5,27 @@ JULIA ?= julia
 SHELL := /bin/bash
 
 CERT := lib/HomotopyContinuationCertification
+SLP := lib/StraightLinePrograms
 
 TEST_LOG ?= test-run.log
 CERT_LOG ?= test-cert.log
+SLP_LOG ?= test-slp.log
 EXTENSIVE_LOG ?= test-extensive.log
 
-.PHONY: test test-serial test-cert test-extensive jet benchmark ttfx format deps update help
+.PHONY: test test-serial test-slp test-cert test-extensive jet invalidations budgets benchmark ttfx format deps update help
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-24s\033[0m %s\n", $$1, $$2}'
 
 JOBS ?= 10
 
-test: ## Run all tests in parallel + certification subpackage (full log: test-run.log)
+test: ## Run all tests in parallel + the subpackages (full log: test-run.log)
 	set -o pipefail; $(JULIA) --project=test test/runtests.jl --jobs=$(JOBS) 2>&1 | tee $(TEST_LOG)
+	$(MAKE) test-slp
 	$(MAKE) test-cert
+
+test-slp: ## Run the StraightLinePrograms subpackage test suite (log: test-slp.log)
+	set -o pipefail; $(JULIA) --project=$(SLP)/test $(SLP)/test/runtests.jl --jobs=$(JOBS) 2>&1 | tee $(SLP_LOG)
 
 test-cert: ## Run the certification subpackage test suite (log: test-cert.log)
 	set -o pipefail; $(JULIA) --project=$(CERT)/test $(CERT)/test/runtests.jl --jobs=$(JOBS) 2>&1 | tee $(CERT_LOG)
@@ -29,11 +35,18 @@ test-extensive: ## Run long reference solves outside the default suite (log: tes
 
 test-serial: ## Run core + certification suites serially for debugging
 	set -o pipefail; $(JULIA) --project=test test/runtests.jl --jobs=1 2>&1 | tee $(TEST_LOG)
+	set -o pipefail; $(JULIA) --project=$(SLP)/test $(SLP)/test/runtests.jl --jobs=1 2>&1 | tee $(SLP_LOG)
 	set -o pipefail; $(JULIA) --project=$(CERT)/test $(CERT)/test/runtests.jl --jobs=1 2>&1 | tee $(CERT_LOG)
 
 jet: ## Run JET package and workload analysis in the test environment
 	$(JULIA) --project=test -e 'using Pkg; Pkg.develop(PackageSpec(path=".")); Pkg.instantiate()'
 	$(JULIA) --project=test test/quality/jet.jl
+
+invalidations: ## Run load-time method invalidation ceiling check
+	$(JULIA) --project=test test/quality/invalidations.jl
+
+budgets: ## Run retargeting, sweep-step, and ResultIterator allocation budgets
+	$(JULIA) --project=test test/quality/budgets.jl
 
 benchmark: ## Run runtime benchmarks
 	$(JULIA) --project=benchmark benchmark/runtime/runbenchmarks.jl
@@ -42,10 +55,11 @@ ttfx: ## Measure first-call latency per workload in fresh Julia sessions
 	$(JULIA) --project=benchmark benchmark/ttfx/runttfx.jl $(WORKLOADS)
 
 format: ## Format Julia sources, tests, benchmarks, and quality scripts with Runic
-	runic --inplace src/ ext/ test/ benchmark/ workloads/ $(CERT)/src/ $(CERT)/test/
+	runic --inplace src/ ext/ test/ benchmark/ workloads/ $(SLP)/src/ $(SLP)/test/ $(CERT)/src/ $(CERT)/test/
 
 deps: ## Instantiate all development environments
 	$(JULIA) --project -e 'using Pkg; Pkg.instantiate()'
+	$(JULIA) --project=$(SLP)/test -e 'using Pkg; Pkg.develop(path="$(SLP)"); Pkg.instantiate()'
 	$(JULIA) --project=test -e 'using Pkg; Pkg.develop(path="."); Pkg.instantiate()'
 	$(JULIA) --project=test/quality/strict_mode -e 'using Pkg; Pkg.develop(path="."); Pkg.instantiate()'
 	$(JULIA) --project=$(CERT) -e 'using Pkg; Pkg.develop(path="."); Pkg.instantiate()'
@@ -55,6 +69,7 @@ deps: ## Instantiate all development environments
 
 update: ## Update all development environments
 	$(JULIA) --project -e 'using Pkg; Pkg.update()'
+	$(JULIA) --project=$(SLP)/test -e 'using Pkg; Pkg.update()'
 	$(JULIA) --project=test -e 'using Pkg; Pkg.update()'
 	$(JULIA) --project=test/quality/strict_mode -e 'using Pkg; Pkg.update()'
 	$(JULIA) --project=$(CERT) -e 'using Pkg; Pkg.update()'

@@ -17,11 +17,13 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
         @polyvar x y z
         p = (x * y - x^2) + 1 - z
         q = x^4 + x^2 - y - 1
-        F = [
-            p * q * (x - 3) * (x - 5),
-            p * q * (y - 3) * (y - 5),
-            p * (z - 3) * (z - 5),
-        ]
+        F = System(
+            [
+                p * q * (x - 3) * (x - 5),
+                p * q * (y - 3) * (y - 5),
+                p * (z - 3) * (z - 5),
+            ],
+        )
 
         W = solve(F, Regeneration(; seed = 0x8a1f2c3d))
         @test sort(degree.(W); rev = true) == [8, 8, 2]
@@ -319,7 +321,7 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
     @testset "Overdetermined Test" begin
         @polyvar x y z
         TwistedCubicSphere =
-            [x * z - y^2, y - z^2, x - y * z, rand_poly(ComplexF64, [x, y, z], 1)]
+            System([x * z - y^2, y - z^2, x - y * z, rand_poly(ComplexF64, [x, y, z], 1)])
 
         N_TwistedCubicSphere = solve(TwistedCubicSphere, Decomposition())
         @test degrees(N_TwistedCubicSphere) == Dict(0 => [1, 1, 1])

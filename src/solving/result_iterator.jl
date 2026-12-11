@@ -296,8 +296,6 @@ result_iterator(
     CommonSolve.init(H, starts, without_progress(alg), Serial()),
 )
 
-result_iterator(F::EquationInput, args...) = result_iterator(as_system(F), args...)
-
 # Nonsingular endpoints only: a singular endpoint is no regular start point.
 start_points(ri::ResultIterator)::Vector{Vector{ComplexF64}} =
     [solution(pr) for pr in ri if is_nonsingular(pr)]
