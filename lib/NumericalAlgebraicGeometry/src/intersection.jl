@@ -173,14 +173,15 @@ function hypersurface_witness_set(
         V::System, rng::Random.MersenneTwister, opts::IntersectionOptions,
         run::RunSettings, geometry::Geometry.T,
     )::WitnessSet
-    alg = Witness(
-        TotalDegree(;
+    alg = Witness(;
+        solver = TotalDegree(;
             tracker_options = opts.tracker_options, endgame_options = opts.endgame_options,
         ),
     )
-    Wp = solve(
-        V, hypersurface_slice(rng, nvariables(V), geometry), alg,
-        with_seed(run, rand(rng, UInt32)),
-    )
+    # An affine slice of a homogeneous hypersurface is wanted here, when the witness
+    # set it meets is affine, so the slice bypasses `Witness(; subspace)`.
+    L = hypersurface_slice(rng, nvariables(V), geometry)
+    hyper_run = with_seed(run, rand(rng, UInt32))
+    Wp = witness_set_on_slice(V, L, Random.MersenneTwister(seed(hyper_run)), alg, hyper_run)
     return WitnessSet(V, subspace(Wp), solutions(Wp); geometry = geometry)
 end

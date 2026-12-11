@@ -84,7 +84,7 @@ function run(::Val{:witness_monodromy})
     @polyvar z[1:3]
     F = System([z[1]^2 + 2z[2]^2 + 3z[3]^2 + z[1] * z[2] - 1]; variables = z)
     return solve(
-        F, Witness(Monodromy(); dim = 2); executor = SerialExecutor(), seed = UInt32(99),
+        F, Witness(; solver = Monodromy(), dim = 2); executor = SerialExecutor(), seed = UInt32(99),
         show_progress = false,
     )
 end
