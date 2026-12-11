@@ -479,9 +479,10 @@ struct CertificationParameters
     params::Vector{ComplexF64}
     interval_params::Vector{IComplexF64}
     arb_interval_params::AcbRefVector
+    is_real_problem::Bool
 end
 
-function CertificationParameters(p::AbstractVector; prec::Int = 256)
+function CertificationParameters(p::AbstractVector, is_real_problem::Bool; prec::Int = 256)
     arb_ip = AcbRefVector(length(p); prec = prec)
     for (i, pᵢ) in enumerate(p)
         arb_ip[i][] = pᵢ
@@ -490,13 +491,22 @@ function CertificationParameters(p::AbstractVector; prec::Int = 256)
         convert(Vector{ComplexF64}, p),
         convert(Vector{IComplexF64}, p),
         arb_ip,
+        is_real_problem,
     )
 end
 
-# A real root of `F` at complex parameters need not be real, so realness needs the
-# enclosure of every parameter to have the imaginary part exactly zero.
-is_real_problem(F::System, p::CertificationParameters)::Bool =
-    is_real(F) && all(z -> imag(z) == Interval(0.0), p.interval_params)
+# A real root of `F` at complex parameters need not be real, and neither need one at real
+# parameters where a function of a parameter leaves its real domain, as `sqrt(p)` at
+# `p = -2`. So realness is decided on `F` at the exact values of `p`. A function of a
+# variable needs no such check: a box around a real root that crosses its branch cut
+# fails to certify. An irrational parameter has no exact value and makes no root real.
+function is_real_at(F::System, p::AbstractVector)::Bool
+    all(pᵢ -> isreal(pᵢ) && isfinite(pᵢ) && !(pᵢ isa AbstractIrrational), p) ||
+        return false
+    nparameters(F) == 0 && return has_real_coefficients(expressions(F))
+    values = Expression[Expression(real(pᵢ)) for pᵢ in p]
+    return has_real_coefficients(subs(expressions(F), parameters(F) => values))
+end
 
 function certification_parameters(F::System, p::AbstractVector; prec::Int = 256)
     length(p) == nparameters(F) || throw(
@@ -504,7 +514,7 @@ function certification_parameters(F::System, p::AbstractVector; prec::Int = 256)
             "The given system expects $(nparameters(F)) parameters, got $(length(p)).",
         ),
     )
-    return CertificationParameters(p; prec = prec)
+    return CertificationParameters(p, is_real_at(F, p); prec = prec)
 end
 
 complexF64_params(C::CertificationParameters) = C.params
@@ -957,7 +967,7 @@ function certify_all!(
         progress::Progress,
     )::Nothing where {CertT <: AbstractSolutionCertificate, Progress}
     N = length(solution_candidates)
-    is_real_system = is_real_problem(F, p)
+    is_real_system = p.is_real_problem
     max_precision = alg.max_precision
     refine = alg.refine
     if ntasks(exec) > 1 && N > 1
@@ -1197,7 +1207,7 @@ function DistinctCertifiedSolutions(
         cert_params,
         alg,
         CertificationCache(F),
-        is_real_problem(F, cert_params),
+        cert_params.is_real_problem,
         ReentrantLock(),
         DistinctSolutionCertificates{C}(default_reference_point(n)),
         DistinctCertifiedSolutionsTally(),
