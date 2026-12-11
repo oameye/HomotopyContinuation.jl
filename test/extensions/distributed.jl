@@ -282,7 +282,7 @@ include("../helpers/solution_sets.jl")
             for exec in (DistributedExecutor(), DistributedExecutor(; batch_size = 1), lockstep)
                 r = solve(G, Monodromy(; opts...); executor = exec)
                 @test return_code(r) == return_code(serial)
-                @test is_heuristic_stop(r) == is_heuristic_stop(serial)
+                @test return_code(r) == return_code(serial)
                 @test nsolutions(r) == 4
                 # Rounds are admitted in job order, so the run is the serial one.
                 @test solutions(r) == solutions(serial)
@@ -313,7 +313,7 @@ include("../helpers/solution_sets.jl")
                 r = solve(Q, [q0], Lq, Monodromy(; q_opts...); executor = exec)
                 @test nsolutions(r) == 2
                 @test return_code(r) == MonodromyCode.SUCCESS
-                @test has_trace_test(r) && trace_residual(r) < 1.0e-10
+                @test statistics(r).trace_collected && trace_residual(r) < 1.0e-10
                 @test solutions(r) == solutions(serial_q)
                 @test trace_residual(r) === trace_residual(serial_q)
             end
@@ -344,7 +344,7 @@ include("../helpers/solution_sets.jl")
                 Monodromy(; timeout = 0.0, target_solutions_count = 4, max_loops_no_progress = 50); executor = DistributedExecutor(), seed = UInt32(123), show_progress = false,
             )
             @test return_code(timed) != MonodromyCode.SUCCESS
-            @test !is_heuristic_stop(timed)
+            @test return_code(timed) != MonodromyCode.HEURISTIC_STOP
             @test return_code(timed) == MonodromyCode.TIMEOUT
         end
 

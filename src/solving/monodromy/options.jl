@@ -6,7 +6,7 @@ Why a monodromy run stopped, as [`return_code`](@ref) reports it:
 * `SUCCESS`: the run reached `target_solutions_count`, the trace test passed, or
   the single loop of `single_loop_per_start_solution` is exhausted.
 * `HEURISTIC_STOP`: `max_loops_no_progress` generations in a row found no new
-  solution, see [`is_heuristic_stop`](@ref). The solutions may be incomplete.
+  solution. The solutions may be incomplete.
 * `TIMEOUT`: the run exceeded `timeout` seconds.
 * `TERMINATED_CALLBACK`: `loop_finished_callback` returned `true`.
 * `INVALID_STARTVALUE`: no given start solution was valid at the base parameters.
@@ -352,9 +352,10 @@ Deduplication:
   [`UniquePoints`](@ref). `DuplicateCheck.CERTIFIED` accepts a solution only if it
   certifies as distinct from every solution found so far, and discards an endpoint
   that certifies as neither; the accepted solutions are the certified interval
-  midpoints, so [`solutions`](@ref) returns certified approximations, and
-  `ncertified_distinct` and [`ndiscarded_uncertified`](@ref) report the
-  counts. Needs `using HomotopyContinuationCertification`.
+  midpoints, so [`solutions`](@ref) returns certified approximations, and the
+  `certified_duplicates` and `discarded_uncertified` keys of
+  [`statistics`](@ref) report the counts. Needs
+  `using HomotopyContinuationCertification`.
 * `certification_max_precision = 256`: largest precision, in bits, used when
   certifying under `DuplicateCheck.CERTIFIED`. At least `53`.
 * `certification_refine_solution = true`: refine an endpoint with Newton's method

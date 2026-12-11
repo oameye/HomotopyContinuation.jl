@@ -197,17 +197,15 @@ end
 # `Inf` unless the test ran over every path of the loop, so missing evidence fails a
 # gate that accepts on a small value.
 function trace_gate(res::MonodromyResult)::Float64
-    has_trace_test(res) || return Inf
+    statistics(res).trace_collected || return Inf
     return trace_residual(res)
 end
 
 # With `single_loop_per_start_solution = true`, newly found points are never queued
-# onto the trace loop, so `has_trace_test(res)` turns false even with zero dropped
-# paths; finding a point outside the input set already proves it incomplete.
-function discovered_new_points(res::MonodromyResult)::Bool
-    counts = res.statistics.solutions
-    return !isempty(counts) && nresults(res) > first(counts)
-end
+# onto the trace loop, so no trace is collected even with zero dropped paths;
+# finding a point outside the input set already proves it incomplete.
+discovered_new_points(res::MonodromyResult)::Bool =
+    nresults(res) > statistics(res).valid_starts
 
 function decompose_with_monodromy(
         W::WT, monodromy::Monodromy, options::MonodromyOptions, max_iters::Int,
@@ -248,32 +246,33 @@ function decompose_with_solver(
     discovered = discovered_new_points(res)
     code = if trace_gate(res) <= options.trace_test_tol
         DecompositionCode.TRACE_TEST_PASSED
-    elseif has_trace_test(res) || discovered
+    elseif statistics(res).trace_collected || discovered
         DecompositionCode.TRACE_TEST_FAILED
     else
         DecompositionCode.TRACE_TEST_INCONCLUSIVE
     end
 
     if warning && code != DecompositionCode.TRACE_TEST_PASSED
-        if has_trace_test(res)
+        if statistics(res).trace_collected
             @warn "Trying to decompose a non-complete set of witness points for " *
                 "codimension $(dim(L)) (trace test failed). Output contains all " *
                 "components for which the trace test succeeded."
         elseif discovered
-            found = nresults(res) - first(res.statistics.solutions)
+            found = nresults(res) - statistics(res).valid_starts
             @warn "Trying to decompose a non-complete set of witness points for " *
                 "codimension $(dim(L)) (monodromy found $found missing witness " *
                 "point(s)). Output contains all components for which the trace " *
                 "test succeeded."
-        elseif MS.trace_paths == 0
+        elseif statistics(res).trace_paths == 0
             @warn "The trace test for codimension $(dim(L)) did not run: no path " *
                 "reached the halfway subspace, so there is no trace to compare " *
                 "against. Output contains all components for which the trace test " *
                 "succeeded."
         else
             @warn "The trace test for codimension $(dim(L)) is inconclusive: " *
-                "the trace sums $(MS.trace_paths) of $(nresults(res)) points " *
-                "($(MS.trace_dropped) paths failed around the trace loop), fewer " *
+                "the trace sums $(statistics(res).trace_paths) of $(nresults(res)) " *
+                "points ($(statistics(res).trace_dropped) paths failed around the " *
+                "trace loop), fewer " *
                 "than the witness set holds. Output contains all " *
                 "components for which the trace test succeeded."
         end
@@ -332,7 +331,7 @@ function decompose_with_solver(
             ]
 
             if trace_gate(res_orbit) >= options.trace_test_tol
-                (has_trace_test(res_orbit) || discovered_new_points(res_orbit)) ||
+                (statistics(res_orbit).trace_collected || discovered_new_points(res_orbit)) ||
                     (inconclusive += 1)
                 continue
             end
