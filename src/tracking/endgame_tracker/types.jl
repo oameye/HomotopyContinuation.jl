@@ -39,14 +39,15 @@ algorithm as `endgame_options`.
   already found singular, the condition number is measured again at the endpoint
   refined in double-double precision, where an exactly singular Jacobian is
   separated from an ill-conditioned regular one. There a multiple root is told from
-  a regular one by Newton steps with the double-double Jacobian, under which only
-  the condition number of a multiple root grows. It is `Inf` when the refinement does
-  not converge or the condition number does not settle. A `NaN` condition number or
-  accuracy makes the endpoint singular.
+  a regular one by two Newton steps with the double-double Jacobian, which converge
+  quadratically only to a regular root. It is `Inf` when the refinement does not
+  converge or Newton does not converge quadratically. A custom homotopy keeps the
+  double-precision condition number. A `NaN` condition number or accuracy makes the
+  endpoint singular.
 * `singular_accuracy = 1e-12`: an endpoint whose accuracy, the norm of the last
   Newton update, exceeds this is singular. Positive. An endpoint refined in
   double-double for its condition number takes the refined point, and the last
-  update of that refinement as its accuracy.
+  Newton update there as its accuracy.
 * `max_residual = 1e-3`: maximum relative residual at `t = 0` accepted for an
   endpoint. A regular endpoint exceeding this is at infinity when
   `at_infinity_check` is true, and otherwise fails with an accuracy limit.

@@ -150,11 +150,11 @@ end
 function classify_endpoint!(eg::EndgameTracker, ws::MatrixWorkspace)::Nothing
     state = eg.state
     opts = eg.options
-    if state.cond > HIGH_PRECISION_COND
+    H = eg.tracker.homotopy
+    if state.cond > HIGH_PRECISION_COND && residual_in_double_double(H)
         factorize!(ws)
         classify_in_double_double!(
-            state, eg.precision, eg.tracker.homotopy, ws, eg.tracker.state.norm,
-            opts.singular_cond,
+            state, eg.precision, H, ws, eg.tracker.state.norm,
         )
     end
     state.singular = !(state.cond <= opts.singular_cond) ||

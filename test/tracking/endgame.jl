@@ -266,6 +266,24 @@ include("../helpers/test_systems.jl")
         @test nnonsingular(result) == 2
     end
 
+    # The whole Jacobian vanishes at the quadruple root, so every coordinate approaches
+    # it alike and the condition number stays bounded along the smooth paths.
+    @testset "a root where the whole Jacobian vanishes is singular" begin
+        @var x y p
+        c = 0.7 + 0.3im
+        for s in (1.0e-6, 1.0e-8)
+            F = System(
+                [(x - 1)^2 - p^2, (y - 1)^2 - s^2 * p^2]; variables = [x, y], parameters = [p],
+            )
+            starts = [[1 + σ * c, 1 + τ * s * c] for σ in (1, -1) for τ in (1, -1)]
+            result = solve(
+                F, starts, [c], [0.0], Continuation(; seed = UInt32(1), show_progress = false),
+            )
+            @test all(is_singular, path_results(result))
+            @test nnonsingular(result) == 0
+        end
+    end
+
     @testset "at_infinity_check governs at-infinity labelling of a large endpoint residual" begin
         @var x
         F = System([x^2 - 2])
