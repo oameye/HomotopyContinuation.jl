@@ -348,7 +348,7 @@ function with_certified_accumulator(
         f(
             monodromy_certified_solutions(
                 G, p, options.certification_max_precision,
-                options.certification_refine_solution,
+                options.refine,
             ),
         )
     end
@@ -366,7 +366,7 @@ function with_certified_accumulator(
             monodromy_certified_solutions(
                 G, ComplexF64[],
                 options.certification_max_precision,
-                options.certification_refine_solution,
+                options.refine,
             ),
         )
     end
@@ -429,7 +429,7 @@ function add_loop!(
         ),
     )
     Threads.atomic_add!(MS.statistics.generated_loops, 1)
-    if MS.options.permutations
+    if MS.options.record_permutations
         push!(MS.statistics.permutations, zeros(Int, length(MS.unique_points)))
     end
     return MS

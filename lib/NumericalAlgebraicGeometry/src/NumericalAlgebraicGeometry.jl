@@ -3,7 +3,7 @@
 
 Witness sets of the solution sets of polynomial systems, computed with
 HomotopyContinuation: [`Witness`](@ref) computes one for a given dimension,
-[`Regeneration`](@ref) one for every dimension, and [`Decomposition`](@ref) the
+[`Regeneration`](@ref) one for every dimension, and [`IrreducibleDecomposition`](@ref) the
 numerical irreducible decomposition. [`membership`](@ref), `trace_test` and
 `intersect` work on a [`WitnessSet`](@ref).
 """
@@ -19,7 +19,7 @@ using HomotopyContinuation: HomotopyContinuation,
     LinearSubspace, ExtrinsicDescription, IntrinsicDescription, extrinsic, is_linear,
     ambient_dim, rand_subspace, translate, set_subspaces!, slice,
     TotalDegree, Polyhedral, Continuation, Monodromy, MonodromyCode, MonodromyOptions,
-    MonodromyResult, permutations, weighted_normal, trace_residual,
+    MonodromyResult, monodromy_permutations, weighted_normal, trace_residual,
     TraceTestCode, TraceTestResult,
     Result, PathResult, Singularity, solution, results, nresults, nsolutions,
     path_results, recluster, statistics, is_success, is_failed, is_singular, is_nonsingular,
@@ -53,7 +53,7 @@ function solve(problem::Union{WitnessSet, AbstractVector{<:WitnessSet}}, args...
     return solve(problem, args..., RunSettings(; run...))
 end
 
-export Witness, Membership, Regeneration, Intersection, Decomposition, EquationSorting
+export Witness, Membership, Regeneration, Intersection, IrreducibleDecomposition, EquationSorting
 export WitnessSet, membership, MembershipCode, WitnessSetCode
 export undecided_points, undecided_queries, nlost_paths
 export irreducibility, Irreducibility

@@ -105,7 +105,7 @@ certified(base...; kwargs...) = Monodromy(
             F, p,
             Monodromy(;
                 duplicate_check = DuplicateCheck.CERTIFIED,
-                certification_refine_solution = false,
+                refine = false,
             ).options,
             TrackerOptions(), Random.default_rng(), Vector{ComplexF64}[],
         ) do MS_raw

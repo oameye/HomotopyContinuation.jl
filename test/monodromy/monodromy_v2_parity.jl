@@ -1,7 +1,7 @@
 using Test, Random
 using LinearAlgebra
 using HomotopyContinuation
-using HomotopyContinuation: find_start_pair, permutations,
+using HomotopyContinuation: find_start_pair, monodromy_permutations,
     verify_solution_completeness,
     SymmetricGroup, multiplicities, InfNorm
 using DynamicPolynomials: @polyvar, subs, differentiate, monomials, coefficient
@@ -256,10 +256,10 @@ end
     F = System([c₁ * c₂, a * w[1] + b * w[2] - c]; variables = w, parameters = [a, b, c])
     S = solve(
         F,
-        Monodromy([[1.0, 0.0]], [1, 1, 1]; permutations = true, max_loops_no_progress = 20); executor = SerialExecutor(), seed = UInt32(0xbe01), show_progress = false,
+        Monodromy([[1.0, 0.0]], [1, 1, 1]; record_permutations = true, max_loops_no_progress = 20); executor = SerialExecutor(), seed = UInt32(0xbe01), show_progress = false,
     )
-    A = permutations(S)
-    B = permutations(S; reduced = false)
+    A = monodromy_permutations(S)
+    B = monodromy_permutations(S; reduced = false)
 
     @test size(A) == (2, 2)
     @test A == [1 2; 2 1] || A == [2 1; 1 2]
@@ -276,9 +276,9 @@ end
     @test nsolutions(start_res) == 4
     S4 = solve(
         F,
-        Monodromy(solutions(start_res), [1, 1, 1]; permutations = true); executor = SerialExecutor(), seed = UInt32(0xbe03), show_progress = false,
+        Monodromy(solutions(start_res), [1, 1, 1]; record_permutations = true); executor = SerialExecutor(), seed = UInt32(0xbe03), show_progress = false,
     )
-    C = permutations(S4)
+    C = monodromy_permutations(S4)
     @test size(C, 1) == 4
 end
 
@@ -322,7 +322,7 @@ end
         sys,
         sols,
         p123,
-        TraceTest(; trace_test_tol = 1.0e-60); show_progress = false,
+        TraceTest(; trace_tol = 1.0e-60); show_progress = false,
     ) != Completeness.COMPLETE
 end
 

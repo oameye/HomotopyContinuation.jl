@@ -141,10 +141,10 @@ degree before replacing the equations by a random upper-triangular combination.
     RANDOMIZED
 end
 
-function regeneration_sortperm(H, sorted::EquationSorting.T)::Vector{Int}
-    if sorted === EquationSorting.BY_DEGREE
+function regeneration_sortperm(H, equation_sorting::EquationSorting.T)::Vector{Int}
+    if equation_sorting === EquationSorting.BY_DEGREE
         return stable_sortperm(Int[degree(h) for h in H], isless)
-    elseif sorted === EquationSorting.RANDOMIZED
+    elseif equation_sorting === EquationSorting.RANDOMIZED
         return stable_sortperm(Int[degree(h) for h in H], isgreater_than)
     else
         return collect(eachindex(H))
@@ -152,7 +152,7 @@ function regeneration_sortperm(H, sorted::EquationSorting.T)::Vector{Int}
 end
 
 """
-    Regeneration(; sorted, max_codim, trace_tol, atol, rtol, options...)
+    Regeneration(; equation_sorting, max_codim, trace_tol, atol, rtol, options...)
 
 Solve a system equation by equation and return a [`WitnessSet`](@ref) for every
 dimension, without decomposing into irreducible components (a witness *superset*).
@@ -163,7 +163,7 @@ the equation are dropped.
 
 ## Options
 
-* `sorted = EquationSorting.BY_DEGREE`: the [`EquationSorting`](@ref) choosing how
+* `equation_sorting = EquationSorting.BY_DEGREE`: the [`EquationSorting`](@ref) choosing how
   the equations are ordered; `EquationSorting.RANDOMIZED` is not available for
   homogeneous input.
 * `max_codim = typemax(Int)`: the largest codimension computed; the default sets
@@ -188,14 +188,14 @@ struct Regeneration <: AbstractAlgorithm
     endgame_options::EndgameOptions
     monodromy_options::MonodromyOptions
     trace_tol::Float64
-    sorted::EquationSorting.T
+    equation_sorting::EquationSorting.T
     max_codim::Int
     atol::Float64
     rtol::Float64
 end
 
 function Regeneration(;
-        sorted::EquationSorting.T = EquationSorting.BY_DEGREE,
+        equation_sorting::EquationSorting.T = EquationSorting.BY_DEGREE,
         max_codim::Int = typemax(Int),
         atol::Real = 1.0e-14,
         rtol::Real = sqrt(eps()),
@@ -208,7 +208,7 @@ function Regeneration(;
     check_option(trace_tol > 0, :trace_tol, trace_tol, "positive")
     check_point_tolerances(atol, rtol)
     return Regeneration(
-        tracker_options, endgame_options, monodromy_options, Float64(trace_tol), sorted,
+        tracker_options, endgame_options, monodromy_options, Float64(trace_tol), equation_sorting,
         max_codim, atol, rtol,
     )
 end
@@ -244,7 +244,7 @@ function solve(
         alg::Regeneration,
         run::RunSettings,
     )::Vector{WitnessSet{S}} where {S <: System}
-    sorted = alg.sorted
+    equation_sorting = alg.equation_sorting
     max_codim = alg.max_codim
     tracker_options = algorithm_tracker_options(alg)
     endgame_options = algorithm_endgame_options(alg)
@@ -265,7 +265,7 @@ function solve(
     n = nvariables(F)
     neqs = size(F)[1]
     geometry = is_homogeneous(F) ? Geometry.PROJECTIVE : Geometry.AFFINE
-    check_regeneration_sorted(sorted, geometry)
+    check_regeneration_sorted(equation_sorting, geometry)
     expected_max_codim = min(neqs, n - (geometry == Geometry.PROJECTIVE))
     bounded = max_codim < expected_max_codim
     codim = if bounded
@@ -286,12 +286,12 @@ function solve(
     )
 
     eqs = regeneration_equations(F)
-    if sorted !== EquationSorting.UNSORTED
-        σ = regeneration_sortperm(H, sorted)
+    if equation_sorting !== EquationSorting.UNSORTED
+        σ = regeneration_sortperm(H, equation_sorting)
         eqs = eqs[σ]
         H = H[σ]
     end
-    if sorted === EquationSorting.RANDOMIZED
+    if equation_sorting === EquationSorting.RANDOMIZED
         eqs = randomize_equations(eqs, rng)
         # The upper triangular combination keeps `V(eqs[i:end])` and the sorted
         # degrees, but not the hypersurface witness sets.
@@ -364,9 +364,9 @@ function randomize_equations(
 end
 
 function check_regeneration_sorted(
-        sorted::EquationSorting.T, geometry::Geometry.T,
+        equation_sorting::EquationSorting.T, geometry::Geometry.T,
     )::Nothing
-    (sorted === EquationSorting.RANDOMIZED && geometry == Geometry.PROJECTIVE) && throw(
+    (equation_sorting === EquationSorting.RANDOMIZED && geometry == Geometry.PROJECTIVE) && throw(
         ArgumentError(
             "`EquationSorting.RANDOMIZED` is not available for a homogeneous " *
                 "system: a random combination of the equations is not homogeneous " *
@@ -392,7 +392,7 @@ function fill_up!(
             monodromy = stage_monodromy(
                 W.R, linear_subspace(W), algorithm_tracker_options(alg),
                 alg.monodromy_options, alg.atol, alg.rtol;
-                trace_test_tol = alg.trace_tol,
+                trace_tol = alg.trace_tol,
                 target_solutions_count = Int(floor(1.5 * degree(W))),
             )
             res = solve(Fᵢ, monodromy, nested_run(run, rand(state.rng, UInt32)))

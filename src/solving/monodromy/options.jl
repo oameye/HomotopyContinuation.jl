@@ -102,10 +102,10 @@ struct NoCertifiedSolutions <: DuplicateCheckStore end
 
 """
     monodromy_certified_solutions(F, p::Vector{ComplexF64}, max_precision::Int,
-                                  refine_solution::Bool) -> AbstractCertifiedSolutions
+                                  refine::Bool) -> AbstractCertifiedSolutions
 
 An empty accumulator of certified-distinct solutions of `F` at the parameters `p`,
-which are empty for a parameter-free `F`. `max_precision` and `refine_solution` are
+which are empty for a parameter-free `F`. `max_precision` and `refine` are
 the certification options. Hook of `duplicate_check = DuplicateCheck.CERTIFIED`,
 implemented by `HomotopyContinuationCertification`.
 """
@@ -254,16 +254,16 @@ struct MonodromySettings{D, GA <: GroupActions, CB, PS}
     loop_finished_callback::CB
     parameter_sampler::PS
     equivalence_classes::Bool
-    trace_test::Bool
-    trace_test_tol::Float64
+    stop_on_trace_test::Bool
+    trace_tol::Float64
     # `typemax(Int)` is the no-target sentinel, which no solution count reaches.
     target_solutions_count::Int
     min_solutions::Int
     max_loops_no_progress::Int
-    permutations::Bool
+    record_permutations::Bool
     duplicate_check::DuplicateCheck.T
     certification_max_precision::Int
-    certification_refine_solution::Bool
+    refine::Bool
     distance::D
     triangle_inequality::Bool
     unique_points_atol::Float64
@@ -345,7 +345,7 @@ generation.
   new random parameters `q` near `p`, see [`independent_normal`](@ref) and
   [`weighted_normal`](@ref). Drawing from the given `rng` is what makes the run's `seed`
   determine the result.
-* `permutations = false`: record the permutation of the solutions each loop
+* `record_permutations = false`: record the permutation of the solutions each loop
   induces. The target count then stops the run only at the end of a loop
   generation, so it may return more solutions than `target_solutions_count`, the
   same ones on every executor.
@@ -378,9 +378,9 @@ Stopping:
   `monodromy_options`. Non-negative.
 * `min_solutions = 0`: the stop by `max_loops_no_progress` applies only once this
   many solutions are found. Non-negative.
-* `trace_test = true`: for loops of linear subspaces, stop once the trace test
+* `stop_on_trace_test = true`: for loops of linear subspaces, stop once the trace test
   passes.
-* `trace_test_tol = 1e-6`: the trace test passes when the trace is collinear up to
+* `trace_tol = 1e-6`: the trace test passes when the trace is collinear up to
   this relative tolerance. Positive.
 
 Deduplication:
@@ -395,7 +395,7 @@ Deduplication:
   `using HomotopyContinuationCertification`.
 * `certification_max_precision = 256`: largest precision, in bits, used when
   certifying under `DuplicateCheck.CERTIFIED`. At least `53`.
-* `certification_refine_solution = true`: refine an endpoint with Newton's method
+* `refine = true`: refine an endpoint with Newton's method
   before certifying it under `DuplicateCheck.CERTIFIED`.
 * `distance = InfNorm()`: the distance `distance(x, y)` of the deduplication.
 * `triangle_inequality`: whether `distance` satisfies the triangle inequality,
@@ -487,7 +487,7 @@ function Monodromy(
         catch_interrupt::Bool = true,
         warning::Bool = true,
         parameter_sampler = independent_normal,
-        permutations::Bool = false,
+        record_permutations::Bool = false,
         single_loop_per_start_solution::Bool = false,
         loop_finished_callback = always_false,
         group_actions = (),
@@ -495,17 +495,17 @@ function Monodromy(
         target_solutions_count::Int = typemax(Int),
         max_loops_no_progress::Int = target_solutions_count == typemax(Int) ? 5 : typemax(Int),
         min_solutions::Int = 0,
-        trace_test::Bool = true,
-        trace_test_tol::Real = 1.0e-6,
+        stop_on_trace_test::Bool = true,
+        trace_tol::Real = 1.0e-6,
         duplicate_check::DuplicateCheck.T = DuplicateCheck.HEURISTIC,
         certification_max_precision::Int = 256,
-        certification_refine_solution::Bool = true,
+        refine::Bool = true,
         distance = InfNorm(),
         triangle_inequality::Bool = satisfies_triangle_inequality(distance),
         unique_points_atol::Real = 1.0e-14,
         unique_points_rtol = EndpointRtol(),
     )
-    check_option(trace_test_tol > 0, :trace_test_tol, trace_test_tol, "positive")
+    check_option(trace_tol > 0, :trace_tol, trace_tol, "positive")
     check_option(
         target_solutions_count >= 1, :target_solutions_count, target_solutions_count,
         "at least 1",
@@ -532,15 +532,15 @@ function Monodromy(
         loop_finished_callback,
         parameter_sampler,
         equivalence_classes & has_actions(actions),
-        trace_test,
-        Float64(trace_test_tol),
+        stop_on_trace_test,
+        Float64(trace_tol),
         target_solutions_count,
         min_solutions,
         max_loops_no_progress,
-        permutations,
+        record_permutations,
         duplicate_check,
         certification_max_precision,
-        certification_refine_solution,
+        refine,
         distance,
         triangle_inequality,
         Float64(unique_points_atol),

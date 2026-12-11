@@ -122,14 +122,14 @@ function trace_residual(r::MonodromyResult)::Float64
 end
 
 """
-    permutations(r::MonodromyResult; reduced = true)
+    monodromy_permutations(r::MonodromyResult; reduced = true)
 
 Return the permutations of the solutions that are induced by tracking over the
 loops, as a matrix whose columns are permutations. If `reduced = false`, all
 recorded permutations are returned; otherwise repetitions are removed.
 If a solution was not tracked in a loop, the corresponding entry is 0.
 """
-function permutations(r::MonodromyResult; reduced::Bool = true)::Matrix{Int}
+function monodromy_permutations(r::MonodromyResult; reduced::Bool = true)::Matrix{Int}
     π = reduced ? unique(r.permutations) : r.permutations
     N = nresults(r)
     for πⱼ in π
