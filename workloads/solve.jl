@@ -16,6 +16,7 @@ const SOLVE = (
     :multi_homogeneous,
     :singular_endgame,
     :progress_enabled,
+    :progress_meter,
     :default_solve,
     :large_symbolic_interpreted_build,
     :large_symbolic_compiled_all_build,
@@ -67,6 +68,13 @@ end
 
 run(::Val{:progress_enabled}) =
     solve_total_degree(CompileMode.INTERPRETED, SerialExecutor(); progress = true)
+
+function run(::Val{:progress_meter})
+    progress = HomotopyContinuation.make_progress(2, "Workload items... ")
+    HomotopyContinuation.next_progress!(progress)
+    HomotopyContinuation.next_progress!(progress, ReentrantLock())
+    return progress
+end
 
 function run(::Val{:default_solve})
     @polyvar x y
