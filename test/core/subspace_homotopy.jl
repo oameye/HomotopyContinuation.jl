@@ -4,12 +4,8 @@ using HomotopyContinuation
 using HomotopyContinuation: TaylorVector, evaluate!, evaluate_and_jacobian!, taylor!
 using DynamicPolynomials: @polyvar, differentiate
 
-@static if VERSION < v"1.11"
-    buffer(A::AbstractArray) = collect(A)
-else
-    using FixedSizeArrays: FixedSizeArrayDefault
-    buffer(A::AbstractArray) = FixedSizeArrayDefault(A)
-end
+using FixedSizeArrays: FixedSizeArrayDefault
+buffer(A::AbstractArray) = FixedSizeArrayDefault(A)
 
 include("../helpers/cauchy_oracle.jl")
 

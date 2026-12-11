@@ -54,37 +54,33 @@ const QUALIFIED_ACCESS_IGNORE = (
 
     @test check_no_implicit_imports(HomotopyContinuation; allow_unanalyzable) == nothing
     @test check_all_explicit_imports_via_owners(HomotopyContinuation) == nothing
-    @static if VERSION >= v"1.11"
-        @test check_all_explicit_imports_are_public(
-            HomotopyContinuation;
-            ignore = (
-                :FunctionWrapper,
-                Symbol("@data"),
-                Symbol("@derive"),
-                Symbol("@RuntimeGeneratedFunction"),
-            ),
-        ) == nothing
-    end
+    @test check_all_explicit_imports_are_public(
+        HomotopyContinuation;
+        ignore = (
+            :FunctionWrapper,
+            Symbol("@data"),
+            Symbol("@derive"),
+            Symbol("@RuntimeGeneratedFunction"),
+        ),
+    ) == nothing
     @test check_no_stale_explicit_imports(HomotopyContinuation; allow_unanalyzable) == nothing
     @test check_all_qualified_accesses_via_owners(HomotopyContinuation) == nothing
-    @static if VERSION >= v"1.11"
-        @testset "qualified accesses are public" begin
-            offenders = Tuple{Symbol, Symbol, Module}[]
-            for (submodule, rows) in ExplicitImports.improper_qualified_accesses(
-                    HomotopyContinuation, pathof(HomotopyContinuation); skip = (),
-                )
-                for row in rows
-                    row.name in QUALIFIED_ACCESS_IGNORE && continue
-                    row.self_qualified && continue
-                    row.public_access && continue
-                    row.accessing_from === Base &&
-                        ExplicitImports.public_or_exported(Core, row.name) && continue
-                    push!(offenders, (nameof(submodule), row.name, row.accessing_from))
-                end
+    @testset "qualified accesses are public" begin
+        offenders = Tuple{Symbol, Symbol, Module}[]
+        for (submodule, rows) in ExplicitImports.improper_qualified_accesses(
+                HomotopyContinuation, pathof(HomotopyContinuation); skip = (),
+            )
+            for row in rows
+                row.name in QUALIFIED_ACCESS_IGNORE && continue
+                row.self_qualified && continue
+                row.public_access && continue
+                row.accessing_from === Base &&
+                    ExplicitImports.public_or_exported(Core, row.name) && continue
+                push!(offenders, (nameof(submodule), row.name, row.accessing_from))
             end
-            isempty(offenders) || foreach(println, offenders)
-            @test isempty(offenders)
         end
+        isempty(offenders) || foreach(println, offenders)
+        @test isempty(offenders)
     end
 
     @test check_no_self_qualified_accesses(HomotopyContinuation) == nothing
@@ -92,9 +88,7 @@ const QUALIFIED_ACCESS_IGNORE = (
     @testset "$(nameof(ext))" for ext in EXTENSIONS
         @test check_no_implicit_imports(ext) == nothing
         @test check_no_stale_explicit_imports(ext) == nothing
-        @static if VERSION >= v"1.11"
-            @test check_all_explicit_imports_are_public(ext) == nothing
-        end
+        @test check_all_explicit_imports_are_public(ext) == nothing
         @test check_all_explicit_imports_via_owners(ext) == nothing
         @test check_all_qualified_accesses_via_owners(ext) == nothing
         @test check_no_self_qualified_accesses(ext) == nothing

@@ -8,11 +8,7 @@ using FixedSizeArrays: FixedSizeVectorDefault
 
 const MODES = (CompileMode.INTERPRETED, CompileMode.COMPILED, CompileMode.COMPILED_ALL)
 
-@static if VERSION < v"1.11"
-    buffer(v::AbstractVector{T}) where {T} = Vector{T}(v)
-else
-    buffer(v::AbstractVector{T}) where {T} = FixedSizeVectorDefault{T}(v)
-end
+buffer(v::AbstractVector{T}) where {T} = FixedSizeVectorDefault{T}(v)
 
 function eval_mp(polys, vars, x, params = Any[], p = ComplexF64[])
     return ComplexF64[

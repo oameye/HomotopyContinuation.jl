@@ -558,3 +558,9 @@ end
 # concrete `System` parameters.
 monodromy_system(F::SystemLike) = F
 monodromy_system(F::FixedParameterSystem) = as_system(F)
+monodromy_system(::SlicedSystem) = throw(
+    ArgumentError(
+        "Monodromy does not take a `SlicedSystem`: to move the slice, pass " *
+            "`system(S)` with `Monodromy(starts, linear_subspace(S))`.",
+    ),
+)
