@@ -133,5 +133,13 @@ const EVALUATOR_BOUNDARY_KERNELS = Dict(
         :give_up! => EVALUATOR_BOUNDARY,
         :singular_endgame_step! => EVALUATOR_BOUNDARY,
         :tracking_stopped! => EVALUATOR_BOUNDARY,
+        :accept_singular_from_workspace! => EVALUATOR_BOUNDARY,
+        :classify_endpoint! => EVALUATOR_BOUNDARY,
+        :classify_in_double_double! => EVALUATOR_BOUNDARY,
+        :refine_in_double_double! => EVALUATOR_BOUNDARY,
+        :jacobian_column! => EVALUATOR_BOUNDARY,
+        :jacobian_cond! => EVALUATOR_BOUNDARY,
+        :newton_step! => EVALUATOR_BOUNDARY,
+        :converges_quadratically! => EVALUATOR_BOUNDARY,
     ),
 )
