@@ -165,11 +165,10 @@ function intersect_with_hypersurface!(
         u_start_point(p, ζ, chart, state.ℓ_coeffs) for p in P_next for ζ in roots
     ]
     work = UWork(
-        StartTargetRoute(F₀, G₀, chart, γ), starts, state.tracker_options,
-        state.endgame_options,
+        F₀, G₀, chart, γ, starts, state.tracker_options, state.endgame_options,
     )
     endpoints = map_paths(
-        exec, WorkerPool{EndgameTracker}(), work, 1:length(starts), NoReport(), NoStop(),
+        exec, WorkerPool{UWorker}(), work, 1:length(starts), NoReport(), NoStop(),
     )
     for q in endpoints
         q.lost && (X.lost_paths += 1)
@@ -186,30 +185,49 @@ struct UEndpoint
     lost::Bool
 end
 
-struct UWork{R <: StartTargetRoute} <: PathWork{UEndpoint}
-    route::R
+struct UWork <: PathWork{UEndpoint}
+    start::System
+    target::System
+    chart::Vector{ComplexF64}
+    gamma::ComplexF64
     starts::Vector{Vector{ComplexF64}}
     tracker_options::TrackerOptions
     endgame_options::EndgameOptions
 end
 
-path_worker(w::UWork)::EndgameTracker =
-    route_tracker(w.route, w.tracker_options, w.endgame_options)
+# Both trackers run on one homotopy, one after the other.
+struct UWorker
+    endgame_tracker::EndgameTracker
+    tracker::Tracker
+end
 
-(w::UWork)(eg::EndgameTracker, i::Int)::UEndpoint = track_u_root(eg, w.starts[i])
+function path_worker(w::UWork)::UWorker
+    H = StraightLineHomotopy(w.start => w.target; w.gamma)
+    H_chart = isempty(w.chart) ? H : AffineChartHomotopy(H, w.chart)
+    return UWorker(
+        EndgameTracker(
+            H_chart; options = w.endgame_options, w.tracker_options,
+        ),
+        Tracker(H_chart; options = w.tracker_options),
+    )
+end
 
-function track_u_root(eg::EndgameTracker, q0::Vector{ComplexF64})::UEndpoint
-    track!(eg, FSVec{ComplexF64}(q0))
-    pr = PathResult(eg; path_number = 0, start_solution = q0)
+(w::UWork)(st::UWorker, i::Int)::UEndpoint =
+    track_u_root(st, w.starts[i], w.endgame_options.endgame_start)
+
+function track_u_root(
+        st::UWorker, q0::Vector{ComplexF64}, endgame_start::Float64,
+    )::UEndpoint
+    pr = track(st.endgame_tracker, q0)
     if is_nonsingular(pr)
         q = solution(pr)
         # A valid endpoint is trackable slightly back from t = 0.
-        code = track!(
-            eg.tracker, FSVec{ComplexF64}(q), complex(0.0), complex(0.1),
-        )
+        code = track!(st.tracker, q, 0.0, 0.1)
         code == TrackerCode.TRACKER_SUCCESS && return UEndpoint(q, false)
     end
-    return UEndpoint(ComplexF64[], is_failed(pr) && pr.t >= eg.options.endgame_start)
+    return UEndpoint(
+        ComplexF64[], is_failed(pr) && last(last_path_point(pr)) >= endgame_start,
+    )
 end
 
 # Charting rescales x and u together, which keeps `u^d = ℓ(x)^d` and the linear
@@ -234,7 +252,7 @@ function u_homotopy_systems(
     L = linear_subspace_u(W)
     K = linear_subspace(X)
 
-    F₀ = sliced_system([eqs; h0], collect(vars), L, ComplexF64[], empty(vars), CompileMode.INTERPRETED)
-    G₀ = sliced_system([eqs; h], collect(vars), K, ComplexF64[], empty(vars), CompileMode.INTERPRETED)
+    F₀ = slice(System([eqs; h0]; variables = collect(vars), compile = CompileMode.INTERPRETED), L)
+    G₀ = slice(System([eqs; h]; variables = collect(vars), compile = CompileMode.INTERPRETED), K)
     return F₀, G₀, d
 end

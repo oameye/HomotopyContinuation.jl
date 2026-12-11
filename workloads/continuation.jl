@@ -12,6 +12,7 @@ const CONTINUATION = (
     :subspace_sweep_extrinsic,
     :linear_subspace_homotopy,
     :subspace_tracker_track,
+    :straight_line_homotopy_track,
     :find_start_pair,
     :path_info,
     :tracker_track,
@@ -125,6 +126,14 @@ function run(::Val{:subspace_tracker_track})
     L₂ = LinearSubspace([1.0 1.0], [1.0])
     s = sqrt(2.5)
     return track(SubspaceTracker(F, L₁, L₂), [s, s]; path_number = 1)
+end
+
+function run(::Val{:straight_line_homotopy_track})
+    @var x y
+    G = System([x^2 - 1, y^2 - 1]; variables = [x, y])
+    F = System([x^2 + y^2 - 5, x * y - 2]; variables = [x, y])
+    H = HomotopyContinuation.StraightLineHomotopy(G => F)
+    return track(EndgameTracker(H), [1.0, 1.0]; path_number = 1)
 end
 
 function run(::Val{:find_start_pair})

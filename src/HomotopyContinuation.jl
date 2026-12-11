@@ -96,7 +96,7 @@ export SemialgebraicSetsHCSolver
 export write_solutions, read_solutions, write_parameters, read_parameters
 
 @public TaylorVector, DoubleF64, ComplexDF64
-@public evaluate!, evaluate_and_jacobian!, taylor!
+@public evaluate!, evaluate_and_jacobian!, taylor!, StraightLineHomotopy
 @public MatrixWorkspace, updated!, factorize!, iterative_refinement!
 @public skeel_row_scaling!, apply_row_scaling!
 @public inf_norm, inf_distance, euclidean_norm, euclidean_distance
