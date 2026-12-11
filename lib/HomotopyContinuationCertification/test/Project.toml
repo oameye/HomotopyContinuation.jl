@@ -1,4 +1,5 @@
 [deps]
+DoubleDoubles = "ba749412-85c9-4890-8f46-83602627d9ef"
 Aqua = "4c88cf16-eb10-579e-8560-4a9242c79595"
 Arblib = "fb37089c-8514-4489-9461-98f9c8763369"
 CheckConcreteStructs = "73c92db5-9da6-4938-911a-6443a7e94a58"
@@ -15,6 +16,7 @@ StraightLinePrograms = "5231aeee-04f4-4fcd-bc42-195721b33047"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [sources]
+DoubleDoubles = {path = "../../DoubleDoubles"}
 StraightLinePrograms = {path = "../../StraightLinePrograms"}
 HomotopyContinuation = {path = "../../.."}
 HomotopyContinuationCertification = {path = ".."}
