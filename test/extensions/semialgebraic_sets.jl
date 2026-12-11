@@ -131,20 +131,12 @@ _perturbed_set(x, y, ε::Float64, solver) = algebraicset(
         # `V(F)` depends on the randomization. Seed 3 keeps the worst one at `1.3e-2`,
         # under the tolerance; other seeds reach `1.9e-1`, past it.
         for alg in (TotalDegree, Polyhedral)
-            strict = hc_solve(
-                F, alg(; show_progress = false, seed = UInt32(3)), SerialExecutor(),
-            )
+            opts = (; executor = SerialExecutor(), seed = UInt32(3), show_progress = false)
+            strict = hc_solve(F, alg(); opts...)
             @test nsolutions(strict) == 0
             @test nexcess_solutions(strict) > 0
 
-            loose = hc_solve(
-                F,
-                alg(;
-                    show_progress = false, seed = UInt32(3),
-                    excess_residual_tol = 1.0e-1,
-                ),
-                SerialExecutor(),
-            )
+            loose = hc_solve(F, alg(; excess_residual_tol = 1.0e-1); opts...)
             @test nsolutions(loose) == 2
             @test nexcess_solutions(loose) < nexcess_solutions(strict)
         end

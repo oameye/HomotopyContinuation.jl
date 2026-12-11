@@ -4,10 +4,15 @@ const SolveProblem = Union{
     CloneableSystem, HomotopyLike, WitnessSet, AbstractVector{<:WitnessSet},
 }
 
-for f in (:solve, :(CommonSolve.init))
-    @eval function $f(problem::SolveProblem, args...; run...)
+for (f, P) in ((:solve, :(Union{SolveProblem, Function})), (:(CommonSolve.init), :SolveProblem))
+    @eval function $f(problem::$P, args...; run...)
         # Without this, a call no method takes would append settings forever.
         any(a -> a isa RunSettings, args) && throw(MethodError($f, (problem, args...)))
         return $f(problem, args..., RunSettings(; run...))
     end
 end
+
+# CommonSolve owns `init` and Base owns `Function`, so a homotopy builder's `init`
+# names its `Continuation` to stay off other packages' methods.
+CommonSolve.init(build_homotopy::Function, starts, alg::Continuation; run...) =
+    CommonSolve.init(build_homotopy, starts, alg, RunSettings(; run...))
