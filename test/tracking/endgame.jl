@@ -344,23 +344,25 @@ include("../helpers/test_systems.jl")
         @polyvar x
         # Tight singular_max_accuracy forces give-up on the 6-fold root; paths whose
         # inner tracker hit the accuracy limit must keep PATH_TERMINATED_ACCURACY
-        # instead of being reported as PATH_TERMINATED_MAX_STEPS.
+        # instead of being reported as PATH_TERMINATED_MAX_STEPS. The step budgets are
+        # far above what any path needs, so only the accuracy limit can end a path:
+        # with the defaults, which limit comes first depends on rounding.
         result = solve(
             System([(x - 10)^6]),
             TotalDegree(;
                 seed = UInt32(0x6006),
-                endgame_options = EndgameOptions(; singular_max_accuracy = 1.0e-9),
+                endgame_options = EndgameOptions(;
+                    singular_max_accuracy = 1.0e-9,
+                    max_endgame_steps = 100_000, max_endgame_extended_steps = 100_000,
+                ),
                 show_progress = false,
             ),
             Serial(),
         )
-        paths = path_results(result)
-        singular_acc = count(
-            p -> return_code(p) == PathResultCode.PATH_TERMINATED_ACCURACY &&
-                winding_number(p) == 6,
-            paths,
+        @test all(
+            p -> return_code(p) == PathResultCode.PATH_TERMINATED_ACCURACY,
+            path_results(result),
         )
-        @test singular_acc >= 3
     end
 
     @testset "a zero or underflowing endpoint Jacobian is singular with infinite condition" begin
