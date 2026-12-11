@@ -159,7 +159,7 @@ function Base.intersect(
     end
     remove_contained_points!(out, rng, run, atol, rtol)
     filter!(has_points, out)
-    return out
+    return map(W -> as_run_output(W, seed(run)), out)
 end
 
 Base.intersect(
@@ -177,7 +177,8 @@ function Base.intersect(
     H = hypersurface_witness_set(
         f, as_variables(collect(variables(system(W)))), rng, alg, run, W.geometry,
     )
-    return intersect(W, H, alg, nested_run(run, rand(rng, UInt32)))
+    out = intersect(W, H, alg, nested_run(run, rand(rng, UInt32)))
+    return map(W -> as_run_output(W, seed(run)), out)
 end
 
 hypersurface_witness(alg::Intersection)::Witness{TotalDegree} = Witness(

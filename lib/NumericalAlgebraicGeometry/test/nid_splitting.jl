@@ -77,9 +77,11 @@ end
     W = WitnessSet(
         F, L, [ComplexF64[1, 0], ComplexF64[0, 1]]; inconclusive_queries = 2, lost_paths = 1,
     )
+    @test statistics(W) ==
+        (; lost_paths = 1, inconclusive_queries = 2, from_run = false, seed = UInt32(0))
     N = solve(W, IrreducibleDecomposition(); executor = SerialExecutor(), seed = UInt32(0x92))
     @test all(V -> degree(V) > 0, Iterators.flatten(values(witness_sets(N))))
     @test unresolved_degree(N) == 0
-    @test inconclusive_queries(N) == 2
-    @test nlost_paths(N) == 1
+    @test statistics(N).inconclusive_queries == 2
+    @test statistics(N).lost_paths == 1
 end

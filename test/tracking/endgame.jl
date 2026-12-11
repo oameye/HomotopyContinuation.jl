@@ -65,7 +65,7 @@ include("../helpers/test_systems.jl")
         for c in (1.5, 3, -1.5, 10, 2 + 1im), seed in UInt32.(1:10)
             result = solve(System([(u - c)^2]), TotalDegree(); seed = seed, show_progress = false)
             @test count(is_success, path_results(result)) == 2
-            @test nat_infinity(result) == 0
+            @test statistics(result).at_infinity == 0
             @test nsingular(result) == 1
         end
     end
@@ -86,10 +86,10 @@ include("../helpers/test_systems.jl")
         @test !is_singular(path) && !is_at_infinity(path)
         @test steps(path) == 0
         @test last_path_point(path) == (ComplexF64[2, 0], 1.0)
-        @test nfailed(result) == 1
+        @test statistics(result).failed == 1
         @test nsolutions(result) == 0
         @test nsingular(result) == 0
-        @test nat_infinity(result) == 0
+        @test statistics(result).at_infinity == 0
     end
 
     @testset "paths at infinity are distinguished from finite solutions" begin
@@ -104,8 +104,8 @@ include("../helpers/test_systems.jl")
             TotalDegree(); seed = UInt32(0x1f1f), show_progress = false,
         )
         @test count(is_success, path_results(result)) == 2
-        @test nat_infinity(result) == 2
-        @test nfailed(result) == 0
+        @test statistics(result).at_infinity == 2
+        @test statistics(result).failed == 0
     end
 
     @testset "max_coord_growth bounds the growth demanded of a diverging coordinate" begin

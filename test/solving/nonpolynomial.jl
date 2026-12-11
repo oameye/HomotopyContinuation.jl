@@ -50,7 +50,7 @@ include("../helpers/solution_sets.jl")
         result = solve(
             F, Continuation(starts, ComplexF64[4] => ComplexF64[9]); executor = SerialExecutor(), show_progress = false,
         )
-        @test nfailed(result) == 0
+        @test statistics(result).failed == 0
         @test nsolutions(result) == 2
         @test sort(real.(first.(solutions(result)))) ≈ sort(roots(3.0)) atol = 1.0e-8
     end

@@ -148,7 +148,7 @@ end
         serial = solve(F, alg; executor = SerialExecutor(), seed = UInt32(0x1234), show_progress = false)
         threaded = solve(F, alg; executor = ThreadedExecutor(), seed = UInt32(0x1234), show_progress = false)
         @test public_path_parity(serial, threaded)
-        @test seed(serial) == seed(threaded) == UInt32(0x1234)
+        @test statistics(serial).seed == statistics(threaded).seed == UInt32(0x1234)
 
         other = solve(
             F, Continuation(starts, G); executor = SerialExecutor(), seed = UInt32(0x99), show_progress = false,
@@ -261,6 +261,6 @@ end
         first_result = solve!(cache)
         second_result = solve!(cache)
         @test public_path_parity(first_result, second_result)
-        @test seed(first_result) == seed(second_result) == UInt32(11)
+        @test statistics(first_result).seed == statistics(second_result).seed == UInt32(11)
     end
 end

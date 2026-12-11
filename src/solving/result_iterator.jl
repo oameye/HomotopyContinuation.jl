@@ -112,11 +112,11 @@ function Base.show(io::IO, ri::ResultIterator)
 end
 
 """
-    seed(ri::ResultIterator)
+    statistics(ri::ResultIterator) -> NamedTuple
 
-The random seed of the underlying solve.
+The seed of the underlying solve, under the key `seed`.
 """
-seed(ri::ResultIterator)::UInt32 = ri.cache.plan.seed
+statistics(ri::ResultIterator)::@NamedTuple{seed::UInt32} = (; seed = ri.cache.plan.seed)
 
 """
     start_solutions(ri::ResultIterator)
@@ -221,7 +221,7 @@ reclassification.
 """
 function Result(ri::ResultIterator)::Result
     prs = collect(ri)
-    return finalize_result(prs, length(prs), seed(ri), ri.cache.plan.excess_checkers)
+    return finalize_result(prs, length(prs), ri.cache.plan.seed, ri.cache.plan.excess_checkers)
 end
 
 

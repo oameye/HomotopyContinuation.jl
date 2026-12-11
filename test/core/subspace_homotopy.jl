@@ -69,7 +69,7 @@ include("../helpers/solution_sets.jl")
         end
 
         for result in results
-            @test nfailed(result) == 0
+            @test statistics(result).failed == 0
             @test nsolutions(result) == 2
             @test same_solution_set(solutions(result), targets)
             for x in solutions(result)
@@ -91,7 +91,7 @@ include("../helpers/solution_sets.jl")
                 SUBSPACE_QUADRIC, Continuation(starts, V => W); executor = SerialExecutor(), seed = UInt32(0x2900 + k), show_progress = false,
             )
             expected = exact_quadric_slice_points(W)
-            @test nfailed(result) == 0
+            @test statistics(result).failed == 0
             @test nsolutions(result) == 2
             @test same_solution_set(solutions(result), expected)
             @test all(x -> norm(extrinsic(W).A * x - extrinsic(W).b) < 1.0e-9, solutions(result))
@@ -127,7 +127,7 @@ include("../helpers/solution_sets.jl")
             result = solve(
                 G, Continuation([start], L1 => L2; coords); executor = SerialExecutor(), seed = UInt32(0x90), show_progress = false,
             )
-            @test nfailed(result) == 0
+            @test statistics(result).failed == 0
             @test nsolutions(result) == 1
             endpoint = only(solutions(result))
             @test maximum(h -> abs(at(h, endpoint)), f) < 1.0e-8
