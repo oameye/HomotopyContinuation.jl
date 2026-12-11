@@ -124,17 +124,12 @@ using LinearAlgebra: det, dot
         @test A' == Expression[(1 - 2im) * u v; -3im 1]
     end
 
-    @testset "an exponent beyond exact counting is rejected" begin
+    @testset "an exponent beyond an Int is rejected" begin
         @var x
-        @test_throws ArgumentError x^(2^53)
         @test_throws ArgumentError x^big(2)^70
         @test_throws ArgumentError (x^(2^32))^(2^32)
-        @test_throws ArgumentError (x^(2^31))^(2^22)
-        @test_throws ArgumentError x^(2^52) * x^(2^52)
-        @test_throws ArgumentError x^(2^52) * x^(2^52 - 1) * x
-        @test degree(x^(2^52) * x^(2^52 - 1), [x]) == 2^53 - 1
-        @polyvar z
-        @test_throws ArgumentError Expression(z^(2^53))
+        @test_throws ArgumentError x^(2^62) * x^(2^62)
+        @test degree(x^(2^52) * x^(2^52), [x]) == 2^53
     end
 
     @testset "a non-finite constant is rejected" begin

@@ -128,17 +128,32 @@ function Base.show(io::IO, I::AcbInterpreter)
     return print(io, "AcbInterpreter for ", length(I.sequence), " instructions")
 end
 
+# An interval tape encloses the exact constant, so that it evaluates the system as given.
+tape_constant(::Type{IComplexF64}, ::ComplexF64, exact::Complex{Rational{BigInt}}) =
+    IComplexF64(exact)
+
+function set_exact!(z::AcbRef, val::Complex{Rational{BigInt}})::AcbRef
+    set_exact!(Arblib.realref(z), real(val))
+    set_exact!(Arblib.imagref(z), imag(val))
+    return z
+end
+
+function set_exact!(x::ArbRef, val::Rational{BigInt})::ArbRef
+    Arblib.set!(x, numerator(val))
+    return Arblib.div!(x, x, denominator(val))
+end
+
 function AcbInterpreter(seq::InstructionSequence; prec::Int = 128)
     instructions = compile_exec_instructions(seq.instructions)
     tape = AcbRefVector(seq.tape_space_needed; prec = prec)
     @inbounds for (i, k) in enumerate(seq.constants_range)
-        Arblib.set!(tape[k], seq.constants[i])
+        set_exact!(tape[k], seq.exact_constants[i])
     end
     return AcbInterpreter(seq, instructions, tape)
 end
 
-# Constants keep their exact loaded midpoints: the tape data is shared and only the
-# precision view changes.
+# Constants keep the enclosures they were loaded with: the tape data is shared and
+# only the precision view changes.
 """
     setprecision!(I::AcbInterpreter, prec::Int) -> AcbInterpreter
 

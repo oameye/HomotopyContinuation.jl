@@ -83,6 +83,6 @@ export DoubleF64, ComplexDF64
 @public evaluate!, evaluate_and_jacobian!, taylor!, nparameters
 @public evaluate_once!, evaluate_and_jacobian_once!, compile_mode, instruction_sequences
 @public OpType, op_call, ExecInstruction, ExecInstructionT
-@public generate_execute_arms, compile_exec_instructions
+@public generate_execute_arms, compile_exec_instructions, tape_constant
 
 end # module

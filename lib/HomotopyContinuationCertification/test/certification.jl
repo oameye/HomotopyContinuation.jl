@@ -130,6 +130,15 @@ end
         end
     end
 
+    @testset "certificates are about the exact coefficients" begin
+        # `(x - 1/3)^2`: its Float64 rounding has two simple roots near 1/3.
+        @var x
+        F = System([x^2 - (2 // 3) * x + 1 // 9])
+        c = certify(F, [[1 / 3 + 1.0e-8im], [1 / 3 - 1.0e-8im]]; show_progress = false)
+        @test isempty(certificates(c))
+        @test nsolutions(certify(System([x^2 - 1 // 9]), [[1 / 3], [-1 / 3]]; show_progress = false)) == 2
+    end
+
     @testset "normalisation keeps the system a multiple of the input" begin
         # `1e7 (x - 5)^2` with exact coefficients: a division by the ℓ1 norm 3.6e8
         # rounded the coefficients into a system with two simple roots near 5.
