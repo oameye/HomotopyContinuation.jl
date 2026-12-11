@@ -85,7 +85,7 @@ end
     @test isconcretetype(typeof(decomposition))
     @test decomposition isa NumericalIrreducibleDecomposition{eltype(witness_superset)}
     nid = solve(
-        F, Decomposition(Regeneration()); executor = SerialExecutor(), seed = seed,
+        F, Decomposition(); executor = SerialExecutor(), seed = seed,
     )
     @test isconcretetype(typeof(nid))
 end

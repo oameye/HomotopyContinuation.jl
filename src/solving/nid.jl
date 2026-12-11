@@ -1,37 +1,29 @@
-decompose_stage_monodromy() = Monodromy(;
-    trace_test_tol = 1.0e-10, parameter_sampler = weighted_normal, warning = false,
-)
-
 """
-    Decomposition(regeneration; monodromy, max_iters, warning, atol, rtol)
     Decomposition(; options...)
 
-Compute the numerical irreducible decomposition of a variety: run the
-equation-by-equation stage `regeneration` to obtain witness supersets, then split
-each into irreducible components. The [`undecided_points`](@ref) of a witness
+Compute the numerical irreducible decomposition of a variety: run a
+[`Regeneration`](@ref) to obtain witness supersets, then split each into
+irreducible components. The [`undecided_points`](@ref) of a witness
 superset are not split: each set of them is returned as one unresolved witness
 set, counted by [`unresolved_degree`](@ref). The superset's
 [`undecided_queries`](@ref) and [`nlost_paths`](@ref) are carried by the
 result, and the outcome of its trace test by [`return_code`](@ref).
 
-Applied to a [`WitnessSet`](@ref) it runs only the splitting stage.
-
-The default `regeneration` is `Regeneration()`. A `regeneration` carries its own
-options; the keywords below configure the splitting stage alone.
+Applied to a [`WitnessSet`](@ref) or a vector of them it runs only the splitting
+stage, so a regeneration with other options is a separate `solve` whose witness
+sets are passed here.
 
 ## Options
 
-* `monodromy = Monodromy(; trace_test_tol = 1e-10, parameter_sampler =
-  weighted_normal, warning = false)`: the
-  [`Monodromy`](@ref) that runs the splitting stage. Its loops track with its
-  `tracker_options` in its `coords`, and its `catch_interrupt` and `warning`
-  apply to every monodromy run. This algorithm fixes its
-  `permutations`, `trace_test`, `single_loop_per_start_solution`,
-  `equivalence_classes`, `unique_points_atol` and `unique_points_rtol`: the
-  splitting runs trace-tested single loops that record permutations and identifies
-  points by `atol` and `rtol`. Every monodromy run goes without a progress bar,
-  on a seed drawn from the run's `seed`. The two stages use different trace-test
-  tolerances, hence the separate `monodromy`.
+* `tracker_options = TrackerOptions()`, `monodromy_options = MonodromyOptions()`:
+  the [`TrackerOptions`](@ref) and [`MonodromyOptions`](@ref) of the regeneration
+  and of the splitting alike. The regeneration is `Regeneration(; tracker_options,
+  monodromy_options, atol, rtol)` with its default `endgame_options` and
+  `trace_tol`. The splitting runs [`Monodromy`](@ref) single loops that record
+  permutations and sample with [`weighted_normal`](@ref), without a progress bar
+  or warnings, each on a seed drawn from the run's `seed`.
+* `trace_tol = 1e-10`: the trace test of a witness superset or of a candidate
+  component passes below this relative residual. Positive.
 * `max_iters = 50`: iterations of the splitting stage per witness superset.
   Non-negative.
 * `warning = true`: warn when a trace test fails or does not run, and when the
@@ -39,26 +31,32 @@ options; the keywords below configure the splitting stage alone.
 * `atol = 1e-14`, `rtol = sqrt(eps())`: two points closer than
   `max(atol, rtol * ‖x‖∞)` in the infinity norm are the same point. Non-negative.
 """
-struct Decomposition{R <: Regeneration, M <: Monodromy} <: AbstractAlgorithm
-    regeneration::R
-    monodromy::M
+struct Decomposition <: AbstractAlgorithm
+    tracker_options::TrackerOptions
+    monodromy_options::MonodromyOptions
+    trace_tol::Float64
     max_iters::Int
     warning::Bool
     atol::Float64
     rtol::Float64
 end
 
-function Decomposition(
-        regeneration::Regeneration = Regeneration();
-        monodromy::Monodromy = decompose_stage_monodromy(),
+function Decomposition(;
+        tracker_options::TrackerOptions = TrackerOptions(),
+        monodromy_options::MonodromyOptions = MonodromyOptions(),
+        trace_tol::Real = 1.0e-10,
         max_iters::Int = 50,
         warning::Bool = true,
         atol::Real = 1.0e-14,
         rtol::Real = sqrt(eps()),
     )
+    check_option(trace_tol > 0, :trace_tol, trace_tol, "positive")
     check_option(max_iters >= 0, :max_iters, max_iters, "non-negative")
     check_point_tolerances(atol, rtol)
-    return Decomposition(regeneration, monodromy, max_iters, warning, atol, rtol)
+    return Decomposition(
+        tracker_options, monodromy_options, Float64(trace_tol), max_iters, warning,
+        atol, rtol,
+    )
 end
 
 function decompose(
@@ -67,7 +65,7 @@ function decompose(
         run::RunSettings,
         reported_seed::UInt32,
     )::NumericalIrreducibleDecomposition{WT} where {WT <: WitnessSet}
-    monodromy = alg.monodromy
+    monodromy = stage_monodromy(alg.tracker_options, alg.monodromy_options, alg.trace_tol)
     max_iters = alg.max_iters
     warning = alg.warning
     atol = alg.atol
@@ -690,6 +688,9 @@ function solve(
         run::RunSettings,
     )::NumericalIrreducibleDecomposition{WitnessSet{S}} where {S <: System}
     rng = Random.MersenneTwister(run.seed)
-    Ws = solve(F, alg.regeneration, with_seed(run, rand(rng, UInt32)))
+    regeneration = Regeneration(;
+        alg.tracker_options, alg.monodromy_options, alg.atol, alg.rtol,
+    )
+    Ws = solve(F, regeneration, with_seed(run, rand(rng, UInt32)))
     return decompose(Ws, alg, with_seed(run, rand(rng, UInt32)), run.seed)
 end

@@ -174,7 +174,7 @@ include("../helpers/solution_sets.jl")
         polynomial = System([x^2 + y^2 - z, x + y + z - 1]; variables = [x, y, z])
         regeneration = solve(polynomial, Regeneration(); show_progress = false)
         @test degree.(regeneration) == [2]
-        @test ncomponents(solve(polynomial, Decomposition(Regeneration()))) == 1
+        @test ncomponents(solve(polynomial, Decomposition())) == 1
         witness = solve(polynomial, Witness(); show_progress = false)
         @test degree(witness) == 2
 
@@ -192,7 +192,7 @@ include("../helpers/solution_sets.jl")
             )
             F = System([equation, x * y - z]; variables = [x, y, z])
             @test_throws ArgumentError solve(F, Regeneration(); show_progress = false)
-            @test_throws ArgumentError solve(F, Decomposition(Regeneration()))
+            @test_throws ArgumentError solve(F, Decomposition())
         end
 
         W = first(regeneration)

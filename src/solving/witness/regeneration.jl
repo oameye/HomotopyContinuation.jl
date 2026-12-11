@@ -116,9 +116,14 @@ struct RegenerationState{P, V}
     rng::Random.MersenneTwister
 end
 
-equation_by_equation_monodromy(tracker_options::TrackerOptions) = Monodromy(;
-    trace_test = true, parameter_sampler = weighted_normal, tracker_options,
-    warning = false,
+# The monodromy of a stage: the values every stage fixes, the user's tracker and
+# monodromy options, and the stage's trace threshold.
+stage_monodromy(
+    tracker_options::TrackerOptions, monodromy_options::MonodromyOptions,
+    trace_tol::Float64,
+) = Monodromy(;
+    tracker_options, monodromy_options, trace_test_tol = trace_tol,
+    parameter_sampler = weighted_normal, warning = false,
 )
 
 """
@@ -146,7 +151,7 @@ function regeneration_sortperm(H, sorted::EquationSorting.T)::Vector{Int}
 end
 
 """
-    Regeneration(; sorted, max_codim, monodromy, atol, rtol, options...)
+    Regeneration(; sorted, max_codim, trace_tol, atol, rtol, options...)
 
 Solve a system equation by equation and return a [`WitnessSet`](@ref) for every
 dimension, without decomposing into irreducible components (a witness *superset*).
@@ -162,26 +167,25 @@ the equation are dropped.
   homogeneous input.
 * `max_codim = typemax(Int)`: the largest codimension computed; the default sets
   no bound. Non-negative.
-* `monodromy`: the [`Monodromy`](@ref) that fills up every witness superset. Its
-  loops track with its `tracker_options` in its `coords`, and its
-  `catch_interrupt` and `warning` apply to every fill-up. This
-  algorithm fixes its `permutations`, `trace_test`, `target_solutions_count`,
-  `equivalence_classes`, `unique_points_atol` and `unique_points_rtol`: the
-  fill-up runs trace-tested loops and identifies points by `atol` and `rtol`.
-  Every fill-up runs without a progress bar, on a seed drawn from the run's
-  `seed`. The default is `Monodromy(; trace_test = true,
-  parameter_sampler = weighted_normal, tracker_options, warning = false)` with
-  this algorithm's `tracker_options`.
+* `trace_tol = 1e-6`: a monodromy fill-up of a witness superset stops once its
+  trace test passes at this relative tolerance. Positive.
+* `monodromy_options = MonodromyOptions()`: the [`MonodromyOptions`](@ref) of
+  every fill-up. A fill-up is a [`Monodromy`](@ref) run on the witness slice that
+  tracks with `tracker_options`, samples with [`weighted_normal`](@ref), aims at
+  one and a half times the points it starts from, stops after `5` loops without
+  progress, and identifies points by `atol` and `rtol`. It runs without a
+  progress bar or warnings, on a seed drawn from the run's `seed`.
 * `atol = 1e-14`, `rtol = sqrt(eps())`: two points closer than
   `max(atol, rtol * ‖x‖∞)` in the infinity norm are the same point. Non-negative.
 * `options...`: the keywords `tracker_options` and `endgame_options` of the regeneration
-  homotopies. The run's `show_progress` draws the codimension bar. The default `endgame_options`
+  homotopies; the fill-ups track with the same `tracker_options`. The run's `show_progress` draws the codimension bar. The default `endgame_options`
   are `EndgameOptions(; max_endgame_steps = 100, max_endgame_extended_steps = 100)`,
   so that a path that degenerates fails fast.
 """
-struct Regeneration{M <: Monodromy} <: AbstractAlgorithm
+struct Regeneration <: AbstractAlgorithm
     common::CommonOptions
-    monodromy::M
+    monodromy_options::MonodromyOptions
+    trace_tol::Float64
     sorted::EquationSorting.T
     max_codim::Int
     atol::Float64
@@ -193,15 +197,17 @@ function Regeneration(;
         max_codim::Int = typemax(Int),
         atol::Real = 1.0e-14,
         rtol::Real = sqrt(eps()),
+        trace_tol::Real = 1.0e-6,
         tracker_options::TrackerOptions = TrackerOptions(),
-        monodromy::Monodromy = equation_by_equation_monodromy(tracker_options),
         endgame_options::EndgameOptions = WITNESS_ENDGAME,
+        monodromy_options::MonodromyOptions = MonodromyOptions(),
     )
     check_option(max_codim >= 0, :max_codim, max_codim, "non-negative")
+    check_option(trace_tol > 0, :trace_tol, trace_tol, "positive")
     check_point_tolerances(atol, rtol)
     return Regeneration(
-        CommonOptions(tracker_options, endgame_options),
-        monodromy, sorted, max_codim, atol, rtol,
+        CommonOptions(tracker_options, endgame_options), monodromy_options,
+        Float64(trace_tol), sorted, max_codim, atol, rtol,
     )
 end
 
@@ -237,7 +243,7 @@ function solve(
     max_codim = alg.max_codim
     tracker_options = algorithm_tracker_options(alg)
     endgame_options = algorithm_endgame_options(alg)
-    monodromy = alg.monodromy
+    monodromy = stage_monodromy(tracker_options, alg.monodromy_options, alg.trace_tol)
     atol = alg.atol
     rtol = alg.rtol
     nparameters(F) == 0 || throw(
