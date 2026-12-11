@@ -149,7 +149,7 @@ certified(base...; kwargs...) = Monodromy(
             ); executor = SerialExecutor(), show_progress = false,
         )
         sliced = certify(
-            slice(G, base_point(r)), solutions(r),
+            System(slice(G, base_point(r))), solutions(r),
             Certification(); executor = SerialExecutor(), show_progress = false,
         )
         @test return_code(r) == MonodromyCode.SUCCESS

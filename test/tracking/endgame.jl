@@ -218,7 +218,7 @@ include("../helpers/test_systems.jl")
         )
         for seed in UInt32(0x5eed) .+ UInt32.(0:7)
             L = rand_subspace(MersenneTwister(seed), 3; codim = 1)
-            result = solve(F, L, TotalDegree(); seed = seed, show_progress = false)
+            result = solve(slice(F, L), TotalDegree(); seed = seed, show_progress = false)
             @test nnonsingular(result) == 8
         end
     end

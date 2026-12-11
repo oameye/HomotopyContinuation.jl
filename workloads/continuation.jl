@@ -74,7 +74,7 @@ end
 
 function conic_line_starts()
     F, L₀ = conic_and_line()
-    starts = solutions(solve(F, L₀, TotalDegree(); executor = SerialExecutor(), seed = SEED, show_progress = false))
+    starts = solutions(solve(slice(F, L₀), TotalDegree(); executor = SerialExecutor(), seed = SEED, show_progress = false))
     return F, starts, L₀
 end
 
@@ -109,7 +109,7 @@ function run(::Val{:projective_subspace_continuation})
     F = System([w[1]^2 + w[2]^2 - w[3]^2]; variables = w)
     V = rand_subspace(3; dim = 2, linear = true)
     W = rand_subspace(3; dim = 2, linear = true)
-    starts = solutions(solve(F, V, TotalDegree(); executor = SerialExecutor(), seed = SEED, show_progress = false))
+    starts = solutions(solve(slice(F, V), TotalDegree(); executor = SerialExecutor(), seed = SEED, show_progress = false))
     return solve(
         F, Continuation(starts, V => W); executor = SerialExecutor(), seed = SEED, show_progress = false,
     )

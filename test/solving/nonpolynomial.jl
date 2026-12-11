@@ -108,7 +108,7 @@ include("../helpers/solution_sets.jl")
         @test_throws ArgumentError solve(F, Polyhedral(); executor = SerialExecutor(), show_progress = false)
 
         L = LinearSubspace(ComplexF64[1 1], ComplexF64[1])
-        @test_throws ArgumentError solve(F, L, TotalDegree(); executor = SerialExecutor(), show_progress = false)
+        @test_throws ArgumentError solve(slice(F, L), TotalDegree(); executor = SerialExecutor(), show_progress = false)
         @test_throws ArgumentError solve(
             System([x / y - 1]; variables = [x, y]),
             Witness(); executor = SerialExecutor(), show_progress = false,
@@ -151,11 +151,11 @@ include("../helpers/solution_sets.jl")
         F = System([a * x^2 + y^2 - 1]; variables = [x, y], parameters = [a])
         G = System([b * u^2 + v^2 - 1]; variables = [u, v], parameters = [b])
         expr_result = solve(
-            fix_parameters(F, [2.0]), L,
+            slice(fix_parameters(F, [2.0]), L),
             TotalDegree(); executor = SerialExecutor(), show_progress = false,
         )
         poly_result = solve(
-            fix_parameters(G, [2.0]), L,
+            slice(fix_parameters(G, [2.0]), L),
             TotalDegree(); executor = SerialExecutor(), show_progress = false,
         )
         @test same_solution_set(solutions(expr_result), solutions(poly_result); atol = 1.0e-7)

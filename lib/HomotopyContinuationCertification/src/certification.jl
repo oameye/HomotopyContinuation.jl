@@ -977,7 +977,7 @@ The candidates are
 
 A `MonodromyResult` supplies its own parameters, so `p` is omitted for it. When
 those parameters are a `LinearSubspace` `L`, what is certified is the square
-system `slice(F, L)`, and `cache` has to be built for that system.
+system `System(slice(F, L))`, and `cache` has to be built for that system.
 
 `p` is enclosed to `max_precision` bits, so what is certified is `F` at an
 enclosure of `p`. This is a stronger statement than
@@ -1030,7 +1030,7 @@ certify(
 ) = certify_at(F, solutions(X), base_point(X), alg, executor, show_progress, cache)
 
 certified_system(F::System, ::AbstractVector) = F
-certified_system(F::System, L::LinearSubspace) = slice(F, L)
+certified_system(F::System, L::LinearSubspace) = System(slice(F, L))
 
 certify_at(
     F::System, S, p::AbstractVector, alg::Certification,
@@ -1039,7 +1039,7 @@ certify_at(
 certify_at(
     F::System, S, L::LinearSubspace, alg::Certification,
     executor::Union{SerialExecutor, ThreadedExecutor}, show_progress::Bool, cache::CertificationCache,
-) = certify(slice(F, L), S, alg; executor, show_progress, cache)
+) = certify(System(slice(F, L)), S, alg; executor, show_progress, cache)
 
 candidate_solutions(X::AbstractVector{<:AbstractVector{<:Number}}) = X
 candidate_solutions(x::AbstractVector{<:Number}) = [convert(Vector{ComplexF64}, x)]

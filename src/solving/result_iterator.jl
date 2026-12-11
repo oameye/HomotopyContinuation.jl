@@ -227,7 +227,6 @@ end
 
 """
     result_iterator(F, alg = TotalDegree(); seed) -> ResultIterator
-    result_iterator(F, L::LinearSubspace, alg = TotalDegree(); seed)
     result_iterator(F, alg::Continuation; seed)
     result_iterator(H::AbstractHomotopy, alg::Continuation; seed)
 
@@ -244,7 +243,7 @@ The nonsingular endpoints of a `ResultIterator` `ri` start another
 @polyvar x y
 F = System([x^2 + y^2 - 5])
 L = rand_subspace(2; codim = 1)
-ri = result_iterator(F, L)
+ri = result_iterator(slice(F, L))
 first(ri)                  # tracks exactly one path
 real_paths = filter(is_real, ri)
 

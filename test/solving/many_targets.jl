@@ -88,7 +88,7 @@ using Random: seed!
     @polyvar u v
     f = System([u^2 + v^2 - 1]; variables = [u, v])
     L₀ = rand_subspace(2; dim = 1)
-    S = solutions(solve(f, L₀, TotalDegree(); show_progress = false))
+    S = solutions(solve(slice(f, L₀), TotalDegree(); show_progress = false))
     subspaces = [rand_subspace(2; dim = 1) for _ in 1:30]
 
     @testset "target subspaces, $label" for (label, kw) in
