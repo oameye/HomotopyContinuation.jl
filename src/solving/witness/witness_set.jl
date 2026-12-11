@@ -333,12 +333,13 @@ move_witness_points(
     with_seed(run, rand(rng, UInt32)),
 )
 
-# A regular endpoint near a singular one is still a witness point. Two regular paths
-# on one point mean a path jumped: one copy is kept and the caller counts the other.
+# A regular endpoint near a singular one is still a witness point, so each path is
+# judged on its own endgame: at zero tolerance only an identical singular endpoint
+# merges with it. Two regular paths on one point mean a path jumped: one copy is
+# kept and the caller counts the other.
 function arrived_points(res::Result)::Vector{Vector{ComplexF64}}
-    R = Vector{ComplexF64}[
-        solution(pr) for pr in path_results(res) if is_success(pr) && !is_singular(pr)
-    ]
+    paths = path_results(recluster(res; atol = 0.0, rtol = 0.0))
+    R = Vector{ComplexF64}[solution(pr) for pr in paths if is_nonsingular(pr)]
     isempty(R) && return R
     return unique_points(R)
 end
