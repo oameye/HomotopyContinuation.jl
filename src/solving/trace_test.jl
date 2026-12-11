@@ -28,7 +28,11 @@ residual is not finite. NumericalAlgebraicGeometry adds `trace_test(W)` for a wi
 * `trace_tol = 1e-14`: the residual below which the points are complete. Positive and
   finite.
 * `incomplete_tol = max(1e-6, trace_tol)`: the residual above which a point is
-  missing. At least `trace_tol`.
+  missing. At least `trace_tol`. A test on a slice, `trace_test(W)` and `trace_test(R)`
+  of a subspace run without a collected trace, raises it to a hundred times the
+  residual that the errors of its points can cause, measured by one Newton step at
+  each point, so the points' own error never reads as `INCOMPLETE`;
+  `incomplete_tol(t)` reports the value used.
 * `tracker_options = TrackerOptions()`: for every path the test tracks.
 * `endgame_options = EndgameOptions()`: for the homotopies between slices or fibers; the
   auxiliary run of the parameter forms is a monodromy and has no endgame.
@@ -232,7 +236,29 @@ function trace_test_on_slice(
     C₋₁ = on_one_chart(R₋₁)
     scale = sum(LA.norm, C₋₁) + sum(LA.norm, C₀) + sum(LA.norm, C₁)
     residual = trace_residual([sum(C₋₁) sum(C₀) sum(C₁)], scale)
-    return trace_test_result(residual, opts.trace_tol, opts.incomplete_tol, s)
+    # First order, the second difference is off by at most E₋ + 2E₀ + E₊, with E the
+    # summed errors of a slice's points; below a hundred times that over `scale` a
+    # residual may come from those errors and proves no point missing.
+    E(L, C) = slice_error(F, on_chart_subspace(L), chart, C)
+    bound = 100 * (E(L₋₁, C₋₁) + 2 * E(L₀, C₀) + E(L₁, C₁)) / scale
+    threshold = isfinite(bound) ? max(opts.incomplete_tol, bound) : Inf
+    return trace_test_result(residual, opts.trace_tol, threshold, s)
+end
+
+# The summed 2-norms of one Newton step at each point of `C` on `V(F) ∩ L`, the error
+# of the points to first order; `Inf` when a step is not finite.
+function slice_error(
+        F::System, L::AffineSubspace{ComplexF64}, chart::Vector{ComplexF64},
+        C::Vector{Vector{ComplexF64}},
+    )::Float64
+    cache = NewtonCache(SlicedSystem(F, L, chart))
+    total = 0.0
+    for x in C
+        r = newton(cache, x; max_iters = 1)
+        isfinite(accuracy(r)) || return Inf
+        total += LA.norm(x - solution(r))
+    end
+    return total
 end
 
 function trace_test(R::MonodromyResult; kwargs...)::TraceTestResult
