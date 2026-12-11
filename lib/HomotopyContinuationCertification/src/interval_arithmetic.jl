@@ -32,14 +32,16 @@ function Interval{T}(a::Real) where {T <: AbstractFloat}
     return Interval(lo, hi)
 end
 Interval{T}(a::Interval{S}) where {T <: Real, S <: Real} =
-    Interval(convert(T, a.lo), convert(T, a.hi))
+    Interval(Interval{T}(a.lo).lo, Interval{T}(a.hi).hi)
 Interval(a::T) where {T <: Real} = Interval(a, a)
 Interval(a::Union{Rational, AbstractIrrational}) = Interval{Float64}(a)
-Interval(a::T, b::S) where {T <: Real, S <: Real} = Interval(promote(a, b)...)
+function Interval(a::T, b::S) where {T <: Real, S <: Real}
+    P = float(promote_type(T, S))
+    return Interval(Interval{P}(a).lo, Interval{P}(b).hi)
+end
 Interval(a::T, b::T) where {T <: Integer} = Interval(float(a), float(b))
 
-Base.convert(::Type{Interval{T}}, a::Interval{S}) where {T, S} =
-    Interval(convert(T, a.lo), convert(T, a.hi))
+Base.convert(::Type{Interval{T}}, a::Interval{S}) where {T, S} = Interval{T}(a)
 Base.convert(::Type{Interval{T}}, a::Real) where {T} = Interval{T}(a)
 
 Base.hash(x::Interval, h::UInt) = hash(x.hi, hash(x.lo, h))

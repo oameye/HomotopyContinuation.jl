@@ -55,7 +55,7 @@ struct SolutionCertificate <: AbstractSolutionCertificate
     prec::Int
     # `0×0` when uncertified; the public accessors refuse to return it.
     I::AcbMatrix
-    # The box in which the zero in `I` is the only one; `0×0` when uncertified.
+    # A box in which the zero in `I` is the only one; `0×0` when uncertified.
     U::AcbMatrix
     # Empty when uncertified.
     solution::Vector{ComplexF64}
@@ -79,6 +79,8 @@ struct ExtendedSolutionCertificate <: AbstractSolutionCertificate
     I′::AcbMatrix
     x̃::AcbMatrix
     Y::AcbMatrix
+    # A box inside `I`, in which the zero in `I′` is the only one.
+    U::AcbMatrix
     solution::Vector{ComplexF64}
 end
 
@@ -174,11 +176,11 @@ with_index(C::SolutionCertificate, index::Int)::SolutionCertificate = SolutionCe
 solution_enclosure(C::SolutionCertificate)::AcbMatrix = C.I
 uniqueness_box(C::SolutionCertificate)::AcbMatrix = C.U
 solution_enclosure(C::ExtendedSolutionCertificate)::AcbMatrix = C.I′
-uniqueness_box(C::ExtendedSolutionCertificate)::AcbMatrix = C.I
+uniqueness_box(C::ExtendedSolutionCertificate)::AcbMatrix = C.U
 with_index(C::ExtendedSolutionCertificate, index::Int)::ExtendedSolutionCertificate =
     ExtendedSolutionCertificate(
     C.solution_candidate, C.certified, C.real, C.complex, index, C.prec,
-    C.I, C.I′, C.x̃, C.Y, C.solution,
+    C.I, C.I′, C.x̃, C.Y, C.U, C.solution,
 )
 
 """
@@ -458,7 +460,8 @@ function guaranteed_duplicate_certificate(
             assigned = true
         end
         for certᵢ in IntervalTrees.value(match)
-            Bool(Arblib.contains(certᵢ.I, distinct_sols.acb_solution_candidate)) || continue
+            Bool(Arblib.contains(uniqueness_box(certᵢ), distinct_sols.acb_solution_candidate)) ||
+                continue
             if isempty(found)
                 push!(found, certᵢ)
             elseif certificate_index(certᵢ) < certificate_index(only(found))
@@ -761,7 +764,7 @@ function float64_certificate(
     )
     return SolutionCertificate(
         candidate, true, is_real, is_complex_sol, index, 53,
-        AcbMatrix(x₁; prec = 53), AcbMatrix(x₀; prec = 53), collect(mid.(x₁)),
+        AcbMatrix(x₁; prec = 53), inner_box(x₀), collect(mid.(x₁)),
     )
 end
 function float64_certificate(
@@ -773,8 +776,30 @@ function float64_certificate(
     return ExtendedSolutionCertificate(
         candidate, true, is_real, is_complex_sol, index, 53,
         AcbMatrix(x₀; prec = 53), AcbMatrix(x₁; prec = 53),
-        AcbMatrix(x̃₀; prec = 53), AcbMatrix(C; prec = 53), collect(mid.(x₁)),
+        AcbMatrix(x̃₀; prec = 53), AcbMatrix(C; prec = 53), inner_box(x₀), collect(mid.(x₁)),
     )
+end
+
+# Uniqueness is proven for the Float64 box `x₀` itself, and a ball around its midpoint
+# with the half-width rounded up would reach outside it. The ball stored instead has its
+# radius cut below the smaller distance from the midpoint to an end, with room for the
+# upward rounding of the radius to `Mag`.
+function inner_box(x::Vector{IComplexF64})::AcbMatrix
+    U = AcbMatrix(length(x), 1; prec = 53)
+    for (i, xᵢ) in enumerate(x)
+        z = Arblib.ref(U, i, 1)
+        set_inner!(Arblib.realref(z), real(xᵢ))
+        set_inner!(Arblib.imagref(z), imag(xᵢ))
+    end
+    return U
+end
+
+function set_inner!(b::ArbRef, x::Interval{Float64})::ArbRef
+    m = mid(x)
+    distance = min(m - x.lo, x.hi - m)
+    Arblib.midref(b)[] = m
+    Arblib.radref(b)[] = max(0.0, prevfloat(distance) * (1 - 2.0^-20))
+    return b
 end
 
 # `x̃₀_ref` and `C_ref` are copied into an `AcbMatrix` only for the extended variant.
@@ -796,7 +821,7 @@ function arb_certificate(
     )
     return ExtendedSolutionCertificate(
         candidate, true, is_real, is_complex_sol, index, prec,
-        x₀, x₁, AcbMatrix(x̃₀_ref), AcbMatrix(C_ref), sol,
+        x₀, x₁, AcbMatrix(x̃₀_ref), AcbMatrix(C_ref), x₀, sol,
     )
 end
 
@@ -807,7 +832,7 @@ uncertified_certificate(::Type{SolutionCertificate}, candidate::Vector{ComplexF6
 uncertified_certificate(::Type{ExtendedSolutionCertificate}, candidate::Vector{ComplexF64}, index::Int, prec::Int) =
     ExtendedSolutionCertificate(
     candidate, false, false, false, index, prec,
-    empty_acb(), empty_acb(), empty_acb(), empty_acb(), ComplexF64[],
+    empty_acb(), empty_acb(), empty_acb(), empty_acb(), empty_acb(), ComplexF64[],
 )
 
 function certify_solution(
