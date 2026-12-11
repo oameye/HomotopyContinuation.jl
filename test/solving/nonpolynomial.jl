@@ -36,7 +36,7 @@ include("../helpers/solution_sets.jl")
         F = System(x - functions; variables = x, parameters = [t])
         result = solve(
             F, [at(π / 4)], ComplexF64[π / 4], ComplexF64[π / 8],
-            Continuation(; show_progress = false), Serial(),
+            Continuation(); executor = SerialExecutor(), show_progress = false,
         )
         @test nsolutions(result) == 1
         @test only(solutions(result)) ≈ at(π / 8)
@@ -50,7 +50,7 @@ include("../helpers/solution_sets.jl")
 
         result = solve(
             F, starts, ComplexF64[4], ComplexF64[9],
-            Continuation(; show_progress = false), Serial(),
+            Continuation(); executor = SerialExecutor(), show_progress = false,
         )
         @test nfailed(result) == 0
         @test nsolutions(result) == 2
@@ -66,12 +66,7 @@ include("../helpers/solution_sets.jl")
             )
             result = solve(
                 F,
-                Monodromy(;
-                    target_solutions_count = 4,
-                    max_loops_no_progress = 100,
-                    show_progress = false,
-                ),
-                Serial(),
+                Monodromy(; target_solutions_count = 4, max_loops_no_progress = 100); executor = SerialExecutor(), show_progress = false,
             )
             @test nsolutions(result) == 4
         end
@@ -90,12 +85,7 @@ include("../helpers/solution_sets.jl")
         )
         result = solve(
             F,
-            Monodromy(;
-                max_loops_no_progress = 100,
-                target_solutions_count = 6,
-                show_progress = false,
-            ),
-            Serial(),
+            Monodromy(; max_loops_no_progress = 100, target_solutions_count = 6); executor = SerialExecutor(), show_progress = false,
         )
         @test nsolutions(result) == 6
     end
@@ -108,22 +98,22 @@ include("../helpers/solution_sets.jl")
             ComplexF64[-0.6 - 0.8im, -1.2 + 0.4im],
             ComplexF64[-0.6 + 0.8im, -1.2 - 0.4im],
         ]
-        algorithm = TraceTest(; show_progress = false)
-        @test verify_solution_completeness(F, roots, p, algorithm) == Completeness.COMPLETE
-        @test verify_solution_completeness(F, roots[1:1], p, algorithm) != Completeness.COMPLETE
+        algorithm = TraceTest()
+        @test verify_solution_completeness(F, roots, p, algorithm; show_progress = false) == Completeness.COMPLETE
+        @test verify_solution_completeness(F, roots[1:1], p, algorithm; show_progress = false) != Completeness.COMPLETE
     end
 
     @testset "polynomial-only start methods reject non-polynomial equations" begin
         @var x y
         F = System([x / y - 2, x^2 + y^2 - 5]; variables = [x, y])
-        @test_throws ArgumentError solve(F, TotalDegree(; show_progress = false), Serial())
-        @test_throws ArgumentError solve(F, Polyhedral(; show_progress = false), Serial())
+        @test_throws ArgumentError solve(F, TotalDegree(); executor = SerialExecutor(), show_progress = false)
+        @test_throws ArgumentError solve(F, Polyhedral(); executor = SerialExecutor(), show_progress = false)
 
         L = LinearSubspace(ComplexF64[1 1], ComplexF64[1])
-        @test_throws ArgumentError solve(F, L, TotalDegree(; show_progress = false), Serial())
+        @test_throws ArgumentError solve(F, L, TotalDegree(); executor = SerialExecutor(), show_progress = false)
         @test_throws ArgumentError solve(
             System([x / y - 1]; variables = [x, y]),
-            Witness(; show_progress = false), Serial(),
+            Witness(); executor = SerialExecutor(), show_progress = false,
         )
     end
 
@@ -132,13 +122,13 @@ include("../helpers/solution_sets.jl")
         @polyvar u v
         expression_system = System([x^2 + y - 1, x + y^2 - 1]; variables = [x, y])
         polynomial_system = System([u^2 + v - 1, u + v^2 - 1])
-        expr_result = solve(expression_system, Polyhedral(; show_progress = false), Serial())
-        poly_result = solve(polynomial_system, Polyhedral(; show_progress = false), Serial())
+        expr_result = solve(expression_system, Polyhedral(); executor = SerialExecutor(), show_progress = false)
+        poly_result = solve(polynomial_system, Polyhedral(); executor = SerialExecutor(), show_progress = false)
         @test same_solution_set(solutions(expr_result), solutions(poly_result); atol = 1.0e-7)
 
         sparse = System([x^3 * y^2 - 3, x^2 * y^3 - 5]; variables = [x, y])
-        polyhedral = solve(sparse, Polyhedral(; show_progress = false), Serial())
-        total_degree = solve(sparse, TotalDegree(; show_progress = false), Serial())
+        polyhedral = solve(sparse, Polyhedral(); executor = SerialExecutor(), show_progress = false)
+        total_degree = solve(sparse, TotalDegree(); executor = SerialExecutor(), show_progress = false)
         @test nsolutions(polyhedral) == 5
         @test same_solution_set(solutions(polyhedral), solutions(total_degree); atol = 1.0e-7)
     end
@@ -146,7 +136,7 @@ include("../helpers/solution_sets.jl")
     @testset "overdetermined expression system is squared up correctly" begin
         @var x y
         F = System([x^2 + y^2 - 1, x - y, x^3 - y^3]; variables = [x, y])
-        result = solve(F, Polyhedral(; show_progress = false), Serial())
+        result = solve(F, Polyhedral(); executor = SerialExecutor(), show_progress = false)
         root = inv(sqrt(2))
         @test nsolutions(result) == 2
         @test same_solution_set(
@@ -164,11 +154,11 @@ include("../helpers/solution_sets.jl")
         G = System([b * u^2 + v^2 - 1]; variables = [u, v], parameters = [b])
         expr_result = solve(
             fix_parameters(F, [2.0]), L,
-            TotalDegree(; show_progress = false), Serial(),
+            TotalDegree(); executor = SerialExecutor(), show_progress = false,
         )
         poly_result = solve(
             fix_parameters(G, [2.0]), L,
-            TotalDegree(; show_progress = false), Serial(),
+            TotalDegree(); executor = SerialExecutor(), show_progress = false,
         )
         @test same_solution_set(solutions(expr_result), solutions(poly_result); atol = 1.0e-7)
 
@@ -182,17 +172,17 @@ include("../helpers/solution_sets.jl")
     @testset "regeneration supports rational expressions and rejects nonalgebraic variables" begin
         @var x y z
         polynomial = System([x^2 + y^2 - z, x + y + z - 1]; variables = [x, y, z])
-        regeneration = solve(polynomial, Regeneration(; show_progress = false))
+        regeneration = solve(polynomial, Regeneration(); show_progress = false)
         @test degree.(regeneration) == [2]
-        @test ncomponents(solve(polynomial, Decomposition(Regeneration(; show_progress = false)))) == 1
-        witness = solve(polynomial, Witness(; show_progress = false))
+        @test ncomponents(solve(polynomial, Decomposition(Regeneration()))) == 1
+        witness = solve(polynomial, Witness(); show_progress = false)
         @test degree(witness) == 2
 
         rational = System(
             [x^2 + y^2 - z, x / (y - 1) + y + z - 1];
             variables = [x, y, z],
         )
-        @test degree.(solve(rational, Regeneration(; show_progress = false))) == [4]
+        @test degree.(solve(rational, Regeneration(); show_progress = false)) == [4]
 
         for equation in (
                 sqrt(x) + y - 1,
@@ -201,15 +191,15 @@ include("../helpers/solution_sets.jl")
                 1 / sin(x) + y - 1,
             )
             F = System([equation, x * y - z]; variables = [x, y, z])
-            @test_throws ArgumentError solve(F, Regeneration(; show_progress = false))
-            @test_throws ArgumentError solve(F, Decomposition(Regeneration(; show_progress = false)))
+            @test_throws ArgumentError solve(F, Regeneration(); show_progress = false)
+            @test_throws ArgumentError solve(F, Decomposition(Regeneration()))
         end
 
         W = first(regeneration)
-        @test_throws ArgumentError intersect(W, 1 / sqrt(x), Intersection(; show_progress = false))
-        @test_throws ArgumentError intersect(W, x / (1 + sqrt(y)), Intersection(; show_progress = false))
+        @test_throws ArgumentError intersect(W, 1 / sqrt(x), Intersection(); show_progress = false)
+        @test_throws ArgumentError intersect(W, x / (1 + sqrt(y)), Intersection(); show_progress = false)
         @var w
-        foreign = @test_throws ArgumentError intersect(W, x^2 + w, Intersection(; show_progress = false))
+        foreign = @test_throws ArgumentError intersect(W, x^2 + w, Intersection(); show_progress = false)
         @test occursin("also uses w", sprint(showerror, foreign.value))
     end
 end

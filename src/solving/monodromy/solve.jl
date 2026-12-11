@@ -162,11 +162,11 @@ end
     with_loop_trackers(f, exec, work::PathWork, ::Type{J})
 
 `f(trackers)` with the trackers that [`map_queue!`](@ref) runs queues of jobs of
-type `J` on for the executor `exec`: the executor itself for `Serial` and
-`Threaded`. An executor that tracks elsewhere extends this function to set up its
+type `J` on for the executor `exec`: the executor itself for `SerialExecutor` and
+`ThreadedExecutor`. An executor that tracks elsewhere extends this function to set up its
 processes for the duration of `f`.
 """
-with_loop_trackers(f::F, exec::Union{Serial, Threaded}, ::PathWork, ::Type) where {F} =
+with_loop_trackers(f::F, exec::Union{SerialExecutor, ThreadedExecutor}, ::PathWork, ::Type) where {F} =
     f(exec)
 
 function with_loop_trackers(f, exec::DistributedExecutor, work, J)
@@ -205,20 +205,18 @@ function run_generations!(
     return retcode
 end
 
-# `seed` is apart from `alg` because a nesting stage draws a fresh seed per run.
 function monodromy_solve!(
         MS::MonodromySolver{P},
         X::AbstractVector{<:AbstractVector},
         p::P,
         alg::Monodromy,
-        seed::UInt32,
-        executor::E,
+        run::RunSettings{E},
     )::MonodromyResult{P, P} where {P, E <: AbstractExecutor}
-    algorithm_show_progress(alg) && return monodromy_with_progress!(
-        MS, X, p, seed, executor, alg.catch_interrupt, alg.warning,
+    run.show_progress && return monodromy_with_progress!(
+        MS, X, p, run.seed, run.executor, alg.catch_interrupt, alg.warning,
     )
     return monodromy_without_progress!(
-        MS, X, p, seed, executor, alg.catch_interrupt, alg.warning,
+        MS, X, p, run.seed, run.executor, alg.catch_interrupt, alg.warning,
     )
 end
 
@@ -321,9 +319,9 @@ end
 end
 
 """
-    solve(F, alg::Monodromy, exec = Threaded())
-    solve(F, sols, p, alg::Monodromy, exec = Threaded())
-    solve(F, sols, L::LinearSubspace, alg::Monodromy, exec = Threaded())
+    solve(F, alg::Monodromy; run...)
+    solve(F, sols, p, alg::Monodromy; run...)
+    solve(F, sols, L::LinearSubspace, alg::Monodromy; run...)
 
 Solve a polynomial system `F(x; p)` with specified parameters and initial
 solutions `sols` by monodromy techniques. This makes loops in the parameter
@@ -340,23 +338,23 @@ solved instead. To start from neither `sols` nor `L`, compute a witness set with
 `Witness(Monodromy(); dim)`. See also
 [`with_linear_subspace_homotopy`](@ref) for the `coords` option.
 
-`exec` is [`Serial`](@ref), [`Threaded`](@ref) or [`DistributedExecutor`](@ref).
-Only the loop tracking is handed out; loop generation, deduplication and the
-trace test always run in the calling process. [`Threaded`](@ref) is the default
-and the faster of the two on one machine, since a loop costs about as much to
-hand to another process as to track.
+The `executor` is a [`SerialExecutor`](@ref), [`ThreadedExecutor`](@ref) or
+[`DistributedExecutor`](@ref). Only the loop tracking is handed out; loop
+generation, deduplication and the trace test always run in the calling process.
+[`ThreadedExecutor`](@ref) is the default and the faster of the two on one
+machine, since a loop costs about as much to hand to another process as to track.
 
 See [`Monodromy`](@ref) for the options.
 """
 function solve(
         F::CloneableSystem,
         alg::Monodromy,
-        exec::E = Threaded(),
+        run::RunSettings{E},
     )::ParameterMonodromyResult where {E <: AbstractExecutor}
     G = monodromy_system(F)
     # A tagged stream, uncorrelated with the loop draws `monodromy_solve!` seeds from
     # `seed`.
-    rng = tagged_rng(algorithm_seed(alg), 0x0000_0001)
+    rng = tagged_rng(run.seed, 0x0000_0001)
     start_pair = monodromy_start_pair(G, rng)
     is_parameterized(start_pair) || throw(
         ArgumentError(
@@ -365,7 +363,7 @@ function solve(
                 "monodromy, use `Witness(Monodromy(); dim)`.",
         ),
     )
-    return monodromy_parameters(G, [start_pair.x], start_pair.p, alg, exec, rng)
+    return monodromy_parameters(G, [start_pair.x], start_pair.p, alg, run, rng)
 end
 
 function solve(
@@ -373,12 +371,11 @@ function solve(
         sols::SolutionsLike,
         p::AbstractVector{<:Number},
         alg::Monodromy,
-        exec::E = Threaded(),
+        run::RunSettings{E},
     )::MonodromyResult where {E <: AbstractExecutor}
     G = monodromy_system(F)
     return monodromy_parameters(
-        G, monodromy_starts(sols), p, alg, exec,
-        tagged_rng(algorithm_seed(alg), 0x0000_0001),
+        G, monodromy_starts(sols), p, alg, run, tagged_rng(run.seed, 0x0000_0001),
     )
 end
 
@@ -387,12 +384,11 @@ function solve(
         sols::SolutionsLike,
         L::LinearSubspace,
         alg::Monodromy,
-        exec::E = Threaded(),
+        run::RunSettings{E},
     )::MonodromyResult where {E <: AbstractExecutor}
     G = monodromy_system(F)
     return monodromy_subspace(
-        G, monodromy_starts(sols), L, alg, exec,
-        tagged_rng(algorithm_seed(alg), 0x0000_0001),
+        G, monodromy_starts(sols), L, alg, run, tagged_rng(run.seed, 0x0000_0001),
     )
 end
 
@@ -401,7 +397,7 @@ monodromy_starts(sols::AbstractVector{<:Number})::Vector{Vector{ComplexF64}} =
 monodromy_starts(sols::StartsLike)::Vector{Vector{ComplexF64}} = start_points(sols)
 
 """
-    solve(F::System, R::MonodromyResult, p_target, alg = Continuation(), exec = Threaded())
+    solve(F::System, R::MonodromyResult, p_target, alg = Continuation(); run...)
 
 Track the solutions of the monodromy result `R` from its parameters to `p_target`
 via a parameter homotopy. `R` supplies both the start solutions and the start
@@ -409,33 +405,33 @@ parameters, so only the target end is given.
 """
 function solve(
         F::CloneableSystem, R::MonodromyResult, p_target::AbstractVector{<:Number},
-        alg::Continuation = Continuation(), exec::E = Threaded(),
+        alg::Continuation, run::RunSettings{E},
     )::Result where {E <: AbstractExecutor}
-    return solve(F, solutions(R), Vector(base_point(R)), p_target, alg, exec)
+    return solve(F, solutions(R), Vector(base_point(R)), p_target, alg, run)
 end
 
 function solve(
         F::CloneableSystem, R::MonodromyResult, p_target::AbstractVector{<:Number},
-        exec::E,
+        run::RunSettings{E},
     )::Result where {E <: AbstractExecutor}
-    return solve(F, R, p_target, Continuation(), exec)
+    return solve(F, R, p_target, Continuation(), run)
 end
 
 function monodromy_parameters(
         F::SystemLike, S::AbstractVector{<:AbstractVector}, p, alg::Monodromy,
-        exec::E, rng::Random.AbstractRNG,
+        run::RunSettings{E}, rng::Random.AbstractRNG,
     )::ParameterMonodromyResult where {E <: AbstractExecutor}
     cp = convert(Vector{ComplexF64}, p)
     return with_monodromy_solver(
         F, cp, alg.options, algorithm_tracker_options(alg), rng, S,
     ) do MS
-        monodromy_solve!(MS, S, cp, alg, algorithm_seed(alg), exec)
+        monodromy_solve!(MS, S, cp, alg, run)
     end
 end
 
 function monodromy_subspace(
         F::SystemLike, S::AbstractVector{<:AbstractVector}, L, alg::Monodromy,
-        exec::E, rng::Random.AbstractRNG,
+        run::RunSettings{E}, rng::Random.AbstractRNG,
     )::SubspaceMonodromyResult where {E <: AbstractExecutor}
     cp = convert(LinearSubspace{ComplexF64}, L)
     return with_monodromy_solver(
@@ -451,6 +447,6 @@ function monodromy_subspace(
                     "overstated for this system.",
             ),
         )
-        monodromy_solve!(MS, S, cp, alg, algorithm_seed(alg), exec)
+        monodromy_solve!(MS, S, cp, alg, run)
     end
 end

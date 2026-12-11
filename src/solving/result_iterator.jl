@@ -35,7 +35,7 @@ end
 # and serve every replay of it and of its `restrict`s.
 
 """
-    replay_ntasks(ri::ResultIterator, exec::Union{Serial, Threaded})
+    replay_ntasks(ri::ResultIterator, exec::Union{SerialExecutor, ThreadedExecutor})
 
 The number of tasks [`foreach_path`](@ref) will use to replay `ri` under `exec`.
 One whatever `exec` asks for when the cache's plan cannot hand out independent
@@ -43,7 +43,7 @@ workers, which is the case for a cache built around a caller's homotopy: the
 alternative is tracking it on several tasks at once. A caller sizing its own
 per-task resources reads it from here rather than from `exec`.
 """
-replay_ntasks(ri::ResultIterator, exec::Union{Serial, Threaded})::Int =
+replay_ntasks(ri::ResultIterator, exec::Union{SerialExecutor, ThreadedExecutor})::Int =
     builds_independent_workers(ri.cache.plan) ? local_ntasks(exec) : 1
 
 struct ReplayState{W, U}
@@ -69,7 +69,7 @@ end
 
 
 """
-    foreach_path(f, make_state, ri::ResultIterator, exec::Union{Serial, Threaded})
+    foreach_path(f, make_state, ri::ResultIterator, exec::Union{SerialExecutor, ThreadedExecutor})
 
 Track every path `ri` selects and call `f(state, k, path_result)` for each, where
 `k` is the path's position in `ri`'s selection. `state` is what `make_state()`
@@ -82,14 +82,14 @@ states come from the cache's pool and are kept for later replays. Replays and
 iterations of one cache from several tasks run one after the other.
 """
 function foreach_path(
-        f::F, make_state::G, ri::ResultIterator, exec::Union{Serial, Threaded},
+        f::F, make_state::G, ri::ResultIterator, exec::Union{SerialExecutor, ThreadedExecutor},
     )::Nothing where {F, G}
     @lock ri.cache.workers.lock replay_paths(f, make_state, ri, exec)
     return nothing
 end
 
 function replay_paths(
-        f::F, make_state::G, ri::ResultIterator, exec::Union{Serial, Threaded},
+        f::F, make_state::G, ri::ResultIterator, exec::Union{SerialExecutor, ThreadedExecutor},
     )::Nothing where {F, G}
     idxs = findall(ri.mask)
     plan, workers = ri.cache.plan, ri.cache.workers
@@ -226,17 +226,17 @@ end
 
 
 """
-    result_iterator(F, alg = TotalDegree()) -> ResultIterator
-    result_iterator(F, L::LinearSubspace, alg = TotalDegree())
-    result_iterator(F, starts, p_start, p_target, alg = Continuation())
+    result_iterator(F, alg = TotalDegree(); seed) -> ResultIterator
+    result_iterator(F, L::LinearSubspace, alg = TotalDegree(); seed)
+    result_iterator(F, starts, p_start, p_target, alg = Continuation(); seed)
     result_iterator(F, starts, L_start::LinearSubspace,
-                    L_target::LinearSubspace, alg = Continuation())
-    result_iterator(G, F, starts, alg = Continuation())
-    result_iterator(H::AbstractHomotopy, starts, alg = Continuation())
+                    L_target::LinearSubspace, alg = Continuation(); seed)
+    result_iterator(G, F, starts, alg = Continuation(); seed)
+    result_iterator(H::AbstractHomotopy, starts, alg = Continuation(); seed)
 
 Build a [`ResultIterator`](@ref) for the same problems [`solve`](@ref) accepts,
-tracking paths lazily instead of all at once. Iterating is serial, so the
-algorithm's `show_progress` is ignored.
+tracking paths lazily instead of all at once. Iterating is serial and shows no
+progress, so `seed` is the one run keyword it takes.
 
 A `ResultIterator` may be passed as the start solutions of another `solve` or
 `result_iterator`; its nonsingular endpoints are used, as for a [`Result`](@ref).
@@ -255,45 +255,14 @@ keep = select_paths(is_success, ri)
 restrict(ri, keep)
 ```
 """
-result_iterator(F::CloneableSystem, alg::TotalDegree = TotalDegree())::ResultIterator =
-    ResultIterator(CommonSolve.init(F, without_progress(alg), Serial()))
-
-result_iterator(F::CloneableSystem, alg::Polyhedral)::ResultIterator =
-    ResultIterator(CommonSolve.init(F, without_progress(alg), Serial()))
-
 result_iterator(
-    F::CloneableSystem, L::LinearSubspace, alg::TotalDegree = TotalDegree(),
-)::ResultIterator = ResultIterator(CommonSolve.init(F, L, without_progress(alg), Serial()))
-
-result_iterator(
-    F::CloneableSystem, L::LinearSubspace, alg::Polyhedral,
-)::ResultIterator = ResultIterator(CommonSolve.init(F, L, without_progress(alg), Serial()))
-
-result_iterator(
-    F::CloneableSystem, starts::StartsLike, p_start::AbstractVector{<:Number},
-    p_target::AbstractVector{<:Number}, alg::Continuation = Continuation(),
+    problem::Union{CloneableSystem, HomotopyLike}, args...;
+    seed::Integer = rand(Random.RandomDevice(), UInt32),
 )::ResultIterator = ResultIterator(
-    CommonSolve.init(F, starts, p_start, p_target, without_progress(alg), Serial()),
-)
-
-result_iterator(
-    G::CloneableSystem, F::CloneableSystem, starts::StartsLike,
-    alg::Continuation = Continuation(),
-)::ResultIterator = ResultIterator(
-    CommonSolve.init(G, F, starts, without_progress(alg), Serial()),
-)
-
-result_iterator(
-    F::CloneableSystem, starts::StartsLike, L_start::LinearSubspace,
-    L_target::LinearSubspace, alg::Continuation = Continuation(),
-)::ResultIterator = ResultIterator(
-    CommonSolve.init(F, starts, L_start, L_target, without_progress(alg), Serial()),
-)
-
-result_iterator(
-    H::HomotopyLike, starts::StartsLike, alg::Continuation = Continuation(),
-)::ResultIterator = ResultIterator(
-    CommonSolve.init(H, starts, without_progress(alg), Serial()),
+    CommonSolve.init(
+        problem, args...,
+        RunSettings(; executor = SerialExecutor(), seed, show_progress = false),
+    ),
 )
 
 # Nonsingular endpoints only: a singular endpoint is no regular start point.

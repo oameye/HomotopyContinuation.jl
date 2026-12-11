@@ -122,7 +122,7 @@ function init_subspace(
         G::System, starts::Vector{Vector{ComplexF64}},
         L_start::LinearSubspace, L_target::LinearSubspace,
         chart::Vector{ComplexF64}, gamma::ComplexF64,
-        exec::E, alg::AbstractAlgorithm,
+        run::RunSettings{E}, alg::AbstractAlgorithm,
     )::SolveCache{E} where {E <: AbstractExecutor}
     coords = use_intrinsic(alg.coords, L_start) ? SubspaceCoords.INTRINSIC :
         SubspaceCoords.EXTRINSIC
@@ -130,10 +130,10 @@ function init_subspace(
         G, convert(LinearSubspace{ComplexF64}, L_start),
         convert(LinearSubspace{ComplexF64}, L_target), chart, gamma, coords,
     )
-    plan = TrackingPlan(route, starts, alg)
+    plan = TrackingPlan(route, starts, alg, run)
     worker = path_worker(plan)
     check_subspace_square(worker)
-    return SolveCache(exec, plan, alg, WorkerPool([worker]))
+    return SolveCache(run, plan, alg, WorkerPool([worker]))
 end
 
 # The chart row is part of the tracked system, so a projective representative
@@ -160,18 +160,18 @@ end
 
 function CommonSolve.init(
         F::CloneableSystem, starts::StartsLike, L_start::LinearSubspace,
-        L_target::LinearSubspace, alg::Continuation = Continuation(),
-        exec::E = Threaded(),
+        L_target::LinearSubspace, alg::Continuation,
+        run::RunSettings{E},
     )::SolveCache{E} where {E <: AbstractExecutor}
     G, points, chart, gamma = subspace_solve_setup(
-        as_system(F), starts, L_start, L_target, algorithm_seed(alg),
+        as_system(F), starts, L_start, L_target, run.seed,
     )
-    return init_subspace(G, points, L_start, L_target, chart, gamma, exec, alg)
+    return init_subspace(G, points, L_start, L_target, chart, gamma, run, alg)
 end
 
 """
     solve(F::System, starts, L_start::LinearSubspace, L_target::LinearSubspace,
-          alg = Continuation(), exec = Threaded())
+          alg = Continuation(); run...)
 
 Track the solutions `starts` of `V(F) ∩ L_start` to `V(F) ∩ L_target`. The start
 points and the returned solutions are ambient, i.e. in the coordinates of `F`.
@@ -195,11 +195,11 @@ result = solve(F, S₁, L₁, L₂)
 """
 function solve(
         F::CloneableSystem, starts::StartsLike, L_start::LinearSubspace,
-        L_target::LinearSubspace, alg::Continuation = Continuation(),
-        exec::E = Threaded(),
+        L_target::LinearSubspace, alg::Continuation,
+        run::RunSettings{E},
     )::Result where {E <: AbstractExecutor}
     return CommonSolve.solve!(
-        CommonSolve.init(F, starts, L_start, L_target, alg, exec),
+        CommonSolve.init(F, starts, L_start, L_target, alg, run),
     )
 end
 
@@ -207,17 +207,17 @@ for f in (:(solve), :(CommonSolve.init))
     @eval begin
         $f(
             F::CloneableSystem, starts::StartsLike, L_start::LinearSubspace,
-            L_target::LinearSubspace, exec::E,
+            L_target::LinearSubspace, run::RunSettings{E},
         ) where {E <: AbstractExecutor} =
-            $f(F, starts, L_start, L_target, Continuation(), exec)
+            $f(F, starts, L_start, L_target, Continuation(), run)
 
         $f(
             ::CloneableSystem, starts, ::LinearSubspace, ::LinearSubspace,
-            ::Continuation = Continuation(), ::AbstractExecutor = Threaded(),
+            ::Continuation, ::RunSettings,
         ) = bad_starts(starts)
         $f(
             ::CloneableSystem, starts, ::LinearSubspace, ::LinearSubspace,
-            ::AbstractExecutor,
+            ::RunSettings,
         ) = bad_starts(starts)
     end
 end

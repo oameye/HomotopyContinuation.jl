@@ -82,11 +82,11 @@ function public_path_parity(a, b; atol = 1.0e-10)
 end
 
 @testset "Homotopy solve" begin
-    @testset "a homotopy route defaults to Threaded like every other route" begin
+    @testset "a homotopy route defaults to ThreadedExecutor like every other route" begin
         LINE_COPIES[] = 0
-        r = solve(CountedLine(0), [ComplexF64[1]], Continuation(; show_progress = false))
+        r = solve(CountedLine(0), [ComplexF64[1]], Continuation(); show_progress = false)
         @test solutions(r) ≈ [ComplexF64[2]]
-        # Only a non-`Serial` executor rebuilds the homotopy per task.
+        # Only a non-`SerialExecutor` executor rebuilds the homotopy per task.
         @test LINE_COPIES[] > 0
     end
 
@@ -94,7 +94,7 @@ end
     @testset "a custom homotopy returning double precision finds close regular roots" begin
         r = solve(
             CloseRoots(), [ComplexF64[1], ComplexF64[-1]],
-            Continuation(; seed = UInt32(1), show_progress = false),
+            Continuation(); seed = UInt32(1), show_progress = false,
         )
         @test nnonsingular(r) == 2
     end
@@ -112,7 +112,7 @@ end
             start,
             target,
             [[1.0, 1.0]],
-            Continuation(; show_progress = false),
+            Continuation(); show_progress = false,
         )
         @test nsolutions(result) == 1
         @test npaths(result) == 1
@@ -124,7 +124,7 @@ end
             fix_parameters(h, [1, 2]),
             composed_target,
             [[1.0, 2.0]],
-            Continuation(; show_progress = false),
+            Continuation(); show_progress = false,
         )
         @test nsolutions(composed) == 1
         @test max_distance(solutions(composed), [[2.0, 3.0]]) < 1.0e-8
@@ -134,34 +134,34 @@ end
         @polyvar x y
         G = System([x^2 + y^2 - 5, x * y - 2]; variables = [x, y])
         F = System([x^2 + 3y^2 - 7, x * y + x - 3]; variables = [x, y])
-        starts = solve(G, TotalDegree(; show_progress = false))
-        reference = solutions(solve(F, TotalDegree(; show_progress = false)))
+        starts = solve(G, TotalDegree(); show_progress = false)
+        reference = solutions(solve(F, TotalDegree(); show_progress = false))
 
-        result = solve(G, F, starts, Continuation(; show_progress = false))
+        result = solve(G, F, starts, Continuation(); show_progress = false)
         @test nsolutions(result) == 4
         @test max_distance(solutions(result), reference) < 1.0e-8
         @test nsolutions(
-            solve(G, F, solutions(starts), Continuation(; show_progress = false)),
+            solve(G, F, solutions(starts), Continuation(); show_progress = false),
         ) == 4
         @test nsolutions(
             solve(
                 G,
                 F,
                 result_iterator(G, TotalDegree()),
-                Continuation(; show_progress = false),
+                Continuation(); show_progress = false,
             ),
         ) == 4
     end
 
-    @testset "seeded Serial and Threaded paths agree" begin
+    @testset "seeded SerialExecutor and ThreadedExecutor paths agree" begin
         @polyvar x y
         G = System([x^2 + y^2 - 5, x * y - 2]; variables = [x, y])
         F = System([x^2 + 3y^2 - 7, x * y + x - 3]; variables = [x, y])
-        starts = solutions(solve(G, TotalDegree(; show_progress = false)))
-        alg = Continuation(; seed = UInt32(0x1234), show_progress = false)
+        starts = solutions(solve(G, TotalDegree(); show_progress = false))
+        alg = Continuation()
 
-        serial = solve(G, F, starts, alg, Serial())
-        threaded = solve(G, F, starts, alg, Threaded())
+        serial = solve(G, F, starts, alg; executor = SerialExecutor(), seed = UInt32(0x1234), show_progress = false)
+        threaded = solve(G, F, starts, alg; executor = ThreadedExecutor(), seed = UInt32(0x1234), show_progress = false)
         @test public_path_parity(serial, threaded)
         @test seed(serial) == seed(threaded) == UInt32(0x1234)
 
@@ -169,8 +169,7 @@ end
             G,
             F,
             starts,
-            Continuation(; seed = UInt32(0x99), show_progress = false),
-            Serial(),
+            Continuation(); executor = SerialExecutor(), seed = UInt32(0x99), show_progress = false,
         )
         @test nsolutions(other) == nsolutions(serial)
     end
@@ -183,11 +182,11 @@ end
         G = System([sum(coefficients[1] .* monomials), sum(coefficients[2] .* monomials)])
         F = System([sum(coefficients[3] .* monomials), sum(coefficients[4] .* monomials)])
 
-        starts = solutions(solve(G, TotalDegree(; show_progress = false)))
+        starts = solutions(solve(G, TotalDegree(); show_progress = false))
         scaled = [(3.7 - 1.2im) .* s for s in starts]
-        reference = _normalize_projective.(solutions(solve(F, TotalDegree(; show_progress = false))))
+        reference = _normalize_projective.(solutions(solve(F, TotalDegree(); show_progress = false)))
 
-        result = solve(G, F, scaled, Continuation(; show_progress = false))
+        result = solve(G, F, scaled, Continuation(); show_progress = false)
         @test nsolutions(result) == 4
         @test max_distance(_normalize_projective.(solutions(result)), reference) < 1.0e-8
     end
@@ -200,7 +199,7 @@ end
             G,
             F,
             [[1.0, 1.0], [-1.0, -1.0]],
-            Continuation(; show_progress = false),
+            Continuation(); show_progress = false,
         )
         @test nsolutions(result) == 2
         @test max_distance(solutions(result), [[2.0, 2.0], [-2.0, -2.0]]) < 1.0e-8
@@ -215,31 +214,31 @@ end
             parametric,
             square,
             [[1.0, 1.0]],
-            Continuation(; show_progress = false),
+            Continuation(); show_progress = false,
         )
         @test_throws ArgumentError solve(
             square,
             System([x^2 - 4]; variables = [x]),
             [[1.0, 1.0]],
-            Continuation(; show_progress = false),
+            Continuation(); show_progress = false,
         )
         @test_throws ArgumentError solve(
             System([x^2 - y^2]; variables = [x, y]),
             System([x^2 - y^2 - 1]; variables = [x, y]),
             [[1.0, 1.0]],
-            Continuation(; show_progress = false),
+            Continuation(); show_progress = false,
         )
         @test_throws ArgumentError solve(
             System([x * y - 1]; variables = [x, y]),
             System([x * y - 4]; variables = [x, y]),
             [[1.0, 1.0]],
-            Continuation(; show_progress = false),
+            Continuation(); show_progress = false,
         )
         @test_throws ArgumentError solve(
             square,
             square,
             [[1.0]],
-            Continuation(; show_progress = false),
+            Continuation(); show_progress = false,
         )
     end
 
@@ -250,7 +249,7 @@ end
             variables = [x, y], parameters = [a, b],
         )
         H = ParameterHomotopy(family, [1, 0], [2, 4])
-        result = solve(H, [[1.0, 1.0]], Continuation(; show_progress = false))
+        result = solve(H, [[1.0, 1.0]], Continuation(); show_progress = false)
         @test nsolutions(result) == 1
         @test max_distance(solutions(result), [[sqrt(2), -sqrt(2)]]) < 1.0e-8
 
@@ -259,30 +258,26 @@ end
             [[1.0, 1.0]],
             [1, 0],
             [2, 4],
-            Continuation(; show_progress = false),
-            Serial(),
+            Continuation(); executor = SerialExecutor(), show_progress = false,
         )
         @test max_distance(solutions(result), solutions(typed)) < 1.0e-8
 
         serial = solve(
             H,
             [[1.0, 1.0]],
-            Continuation(; seed = UInt32(4), show_progress = false),
-            Serial(),
+            Continuation(); executor = SerialExecutor(), seed = UInt32(4), show_progress = false,
         )
         threaded = solve(
             H,
             [[1.0, 1.0]],
-            Continuation(; seed = UInt32(4), show_progress = false),
-            Threaded(),
+            Continuation(); executor = ThreadedExecutor(), seed = UInt32(4), show_progress = false,
         )
         @test public_path_parity(serial, threaded)
 
         again = solve(
             H,
             [[1.0, 1.0]],
-            Continuation(; seed = UInt32(4), show_progress = false),
-            Serial(),
+            Continuation(); executor = SerialExecutor(), seed = UInt32(4), show_progress = false,
         )
         @test public_path_parity(serial, again)
     end
@@ -294,14 +289,14 @@ end
         @test_throws ArgumentError solve(
             H,
             [[1.0]],
-            Continuation(; show_progress = false),
+            Continuation(); show_progress = false,
         )
 
         underdetermined = System([x * y - a]; variables = [x, y], parameters = [a])
         @test_throws ArgumentError solve(
             ParameterHomotopy(underdetermined, [1], [4]),
             [[1.0, 1.0]],
-            Continuation(; show_progress = false),
+            Continuation(); show_progress = false,
         )
     end
 
@@ -321,14 +316,12 @@ end
         serial = solve(
             build_homotopy,
             starts,
-            Continuation(; seed = UInt32(9), show_progress = false),
-            Serial(),
+            Continuation(); executor = SerialExecutor(), seed = UInt32(9), show_progress = false,
         )
         threaded = solve(
             build_homotopy,
             starts,
-            Continuation(; seed = UInt32(9), show_progress = false),
-            Threaded(),
+            Continuation(); executor = ThreadedExecutor(), seed = UInt32(9), show_progress = false,
         )
         @test nsolutions(serial) == nsolutions(threaded) == 4
         @test max_distance(solutions(serial), expected) < 1.0e-8
@@ -338,8 +331,7 @@ end
         @test_throws ArgumentError solve(
             () -> System([x^2 - 1, y^2 - 4]; variables = [x, y]),
             starts,
-            Continuation(; show_progress = false),
-            Serial(),
+            Continuation(); executor = SerialExecutor(), show_progress = false,
         )
     end
 
@@ -347,13 +339,12 @@ end
         @polyvar x y
         G = System([x^2 + y^2 - 5, x * y - 2]; variables = [x, y])
         F = System([x^2 + 3y^2 - 7, x * y + x - 3]; variables = [x, y])
-        starts = solutions(solve(G, TotalDegree(; show_progress = false)))
+        starts = solutions(solve(G, TotalDegree(); show_progress = false))
         cache = init(
             G,
             F,
             starts,
-            Continuation(; seed = UInt32(11), show_progress = false),
-            Serial(),
+            Continuation(); executor = SerialExecutor(), seed = UInt32(11), show_progress = false,
         )
         first_result = solve!(cache)
         second_result = solve!(cache)

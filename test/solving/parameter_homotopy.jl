@@ -32,21 +32,18 @@ end
 
         start = solve(
             fix_parameters(F, pstart),
-            TotalDegree(; seed, show_progress = false),
-            Serial(),
+            TotalDegree(); executor = SerialExecutor(), seed = seed, show_progress = false,
         )
         target = solve(
             fix_parameters(F, ptarget),
-            TotalDegree(; seed, show_progress = false),
-            Serial(),
+            TotalDegree(); executor = SerialExecutor(), seed = seed, show_progress = false,
         )
         tracked = solve(
             F,
             start,
             pstart,
             ptarget,
-            Continuation(; seed, show_progress = false),
-            Serial(),
+            Continuation(); executor = SerialExecutor(), seed = seed, show_progress = false,
         )
 
         @test nsolutions(start) == nsolutions(target) == nsolutions(tracked) == 2
@@ -64,8 +61,7 @@ end
             [[1.0 + 0.0im]],
             [1.0 + 0im],
             [9.0 + 0im],
-            Continuation(; seed = UInt32(1), show_progress = false),
-            Serial(),
+            Continuation(); executor = SerialExecutor(), seed = UInt32(1), show_progress = false,
         )
         @test nsolutions(result) == 1
         path = only(path_results(result))
@@ -77,7 +73,7 @@ end
         @polyvar w z c
         F = System([w^2 - c, z^2 - c]; variables = [w, z], parameters = [c])
         base_system = fix_parameters(F, [1.0])
-        base = solve(base_system, TotalDegree(; show_progress = false), Serial())
+        base = solve(base_system, TotalDegree(); executor = SerialExecutor(), show_progress = false)
 
         key(R) = sort(
             [
@@ -91,13 +87,12 @@ end
                 solutions(base),
                 [1.0],
                 [4.0],
-                Continuation(; show_progress = false),
-                Serial(),
+                Continuation(); executor = SerialExecutor(), show_progress = false,
             )
         )
         @test length(reference) == 4
         @test key(
-            solve(F, base, [1.0], [4.0], Continuation(; show_progress = false), Serial()),
+            solve(F, base, [1.0], [4.0], Continuation(); executor = SerialExecutor(), show_progress = false),
         ) == reference
         @test key(
             solve(
@@ -105,24 +100,22 @@ end
                 result_iterator(base_system),
                 [1.0],
                 [4.0],
-                Continuation(; show_progress = false),
-                Serial(),
+                Continuation(); executor = SerialExecutor(), show_progress = false,
             ),
         ) == reference
 
         @test length(
-            solve(F, base, [1.0], [[4.0], [9.0]], Sweep(; show_progress = false), Serial()),
+            solve(F, base, [1.0], [[4.0], [9.0]], Sweep(); executor = SerialExecutor(), show_progress = false),
         ) == 2
         @test key(Result(result_iterator(F, base, [1.0], [4.0]))) == reference
 
         @test_throws ArgumentError solve(
             F, base, [1.0], [4.0],
-            Continuation(; coords = SubspaceCoords.INTRINSIC, show_progress = false),
-            Serial(),
+            Continuation(; coords = SubspaceCoords.INTRINSIC); executor = SerialExecutor(), show_progress = false,
         )
         @test_throws ArgumentError solve(
             F, base, [1.0], [[4.0]],
-            Sweep(; coords = SubspaceCoords.EXTRINSIC, show_progress = false), Serial(),
+            Sweep(; coords = SubspaceCoords.EXTRINSIC); executor = SerialExecutor(), show_progress = false,
         )
 
         @test_throws ArgumentError solve(
@@ -130,8 +123,7 @@ end
             "not start solutions",
             [1.0],
             [4.0],
-            Continuation(; show_progress = false),
-            Serial(),
+            Continuation(); executor = SerialExecutor(), show_progress = false,
         )
     end
 
@@ -139,7 +131,7 @@ end
         @polyvar y q
         F = System([y^2 - q]; variables = [y], parameters = [q])
         H = ParameterHomotopy(F, [1.0], [9.0])
-        result = solve(H, [[1.0]], Continuation(; show_progress = false), Serial())
+        result = solve(H, [[1.0]], Continuation(); executor = SerialExecutor(), show_progress = false)
         @test nsolutions(result) == 1
         @test solution(only(path_results(result)))[1] ≈ 3.0 atol = 1.0e-8
 

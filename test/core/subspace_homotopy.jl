@@ -72,8 +72,7 @@ include("../helpers/solution_sets.jl")
                 starts,
                 V,
                 W,
-                Continuation(; coords, seed = UInt32(11), show_progress = false),
-                Serial(),
+                Continuation(; coords); executor = SerialExecutor(), seed = UInt32(11), show_progress = false,
             )
         end
 
@@ -101,8 +100,7 @@ include("../helpers/solution_sets.jl")
                 starts,
                 V,
                 W,
-                Continuation(; seed = UInt32(0x2900 + k), show_progress = false),
-                Serial(),
+                Continuation(); executor = SerialExecutor(), seed = UInt32(0x2900 + k), show_progress = false,
             )
             expected = exact_quadric_slice_points(W)
             @test nfailed(result) == 0
@@ -140,8 +138,7 @@ include("../helpers/solution_sets.jl")
         for coords in (SubspaceCoords.INTRINSIC, SubspaceCoords.EXTRINSIC)
             result = solve(
                 G, [start], L1, L2,
-                Continuation(; coords, seed = UInt32(0x90), show_progress = false),
-                Serial(),
+                Continuation(; coords); executor = SerialExecutor(), seed = UInt32(0x90), show_progress = false,
             )
             @test nfailed(result) == 0
             @test nsolutions(result) == 1

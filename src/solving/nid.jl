@@ -1,10 +1,9 @@
 decompose_stage_monodromy() = Monodromy(;
-    trace_test_tol = 1.0e-10, parameter_sampler = weighted_normal,
-    show_progress = false, warning = false,
+    trace_test_tol = 1.0e-10, parameter_sampler = weighted_normal, warning = false,
 )
 
 """
-    Decomposition(regeneration; monodromy, max_iters, warning, atol, rtol, seed)
+    Decomposition(regeneration; monodromy, max_iters, warning, atol, rtol)
     Decomposition(; options...)
 
 Compute the numerical irreducible decomposition of a variety: run the
@@ -23,27 +22,24 @@ options; the keywords below configure the splitting stage alone.
 ## Options
 
 * `monodromy = Monodromy(; trace_test_tol = 1e-10, parameter_sampler =
-  weighted_normal, show_progress = false, warning = false)`: the
+  weighted_normal, warning = false)`: the
   [`Monodromy`](@ref) that runs the splitting stage. Its loops track with its
-  `tracker_options` in its `coords`, and its `show_progress`, `catch_interrupt`
-  and `warning` apply to every monodromy run. This algorithm fixes its
+  `tracker_options` in its `coords`, and its `catch_interrupt` and `warning`
+  apply to every monodromy run. This algorithm fixes its
   `permutations`, `trace_test`, `single_loop_per_start_solution`,
   `equivalence_classes`, `unique_points_atol` and `unique_points_rtol`: the
   splitting runs trace-tested single loops that record permutations and identifies
-  points by `atol` and `rtol`. As for every nested algorithm, its `seed` is
-  replaced by seeds drawn from this algorithm's `seed`. The two stages use
-  different trace-test tolerances, hence the separate `monodromy`.
+  points by `atol` and `rtol`. Every monodromy run goes without a progress bar,
+  on a seed drawn from the run's `seed`. The two stages use different trace-test
+  tolerances, hence the separate `monodromy`.
 * `max_iters = 50`: iterations of the splitting stage per witness superset.
   Non-negative.
 * `warning = true`: warn when a trace test fails or does not run, and when the
   splitting stops at `max_iters` with witness points unresolved.
 * `atol = 1e-14`, `rtol = sqrt(eps())`: two points closer than
   `max(atol, rtol * ‖x‖∞)` in the infinity norm are the same point. Non-negative.
-* `seed`: the `UInt32` both stages descend from; the `seed` of `regeneration` and
-  of `monodromy` is replaced by one drawn from it. Random by default.
 """
 struct Decomposition{R <: Regeneration, M <: Monodromy} <: AbstractAlgorithm
-    seed::UInt32
     regeneration::R
     monodromy::M
     max_iters::Int
@@ -59,34 +55,24 @@ function Decomposition(
         warning::Bool = true,
         atol::Real = 1.0e-14,
         rtol::Real = sqrt(eps()),
-        seed::UInt32 = rand(Random.RandomDevice(), UInt32),
     )
     check_option(max_iters >= 0, :max_iters, max_iters, "non-negative")
     check_point_tolerances(atol, rtol)
-    return Decomposition(
-        seed, regeneration, monodromy, max_iters, warning, atol, rtol,
-    )
+    return Decomposition(regeneration, monodromy, max_iters, warning, atol, rtol)
 end
-
-algorithm_seed(alg::Decomposition)::UInt32 = alg.seed
-
-reseed(alg::Decomposition, seed::UInt32) = Decomposition(
-    seed, alg.regeneration, alg.monodromy, alg.max_iters, alg.warning, alg.atol,
-    alg.rtol,
-)
 
 function decompose(
         Ws::Vector{WT},
         alg::Decomposition,
-        exec::AbstractExecutor,
-        seed::UInt32,
+        run::RunSettings,
+        reported_seed::UInt32,
     )::NumericalIrreducibleDecomposition{WT} where {WT <: WitnessSet}
     monodromy = alg.monodromy
     max_iters = alg.max_iters
     warning = alg.warning
     atol = alg.atol
     rtol = alg.rtol
-    rng = Random.MersenneTwister(algorithm_seed(alg))
+    rng = Random.MersenneTwister(run.seed)
 
     Ws = stable_sort!(copy(Ws), dim_greater)
     options = decompose_monodromy_options(monodromy.options, atol, rtol)
@@ -96,7 +82,7 @@ function decompose(
     for witness in Ws
         if degree(witness) > 0
             dec, code = decompose_with_monodromy(
-                witness, monodromy, options, max_iters, warning, rng, exec,
+                witness, monodromy, options, max_iters, warning, rng, run,
                 atol, rtol,
             )
             append!(out, dec)
@@ -112,14 +98,14 @@ function decompose(
     end
     return NumericalIrreducibleDecomposition(
         out, codes, sum(undecided_queries, Ws; init = 0), sum(nlost_paths, Ws; init = 0),
-        seed,
+        reported_seed,
     )
 end
 
 solve(
     F::Union{CompositionSystem, FixedParameterSystem}, alg::Decomposition,
-    exec::AbstractExecutor = Threaded(),
-) = solve(as_system(F), alg, exec)
+    run::RunSettings,
+) = solve(as_system(F), alg, run)
 
 # Every loop and the union-find share one notion of point identity: the solver's
 # distance, never a symmetry quotient.
@@ -225,7 +211,7 @@ end
 
 function decompose_with_monodromy(
         W::WT, monodromy::Monodromy, options::MonodromyOptions, max_iters::Int,
-        warning::Bool, rng::Random.MersenneTwister, exec::AbstractExecutor,
+        warning::Bool, rng::Random.MersenneTwister, run::RunSettings,
         atol::Float64, rtol::Float64,
     )::Tuple{Vector{WT}, DecompositionCode.T} where {WT <: WitnessSet}
     P = solutions(W)
@@ -247,7 +233,7 @@ function decompose_with_monodromy(
     ) do MS
         decompose_with_solver(
             MS, decomposition, G, L, cp, P, n, monodromy, options, max_iters, warning,
-            rng, exec, atol, rtol,
+            rng, run, atol, rtol,
         )
     end
 end
@@ -255,10 +241,10 @@ end
 function decompose_with_solver(
         MS::MonodromySolver, decomposition::Vector{WT}, G, L, cp, P, n::Int,
         monodromy::Monodromy, options::MonodromyOptions, max_iters::Int,
-        warning::Bool, rng::Random.MersenneTwister, exec::AbstractExecutor,
+        warning::Bool, rng::Random.MersenneTwister, run::RunSettings,
         atol::Float64, rtol::Float64,
     )::Tuple{Vector{WT}, DecompositionCode.T} where {WT <: WitnessSet}
-    res = monodromy_solve!(MS, P, cp, monodromy, rand(rng, UInt32), exec)
+    res = monodromy_solve!(MS, P, cp, monodromy, nested_run(run, rand(rng, UInt32)))
     discovered = discovered_new_points(res)
     code = if trace_gate(res) <= options.trace_test_tol
         DecompositionCode.TRACE_TEST_PASSED
@@ -313,7 +299,7 @@ function decompose_with_solver(
             active = [master[k] for k in eachindex(master) if !done[k]]
             n_before = length(master)
             res = monodromy_solve!(
-                MS, active, cp, monodromy, rand(rng, UInt32), exec,
+                MS, active, cp, monodromy, nested_run(run, rand(rng, UInt32)),
             )
             absorb_monodromy_result!(identity, res, atol, rtol)
             running_degree += length(master) - n_before
@@ -333,7 +319,7 @@ function decompose_with_solver(
             P_orbit = master[live_orbit]
             n_before = length(master)
             res_orbit = monodromy_solve!(
-                MS, P_orbit, cp, monodromy, rand(rng, UInt32), exec,
+                MS, P_orbit, cp, monodromy, nested_run(run, rand(rng, UInt32)),
             )
 
             # The trace-test run may discover points and connections; fold them in first.
@@ -665,8 +651,8 @@ function degree_table(io::IO, N::NumericalIrreducibleDecomposition)
 end
 
 """
-    solve(W::WitnessSet, alg::Decomposition = Decomposition(), exec = Threaded())
-    solve(Ws::Vector{<:WitnessSet}, alg::Decomposition, exec = Threaded())
+    solve(W::WitnessSet, alg::Decomposition = Decomposition(); run...)
+    solve(Ws::Vector{<:WitnessSet}, alg::Decomposition; run...)
 
 Decompose a witness set, or the witness supersets [`Regeneration`](@ref) returns,
 into irreducible components, returned as a
@@ -674,18 +660,20 @@ into irreducible components, returned as a
 See [`Decomposition`](@ref) for the options.
 """
 function solve(
-        Ws::Vector{WT}, alg::Decomposition, exec::AbstractExecutor = Threaded(),
+        Ws::Vector{WT}, alg::Decomposition, run::RunSettings,
     )::NumericalIrreducibleDecomposition{WT} where {WT <: WitnessSet}
-    return decompose(Ws, alg, exec, algorithm_seed(alg))
+    return decompose(Ws, alg, run, run.seed)
 end
 
 solve(
-    W::WitnessSet, alg::Decomposition = Decomposition(),
-    exec::AbstractExecutor = Threaded(),
-) = solve([W], alg, exec)
+    W::WitnessSet, alg::Decomposition,
+    run::RunSettings,
+) = solve([W], alg, run)
+
+solve(W::WitnessSet, run::RunSettings) = solve([W], Decomposition(), run)
 
 """
-    solve(F, alg::Decomposition, exec = Threaded())
+    solve(F, alg::Decomposition; run...)
 
 Compute the numerical irreducible decomposition of `V(F)`, returned as a
 [`NumericalIrreducibleDecomposition`](@ref): run the [`Regeneration`](@ref) stage
@@ -693,18 +681,16 @@ to obtain witness supersets, then split each into irreducible components.
 
 `F` may be a [`System`](@ref), a [`CompositionSystem`](@ref) or a
 [`FixedParameterSystem`](@ref). See
-[`Decomposition`](@ref) for the options. Both stages draw from `seed`, so the same
-`seed` gives the same decomposition regardless of the state of the global random
-number generator.
+[`Decomposition`](@ref) for the options. Both stages draw from the run's `seed`, so
+the same `seed` gives the same decomposition regardless of the state of the global
+random number generator.
 """
 function solve(
         F::S,
         alg::Decomposition,
-        exec::AbstractExecutor = Threaded(),
+        run::RunSettings,
     )::NumericalIrreducibleDecomposition{WitnessSet{S}} where {S <: System}
-    seed = algorithm_seed(alg)
-    rng = Random.MersenneTwister(seed)
-
-    Ws = solve(F, reseed(alg.regeneration, rand(rng, UInt32)), exec)
-    return decompose(Ws, reseed(alg, rand(rng, UInt32)), exec, seed)
+    rng = Random.MersenneTwister(run.seed)
+    Ws = solve(F, alg.regeneration, with_seed(run, rand(rng, UInt32)))
+    return decompose(Ws, alg, with_seed(run, rand(rng, UInt32)), run.seed)
 end

@@ -28,7 +28,7 @@ alloc_retarget_and_track(tracker, H, p, q, x) =
 
 alloc_iterate_first(ri) = @allocated iterate(ri)
 alloc_iterate_next(ri, st) = @allocated iterate(ri, st)
-alloc_sweep(F, starts, p0, targets, alg) = @allocated solve(F, starts, p0, targets, alg, Serial())
+alloc_sweep(F, starts, p0, targets, alg) = @allocated solve(F, starts, p0, targets, alg; executor = SerialExecutor())
 
 @testset "Retargeting, sweep-step, and ResultIterator budgets" begin
     @polyvar x y a b c
@@ -41,7 +41,7 @@ alloc_sweep(F, starts, p0, targets, alg) = @allocated solve(F, starts, p0, targe
     p1 = randn(rng, ComplexF64, 3)
     p2 = randn(rng, ComplexF64, 3)
     starts = solutions(
-        solve(fix_parameters(F, p0), TotalDegree(; seed = UInt32(1), show_progress = false), Serial()),
+        solve(fix_parameters(F, p0), TotalDegree(); executor = SerialExecutor(), seed = UInt32(1), show_progress = false),
     )
     x0 = starts[1]
 
@@ -83,7 +83,7 @@ alloc_sweep(F, starts, p0, targets, alg) = @allocated solve(F, starts, p0, targe
     @testset "Sweep marginal per-target allocation budget" begin
         targets1 = [p1]
         targets10 = [randn(rng, ComplexF64, 3) for _ in 1:10]
-        alg = Sweep(; seed = UInt32(1), show_progress = false)
+        alg = Sweep()
 
         alloc_sweep(F, starts, p0, targets1, alg)
         alloc_sweep(F, starts, p0, targets10, alg)
@@ -178,7 +178,7 @@ alloc_sweep(F, starts, p0, targets, alg) = @allocated solve(F, starts, p0, targe
             variables = z,
         )
         function td_costs(G)
-            ri = result_iterator(G, TotalDegree(; seed = UInt32(1)))
+            ri = result_iterator(G, TotalDegree(); seed = UInt32(1))
             first = alloc_iterate_first(ri)
             _, st = iterate(ri)
             next1 = alloc_iterate_next(ri, st)

@@ -82,16 +82,17 @@ end
 
 function initialize_hypersurfaces(
         F::System, vars::Vector{Expression}, L::LinearSubspace,
-        rng::Random.MersenneTwister, exec::AbstractExecutor,
+        rng::Random.MersenneTwister, run::RunSettings,
         tracker_options::TrackerOptions, endgame_options::EndgameOptions,
     )::Vector{WitnessSet{System}}
     fs = expressions(F)
-    hyper_alg = Witness(TotalDegree(; tracker_options, endgame_options); show_progress = false)
+    hyper_alg = Witness(TotalDegree(; tracker_options, endgame_options))
+    hyper_run = without_progress(run)
     out = Vector{WitnessSet{System}}(undef, length(fs))
     for i in eachindex(fs)
         h = System([fs[i]]; parameters = empty(vars), variables = vars)
         out[i] = with_numerator_system(fs[i], h, vars) do G, Q
-            R = witness_init(G, L, rng, hyper_alg, exec)
+            R = witness_init(G, L, rng, hyper_alg, hyper_run)
             WitnessSet(h, L, drop_poles(Q, R))
         end
     end
@@ -110,14 +111,14 @@ struct RegenerationState{P, V}
     ℓ_coeffs::Vector{Float64}
     tracker_options::TrackerOptions
     endgame_options::EndgameOptions
-    # Every draw of a regeneration route comes off this stream, so `seed` alone
-    # determines the result.
+    # Every draw of a regeneration route comes off this stream, so the run's `seed`
+    # alone determines the result.
     rng::Random.MersenneTwister
 end
 
 equation_by_equation_monodromy(tracker_options::TrackerOptions) = Monodromy(;
     trace_test = true, parameter_sampler = weighted_normal, tracker_options,
-    show_progress = false, warning = false,
+    warning = false,
 )
 
 """
@@ -163,18 +164,18 @@ the equation are dropped.
   no bound. Non-negative.
 * `monodromy`: the [`Monodromy`](@ref) that fills up every witness superset. Its
   loops track with its `tracker_options` in its `coords`, and its
-  `show_progress`, `catch_interrupt` and `warning` apply to every fill-up. This
+  `catch_interrupt` and `warning` apply to every fill-up. This
   algorithm fixes its `permutations`, `trace_test`, `target_solutions_count`,
   `equivalence_classes`, `unique_points_atol` and `unique_points_rtol`: the
-  fill-up runs trace-tested loops and identifies points by `atol` and `rtol`. As
-  for every nested algorithm, its `seed` is replaced by seeds drawn from this
-  algorithm's `seed`. The default is `Monodromy(; trace_test = true,
-  parameter_sampler = weighted_normal, tracker_options, show_progress = false,
-  warning = false)` with this algorithm's `tracker_options`.
+  fill-up runs trace-tested loops and identifies points by `atol` and `rtol`.
+  Every fill-up runs without a progress bar, on a seed drawn from the run's
+  `seed`. The default is `Monodromy(; trace_test = true,
+  parameter_sampler = weighted_normal, tracker_options, warning = false)` with
+  this algorithm's `tracker_options`.
 * `atol = 1e-14`, `rtol = sqrt(eps())`: two points closer than
   `max(atol, rtol * ‖x‖∞)` in the infinity norm are the same point. Non-negative.
-* `options...`: the keywords `tracker_options`, `endgame_options`, `seed` and `show_progress` of the regeneration
-  homotopies; `show_progress` draws the codimension bar. The default `endgame_options`
+* `options...`: the keywords `tracker_options` and `endgame_options` of the regeneration
+  homotopies. The run's `show_progress` draws the codimension bar. The default `endgame_options`
   are `EndgameOptions(; max_endgame_steps = 100, max_endgame_extended_steps = 100)`,
   so that a path that degenerates fails fast.
 """
@@ -195,24 +196,17 @@ function Regeneration(;
         tracker_options::TrackerOptions = TrackerOptions(),
         monodromy::Monodromy = equation_by_equation_monodromy(tracker_options),
         endgame_options::EndgameOptions = WITNESS_ENDGAME,
-        seed::UInt32 = rand(Random.RandomDevice(), UInt32),
-        show_progress::Bool = true,
     )
     check_option(max_codim >= 0, :max_codim, max_codim, "non-negative")
     check_point_tolerances(atol, rtol)
     return Regeneration(
-        CommonOptions(tracker_options, endgame_options, seed, show_progress),
+        CommonOptions(tracker_options, endgame_options),
         monodromy, sorted, max_codim, atol, rtol,
     )
 end
 
-reseed(alg::Regeneration, seed::UInt32) = Regeneration(
-    with_seed(alg.common, seed), alg.monodromy, alg.sorted, alg.max_codim, alg.atol,
-    alg.rtol,
-)
-
 """
-    solve(F, alg::Regeneration, exec = Threaded())
+    solve(F, alg::Regeneration; run...)
 
 Solve `F = 0` equation-by-equation and return a [`WitnessSet`](@ref) for every
 dimension without decomposing into irreducible components (a witness
@@ -226,8 +220,8 @@ Every equation must be polynomial or rational in the variables of `F`. A rationa
 equation is handled through its numerator, and the zeros of the numerator that
 are poles of the equation are dropped.
 
-See [`Regeneration`](@ref) for the options. Every random choice descends from its
-`seed`, so the same `seed` gives the same witness supersets regardless of the
+See [`Regeneration`](@ref) for the options. Every random choice descends from the
+run's `seed`, so the same `seed` gives the same witness supersets regardless of the
 state of the global random number generator.
 
 A witness superset that may miss points says so in its [`return_code`](@ref), and
@@ -237,15 +231,13 @@ has no points left.
 function solve(
         F::S,
         alg::Regeneration,
-        exec::AbstractExecutor = Threaded(),
+        run::RunSettings,
     )::Vector{WitnessSet{S}} where {S <: System}
     sorted = alg.sorted
     max_codim = alg.max_codim
     tracker_options = algorithm_tracker_options(alg)
     endgame_options = algorithm_endgame_options(alg)
     monodromy = alg.monodromy
-    show_progress = algorithm_show_progress(alg)
-    seed = algorithm_seed(alg)
     atol = alg.atol
     rtol = alg.rtol
     nparameters(F) == 0 || throw(
@@ -256,7 +248,7 @@ function solve(
         ),
     )
     check_regeneration_input(F, "`regeneration`")
-    rng = Random.MersenneTwister(seed)
+    rng = Random.MersenneTwister(run.seed)
 
     xvars = collect(variables(F))
     vars = copy(xvars)
@@ -279,7 +271,7 @@ function solve(
     out = initialize_witness_sets(codim, n, rng, geometry)
 
     H = initialize_hypersurfaces(
-        F, vars, linear_subspace(out[1]), rng, exec,
+        F, vars, linear_subspace(out[1]), rng, run,
         tracker_options, endgame_options,
     )
 
@@ -295,7 +287,7 @@ function solve(
         # degrees, but not the hypersurface witness sets.
         H = initialize_hypersurfaces(
             System(eqs; parameters = empty(vars), variables = vars),
-            vars, linear_subspace(out[1]), rng, exec,
+            vars, linear_subspace(out[1]), rng, run,
             tracker_options, endgame_options,
         )
     end
@@ -304,7 +296,7 @@ function solve(
     ℓ_coeffs = geometry == Geometry.PROJECTIVE ? randn(rng, n) : Float64[]
     ℓ = linear_form(eqs, xvars, ℓ_coeffs)
 
-    progress = show_progress ? make_progress(neqs, "Regenerating witness sets: ") :
+    progress = run.show_progress ? make_progress(neqs, "Regenerating witness sets: ") :
         NoProgress()
     for i in 1:neqs
         if i == 1
@@ -319,13 +311,13 @@ function solve(
                 eqs, vars, u, i, codim, F_prev, geometry, ℓ, ℓ_coeffs,
                 tracker_options, endgame_options, rng,
             )
-            intersect_all!(out, H, intersect_state, exec, atol, rtol)
+            intersect_all!(out, H, intersect_state, run, atol, rtol)
             Fᵢ = System(eqs[1:i]; parameters = empty(vars), variables = vars)
             fill_state = RegenerationState(
                 eqs, vars, u, i, codim, Fᵢ, geometry, ℓ, ℓ_coeffs,
                 tracker_options, endgame_options, rng,
             )
-            fill_up!(out, monodromy, fill_state, exec, atol, rtol)
+            fill_up!(out, monodromy, fill_state, run, atol, rtol)
         end
         next_progress!(progress)
     end
@@ -341,7 +333,7 @@ function solve(
     result = WitnessSet{S}[u_transform(W, F, geometry) for W in out]
     # A codim-k superset picks up points where its slice crosses a
     # higher-dimensional component; they lie on that component's witness set.
-    remove_contained_points!(result, rng, exec, atol, rtol)
+    remove_contained_points!(result, rng, run, atol, rtol)
     filter!(has_points, result)
     return result
 end
@@ -376,27 +368,26 @@ end
 
 solve(
     F::Union{CompositionSystem, FixedParameterSystem}, alg::Regeneration,
-    exec::AbstractExecutor = Threaded(),
-) = solve(as_system(F), alg, exec)
+    run::RunSettings,
+) = solve(as_system(F), alg, run)
 
 function monodromy_with_options(
         F::System, X::AbstractVector{<:AbstractVector}, L::LinearSubspace,
-        monodromy::Monodromy, opts::MonodromyOptions, exec::AbstractExecutor,
-        seed::UInt32,
+        monodromy::Monodromy, opts::MonodromyOptions, run::RunSettings,
     )::MonodromyResult
     cp = convert(LinearSubspace{ComplexF64}, L)
-    # `monodromy_solve!` seeds its loops from `seed`, so the chart takes a tagged
-    # stream to avoid sharing draws.
+    # `monodromy_solve!` seeds its loops from the run's seed, so the chart takes a
+    # tagged stream to avoid sharing draws.
     return with_monodromy_solver(
         F, cp, opts, algorithm_tracker_options(monodromy), monodromy.coords,
-        tagged_rng(seed, 0x0000_0001), X,
+        tagged_rng(run.seed, 0x0000_0001), X,
     ) do MS
-        monodromy_solve!(MS, X, cp, monodromy, seed, exec)
+        monodromy_solve!(MS, X, cp, monodromy, run)
     end
 end
 
 function fill_up!(
-        out, monodromy::Monodromy, state::RegenerationState, exec::AbstractExecutor,
+        out, monodromy::Monodromy, state::RegenerationState, run::RunSettings,
         atol::Float64, rtol::Float64,
     )
     Fᵢ = state.Fᵢ
@@ -404,8 +395,8 @@ function fill_up!(
         if dim(W) > 0 && degree(W) > 0
             opts = regeneration_monodromy_options(monodromy.options, W, atol, rtol)
             res = monodromy_with_options(
-                Fᵢ, W.R, linear_subspace(W), monodromy, opts, exec,
-                rand(state.rng, UInt32),
+                Fᵢ, W.R, linear_subspace(W), monodromy, opts,
+                nested_run(run, rand(state.rng, UInt32)),
             )
             W.monodromy_stopped = return_code(res) != MonodromyCode.SUCCESS
             W.R = nsolutions(res) == 0 ? Vector{Vector{ComplexF64}}() :

@@ -80,8 +80,7 @@ include("../helpers/test_systems.jl")
         [s],
         p,
         q,
-        Continuation(; show_progress = false),
-        Serial(),
+        Continuation(); executor = SerialExecutor(), show_progress = false,
     )
     @test npaths(result) == 1
     @test nfailed(result) == 0
@@ -201,8 +200,7 @@ end
         [s_p],
         p,
         q,
-        Continuation(; show_progress = false),
-        Serial(),
+        Continuation(); executor = SerialExecutor(), show_progress = false,
     )
     @test npaths(forward) == 1
     @test nfailed(forward) == 0
@@ -218,8 +216,7 @@ end
         [x_q],
         q,
         p,
-        Continuation(; show_progress = false),
-        Serial(),
+        Continuation(); executor = SerialExecutor(), show_progress = false,
     )
     @test npaths(reverse) == 1
     @test nfailed(reverse) == 0

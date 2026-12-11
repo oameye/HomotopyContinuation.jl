@@ -292,8 +292,6 @@ Input:
 Run:
 * `tracker_options = TrackerOptions()`: the [`TrackerOptions`](@ref) of every
   loop. There is no `endgame_options`: this route runs no endgame.
-* `seed`: the `UInt32` every random choice descends from. Random by default.
-* `show_progress = true`: draw a progress bar.
 * `catch_interrupt = true`: catch an interrupt (e.g. Ctrl-C) and return the
   partial result.
 * `warning = true`: warn when none of the given start solutions is valid.
@@ -309,7 +307,7 @@ generation.
 
 * `parameter_sampler = independent_normal`: a function `sampler(rng, p)` returning
   new random parameters `q` near `p`, see [`independent_normal`](@ref) and
-  [`weighted_normal`](@ref). Drawing from the given `rng` is what makes `seed`
+  [`weighted_normal`](@ref). Drawing from the given `rng` is what makes the run's `seed`
   determine the result.
 * `reuse_loops = ReuseLoops.ALL`: which existing loops a newly found solution is
   tracked along: `ReuseLoops.ALL`, `ReuseLoops.RANDOM` or `ReuseLoops.NONE`.
@@ -382,8 +380,6 @@ function Monodromy(;
         coords::SubspaceCoords.T = SubspaceCoords.AUTO,
         check_start_solutions::Bool = true,
         tracker_options::TrackerOptions = TrackerOptions(),
-        seed::UInt32 = rand(Random.RandomDevice(), UInt32),
-        show_progress::Bool = true,
         catch_interrupt::Bool = true,
         warning::Bool = true,
         parameter_sampler = independent_normal,
@@ -452,16 +448,10 @@ function Monodromy(;
         single_loop_per_start_solution,
     )
     return Monodromy(
-        CommonOptions(tracker_options, MONODROMY_ENDGAME, seed, show_progress),
+        CommonOptions(tracker_options, MONODROMY_ENDGAME),
         options, coords, catch_interrupt, warning,
     )
 end
-
-with_common(alg::Monodromy, common::CommonOptions) = Monodromy(
-    common, alg.options, alg.coords, alg.catch_interrupt, alg.warning,
-)
-reseed(alg::Monodromy, seed::UInt32) = with_common(alg, with_seed(alg.common, seed))
-without_progress(alg::Monodromy) = with_common(alg, without_progress(alg.common))
 
 # Unannotated on purpose: an annotation would assert the UnionAll and lose the
 # concrete `System` parameters.

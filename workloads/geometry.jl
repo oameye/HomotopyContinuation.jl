@@ -16,7 +16,7 @@ const GEOMETRY = (
 
 function run(::Val{:slice_solve})
     F, L = conic_and_line()
-    return solve(F, L, TotalDegree(; seed = SEED, show_progress = false), Serial())
+    return solve(F, L, TotalDegree(); executor = SerialExecutor(), seed = SEED, show_progress = false)
 end
 
 function run(::Val{:slice_solve_projective})
@@ -24,19 +24,19 @@ function run(::Val{:slice_solve_projective})
     F = System([x^2 + y^2 - z^2]; variables = [x, y, z])
     Random.seed!(6)
     L = rand_subspace(3; codim = 1, linear = true)
-    return solve(F, L, TotalDegree(; seed = SEED, show_progress = false), Serial())
+    return solve(F, L, TotalDegree(); executor = SerialExecutor(), seed = SEED, show_progress = false)
 end
 
 function run(::Val{:result_iterator_lazy})
     F, L = conic_and_line()
-    ri = result_iterator(F, L, TotalDegree(; seed = SEED))
+    ri = result_iterator(F, L, TotalDegree(); seed = SEED)
     return first(ri), Result(restrict(ri, select_paths(is_real, ri)))
 end
 
 function sphere_witness_set()
     @polyvar x y z
     F = System([x^2 + y^2 + z^2 - 1]; variables = [x, y, z])
-    return solve(F, Witness(; dim = 2, seed = SEED, show_progress = false), Serial())
+    return solve(F, Witness(; dim = 2); executor = SerialExecutor(), seed = SEED, show_progress = false)
 end
 
 run(::Val{:witness_set_build}) = sphere_witness_set()
@@ -44,16 +44,15 @@ run(::Val{:witness_set_build}) = sphere_witness_set()
 function run(::Val{:membership})
     W = sphere_witness_set()
     return membership(
-        ComplexF64[0.6, 0.8, 0.0], W, Membership(; seed = SEED, show_progress = false),
-        Serial(),
+        ComplexF64[0.6, 0.8, 0.0], W, Membership(); executor = SerialExecutor(), seed = SEED, show_progress = false,
     )
 end
 
 function run(::Val{:trace_test})
     @polyvar z[1:3]
     Q = System([z[1]^4 + 2z[2]^4 + 3z[3]^4 + z[1] * z[2] - 1]; variables = z)
-    W = solve(Q, Witness(; seed = UInt32(5), show_progress = false), Serial())
-    return trace_residual(trace_test(W, Witness(; seed = UInt32(1))))
+    W = solve(Q, Witness(); executor = SerialExecutor(), seed = UInt32(5), show_progress = false)
+    return trace_residual(trace_test(W, Witness(); seed = UInt32(1)))
 end
 
 function sphere_and_plane()
@@ -63,27 +62,25 @@ end
 
 run(::Val{:regeneration}) = map(
     W -> (undecided_points(W), undecided_queries(W), nlost_paths(W), return_code(W)),
-    solve(sphere_and_plane(), Regeneration(; seed = SEED, show_progress = false), Serial()),
+    solve(sphere_and_plane(), Regeneration(); executor = SerialExecutor(), seed = SEED, show_progress = false),
 )
 run(::Val{:regeneration_unsorted}) = solve(
     sphere_and_plane(),
-    Regeneration(; sorted = EquationSorting.UNSORTED, seed = SEED, show_progress = false),
-    Serial(),
+    Regeneration(; sorted = EquationSorting.UNSORTED); executor = SerialExecutor(), seed = SEED, show_progress = false,
 )
 
 function run(::Val{:intersection})
     @polyvar x y z
     W = solve(
         System([x^2 + y^2 + z^2 - 1]; variables = [x, y, z]),
-        Witness(; seed = SEED, show_progress = false), Serial(),
+        Witness(); executor = SerialExecutor(), seed = SEED, show_progress = false,
     )
-    return intersect(W, x + y + z - 1, Intersection(; seed = SEED, show_progress = false), Serial())
+    return intersect(W, x + y + z - 1, Intersection(); executor = SerialExecutor(), seed = SEED, show_progress = false)
 end
 
 function run(::Val{:decomposition})
     N = solve(
-        sphere_and_plane(), Decomposition(Regeneration(; show_progress = false); seed = SEED),
-        Serial(),
+        sphere_and_plane(), Decomposition(Regeneration()); executor = SerialExecutor(), seed = SEED,
     )
     return N, return_code(N), nlost_paths(N)
 end
