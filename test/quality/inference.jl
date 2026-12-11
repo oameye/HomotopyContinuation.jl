@@ -9,10 +9,6 @@ using DynamicPolynomials: @polyvar
         @inferred Monodromy(; max_loops_no_progress = 3)
     end
 
-    @testset "TraceTest" begin
-        @inferred TraceTest()
-        @inferred TraceTest(; trace_tol = 1.0e-10)
-    end
 
     @testset "rand_subspace" begin
         @test @inferred(rand_subspace(3; dim = 1)) isa AffineSubspace{ComplexF64}

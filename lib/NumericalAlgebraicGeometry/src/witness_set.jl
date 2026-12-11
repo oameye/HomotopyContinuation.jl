@@ -358,10 +358,6 @@ const MoveOptions = @NamedTuple{
     coords::SubspaceCoords.T, tracker_options::TrackerOptions, endgame_options::EndgameOptions,
 }
 
-move_options(alg::Witness)::MoveOptions = (;
-    coords = SubspaceCoords.AUTO, tracker_options = algorithm_tracker_options(alg),
-    endgame_options = algorithm_endgame_options(alg),
-)
 
 move_witness_points(
     F::System, starts::AbstractVector{<:AbstractVector}, L_start::AffineSubspace,
@@ -371,16 +367,6 @@ move_witness_points(
     F, Continuation(starts, L_start => L_target; opts...), with_seed(run, rand(rng, UInt32)),
 )
 
-# A regular endpoint near a singular one is still a witness point, so each path is
-# judged on its own endgame: at zero tolerance only an identical singular endpoint
-# merges with it. Two regular paths on one point mean a path jumped: one copy is
-# kept and the caller counts the other.
-function arrived_points(res::Result)::Vector{Vector{ComplexF64}}
-    paths = path_results(recluster(res; atol = 0.0, rtol = 0.0))
-    R = Vector{ComplexF64}[solution(pr) for pr in paths if is_nonsingular(pr)]
-    isempty(R) && return R
-    return unique_points(R)
-end
 
 """
     solve(F, alg::Witness; run...)
@@ -555,71 +541,23 @@ function move_slice(
 end
 
 """
-    trace_test(W::WitnessSet, alg::Witness = Witness(); run...) -> TraceTestResult
+    trace_test(W::WitnessSet; trace_opts..., run...) -> TraceTestResult
 
-Trace test of the witness set `W`: move its points to two parallel translates of
-its subspace, as far from it as the median point norm, on `run`, and compare the
-three sums of points. The [`trace_residual`](@ref) of the returned
-[`TraceTestResult`](@ref) is their second difference over the sum of the norms of
-the points on the three slices, which does not depend on the scale of the
-coordinates. It
-vanishes for a complete witness set; in floating point it is small but
-nonzero, so compare it against a tolerance. When a witness point does not reach a
-translate as a distinct nonsingular solution, nothing shows the set complete: the return code is
-`TraceTestCode.POINT_LOST` and there is no residual.
-
-The solver of `alg` supplies the tracker and endgame options of the moves; the run's
-`seed` reproduces the same trace regardless of the state of the global random number
-generator. Throws an `ArgumentError` for a witness set without
+The [`trace_test`](@ref) of the witness set `W`: move its points to two parallel
+translates of its subspace, as far from it as the median point norm, and compare the
+three sums of points. The verdict is `COMPLETE` below `trace_tol`, `INCOMPLETE` above
+`incomplete_tol` and `INCONCLUSIVE` in between, or when a point does not arrive at a
+translate as a distinct nonsingular solution. `COMPLETE` means complete on the
+components of `V(F)` through the points of `W`. A witness set of dimension zero is
+complete. The keywords are those of [`trace_test`](@ref), and the run's `seed`
+reproduces the same verdict. Throws an `ArgumentError` for a witness set without
 points.
-
-[^LRS18]: Leykin, Rodriguez, Sottile. "Trace test." Arnold Math. J. 4.1 (2018).
 """
-trace_test(W::WitnessSet, alg::Witness = Witness(); run...)::TraceTestResult =
-    trace_test(W, alg, RunSettings(; run...))
-
-function trace_test(
-        W::WitnessSet, alg::Witness, run::RunSettings,
-    )::TraceTestResult
-    L₀ = W.L
-    F = W.F
-    S₀ = W.R
-    isempty(S₀) && throw(ArgumentError("the trace test needs a witness set with points."))
-    # A slice of codimension zero has no translate, and isolated points are complete
-    # on the components through them.
-    codim(L₀) == 0 && return TraceTestResult(TraceTestCode.CONCLUSIVE, 0.0, seed(run))
+function trace_test(W::WitnessSet; kwargs...)::TraceTestResult
+    opts, run = trace_test_settings(; kwargs...)
     rng = Random.MersenneTwister(seed(run))
-
     # One chart for the witness points and both translates, so the sums compare.
     chart = W.geometry == Geometry.PROJECTIVE ?
-        randn(rng, ComplexF64, nvariables(F)) : ComplexF64[]
-    on_one_chart(X) = isempty(chart) ? X : map(X) do s
-            y = ComplexF64.(s)
-            on_chart!(y, chart)
-            return y
-    end
-
-    # On the chart `c·x = 1` a translate `A x = b` is the linear `(A - b cᵀ) x = 0`,
-    # which a projective move tracks between linear subspaces.
-    on_chart_subspace(L) = isempty(chart) ? L :
-        AffineSubspace(extrinsic(L).A - extrinsic(L).b * transpose(chart), zeros(ComplexF64, codim(L)))
-
-    C₀ = on_one_chart(S₀)
-    s₀ = sum(C₀)
-    v = LA.rmul!(LA.normalize!(randn(rng, ComplexF64, codim(L₀))), trace_step(C₀))
-    L₁ = on_chart_subspace(translate(L₀, v))
-    L₋₁ = on_chart_subspace(translate(L₀, -v))
-
-    lost = TraceTestResult(TraceTestCode.POINT_LOST, NaN, seed(run))
-    R₁ = arrived_points(move_witness_points(F, S₀, L₀, L₁, rng, move_options(alg), run))
-    length(R₁) == degree(W) || return lost
-    R₋₁ = arrived_points(move_witness_points(F, S₀, L₀, L₋₁, rng, move_options(alg), run))
-    length(R₋₁) == degree(W) || return lost
-
-    C₁ = on_one_chart(R₁)
-    C₋₁ = on_one_chart(R₋₁)
-    scale = sum(LA.norm, C₋₁) + sum(LA.norm, C₀) + sum(LA.norm, C₁)
-    return TraceTestResult(
-        TraceTestCode.CONCLUSIVE, trace_residual([sum(C₋₁) s₀ sum(C₁)], scale), seed(run),
-    )
+        randn(rng, ComplexF64, nvariables(W.F)) : ComplexF64[]
+    return trace_test_on_slice(W.F, W.L, W.R, chart, rng, opts, run)
 end

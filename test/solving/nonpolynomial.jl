@@ -96,9 +96,8 @@ include("../helpers/solution_sets.jl")
             ComplexF64[-0.6 - 0.8im, -1.2 + 0.4im],
             ComplexF64[-0.6 + 0.8im, -1.2 - 0.4im],
         ]
-        algorithm = TraceTest()
-        @test verify_solution_completeness(F, roots, p, algorithm; show_progress = false) == Completeness.COMPLETE
-        @test verify_solution_completeness(F, roots[1:1], p, algorithm; show_progress = false) != Completeness.COMPLETE
+        @test return_code(trace_test(F, roots, p; show_progress = false)) == TraceTestCode.COMPLETE
+        @test return_code(trace_test(F, roots[1:1], p; show_progress = false)) != TraceTestCode.COMPLETE
     end
 
     @testset "polynomial-only start methods reject non-polynomial equations" begin

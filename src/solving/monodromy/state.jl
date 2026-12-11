@@ -35,12 +35,8 @@ trace_step(::Vector{ComplexF64}, ::Vector{PathResult})::Float64 = 0.0
 trace_step(::AffineSubspace, results::Vector{PathResult})::Float64 =
     trace_step(map(solution, results))
 
-"""
-    trace_step(xs) -> Float64
-
-The distance between the parallel slices of a trace test through the points `xs`:
-their median norm, and `1.0` when none has a finite positive norm.
-"""
+# The distance between the parallel slices of a trace test through the points `xs`:
+# their median norm, and `1.0` when none has a finite positive norm.
 function trace_step(xs::AbstractVector{<:AbstractVector{<:Number}})::Float64
     # A step fixed independently of the points lets the trace of a large variety look
     # affine, and projectively `A x = v` forces ‖x‖ ≳ ‖v‖, so a wider step inflates

@@ -42,7 +42,6 @@ const QUALIFIED_ACCESS_IGNORE = (
         HomotopyContinuation.MonodromyCode,
         HomotopyContinuation.ReuseLoops,
         HomotopyContinuation.AddSolutionCode,
-        HomotopyContinuation.Completeness,
         HomotopyContinuation.SubspaceCoords,
         HomotopyContinuation.Singularity,
         HomotopyContinuation.TraceTestCode,

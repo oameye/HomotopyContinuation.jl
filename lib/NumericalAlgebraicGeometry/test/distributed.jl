@@ -22,13 +22,13 @@ using Random: Xoshiro
             expected = membership(W, P; executor = SerialExecutor(), seed = wseed, show_progress = false)
             L = rand_subspace(rng, 3; codim = 1)
             moved = solutions(move_slice(W, L; executor = SerialExecutor(), seed = wseed, show_progress = false))
-            trace = trace_test(W, Witness(); executor = SerialExecutor(), seed = wseed)
+            trace = trace_test(W; executor = SerialExecutor(), seed = wseed)
             for exec in (DistributedExecutor(), DistributedExecutor(; batch_size = 1), lockstep)
                 @test membership(W, P; executor = exec, seed = wseed, show_progress = false) == expected
                 @test solutions(
                     move_slice(W, L; executor = exec, seed = wseed, show_progress = false),
                 ) == moved
-                @test isequal(trace_test(W, Witness(); executor = exec, seed = wseed), trace)
+                @test isequal(trace_test(W; executor = exec, seed = wseed), trace)
             end
         end
     finally

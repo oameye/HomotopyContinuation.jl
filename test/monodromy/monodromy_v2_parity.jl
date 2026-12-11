@@ -2,7 +2,6 @@ using Test, Random
 using LinearAlgebra
 using HomotopyContinuation
 using HomotopyContinuation: find_start_pair, monodromy_permutations,
-    verify_solution_completeness,
     SymmetricGroup, multiplicities, InfNorm
 using DynamicPolynomials: @polyvar, subs, differentiate, monomials, coefficient
 
@@ -295,7 +294,7 @@ end
     @test nsolutions(r) == 21
 end
 
-@testset "verify_solution_completeness (circle + line)" begin
+@testset "parameter trace test (circle + line)" begin
     @polyvar x y a b c
     f = x^2 + y^2 - 1
     l = a * x + b * y + c
@@ -312,17 +311,13 @@ end
     @test nsolutions(mres) == 2
     sols = solutions(mres)
     p123 = [1.0 + 0im, 2.0 + 0im, 3.0 + 0im]
-    @test verify_solution_completeness(sys, sols, p123, TraceTest(); show_progress = false) ==
-        Completeness.COMPLETE
-    @test verify_solution_completeness(sys, sols[1:1], p123, TraceTest(); show_progress = false) !=
-        Completeness.COMPLETE
+    @test return_code(trace_test(sys, sols, p123; show_progress = false)) ==
+        TraceTestCode.COMPLETE
+    @test return_code(trace_test(sys, sols[1:1], p123; show_progress = false)) !=
+        TraceTestCode.COMPLETE
     # an impossibly strict trace tolerance rejects even the full set
-    @test verify_solution_completeness(
-        sys,
-        sols,
-        p123,
-        TraceTest(; trace_tol = 1.0e-60); show_progress = false,
-    ) != Completeness.COMPLETE
+    @test return_code(trace_test(sys, sols, p123; trace_tol = 1.0e-60, show_progress = false)) !=
+        TraceTestCode.COMPLETE
 end
 
 @testset "unique_points tolerances" begin

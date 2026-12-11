@@ -171,7 +171,7 @@ the equation are dropped.
 * `max_codim = typemax(Int)`: the largest codimension computed; the default sets
   no bound. Non-negative.
 * `trace_tol = 1e-6`: a monodromy fill-up of a witness superset stops once its
-  trace test passes at this relative tolerance. Positive.
+  trace test passes at this relative tolerance. Positive and finite.
 * `monodromy_options = MonodromyOptions()`: the [`MonodromyOptions`](@ref) of
   every fill-up. A fill-up is a [`Monodromy`](@ref) run on the witness slice that
   tracks with `tracker_options`, samples with [`weighted_normal`](@ref), aims at
@@ -207,7 +207,7 @@ function Regeneration(;
         monodromy_options::MonodromyOptions = MonodromyOptions(),
     )
     check_option(max_codim >= 0, :max_codim, max_codim, "non-negative")
-    check_option(trace_tol > 0, :trace_tol, trace_tol, "positive")
+    check_option(0 < trace_tol < Inf, :trace_tol, trace_tol, "positive and finite")
     check_point_tolerances(atol, rtol)
     return Regeneration(
         tracker_options, endgame_options, monodromy_options, Float64(trace_tol), equation_sorting,
