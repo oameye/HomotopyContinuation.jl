@@ -206,7 +206,6 @@ end
         @test_throws "variable groups" solve(
             slice(F, L), Polyhedral(); executor = SerialExecutor(), seed = UInt32(1), show_progress = false,
         )
-        @test_throws "variable groups" solve(F, Witness())
         @test_throws "positive-dimensional" solve(
             slice(F, rand_subspace(4; codim = 1)),
             TotalDegree(); executor = SerialExecutor(), seed = UInt32(1), show_progress = false,

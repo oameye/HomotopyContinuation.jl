@@ -1,6 +1,6 @@
 using Test, Random
 using LinearAlgebra: norm
-using HomotopyContinuation
+using HomotopyContinuation, NumericalAlgebraicGeometry
 using DynamicPolynomials: @polyvar
 import MultivariatePolynomials as MP
 
@@ -553,4 +553,14 @@ end
         WR,
         Intersection(); executor = SerialExecutor(), show_progress = false,
     )
+end
+
+@testset "public witness route" begin
+    @polyvar x y
+    F = System([x^2 + y^2 - 5]; variables = [x, y])
+    W = solve(F, Witness(); executor = SerialExecutor(), seed = UInt32(0x1234), show_progress = false)
+    @test dim(W) == 1
+    @test degree(W) == 2
+    @test length(solutions(W)) == 2
+    @test trace_residual(trace_test(W)) < 1.0e-7
 end
