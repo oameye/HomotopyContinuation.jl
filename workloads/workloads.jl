@@ -6,6 +6,7 @@ module Workloads
 # first solve.
 
 using HomotopyContinuation
+using HomotopyContinuation: init, solve!
 using Random: MersenneTwister, Random, randn
 
 const SEED = UInt32(0x1234)

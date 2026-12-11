@@ -302,7 +302,7 @@ padded_support(A::Matrix{Int32}, only_torus::Bool)::Matrix{Int32} =
     only_torus ? A .- minimum(A; dims = 2) :
     has_zero_column(A) ? A : hcat(A, zeros(Int32, size(A, 1)))
 
-function CommonSolve.init(
+function solve_cache(
         F::System, alg::Polyhedral,
         run::RunSettings{E},
     )::SolveCache{E} where {E <: AbstractExecutor}
