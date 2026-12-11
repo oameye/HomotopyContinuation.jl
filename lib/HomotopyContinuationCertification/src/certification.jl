@@ -385,7 +385,13 @@ DistinctSolutionCertificates{S}(reference_point::Vector{ComplexF64}) where {S} =
     AcbMatrix(length(reference_point), 1),
 )
 DistinctSolutionCertificates(dim::Integer; kwargs...) =
-    DistinctSolutionCertificates(randn(ComplexF64, dim); kwargs...)
+    DistinctSolutionCertificates(default_reference_point(dim); kwargs...)
+
+# Duplicates are bucketed by their distance to this point. It is generic and
+# non-real, so that conjugate solutions and the orbits of a group action do not
+# share a bucket, and fixed, so that the chosen representative is reproducible.
+default_reference_point(n::Int)::Vector{ComplexF64} =
+    randn(Random.Xoshiro(0x2b9e), ComplexF64, n)
 
 Base.length(d::DistinctSolutionCertificates) = length(d.stored)
 
@@ -1039,8 +1045,9 @@ certificate per candidate, this keeps only the distinct certified ones, which is
 useful when merging several large solution sets into a single deduplicated set.
 
 Every option of `alg` applies to every candidate offered through [`add_solution!`](@ref),
-[`add_solutions!`](@ref) and `merge!`. `reference_point`, a random point unless
-given, only decides how the stored certificates are bucketed by distance.
+[`add_solutions!`](@ref) and `merge!`. `reference_point`, a fixed generic
+non-real point unless given, only decides how the stored certificates are bucketed
+by distance.
 
 The distinct solutions are read with [`solutions`](@ref), [`real_solutions`](@ref)
 and [`certificates`](@ref), and counted with [`nsolutions`](@ref) and [`statistics`](@ref).
@@ -1061,7 +1068,7 @@ function DistinctCertifiedSolutions(
         F::System,
         p::AbstractVector = ComplexF64[],
         alg::Certification = Certification();
-        reference_point::AbstractVector{ComplexF64} = randn(ComplexF64, size(F)[2]),
+        reference_point::AbstractVector{ComplexF64} = default_reference_point(size(F)[2]),
     )
     m, n = size(F)
     m == n || throw(ArgumentError("We can only certify solutions to square systems."))
@@ -1087,7 +1094,7 @@ end
 
 DistinctCertifiedSolutions(
     F::System, alg::Certification;
-    reference_point::AbstractVector{ComplexF64} = randn(ComplexF64, size(F)[2]),
+    reference_point::AbstractVector{ComplexF64} = default_reference_point(size(F)[2]),
 ) = DistinctCertifiedSolutions(F, ComplexF64[], alg; reference_point)
 
 Base.length(d::DistinctCertifiedSolutions) = length(d.distinct)

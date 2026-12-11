@@ -70,7 +70,7 @@ function slice(
         F::Union{SystemLike, FixedParameterSystem}, L::AffineSubspace;
         seed::Integer = 0,
     )::SlicedSystem
-    return SlicedSystem(F, L, seeded_chart(F, L, RunSettings(; seed).seed))
+    return SlicedSystem(F, L, seeded_chart(F, L, checked_seed(seed)))
 end
 
 slice(::SlicedSystem, ::AffineSubspace; seed::Integer = 0) = throw(

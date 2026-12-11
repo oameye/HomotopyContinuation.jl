@@ -22,7 +22,7 @@ function run(::Val{:polynomial_coefficients})
     g = poly_from_exponents_coefficients(M, coeffs, [x, y])
     return (
         to_dict(g, [x, y]), monomials([x, y], 2), coefficients(g, [x, y]),
-        coeffs_as_dense_poly(g, [x, y], 3), rand_poly(MersenneTwister(1), [x, y], 2),
+        coeffs_as_dense_poly(g, [x, y], 3), rand_poly([x, y], 2; seed = 1),
     )
 end
 

@@ -64,7 +64,7 @@ include("../helpers/solution_sets.jl")
             )
             result = solve(
                 F,
-                Monodromy(; target_solutions_count = 4, max_loops_no_progress = 100); executor = SerialExecutor(), show_progress = false,
+                Monodromy(; target_solutions_count = 4, max_loops_no_progress = 100); executor = SerialExecutor(), seed = UInt32(0x6e70), show_progress = false,
             )
             @test nsolutions(result) == 4
         end
@@ -83,7 +83,7 @@ include("../helpers/solution_sets.jl")
         )
         result = solve(
             F,
-            Monodromy(; max_loops_no_progress = 100, target_solutions_count = 6); executor = SerialExecutor(), show_progress = false,
+            Monodromy(; max_loops_no_progress = 100, target_solutions_count = 6); executor = SerialExecutor(), seed = UInt32(0x6e71), show_progress = false,
         )
         @test nsolutions(result) == 6
     end

@@ -35,10 +35,9 @@ function solve_polyhedral(mode, executor)
 end
 
 function conic_and_line()
-    Random.seed!(5)
     @polyvar x y
     F = System([x^2 + y^2 - 5]; variables = [x, y])
-    return F, rand_subspace(2; codim = 1)
+    return F, rand_subspace(2; codim = 1, seed = 5)
 end
 
 include("solve.jl")
