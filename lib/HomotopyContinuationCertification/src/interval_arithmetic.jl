@@ -17,13 +17,24 @@ struct Interval{T <: Real}
     hi::T
 end
 
-Interval{T}(a::Real) where {T <: Real} = Interval(convert(T, a))
-Interval{T}(a::Rational) where {T <: Real} =
-    Interval(convert(T, numerator(a))) / Interval(convert(T, denominator(a)))
+Interval{T}(a::T) where {T <: Real} = Interval(a, a)
+# Comparisons of a float with a `Rational`, `BigFloat`, `Integer` or `Irrational` are
+# exact, so stepping outward from `T(a)` until they hold encloses `a` however
+# `T(a)` rounded; a conversion that rounds twice is off by more than one ulp.
+function Interval{T}(a::Real) where {T <: AbstractFloat}
+    lo = hi = T(a)
+    while lo > a
+        lo = prevfloat(lo)
+    end
+    while hi < a
+        hi = nextfloat(hi)
+    end
+    return Interval(lo, hi)
+end
 Interval{T}(a::Interval{S}) where {T <: Real, S <: Real} =
     Interval(convert(T, a.lo), convert(T, a.hi))
 Interval(a::T) where {T <: Real} = Interval(a, a)
-Interval(a::Rational) = Interval{Float64}(a)
+Interval(a::Union{Rational, AbstractIrrational}) = Interval{Float64}(a)
 Interval(a::T, b::S) where {T <: Real, S <: Real} = Interval(promote(a, b)...)
 Interval(a::T, b::T) where {T <: Integer} = Interval(float(a), float(b))
 
@@ -140,9 +151,12 @@ Base.:-(b::Real, a::Interval) = @round(b - a.hi, b - a.lo)
 Base.:-(a::Interval, b::Interval) = @round(a.lo - b.hi, a.hi - b.lo)
 
 function Base.:*(x::Real, a::Interval)
-    # Return the zero *interval* [0,0], not the scalar zero: `0 * a` is an
-    # `Interval`, so the scalar path would break type stability.
-    (iszero(a) || iszero(x)) && return Interval(zero(a.lo * x))
+    # 0 * [NaN] and 0 * ∞ are indeterminate, so the zero product needs both factors
+    # finite; the general path below then yields NaN.
+    isempty(a) && return Interval(a.lo * x, a.hi * x)
+    if (iszero(x) && isfinite(a.lo) && isfinite(a.hi)) || (iszero(a) && isfinite(x))
+        return Interval(zero(a.lo * x))
+    end
     if x ≥ 0.0
         return @round(a.lo * x, a.hi * x)
     else
@@ -218,6 +232,7 @@ function Base.inv(a::Interval{T}) where {T <: Real}
 end
 
 function Base.:/(a::Interval{T}, x::T) where {T <: Real}
+    (iszero(x) || !isfinite(x) || isempty(a)) && return Interval(convert(T, NaN))
     iszero(a) && return zero(Interval{T})
     if x ≥ 0.0
         return @round(a.lo / x, a.hi / x)
