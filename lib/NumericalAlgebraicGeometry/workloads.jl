@@ -70,7 +70,7 @@ function run(::Val{:intersection})
         System([x^2 + y^2 + z^2 - 1]; variables = [x, y, z]),
         Witness(); executor = SerialExecutor(), seed = SEED, show_progress = false,
     )
-    return intersect(W, x + y + z - 1, Intersection(); executor = SerialExecutor(), seed = SEED, show_progress = false)
+    return intersect(W, System([x + y + z - 1]; variables = [x, y, z]); executor = SerialExecutor(), seed = SEED, show_progress = false)
 end
 
 function run(::Val{:decomposition})
