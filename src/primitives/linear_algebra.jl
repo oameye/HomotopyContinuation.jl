@@ -1,21 +1,6 @@
 const LA = LinearAlgebra
 
 const QRFact = LA.QR{ComplexF64, Matrix{ComplexF64}, Vector{ComplexF64}}
-const QRFactorizeFW = FunctionWrapper{Nothing, Tuple{QRFact}}
-const QRSolveFW =
-    FunctionWrapper{Nothing, Tuple{FSVec{ComplexF64}, QRFact, FSVec{ComplexF64}}}
-
-# The tall pair is built through a dynamic call so a square-only session never
-# compiles `qr!`.
-unreachable_qr_factorize(::QRFact)::Nothing = nothing
-unreachable_qr_solve(
-    ::FSVec{ComplexF64}, ::QRFact, ::FSVec{ComplexF64},
-)::Nothing = nothing
-
-square_qr_ops()::Tuple{QRFactorizeFW, QRSolveFW} =
-    (QRFactorizeFW(unreachable_qr_factorize), QRSolveFW(unreachable_qr_solve))
-tall_qr_ops()::Tuple{QRFactorizeFW, QRSolveFW} =
-    (QRFactorizeFW(qr!), QRSolveFW(qr_ldiv!))
 
 """
     MatrixWorkspace(m::Integer, n::Integer)
@@ -26,14 +11,18 @@ complex linear system `Ax = b`. Set the entries with `WS[i, j] = aᵢⱼ` or
 `LinearAlgebra.ldiv!(x, WS, b)`, which factorizes on first use: LU for square
 systems and least squares by QR otherwise. `LinearAlgebra.cond(WS)` estimates
 the condition number in the infinity norm.
+
+The LU pivoting and triangular solves form squared magnitudes of pivots without
+rescaling, so matrix entries should lie roughly between `1e-150` and `1e150` in
+magnitude (well inside `sqrt(floatmin(Float64))` to `sqrt(floatmax(Float64))`).
+Outside that band, rescale the system or apply [`skeel_row_scaling!`](@ref) and
+[`apply_row_scaling!`](@ref) before factorizing.
 """
 mutable struct MatrixWorkspace <: AbstractMatrix{ComplexF64}
     const A::FSMat{ComplexF64}
     factorized::Bool
     lu::LA.LU{ComplexF64, FSMat{ComplexF64}, Vector{Int64}}
     qr::QRFact
-    const qr_factorize::QRFactorizeFW
-    const qr_solve::QRSolveFW
     const qr_x::FSVec{ComplexF64}
     const row_scaling::FSVec{Float64}
     scaled::Bool
@@ -65,7 +54,6 @@ function make_matrix_workspace(
         copyto!(Matrix{ComplexF64}(undef, m, n), A)
     qr = LA.QR(qr_factors, Vector{ComplexF64}(undef, size(qr_factors, 2)))
     qr_x = FSVec{ComplexF64}(Vector{ComplexF64}(undef, m == n ? 0 : n))
-    qr_factorize, qr_solve = m == n ? square_qr_ops() : tall_qr_ops()
 
     r = FSVec{ComplexF64}(zeros(ComplexF64, m))
     r̄ = FSVec{ComplexDF64}(zeros(ComplexDF64, m))
@@ -75,7 +63,7 @@ function make_matrix_workspace(
     inf_norm_est_rwork = FSVec{Float64}(Vector{Float64}(undef, n))
 
     return MatrixWorkspace(
-        A, false, lu, qr, qr_factorize, qr_solve, qr_x, row_scaling, false,
+        A, false, lu, qr, qr_x, row_scaling, false,
         x̄, r, r̄, δx, inf_norm_est_work, inf_norm_est_rwork,
     )
 end
@@ -124,12 +112,15 @@ function factorize!(WS::MatrixWorkspace)
     if m == n
         lu!(WS.lu.factors, WS.lu.ipiv)
     else
-        WS.qr_factorize(WS.qr)
+        qr!(WS.qr)
     end
     WS.factorized = true
     return WS
 end
 
+# Pivots on `abs2` and divides with `@fastmath` (`|Akk|²`), valid for pivot
+# magnitudes roughly in `(1e-150, 1e150)`; outside that band `abs2` underflows
+# or overflows and callers must rescale beforehand.
 function lu!(A::AbstractMatrix{ComplexF64}, ipiv::Vector{Int64})
     m, n = size(A)
     minmn = min(m, n)
@@ -218,7 +209,7 @@ end
     return A
 end
 
-function qr!(qr::LA.QR{ComplexF64})
+@noinline function qr!(qr::LA.QR{ComplexF64})
     A = qr.factors
     τ = qr.τ
     m, n = size(A)
@@ -306,7 +297,7 @@ function lmul_Q_adj!(A::LA.QR{ComplexF64}, b::AbstractVector{ComplexF64})
     return b
 end
 
-function qr_ldiv!(
+@noinline function qr_ldiv!(
         x::AbstractVector{ComplexF64}, QR::LA.QR{ComplexF64}, b::AbstractVector{ComplexF64},
     )
     # overwrites b; assumes QR is a tall matrix
@@ -338,7 +329,7 @@ function LA.ldiv!(
         end
     else
         copyto!(WS.r, b)
-        WS.qr_solve(WS.qr_x, WS.qr, WS.r)
+        qr_ldiv!(WS.qr_x, WS.qr, WS.r)
         @inbounds for i in eachindex(x, WS.qr_x)
             x[i] = WS.qr_x[i]
         end
@@ -412,8 +403,12 @@ function skeel_row_scaling!(
         end
     end
 
-    # Exponents on both sides: `maximum(d)` is a row sum, not a binary order.
-    s = scaling_threshold + last(frexp(maximum(d)))
+    # Exponents on both sides: `dmax` is a row sum, not a binary order.
+    dmax = n > 0 ? @inbounds(d[1]) : 0.0
+    @inbounds for i in 2:n
+        dmax = max(dmax, d[i])
+    end
+    s = scaling_threshold + last(frexp(dmax))
     @inbounds for i in 1:n
         d[i] = exp2(-max(Float64(last(frexp(d[i]))), s))
     end
@@ -500,20 +495,18 @@ function refinement_step!(
     return relative_correction(M.δx, x, norm)
 end
 
-@inline relative_correction(
-    δx::AbstractVector{ComplexF64}, x::AbstractVector{ComplexF64}, norm::WeightedNorm,
-)::Float64 = weighted_norm(δx, norm) / weighted_norm(x, norm)
+@inline function relative_correction(
+        δx::AbstractVector{ComplexF64}, x::AbstractVector{ComplexF64}, norm::WeightedNorm,
+    )::Float64
+    norm_x = weighted_norm(x, norm)
+    return iszero(norm_x) ? weighted_norm(δx, norm) : weighted_norm(δx, norm) / norm_x
+end
 
 @inline function relative_correction(
         δx::AbstractVector{ComplexF64}, x::AbstractVector{ComplexF64}, ::InfNorm,
     )::Float64
-    norm_δx = 0.0
-    norm_x = 0.0
-    @inbounds for i in eachindex(x)
-        norm_δx = max(norm_δx, fast_abs(δx[i]))
-        norm_x = max(norm_x, fast_abs(x[i]))
-    end
-    return norm_x > 0 ? norm_δx / norm_x : norm_δx
+    norm_x = inf_norm(x)
+    return iszero(norm_x) ? inf_norm(δx) : inf_norm(δx) / norm_x
 end
 
 function iterative_refinement!(
@@ -525,12 +518,13 @@ function iterative_refinement!(
         max_iters::Int,
     )
     δ = refinement_step!(x, M, b, norm, true)
+    isfinite(δ) || return (accuracy = δ, diverged = true)
     δ < tol && return (accuracy = δ, diverged = false)
     for _ in 2:max_iters
         δ′ = refinement_step!(x, M, b, norm, true)
         if δ′ < tol
             return (accuracy = δ′, diverged = false)
-        elseif δ′ > 0.5 * δ
+        elseif !(δ′ <= 0.5 * δ)
             return (accuracy = δ′, diverged = true)
         end
         δ = δ′
@@ -556,7 +550,8 @@ Improve an approximate solution `x` of `WS * x = b` in place by mixed-precision
 iterative refinement, with residuals computed in double-double precision. Stops
 once the relative correction in the infinity norm is below `tol`, when it stops
 decreasing, or after `max_iters` rounds, and returns `(accuracy, diverged)`: the
-last relative correction and whether the refinement stopped because it grew.
+last relative correction and whether the refinement stopped because it grew or
+became non-finite.
 """
 function iterative_refinement!(
         x::AbstractVector{ComplexF64},

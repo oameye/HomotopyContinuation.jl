@@ -15,7 +15,7 @@ const EXTENSIONS = (
 const QUALIFIED_ACCESS_IGNORE = (
     :RefValue, :decompose, :qrfactUnblocked!, :literal_pow, :TwicePrecision,
     Symbol("@_inline_meta"), Symbol("@_propagate_inbounds_meta"),
-    :FastMath, :div_fast, :inv_fast, :power_by_squaring,
+    :power_by_squaring,
     :init, Symbol("solve!"), :solve,
     :checked_add, :checked_mul,
     :broadcastable,
@@ -33,18 +33,11 @@ const QUALIFIED_ACCESS_IGNORE = (
 
 @testset "ExplicitImports" begin
     allow_unanalyzable = (
-        HomotopyContinuation.ModelKit.OpType,
-        HomotopyContinuation.ModelKit.SFuncKind,
         HomotopyContinuation.NewtonCode,
         HomotopyContinuation.NewtonReturnCode,
         HomotopyContinuation.PredictionMethod,
         HomotopyContinuation.TrackerCode,
         HomotopyContinuation.PathResultCode,
-        HomotopyContinuation.CompileMode,
-        HomotopyContinuation.ModelKit.SKind,
-        HomotopyContinuation.ModelKit.SUnaryKind,
-        HomotopyContinuation.ModelKit.SymExpr,
-        HomotopyContinuation.ModelKit.ExecInstruction,
         HomotopyContinuation.EndgameCode,
         HomotopyContinuation.MonodromyCode,
         HomotopyContinuation.ReuseLoops,
@@ -61,6 +54,9 @@ const QUALIFIED_ACCESS_IGNORE = (
         HomotopyContinuation.WitnessSetCode,
         HomotopyContinuation.DecompositionCode,
         HomotopyContinuation.DimensionSpec,
+        HomotopyContinuation.SystemBackend,
+        HomotopyContinuation.HomotopyBackend,
+        HomotopyContinuation.SystemEvaluatorTag,
     )
 
     @test check_no_implicit_imports(HomotopyContinuation; allow_unanalyzable) == nothing

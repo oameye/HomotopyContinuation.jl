@@ -4,8 +4,8 @@ abstract type HomotopyRoute <: PathRoute end
 
 builds_independent_workers(::PathRoute)::Bool = true
 
-# A `DistributedExecutor` ships `BuiltHomotopyRoute`'s build function, so a function
-# defined outside `Main` must be loaded on every worker process.
+# A `DistributedExecutor` ships `CustomHomotopyRoute`'s factory, so a user type or
+# builder function defined outside `Main` must be loaded on every worker process.
 struct TrackingPlan{R <: PathRoute, X} <: PathWork{PathResult}
     route::R
     starts::Vector{X}
@@ -110,24 +110,42 @@ route_homotopy(r::ParameterRoute)::ParameterHomotopy = ParameterHomotopy(
     clone_system_evaluator(r.system), r.start_parameters, r.target_parameters,
 )
 
-struct SharedHomotopyRoute{H <: AbstractHomotopy} <: HomotopyRoute
+struct SharedHomotopyFactory{H <: AbstractHomotopy}
     homotopy::H
 end
 
-route_homotopy(r::SharedHomotopyRoute) = r.homotopy
+(f::SharedHomotopyFactory)()::HomotopyEvaluator = HomotopyEvaluator(f.homotopy)
 
-# Two workers of this route hold one evaluator's tapes.
-builds_independent_workers(::SharedHomotopyRoute)::Bool = false
-
-struct ClonedHomotopyRoute{H <: AbstractHomotopy} <: HomotopyRoute
+struct ClonedHomotopyFactory{H <: AbstractHomotopy}
     homotopy::H
 end
 
-route_homotopy(r::ClonedHomotopyRoute) = clone_homotopy(r.homotopy)
+(f::ClonedHomotopyFactory)()::HomotopyEvaluator =
+    HomotopyEvaluator(clone_homotopy(f.homotopy))
 
 # `build()` runs per task and must return a fresh homotopy.
-struct BuiltHomotopyRoute{F <: Function} <: HomotopyRoute
+struct BuiltHomotopyFactory{F <: Function}
     build::F
 end
 
-route_homotopy(r::BuiltHomotopyRoute) = r.build()
+(f::BuiltHomotopyFactory)()::HomotopyEvaluator =
+    HomotopyEvaluator(f.build()::AbstractHomotopy)
+
+# Erases user homotopy types and builder closures so `TrackingPlan`, `SolveCache`,
+# and the executor loops compile once regardless of the concrete homotopy.
+struct CustomHomotopyRoute <: HomotopyRoute
+    factory::Base.RefValue{Any}
+    independent::Bool
+
+    CustomHomotopyRoute(factory::SharedHomotopyFactory) = new(Ref{Any}(factory), false)
+    CustomHomotopyRoute(factory::Union{ClonedHomotopyFactory, BuiltHomotopyFactory}) =
+        new(Ref{Any}(factory), true)
+end
+
+builds_independent_workers(r::CustomHomotopyRoute)::Bool = r.independent
+
+@noinline route_tracker(
+    r::CustomHomotopyRoute, topts::TrackerOptions, eopts::EndgameOptions,
+)::EndgameTracker = EndgameTracker(
+    Tracker((r.factory[])()::HomotopyEvaluator; options = topts); options = eopts,
+)

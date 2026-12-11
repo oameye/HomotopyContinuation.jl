@@ -8,20 +8,38 @@ end
 const REPOSITORY = dirname(dirname(@__DIR__))
 
 # The package call site a report is attributed to: the innermost frame owned by
-# `owners` whose source lies in a package `src/` or `ext/` directory, as
-# `(function, path)` with the path relative to the repository. A dispatch inside a
-# dependency is thereby charged to the package line that calls it, and a generator or
-# macro-generated closure to the function around it. A keyword body `#f#12` is
-# reported under `f`.
-function call_site(report, owners)
-    for frame in Iterators.reverse(report.vst)
-        method = package_method(frame, owners)
+# `owners` whose source matches `source_pattern`, as `(function, path, callee)`
+# with `path` relative to the repository. `callee` is the immediate non-package
+# function invoked by that frame (`"Module.name"`), only `"Base"` for a function of
+# Base or Core, whose internal names change between Julia versions, or `":self"`
+# when the dispatch happens directly inside the package frame itself. A dispatch inside a
+# dependency is thereby charged to the package function and dependency callee
+# that reached it, and a generator or macro-generated closure to the function
+# around it. A keyword body `#f#12` is reported under `f`.
+function call_site(report, owners; source_pattern::Regex = r"^(lib/[^/]+/)?(src|ext)/")
+    vst = report.vst
+    for idx in length(vst):-1:1
+        method = package_method(vst[idx], owners)
         method === nothing && continue
         path = relpath(string(method.file), REPOSITORY)
-        occursin(r"^(lib/[^/]+/)?(src|ext)/", path) || continue
+        occursin(source_pattern, path) || continue
         name = string(method.name)
         startswith(name, "#") && (name = split(name, '#')[2])
-        return (Symbol(name), path)
+        callee = if idx < length(vst)
+            callee_def = vst[idx + 1].linfo.def
+            if callee_def isa Method && Base.moduleroot(callee_def.module) in (Base, Core)
+                "Base"
+            elseif callee_def isa Method
+                cname = string(callee_def.name)
+                startswith(cname, "#") && (cname = split(cname, '#')[2])
+                "$(callee_def.module).$cname"
+            else
+                string(callee_def)
+            end
+        else
+            ":self"
+        end
+        return (Symbol(name), path, callee)
     end
     return nothing
 end
@@ -39,6 +57,15 @@ end
 scheduler_fatal_error(report) = any(report.vst) do frame
     method = frame.linfo.def
     method isa Method && method.module === Base && method.name === :wait_forever
+end
+
+# Logging macros (`@info`, `@warn`) call `Base.fixup_stdlib_path(@__FILE__)`, whose
+# `normpath` -> `isdirpath` -> `Base.PCRE.err_message` cold branch reaches
+# `print_to_string` depending on JET's cache order. That dispatch belongs to Base
+# and says nothing about the package line that logged a message.
+stdlib_path_fixup(report) = any(report.vst) do frame
+    method = frame.linfo.def
+    method isa Method && method.module === Base && method.name === :fixup_stdlib_path
 end
 
 report_text(report) = sprint(show, MIME("text/plain"), report)
@@ -72,12 +99,16 @@ end
 # The runtime dispatch reachable from `tt`, through dependencies included, that is
 # charged to a call site of `owners` outside `exemptions`. A frame JET could not
 # optimize says nothing about types unless it is the package's own.
-function unexempted_dispatch(tt, owners, exemptions, hit = Set{Tuple{Symbol, String}}())
+function unexempted_dispatch(
+        tt, owners, exemptions, hit = Set{Tuple{Symbol, String, String}}();
+        source_pattern::Regex = r"^(lib/[^/]+/)?(src|ext)/",
+    )
     return filter(JET.get_reports(JET.report_opt(tt))) do r
         r isa JET.OptimizationFailureReport &&
             package_method(r.vst[end], owners) === nothing && return false
         scheduler_fatal_error(r) && return false
-        site = call_site(r, owners)
+        stdlib_path_fixup(r) && return false
+        site = call_site(r, owners; source_pattern)
         site === nothing && return false
         push!(hit, site)
         return !haskey(exemptions, site)
@@ -85,18 +116,20 @@ function unexempted_dispatch(tt, owners, exemptions, hit = Set{Tuple{Symbol, Str
 end
 
 # Every workload, and every specialization the workloads compiled, must be free of
-# errors and of runtime dispatch outside `exemptions`, a `(function, path) => reason`
-# table. The specializations include code the workloads reach behind those
-# exemptions, where analysis from the entry point stops. An entry that always throws
-# is its own contract, so analysed alone it reports an uncaught exception that
-# carries no information. An exemption that is no longer reached fails, so the
-# table cannot go stale. Dispatch inside `inherited_owners`, the packages `targets`
-# build on, is charged to their own call sites and accepted by `inherited`.
+# errors and of runtime dispatch outside `exemptions`, a `(function, path, callee) => reason`
+# table. The specializations include code the
+# workloads reach behind those exemptions, where analysis from the entry point stops.
+# An entry that always throws is its own contract, so analysed alone it reports an
+# uncaught exception that carries no information. An exemption that is no longer
+# reached fails, so the table cannot go stale. Dispatch inside `inherited_owners`,
+# the packages `targets` build on, is charged to their own call sites and accepted
+# by `inherited`.
 function test_jet_workloads(
         run, workloads, specializations; targets, exemptions,
-        inherited_owners = (), inherited = Dict{Tuple{Symbol, String}, String}(), ignore = Returns(false),
+        inherited_owners = (), inherited = Dict{Tuple{Symbol, String, String}, String}(),
+        ignore = Returns(false),
     )
-    hit = Set{Tuple{Symbol, String}}()
+    hit = Set{Tuple{Symbol, String, String}}()
     owners = (targets..., inherited_owners...)
     accepted = merge(inherited, exemptions)
     errors(result) = filter(r -> !moshi_binding(r) && !ignore(r), JET.get_reports(result))

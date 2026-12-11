@@ -61,14 +61,25 @@ jobs:
         run: |
           julia --project=test test/quality/aqua.jl
           julia --project=test test/quality/allocations.jl
+          julia --project=test test/quality/budgets.jl
           julia --project=test test/quality/concrete_types.jl
           julia --project=test test/quality/explicit_imports.jl
           julia --project=test test/quality/inference.jl
           julia --project=test test/quality/instruction_count.jl
+          julia --project=test test/quality/invalidations.jl
+      - name: Set up StraightLinePrograms test environment
+        run: >-
+          julia --project=lib/StraightLinePrograms/test -e
+          'using Pkg; Pkg.develop(PackageSpec(path="lib/StraightLinePrograms")); Pkg.instantiate()'
+      - name: Run StraightLinePrograms package contracts
+        run: |
+          julia --project=lib/StraightLinePrograms/test lib/StraightLinePrograms/test/quality/aqua.jl
+          julia --project=lib/StraightLinePrograms/test lib/StraightLinePrograms/test/quality/explicit_imports.jl
       - name: Set up certification test environment
         run: >-
           julia --project=lib/HomotopyContinuationCertification/test -e
-          'using Pkg; Pkg.develop([PackageSpec(path="."),
+          'using Pkg; Pkg.develop([PackageSpec(path="lib/StraightLinePrograms"),
+          PackageSpec(path="."),
           PackageSpec(path="lib/HomotopyContinuationCertification")]); Pkg.instantiate()'
       - name: Run certification package contracts
         run: |

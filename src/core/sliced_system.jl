@@ -1,6 +1,6 @@
 # `A` is stored transposed so the inner loop runs over the contiguous index.
-struct SlicedSystem <: AbstractSystem
-    system::SystemEvaluator
+struct SlicedSystem{S} <: AbstractSystem
+    system::S
     Aᵗ::FSMat{ComplexF64}
     b::FSVec{ComplexF64}
     # empty unless the problem is projective
@@ -8,9 +8,9 @@ struct SlicedSystem <: AbstractSystem
 end
 
 function SlicedSystem(
-        system::SystemEvaluator, L::LinearSubspace,
+        system::S, L::LinearSubspace,
         chart::Vector{ComplexF64} = ComplexF64[],
-    )::SlicedSystem
+    )::SlicedSystem{S} where {S}
     E = extrinsic(convert(LinearSubspace{ComplexF64}, L))
     n = size(system)[2]
     size(E.A, 2) == n || throw(
@@ -29,10 +29,6 @@ function SlicedSystem(
         chart,
     )
 end
-
-sliced_evaluator(
-    inner::SystemEvaluator, L::LinearSubspace, chart::Vector{ComplexF64},
-)::SystemEvaluator = SystemEvaluator(SlicedSystem(inner, L, chart))
 
 clone_system(S::SlicedSystem)::SlicedSystem = SlicedSystem(
     clone_system_evaluator(S.system), copy(S.Aᵗ), copy(S.b), copy(S.chart),

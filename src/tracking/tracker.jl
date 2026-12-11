@@ -316,10 +316,16 @@ function use_extended_precision!(tracker::Tracker)::Float64
 
     μ = state.μ
     for _ in 1:2
-        μ = extended_prec_refinement_step!(
-            state.x, tracker.corrector, tracker.homotopy, state.x,
+        μ̄ = extended_prec_refinement_step!(
+            state.x̄, tracker.corrector, tracker.homotopy, state.x,
             state.segment.t, state.jacobian, state.norm, false,
         )
+        if isfinite(μ̄) && isfinite(inf_norm(state.x̄))
+            copyto!(state.x, state.x̄)
+            μ = μ̄
+        else
+            break
+        end
     end
     state.μ = max(μ, eps())
     return state.μ
@@ -350,13 +356,14 @@ function refine!(
         min_tol::Float64, nsteps::Int,
     )::Float64
     state = tracker.state
+    tracker.options.extended_precision || return μ
     state.used_extended_prec = true
 
     μ̄ = extended_prec_refinement_step!(
         state.x̄, tracker.corrector, tracker.homotopy, x, t, state.jacobian, state.norm,
         false,
     )
-    if μ̄ < μ
+    if μ̄ < μ && isfinite(inf_norm(state.x̄))
         copyto!(x, state.x̄)
         μ = μ̄
     end
@@ -367,7 +374,7 @@ function refine!(
             state.x̄, tracker.corrector, tracker.homotopy, x, t, state.jacobian,
             state.norm, true,
         )
-        μ̄ < μ || break
+        (μ̄ < μ && isfinite(inf_norm(state.x̄))) || break
         copyto!(x, state.x̄)
         μ = μ̄
         k += 1

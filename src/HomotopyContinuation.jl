@@ -15,6 +15,7 @@ using ProgressMeter: ProgressMeter
 using SciMLPublic: @public
 
 using EnumX: @enumx
+using Moshi.Data: @data
 using Moshi.Match: @match
 
 using MultivariatePolynomials: MultivariatePolynomials
@@ -22,13 +23,10 @@ import MultivariatePolynomials: coefficients, degree, differentiate, monomials
 using DynamicPolynomials: @polyvar
 using MixedSubdivisions: MixedSubdivisions
 
-using FixedSizeArrays: FixedSizeArrays
 import FunctionWrappers: FunctionWrapper
 using CommonSolve: CommonSolve
 
 using PrecompileTools: @compile_workload
-using RuntimeGeneratedFunctions: RuntimeGeneratedFunctions, @RuntimeGeneratedFunction
-RuntimeGeneratedFunctions.init(@__MODULE__)
 
 """
     @polyvar x y z[1:3]
@@ -38,25 +36,6 @@ from DynamicPolynomials. [`System`](@ref) accepts polynomials in these variables
 as well as [`Expression`](@ref)s in [`@var`](@ref) variables.
 """
 :(@polyvar)
-
-"""
-    CompileMode.INTERPRETED
-    CompileMode.COMPILED
-    CompileMode.COMPILED_ALL
-
-Evaluation backend of a [`System`](@ref) or [`Homotopy`](@ref), chosen with the
-`compile` keyword. `INTERPRETED`, the default, runs a tape interpreter and
-generates no code, so the first evaluation starts at once. `COMPILED` generates
-Julia code for the value and the Jacobian and interprets the Taylor
-coefficients; `COMPILED_ALL` also generates the Taylor kernels. The compiled
-modes pay a compilation pause per system for faster evaluation, which pays off
-when one system is solved many times. All modes evaluate the same function.
-"""
-@enumx CompileMode::Int8 begin
-    INTERPRETED
-    COMPILED
-    COMPILED_ALL
-end
 
 export @polyvar, solve, System
 export CompositionSystem, compose
@@ -134,66 +113,56 @@ export write_solutions, read_solutions, write_parameters, read_parameters
 @public PathWork, WorkerPool, with_worker_state, map_paths, stops_after
 @public map_queue!, with_loop_trackers
 @public EndpointRtol
-@public ModelKit
 
 const MP = MultivariatePolynomials
-@static if VERSION < v"1.11"
-    const FSVec{T} = Vector{T}
-    const FSMat{T} = Matrix{T}
-else
-    const FSVec{T} = FixedSizeArrays.FixedSizeVectorDefault{T}
-    const FSMat{T} = FixedSizeArrays.FixedSizeMatrixDefault{T}
-end
 
-include("primitives/double_f64.jl")
+using StraightLinePrograms: @var, @unique_var, Expression, subs, to_number,
+    expand, num_den, horner, to_dict, is_polynomial,
+    exponents_coefficients, poly_from_exponents_coefficients,
+    dense_poly, rand_poly, coeffs_as_dense_poly,
+    TaylorVector, InstructionSequence, Interpreter, execute!, CompileMode,
+    DoubleF64, ComplexDF64, FSVec, FSMat,
+    stable_sort!, stable_sortperm, isgreater_than, insertion_sort!,
+    is_variable, variable, variable_array,
+    unique_variable, map_subscripts, as_variables, as_expressions,
+    divide_coefficients, expression_scale, has_real_coefficients,
+    expression_degrees, weighted_degrees, variable_group_degrees, default_variables,
+    rational_variables, effective_variables_excluding,
+    vectors, taylor_op_pow_int,
+    SystemSpec, EvaluatorKernels, Evaluator, lower, EMPTY_PARAMS
+# The systems and homotopies of the core add their own methods.
+import StraightLinePrograms: evaluate, variables, evaluate!, evaluate_and_jacobian!, taylor!,
+    nparameters, compile_mode, instruction_sequences,
+    evaluate_once!, evaluate_and_jacobian_once!, support_coefficients
+
 include("utils.jl")
 include("primitives/norms.jl")
 include("primitives/linear_algebra.jl")
 
-include("model_kit/ModelKit.jl")
-using .ModelKit: @var, @unique_var, Expression, subs, to_number,
-    expand, num_den, horner, to_dict, is_polynomial,
-    exponents_coefficients, poly_from_exponents_coefficients,
-    dense_poly, rand_poly, coeffs_as_dense_poly,
-    TaylorVector, InstructionSequence, Interpreter, execute!,
-    SymExpr, is_variable, variable, variable_array, polynomial_variable,
-    unique_variable, map_subscripts,
-    eadd, emul, split_coefficient, expression_scale, has_real_coefficients,
-    expression_degrees, weighted_degrees, default_variables,
-    rational_variables, effective_variables_excluding,
-    TruncatedTaylorSeries, vectors, taylor_op_pow_int,
-    build_instruction_sequence_from_expressions,
-    TapeCompiler, MonomialCache, MonomialKey, initialize_placeholder_slots!,
-    get_constant_slot!, cached_monomial_slot!, coeff_mul_slot!,
-    compile_sum_products!, finalize_compiler,
-    ExecInstructionT, compile_exec_instructions, load_inputs!,
-    execute_eval!, execute_jac!, execute_taylor!,
-    instruction_sequence_to_eval_expr, instruction_sequence_to_jac_expr,
-    instruction_sequence_to_taylor_expr, instruction_sequence_to_taylor_param_expr
-# The systems and homotopies of the core add their own methods.
-import .ModelKit: evaluate, variables
-
 include("core/abstract_types.jl")
-include("core/system_evaluator.jl")
-include("core/lowering.jl")
 include("solving/support.jl")
+include("core/linear_subspace.jl")
+include("core/total_degree_start_system.jl")
+include("core/affine_chart_system.jl")
+include("core/sliced_system.jl")
+include("core/randomized_system.jl")
+include("core/composed_system.jl")
+include("core/bound_parameter_system.jl")
+include("core/start_pair_system.jl")
+include("core/system_evaluator.jl")
 include("core/system.jl")
 include("core/serialization.jl")
-include("core/linear_subspace.jl")
-include("core/randomized_system.jl")
 include("core/composition_system.jl")
-include("core/start_pair_system.jl")
-include("core/homotopy_evaluator.jl")
+include("core/fixed_parameter_system.jl")
 include("core/straight_line_homotopy.jl")
 include("core/linear_parameter_homotopy.jl")
 include("core/subspace_homotopies.jl")
+include("core/toric_homotopy.jl")
 include("core/affine_chart.jl")
-include("core/sliced_system.jl")
-include("core/fixed_parameter_system.jl")
 include("core/fixed_parameter_homotopy.jl")
+include("core/homotopy_evaluator.jl")
 include("core/system_evaluate.jl")
 include("core/symbolic_homotopy.jl")
-include("core/toric_homotopy.jl")
 
 include("tracking/newton_corrector.jl")
 include("tracking/newton.jl")

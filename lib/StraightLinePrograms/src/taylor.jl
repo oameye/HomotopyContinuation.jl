@@ -101,6 +101,11 @@ Base.eltype(::Type{TaylorVector{N, T}}) where {N, T} = TTS{N, T}
 Base.IndexStyle(::Type{<:TaylorVector}) = IndexLinear()
 Base.fill!(tv::TaylorVector, x) = (fill!(tv.data, x); tv)
 
+"""
+    vectors(tv::TaylorVector{N}) -> NTuple{N}
+
+The coefficient vectors `x₀, …, x_{N-1}` of `tv`, as views.
+"""
 @generated function vectors(tv::TaylorVector{N}) where {N}
     return Expr(:tuple, (:(view(tv.data, $k, :)) for k in 1:N)...)
 end
@@ -183,30 +188,10 @@ end
     end
 end
 
-# c[k] = (a[k] - Σ_{j<k} c[j] b[k-j]) / b[0]
-@generated function taylor_op_div(a::TTS{N, T}, b::TTS{N, T}) where {N, T}
-    stmts = Expr[]
-    push!(stmts, :(c1 = a.val[1] / b.val[1]))
-    for k in 2:N
-        sum_terms = Expr[]
-        for j in 1:(k - 1)
-            push!(sum_terms, :($(Symbol(:c, j)) * b.val[$(k + 1 - j)]))
-        end
-        sum_expr = expr_sum(sum_terms)
-        push!(stmts, :($(Symbol(:c, k)) = (a.val[$k] - $sum_expr) / b.val[1]))
-    end
-    cvars = Symbol[Symbol(:c, k) for k in 1:N]
-    return quote
-        Base.@_inline_meta
-        $(stmts...)
-        TTS($(Expr(:tuple, cvars...)))
-    end
-end
-
 # c[k] = -(Σ_{j<k} c[j] a[k-j]) / a[0] for k ≥ 1
 @generated function taylor_op_inv(a::TTS{N, T}) where {N, T}
     stmts = Expr[]
-    push!(stmts, :(c1 = inv(a.val[1])))
+    push!(stmts, :(c1 = op_inv(a.val[1])))
     for k in 2:N
         sum_terms = Expr[]
         for j in 1:(k - 1)
@@ -267,17 +252,13 @@ end
     return taylor_op_mul(taylor_op_sqr(a), a)
 end
 
-@inline function taylor_op_invsqr(a::TTS{N, T}) where {N, T}
-    return taylor_op_inv(taylor_op_sqr(a))
-end
-
 # c[k] = (a[k] - Σ_{j=1}^{k-1} c[j] c[k-j]) / (2c[0]) for k ≥ 1
 @generated function taylor_op_sqrt(a::TTS{N, T}) where {N, T}
     stmts = Expr[]
     push!(stmts, :(c1 = sqrt(a.val[1])))
-    push!(stmts, :(two_c1 = c1 + c1))
     if N >= 2
-        push!(stmts, :(c2 = a.val[2] / two_c1))
+        push!(stmts, :(i2c1 = op_inv(c1 + c1)))
+        push!(stmts, :(c2 = a.val[2] * i2c1))
     end
     for k in 3:N
         sum_terms = Expr[]
@@ -285,7 +266,7 @@ end
             push!(sum_terms, :($(Symbol(:c, j)) * $(Symbol(:c, k + 1 - j))))
         end
         sum_expr = expr_sum(sum_terms)
-        push!(stmts, :($(Symbol(:c, k)) = (a.val[$k] - $sum_expr) / two_c1))
+        push!(stmts, :($(Symbol(:c, k)) = (a.val[$k] - $sum_expr) * i2c1))
     end
     cvars = Symbol[Symbol(:c, k) for k in 1:N]
     return quote
@@ -297,6 +278,11 @@ end
 
 # The recurrence divides by `a[0]` and would give `Inf * 0 = NaN` for the finite
 # `a^r = O(t^r)` at `a[0] = 0`, `r > 0`; a negative `r` there is a genuine pole.
+"""
+    taylor_op_pow_int(a::TruncatedTaylorSeries, r::Integer) -> TruncatedTaylorSeries
+
+The truncated series of `a^r`.
+"""
 @inline function taylor_op_pow_int(a::TTS{N, T}, r::I) where {N, T, I <: Integer}
     if N > 1 && iszero(a.val[1]) && r > 0
         return taylor_pow_by_squaring(a, r)
@@ -324,7 +310,7 @@ function taylor_pow_recurrence_expr(N::Int, w0_call::Symbol)::Expr
     stmts = Expr[]
     push!(stmts, :(w1 = $w0_call(a.val[1], r)))
     if N >= 2
-        push!(stmts, :(a0_inv = inv(a.val[1])))
+        push!(stmts, :(a0_inv = op_inv(a.val[1])))
     end
     for k in 2:N
         sum_terms = Expr[]
@@ -533,6 +519,7 @@ end
 # y[k] = (k*a[k] - Σ_{j=1}^{k-1} j*y[j]*g[k-j]) / (k*g[0]).
 @generated function taylor_asin_from(a::TTS{N, T}, g::TTS{N, T}) where {N, T}
     stmts = Expr[:(y1 = asin(a.val[1]))]
+    N >= 2 && push!(stmts, :(ig1 = op_inv(g.val[1])))
     for k in 2:N
         m = k - 1
         expr = :($m * a.val[$k])
@@ -544,7 +531,7 @@ end
             )
             expr = :($expr - ($sub))
         end
-        push!(stmts, :($(Symbol(:y, k)) = ($expr) / ($m * g.val[1])))
+        push!(stmts, :($(Symbol(:y, k)) = ($expr) * ig1 / $m))
     end
     yvars = Symbol[Symbol(:y, k) for k in 1:N]
     return quote

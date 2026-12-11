@@ -41,12 +41,14 @@ Hot numerical code should use concrete fields and preallocated storage. Dimensio
 ## Package layout
 
 ```text
-src/primitives/      numeric primitives, norms, custom linear algebra
-src/model_kit/       expressions, CSE, tape compiler, interpreter, code generation, Taylor
+src/primitives/      norms, custom linear algebra
 src/core/            systems, evaluators, homotopies, subspace geometry
 src/tracking/        predictor, Newton, tracker, valuation, endgame
 src/solving/         solver orchestration, execution, results, monodromy, NAG workflows
 ext/                 optional distributed and SemialgebraicSets integration
+lib/StraightLinePrograms/
+                     expressions, CSE, tape compiler, interpreter, lowering to
+                     interpreted or generated kernels, Taylor, DoubleF64
 lib/HomotopyContinuationCertification/
                      interval/Arb evaluation and rigorous certification
 ```

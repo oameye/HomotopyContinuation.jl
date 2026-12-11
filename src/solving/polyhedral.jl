@@ -62,15 +62,8 @@ reseed(alg::Polyhedral, seed::UInt32)::Polyhedral =
 
 without_progress(alg::Polyhedral)::Polyhedral = with_common(alg, without_progress(alg.common))
 
-struct SupportSystem
-    kernels::EvaluatorKernels
-end
-
-SupportSystem(spec::SystemSpec)::SupportSystem =
-    SupportSystem(lower(spec, CompileMode.INTERPRETED))
-
 struct PolyhedralRoute <: PathRoute
-    support_system::SupportSystem
+    support_system::EvaluatorKernels
     support::Vector{Matrix{Int32}}
     lifting::Vector{Vector{Int32}}
     start_coeffs::Vector{Vector{ComplexF64}}
@@ -96,13 +89,13 @@ toric_options(o::TrackerOptions)::TrackerOptions = TrackerOptions(;
 # The constructors copy the shared coefficient vectors.
 function path_worker(plan::TrackingPlan{PolyhedralRoute})::PolyhedralWorkerState
     r = plan.route
-    toric_eval = clone_system_evaluator(r.support_system)
+    toric_eval = SystemEvaluator(r.support_system)
     toric_H = ToricHomotopy(toric_eval, r.start_coeffs)
     toric_tracker = Tracker(
         HomotopyEvaluator(toric_H); options = toric_options(plan.tracker_options),
     )
     coeff_H = CoefficientHomotopy(
-        clone_system_evaluator(r.support_system),
+        SystemEvaluator(r.support_system),
         reduce(vcat, r.start_coeffs), reduce(vcat, r.target_coeffs),
     )
     coeff_tracker = endgame_tracker(coeff_H, plan.tracker_options, plan.endgame_options)
@@ -158,127 +151,6 @@ function randomize_support(
     end
     return new_support, new_coeffs
 end
-
-# The key format is shared with `MonomialCache`, so identical monomials collapse to
-# one tape slot.
-function support_monomial_key(
-        compiler::TapeCompiler, support::Matrix{Int32},
-        term::Int, derivative_variable::Int,
-    )::MonomialKey
-    data = Int32[]
-    for variable in axes(support, 1)
-        exponent = support[variable, term]
-        variable == derivative_variable && (exponent -= one(Int32))
-        iszero(exponent) && continue
-        push!(data, compiler.var_slots[variable])
-        push!(data, exponent)
-    end
-    return MonomialKey(data)
-end
-
-function support_term_parts!(
-        cache::MonomialCache, parameter::Int, key::MonomialKey, multiplier::Int = 1,
-    )::Tuple{Int32, Int32}
-    monomial_slot = cached_monomial_slot!(cache, key)
-    monomial_slot = coeff_mul_slot!(cache.compiler, ComplexF64(multiplier), monomial_slot)
-    return cache.compiler.param_slots[parameter], monomial_slot
-end
-
-function compile_support_equation!(
-        cache::MonomialCache, support::Matrix{Int32}, parameter_offset::Int,
-    )::Int32
-    terms = Vector{Tuple{Int32, Int32}}(undef, size(support, 2))
-    for term in axes(support, 2)
-        key = support_monomial_key(cache.compiler, support, term, 0)
-        terms[term] = support_term_parts!(cache, parameter_offset + term, key)
-    end
-    return compile_sum_products!(cache.compiler, terms)
-end
-
-function compile_support_derivative!(
-        cache::MonomialCache, support::Matrix{Int32},
-        parameter_offset::Int, variable::Int,
-    )::Int32
-    terms = Tuple{Int32, Int32}[]
-    for term in axes(support, 2)
-        exponent = support[variable, term]
-        iszero(exponent) && continue
-        key = support_monomial_key(cache.compiler, support, term, variable)
-        push!(
-            terms,
-            support_term_parts!(cache, parameter_offset + term, key, Int(exponent)),
-        )
-    end
-    isempty(terms) && return get_constant_slot!(cache.compiler, zero(ComplexF64))
-    return compile_sum_products!(cache.compiler, terms)
-end
-
-function support_parameter_count(support::Vector{Matrix{Int32}})::Int
-    count = 0
-    for A in support
-        count += size(A, 2)
-    end
-    return count
-end
-
-function build_support_instruction_sequence(
-        support::Vector{Matrix{Int32}}, include_jacobian::Bool,
-    )::InstructionSequence
-    nequations = length(support)
-    nvariables = size(first(support), 1)
-    nparams = support_parameter_count(support)
-    compiler = TapeCompiler(nvariables, nparams)
-    initialize_placeholder_slots!(compiler, nvariables, nparams)
-    cache = MonomialCache(compiler)
-
-    parameter_offsets = Vector{Int}(undef, nequations)
-    offset = 0
-    for equation in eachindex(support)
-        parameter_offsets[equation] = offset
-        offset += size(support[equation], 2)
-    end
-
-    result_slots = Int32[]
-    sizehint!(result_slots, nequations * (include_jacobian ? nvariables + 1 : 1))
-    for equation in eachindex(support)
-        push!(
-            result_slots,
-            compile_support_equation!(
-                cache, support[equation], parameter_offsets[equation],
-            ),
-        )
-    end
-    if include_jacobian
-        for variable in 1:nvariables
-            for equation in eachindex(support)
-                push!(
-                    result_slots,
-                    compile_support_derivative!(
-                        cache, support[equation], parameter_offsets[equation], variable,
-                    ),
-                )
-            end
-        end
-    end
-
-    return finalize_compiler(
-        Val(false), compiler, result_slots,
-        nvariables, nparams, nequations,
-    )
-end
-
-function build_support_system(support::Vector{Matrix{Int32}})::SupportSystem
-    return SupportSystem(
-        SystemSpec(
-            build_support_instruction_sequence(support, false),
-            build_support_instruction_sequence(support, true),
-            (length(support), size(first(support), 1)),
-            support_parameter_count(support),
-        ),
-    )
-end
-
-clone_system_evaluator(system::SupportSystem)::SystemEvaluator = system.kernels()
 
 const PolyhedralSourceData =
     Tuple{Vector{Matrix{Int32}}, Vector{Vector{ComplexF64}}, ExcessCheckers}
@@ -505,7 +377,7 @@ function init_polyhedral(
     end
 
     route = PolyhedralRoute(
-        build_support_system(support), support, lifting, start_coeffs, target_coeffs,
+        lower(SystemSpec(support), CompileMode.INTERPRETED), support, lifting, start_coeffs, target_coeffs,
     )
     return SolveCache(exec, TrackingPlan(route, all_starts, alg, excess_checkers), alg)
 end

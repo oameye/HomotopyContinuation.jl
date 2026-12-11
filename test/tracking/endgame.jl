@@ -1,6 +1,7 @@
 using Test
 using HomotopyContinuation
 using DynamicPolynomials: @polyvar
+using LinearAlgebra: norm
 using Random: MersenneTwister
 
 include("../helpers/test_systems.jl")
@@ -278,6 +279,108 @@ include("../helpers/test_systems.jl")
             TotalDegree(; seed = UInt32(1), show_progress = false),
         )
         @test nnonsingular(result) == 2
+    end
+
+    @testset "at_infinity_check governs at-infinity labelling of a large endpoint residual" begin
+        @var x
+        F = System([x^2 - 2])
+        run_with(at_infinity_check) = path_results(
+            solve(
+                F,
+                TotalDegree(;
+                    seed = UInt32(1),
+                    tracker_options = TrackerOptions(; extended_precision = false),
+                    endgame_options = EndgameOptions(;
+                        max_residual = 1.0e-17, at_infinity_check,
+                    ),
+                    show_progress = false,
+                ),
+                Serial(),
+            ),
+        )
+
+        labelled = run_with(true)
+        @test all(is_at_infinity, labelled)
+
+        unlabelled = run_with(false)
+        @test all(is_failed, unlabelled)
+        @test !any(is_at_infinity, unlabelled)
+        @test all(p -> return_code(p) == PathResultCode.PATH_TERMINATED_ACCURACY, unlabelled)
+    end
+
+    @testset "only_nonsingular is respected on rejected steps" begin
+        @polyvar z
+        result = solve(
+            System([(z - 2)^3]),
+            TotalDegree(;
+                seed = UInt32(1),
+                endgame_options = EndgameOptions(; only_nonsingular = true),
+                show_progress = false,
+            ),
+            Serial(),
+        )
+        @test all(path -> winding_number(path) == 0, path_results(result))
+    end
+
+    @testset "singular endgame preserves inner accuracy-limit failure codes" begin
+        @polyvar x
+        # Tight singular_max_accuracy forces give-up on the 6-fold root; paths whose
+        # inner tracker hit the accuracy limit must keep PATH_TERMINATED_ACCURACY
+        # instead of being reported as PATH_TERMINATED_MAX_STEPS.
+        result = solve(
+            System([(x - 10)^6]),
+            TotalDegree(;
+                seed = UInt32(0x6006),
+                endgame_options = EndgameOptions(; singular_max_accuracy = 1.0e-9),
+                show_progress = false,
+            ),
+            Serial(),
+        )
+        paths = path_results(result)
+        singular_acc = count(
+            p -> return_code(p) == PathResultCode.PATH_TERMINATED_ACCURACY &&
+                winding_number(p) == 6,
+            paths,
+        )
+        @test singular_acc >= 3
+    end
+
+    @testset "a zero or underflowing endpoint Jacobian is singular with infinite condition" begin
+        @var x y t
+        H_sq = Homotopy(
+            [(x - 1)^2 + (t + 1.0e-200) * (x - 1), (y - 1)^2 + (t + 1.0e-200) * (y - 1)],
+            t,
+        )
+        H_tall = Homotopy(
+            [
+                (x - 1)^2 + (t + 1.0e-200) * (x - 1),
+                (y - 1)^2 + (t + 1.0e-200) * (y - 1),
+                (x - 1) * (y - 1),
+            ],
+            t,
+        )
+        for H in (H_sq, H_tall)
+            path = track(
+                EndgameTracker(H; options = EndgameOptions(; only_nonsingular = true)),
+                [1.0, 1.0],
+            )
+            @test is_success(path)
+            @test is_singular(path)
+            @test !isnan(condition_jacobian(path))
+            @test isinf(condition_jacobian(path))
+        end
+    end
+
+    @testset "a converged singular estimate survives a tracker give-up" begin
+        @polyvar x y z
+        # The root (1, 2, 0) has multiplicity 9. Some of its paths stop on the tracker's
+        # accuracy limit after a converged singular estimate.
+        F = System([(x - 1)^3 + (y - 2) * z, (y - 2)^2 - z^3 + (x - 1) * z, z^2 + (x - 1) * (y - 2)])
+        at_root(p) = norm(solution(p) - [1, 2, 0], Inf) < 1.0e-6
+        for seed in UInt32.(1:3)
+            paths = path_results(solve(F, TotalDegree(; seed, show_progress = false)))
+            @test count(p -> is_success(p) && is_singular(p) && at_root(p), paths) == 9
+        end
     end
 
     @testset "cyclic 7 has 924 solutions" begin
