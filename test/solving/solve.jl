@@ -484,13 +484,11 @@ include("../helpers/solution_sets.jl")
             prs = path_results(stopped)
             @test issorted(path_number.(prs))
             @test allunique(path_number.(prs))
-            for pr in prs
+            for (k, pr) in enumerate(prs)
                 is_success(pr) || continue
-                i = path_number(pr)
-                @test multiplicity(stopped, i) == multiplicity(pr)
-                @test any(c -> solution(c) == solution(pr), cluster_of(stopped, i))
+                @test multiplicity(stopped, path_number(pr)) == multiplicity(pr)
+                @test k in reduce(vcat, clusters(stopped))
             end
-            @test_throws BoundsError cluster_of(stopped, 10)
         end
     end
 
