@@ -334,8 +334,8 @@ the parameters it drew.
 
 With a [`LinearSubspace`](@ref) `L` as the base, the system `[F(x); L(x)] = 0` is
 solved instead. To start from neither points nor `L`, compute a witness set with
-`Witness(Monodromy(); dim)`. See also
-[`with_linear_subspace_homotopy`](@ref) for the `coords` option.
+`Witness(Monodromy(); dim)`. See also [`Continuation`](@ref) for the `coords`
+option.
 
 The `executor` is a [`SerialExecutor`](@ref), [`ThreadedExecutor`](@ref) or
 [`DistributedExecutor`](@ref). Only the loop tracking is handed out; loop
@@ -388,26 +388,6 @@ function solve(
     )
 end
 
-"""
-    solve(F::System, R::MonodromyResult, p_target, alg = Continuation(); run...)
-
-Track the solutions of the monodromy result `R` from its parameters to `p_target`
-via a parameter homotopy. `R` supplies both the start solutions and the start
-parameters, so only the target end is given.
-"""
-function solve(
-        F::CloneableSystem, R::MonodromyResult, p_target::AbstractVector{<:Number},
-        alg::Continuation, run::RunSettings{E},
-    )::Result where {E <: AbstractExecutor}
-    return solve(F, solutions(R), Vector(base_point(R)), p_target, alg, run)
-end
-
-function solve(
-        F::CloneableSystem, R::MonodromyResult, p_target::AbstractVector{<:Number},
-        run::RunSettings{E},
-    )::Result where {E <: AbstractExecutor}
-    return solve(F, R, p_target, Continuation(), run)
-end
 
 function monodromy_parameters(
         F::SystemLike, S::AbstractVector{<:AbstractVector}, p, alg::Monodromy,

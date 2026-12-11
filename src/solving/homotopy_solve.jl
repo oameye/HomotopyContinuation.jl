@@ -1,6 +1,6 @@
 function check_start_target(G::CloneableSystem, F::CloneableSystem)::Nothing
-    check_parameter_free(G, "`solve(G, F, starts)`")
-    check_parameter_free(F, "`solve(G, F, starts)`")
+    check_parameter_free(G, "`Continuation(starts, G)`")
+    check_parameter_free(F, "`Continuation(starts, G)`")
     size(G) == size(F) || throw(
         ArgumentError(
             "the start system has size $(size(G)), but the target system has size " *
@@ -15,7 +15,7 @@ function check_start_target(G::CloneableSystem, F::CloneableSystem)::Nothing
         ),
     )
     if is_homogeneous(F)
-        check_projective_determined(F, "`solve(G, F, starts)`")
+        check_projective_determined(F, "`Continuation(starts, G)`")
     else
         check_square_or_overdetermined(F)
     end
@@ -34,53 +34,22 @@ function check_start_length(points::Vector{Vector{ComplexF64}}, n::Int)::Nothing
     return nothing
 end
 
-"""
-    solve(G, F, starts, alg = Continuation(); run...)
-
-Track the solutions `starts` of `G` to `F` along `γ·t·G(x) + (1 - t)·F(x)`,
-with `γ` drawn from the run's `seed`.
-
-Both systems must be parameter-free and of the same size; fix a parametric one
-with [`fix_parameters`](@ref). A homogeneous pair is tracked on a random affine
-chart, so `starts` may be any projective representatives.
-
-`starts` may be a vector of solution vectors, a [`Result`](@ref), or a
-[`ResultIterator`](@ref).
-
-# Example
-```julia
-@polyvar x y a b
-F = System([x^2 - a, x * y - a + b]; variables = [x, y], parameters = [a, b])
-solve(fix_parameters(F, [1, 0]), fix_parameters(F, [2, 4]), [[1, 1]])
-```
-"""
-function solve(
-        G::CloneableSystem, F::CloneableSystem, starts::StartsLike,
-        alg::Continuation, run::RunSettings{E},
-    )::Result where {E <: AbstractExecutor}
-    return CommonSolve.solve!(CommonSolve.init(G, F, starts, alg, run))
-end
-
 function CommonSolve.init(
-        G::CloneableSystem,
-        F::CloneableSystem,
-        starts::StartsLike,
-        alg::Continuation,
-        run::RunSettings{E},
+        F::CloneableSystem, alg::Continuation{<:StartSystemEnd}, run::RunSettings{E},
     )::SolveCache{E} where {E <: AbstractExecutor}
+    G = alg.ends.system
     check_start_target(G, F)
-    check_no_subspace_coords(alg.coords, "`solve(G, F, starts)`")
 
-    seed = run.seed
-    rng = Random.MersenneTwister(seed)
+    rng = Random.MersenneTwister(run.seed)
     γ = random_gamma(rng)
     chart = is_homogeneous(F) ? random_affine_chart(rng, F) : ComplexF64[]
 
-    points = start_points(starts)
+    points = tracked_starts(alg)
     check_start_length(points, nvariables(F))
     isempty(chart) || place_on_chart!(points, chart)
 
-    return SolveCache(run, TrackingPlan(StartTargetRoute(G, F, chart, γ), points, alg, run), alg)
+    plan = TrackingPlan(StartTargetRoute(G, F, chart, γ), points, alg.common, run)
+    return SolveCache(run, plan, alg)
 end
 
 place_on_chart!(::Vector{Vector{ComplexF64}}, ::AbstractHomotopy)::Nothing = nothing
@@ -98,11 +67,9 @@ function place_on_chart!(
     return nothing
 end
 
-function homotopy_cache(
-        run::RunSettings{E}, route::HomotopyRoute, H::AbstractHomotopy, starts,
-        alg::Continuation,
+function CommonSolve.init(
+        H::AbstractHomotopy, alg::Continuation{HomotopyEnds}, run::RunSettings{E},
     )::SolveCache{E} where {E <: AbstractExecutor}
-    check_no_subspace_coords(alg.coords, "`solve(H, starts)`")
     m, n = size(H)
     m >= n || throw(
         ArgumentError(
@@ -111,48 +78,24 @@ function homotopy_cache(
                 "finitely many solutions are supported.",
         ),
     )
-    points = start_points(starts)
+    route = homotopy_route(run.executor, H)
+    points = tracked_starts(alg)
     check_start_length(points, n)
     place_on_chart!(points, H)
-    return SolveCache(run, TrackingPlan(route, points, alg, run), alg)
+    return SolveCache(run, TrackingPlan(route, points, alg.common, run), alg)
 end
 
-"""
-    solve(H::AbstractHomotopy, starts, alg = Continuation(); run...)
+CommonSolve.init(
+    H::Homotopy, alg::Continuation{HomotopyEnds}, run::RunSettings{E},
+) where {E <: AbstractExecutor} = CommonSolve.init(as_homotopy(H), alg, run)
 
-Track the solutions `starts` of `H(x, 1)` to `t = 0`.
-
-Start points are in `H`'s own coordinates, except for an
-[`AffineChartHomotopy`](@ref), which takes projective representatives.
-
-Any executor but `SerialExecutor()`, the default `ThreadedExecutor()` included,
-rebuilds `H` per task, since it owns the buffers it evaluates through. Custom
-homotopies use `deepcopy` by default. If a type cannot be deep-copied safely or
-cheaply, pass `executor = SerialExecutor()`, or use
-`solve(build_homotopy, starts, alg; run...)` to construct one independent
-homotopy per worker.
-
-# Example
-```julia
-@polyvar x y a b
-F = System([x^2 - a, x * y - a + b]; variables = [x, y], parameters = [a, b])
-solve(ParameterHomotopy(F, [1, 0], [2, 4]), [[1, 1]])
-```
-"""
-function solve(
-        H::AbstractHomotopy, starts::StartsLike,
-        alg::Continuation, run::RunSettings{E},
-    )::Result where {E <: AbstractExecutor}
-    return CommonSolve.solve!(CommonSolve.init(H, starts, alg, run))
-end
-
-function CommonSolve.init(
-        H::AbstractHomotopy,
-        starts::StartsLike,
-        alg::Continuation,
-        run::RunSettings{E},
-    )::SolveCache{E} where {E <: AbstractExecutor}
-    return homotopy_cache(run, homotopy_route(run.executor, H), H, starts, alg)
+function CommonSolve.init(::HomotopyLike, ::Continuation, ::RunSettings)
+    throw(
+        ArgumentError(
+            "A homotopy carries both ends of its path, so it is tracked with " *
+                "`Continuation(starts)`, without ends.",
+        ),
+    )
 end
 
 homotopy_route(::SerialExecutor, H::AbstractHomotopy)::CustomHomotopyRoute =
@@ -161,83 +104,4 @@ homotopy_route(::SerialExecutor, H::AbstractHomotopy)::CustomHomotopyRoute =
 function homotopy_route(::AbstractExecutor, H::AbstractHomotopy)::CustomHomotopyRoute
     clone_homotopy(H)   # a homotopy that cannot be rebuilt fails here, not in a task
     return CustomHomotopyRoute(ClonedHomotopyFactory(H))
-end
-
-"""
-    solve(build_homotopy::Function, starts, alg; run...)
-
-Track the solutions `starts` of `H(x, 1)` to `t = 0`, where
-`H = build_homotopy()`, one homotopy per task.
-
-Every call must allocate a homotopy sharing nothing mutable with the others. One
-built around an existing system's evaluator does *not* qualify: the evaluator
-carries the interpreter tapes.
-"""
-function solve(
-        build_homotopy::Function, starts::StartsLike,
-        alg::Continuation, run::RunSettings{E},
-    )::Result where {E <: AbstractExecutor}
-    return CommonSolve.solve!(CommonSolve.init(build_homotopy, starts, alg, run))
-end
-
-function CommonSolve.init(
-        build_homotopy::Function,
-        starts::StartsLike,
-        alg::Continuation,
-        run::RunSettings{E},
-    )::SolveCache{E} where {E <: AbstractExecutor}
-    H = build_homotopy()
-    H isa AbstractHomotopy || throw(
-        ArgumentError(
-            "the first argument returned a $(typeof(H)); `solve(build_homotopy, " *
-                "starts)` needs a function returning an `AbstractHomotopy`.",
-        ),
-    )
-    return homotopy_cache(
-        run, CustomHomotopyRoute(BuiltHomotopyFactory(build_homotopy)),
-        H, starts, alg,
-    )
-end
-
-for f in (:(solve), :(CommonSolve.init))
-    @eval begin
-        $f(
-            G::CloneableSystem, F::CloneableSystem, starts::StartsLike, run::RunSettings{E},
-        ) where {E <: AbstractExecutor} = $f(G, F, starts, Continuation(), run)
-        $f(H::AbstractHomotopy, starts::StartsLike, run::RunSettings{E}) where {E <: AbstractExecutor} =
-            $f(H, starts, Continuation(), run)
-        $f(build_homotopy::Function, starts::StartsLike, run::RunSettings{E}) where {E <: AbstractExecutor} =
-            $f(build_homotopy, starts, Continuation(), run)
-
-        $f(
-            H::Homotopy, starts::StartsLike, alg::Continuation,
-            run::RunSettings{E},
-        ) where {E <: AbstractExecutor} = $f(as_homotopy(H), starts, alg, run)
-        $f(H::Homotopy, starts::StartsLike, run::RunSettings{E}) where {E <: AbstractExecutor} =
-            $f(as_homotopy(H), starts, Continuation(), run)
-
-        $f(
-            ::CloneableSystem, ::CloneableSystem, starts,
-            ::Continuation, ::RunSettings,
-        ) = bad_starts(starts)
-        $f(
-            ::CloneableSystem, ::CloneableSystem, starts, ::RunSettings,
-        ) = bad_starts(starts)
-
-        $f(
-            ::AbstractHomotopy, starts, ::Continuation,
-            ::RunSettings,
-        ) = bad_starts(starts)
-        $f(::AbstractHomotopy, starts, ::RunSettings) = bad_starts(starts)
-
-        $f(
-            ::Homotopy, starts, ::Continuation,
-            ::RunSettings,
-        ) = bad_starts(starts)
-        $f(::Homotopy, starts, ::RunSettings) = bad_starts(starts)
-
-        $f(::Function, starts, ::Continuation, ::RunSettings) =
-            bad_starts(starts)
-        $f(::Function, starts, ::RunSettings) = bad_starts(starts)
-    end
 end

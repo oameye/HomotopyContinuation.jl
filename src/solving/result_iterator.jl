@@ -227,26 +227,23 @@ end
 
 """
     result_iterator(F, alg = TotalDegree(); seed) -> ResultIterator
-    result_iterator(F, L::LinearSubspace, alg = TotalDegree(); seed)
-    result_iterator(F, starts, p_start, p_target, alg = Continuation(); seed)
-    result_iterator(F, starts, L_start::LinearSubspace,
-                    L_target::LinearSubspace, alg = Continuation(); seed)
-    result_iterator(G, F, starts, alg = Continuation(); seed)
-    result_iterator(H::AbstractHomotopy, starts, alg = Continuation(); seed)
+    result_iterator(F, alg::Continuation; seed)
+    result_iterator(H::AbstractHomotopy, alg::Continuation; seed)
 
 Build a [`ResultIterator`](@ref) for the same problems [`solve`](@ref) accepts,
 tracking paths lazily instead of all at once. Iterating is serial and shows no
 progress, so `seed` is the one run keyword it takes.
 
-A `ResultIterator` may be passed as the start solutions of another `solve` or
-`result_iterator`; its nonsingular endpoints are used, as for a [`Result`](@ref).
+The nonsingular endpoints of a `ResultIterator` `ri` start another
+[`Continuation`](@ref) as
+`[solution(p) for p in ri if is_success(p) && !is_singular(p)]`.
 
 # Example
 ```julia
 @polyvar x y
 F = System([x^2 + y^2 - 5])
 L = rand_subspace(2; codim = 1)
-ri = result_iterator(F, L)
+ri = result_iterator(slice(F, L))
 first(ri)                  # tracks exactly one path
 real_paths = filter(is_real, ri)
 

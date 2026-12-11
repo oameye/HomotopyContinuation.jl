@@ -1,7 +1,7 @@
 # The run keywords enter here, once per problem kind: every `solve` and `init`
 # method takes the `RunSettings` as its last argument.
 const SolveProblem = Union{
-    CloneableSystem, HomotopyLike, Function, WitnessSet, AbstractVector{<:WitnessSet},
+    CloneableSystem, HomotopyLike, WitnessSet, AbstractVector{<:WitnessSet},
 }
 
 for f in (:solve, :(CommonSolve.init))

@@ -168,29 +168,29 @@ include("../helpers/solution_sets.jl")
             q = ComplexF64[2.3, 0.9]
             opts = (; seed = UInt32(55), show_progress = false)
 
-            serial = solve(F_param, starts, p₀, q, Continuation(); opts..., executor = SerialExecutor())
+            serial = solve(F_param, Continuation(starts, p₀ => q); opts..., executor = SerialExecutor())
             @test length(starts) == 4
             for exec in (DistributedExecutor(), DistributedExecutor(; batch_size = 1))
                 @test same_path_semantics(
                     serial,
-                    solve(F_param, starts, p₀, q, Continuation(); opts..., executor = exec),
+                    solve(F_param, Continuation(starts, p₀ => q); opts..., executor = exec),
                 )
             end
 
             G = fix_parameters(F_param, p₀)
             H = fix_parameters(F_param, q)
-            serial_target = solve(G, H, starts, Continuation(); opts..., executor = SerialExecutor())
+            serial_target = solve(H, Continuation(starts, G); opts..., executor = SerialExecutor())
             @test nsolutions(serial_target) == 4
             @test same_path_semantics(
                 serial_target,
-                solve(G, H, starts, Continuation(); opts..., executor = DistributedExecutor()),
+                solve(H, Continuation(starts, G); opts..., executor = DistributedExecutor()),
             )
 
             hom = ParameterHomotopy(F_param, p₀, q)
-            serial_hom = solve(hom, starts, Continuation(); opts..., executor = SerialExecutor())
+            serial_hom = solve(hom, Continuation(starts); opts..., executor = SerialExecutor())
             @test same_path_semantics(
                 serial_hom,
-                solve(hom, starts, Continuation(); opts..., executor = DistributedExecutor()),
+                solve(hom, Continuation(starts); opts..., executor = DistributedExecutor()),
             )
         end
 
@@ -199,8 +199,7 @@ include("../helpers/solution_sets.jl")
         W = rand_subspace(3; codim = 1)
         starts_V = solutions(
             solve(
-                F_curve,
-                V,
+                slice(F_curve, V),
                 TotalDegree(); executor = SerialExecutor(), seed = UInt32(3), show_progress = false,
             ),
         )
@@ -209,10 +208,10 @@ include("../helpers/solution_sets.jl")
             @test length(starts_V) == 2
             for coords in (SubspaceCoords.EXTRINSIC, SubspaceCoords.INTRINSIC)
                 opts = (; seed = UInt32(8), show_progress = false)
-                serial = solve(F_curve, starts_V, V, W, Continuation(; coords); opts..., executor = SerialExecutor())
+                serial = solve(F_curve, Continuation(starts_V, V => W; coords); opts..., executor = SerialExecutor())
                 @test same_path_semantics(
                     serial,
-                    solve(F_curve, starts_V, V, W, Continuation(; coords); opts..., executor = DistributedExecutor()),
+                    solve(F_curve, Continuation(starts_V, V => W; coords); opts..., executor = DistributedExecutor()),
                 )
             end
         end
@@ -220,7 +219,7 @@ include("../helpers/solution_sets.jl")
         @testset "parameter and subspace sweeps" begin
             targets = [ComplexF64[2.0 + 0.1k, 0.4 + 0.05k] for k in 1:7]
             opts = (; seed = UInt32(55), show_progress = false)
-            serial = solve(F_param, starts, p₀, targets, Sweep(); opts..., executor = SerialExecutor())
+            serial = solve(F_param, ParameterSweep(starts, p₀ => targets); opts..., executor = SerialExecutor())
             @test length(serial) == length(targets)
             for exec in (
                     DistributedExecutor(),
@@ -230,20 +229,19 @@ include("../helpers/solution_sets.jl")
                 )
                 @test same_sweep_semantics(
                     serial,
-                    solve(F_param, starts, p₀, targets, Sweep(); opts..., executor = exec),
+                    solve(F_param, ParameterSweep(starts, p₀ => targets); opts..., executor = exec),
                 )
             end
 
             subspace_targets = [rand_subspace(3; codim = 1) for _ in 1:5]
             subspace_opts = (; seed = UInt32(8), show_progress = false)
             serial_subspace =
-                solve(F_curve, starts_V, V, subspace_targets, Sweep(); subspace_opts..., executor = SerialExecutor())
+                solve(F_curve, ParameterSweep(starts_V, V => subspace_targets); subspace_opts..., executor = SerialExecutor())
             for exec in (DistributedExecutor(), DistributedExecutor(; batch_size = 3), lockstep)
                 @test same_sweep_semantics(
                     serial_subspace,
                     solve(
-                        F_curve, starts_V, V, subspace_targets,
-                        Sweep(); subspace_opts..., executor = exec,
+                        F_curve, ParameterSweep(starts_V, V => subspace_targets); subspace_opts..., executor = exec,
                     ),
                 )
             end
@@ -351,41 +349,47 @@ include("../helpers/solution_sets.jl")
         @testset "every route agrees on SerialExecutor, ThreadedExecutor and Distributed" begin
             opts = (; seed = UInt32(41), show_progress = false)
             td = TotalDegree()
-            cont = Continuation()
             q = ComplexF64[2.3, 0.9]
             F_cone = System([x^2 + y^2 - 2z^2]; variables = [x, y, z])
             seed!(0x9a7e)
             V_lin = rand_subspace(3; codim = 1, linear = true)
             W_lin = rand_subspace(3; codim = 1, linear = true)
             W_aff = rand_subspace(3; codim = 1)
-            starts_cone = solutions(solve(F_cone, V_lin, td; opts..., executor = SerialExecutor()))
+            starts_cone = solutions(solve(slice(F_cone, V_lin), td; opts..., executor = SerialExecutor()))
             @test length(starts_cone) == 2
             hom = ParameterHomotopy(F_param, p₀, q)
             routes = [
                 "total degree" => exec -> solve(F, td; opts..., executor = exec),
                 "squared up" => exec -> solve(F_over, td; opts..., executor = exec),
-                "projective" => exec -> solve(System([x^2 + y^2 - z^2, x * y - z^2]), td; opts..., executor = exec),
-                "sliced" => exec -> solve(F_curve, V, td; opts..., executor = exec),
+                "projective" => exec -> solve(
+                    System([x^2 + y^2 - z^2, x * y - z^2]), td; opts..., executor = exec,
+                ),
+                "sliced" => exec -> solve(slice(F_curve, V), td; opts..., executor = exec),
                 "variable groups" => exec -> solve(
-                    System([x * y - 2, x^2 - 4]; variable_groups = [[x], [y]]), td; opts..., executor = exec,
+                    System([x * y - 2, x^2 - 4]; variable_groups = [[x], [y]]), td;
+                    opts..., executor = exec,
                 ),
                 "polyhedral" => exec -> solve(F, Polyhedral(); opts..., executor = exec),
-                "parameter" => exec -> solve(F_param, starts, p₀, q, cont; opts..., executor = exec),
-                "start and target" => exec -> solve(
-                    fix_parameters(F_param, p₀), fix_parameters(F_param, q), starts, cont; opts..., executor = exec,
+                "parameter" => exec -> solve(
+                    F_param, Continuation(starts, p₀ => q); opts..., executor = exec,
                 ),
-                "homotopy" => exec -> solve(hom, starts, cont; opts..., executor = exec),
+                "start and target" => exec -> solve(
+                    fix_parameters(F_param, q),
+                    Continuation(starts, fix_parameters(F_param, p₀)); opts..., executor = exec,
+                ),
+                "homotopy" => exec -> solve(hom, Continuation(starts); opts..., executor = exec),
                 "intrinsic subspace" => exec -> solve(
-                    F_curve, starts_V, V, W_aff,
-                    Continuation(; coords = SubspaceCoords.INTRINSIC); opts..., executor = exec,
+                    F_curve, Continuation(starts_V, V => W_aff; coords = SubspaceCoords.INTRINSIC);
+                    opts..., executor = exec,
                 ),
                 "extrinsic subspace" => exec -> solve(
-                    F_curve, starts_V, V, W_aff,
-                    Continuation(; coords = SubspaceCoords.EXTRINSIC); opts..., executor = exec,
+                    F_curve, Continuation(starts_V, V => W_aff; coords = SubspaceCoords.EXTRINSIC);
+                    opts..., executor = exec,
                 ),
                 "extrinsic subspace on a chart" => exec -> solve(
-                    F_cone, starts_cone, V_lin, W_lin,
-                    Continuation(; coords = SubspaceCoords.EXTRINSIC); opts..., executor = exec,
+                    F_cone,
+                    Continuation(starts_cone, V_lin => W_lin; coords = SubspaceCoords.EXTRINSIC);
+                    opts..., executor = exec,
                 ),
             ]
             for (name, run) in routes
@@ -394,12 +398,6 @@ include("../helpers/solution_sets.jl")
                 @test same_path_semantics(serial, run(ThreadedExecutor()))
                 @test same_path_semantics(serial, run(DistributedExecutor()))
             end
-            # A build function crosses to a worker process by reference, so only
-            # the local executors run it.
-            build = () -> ParameterHomotopy(F_param, p₀, q)
-            serial = solve(build, starts, cont; opts..., executor = SerialExecutor())
-            @test same_path_semantics(serial, solve(build, starts, cont; opts..., executor = ThreadedExecutor()))
-            @test same_path_semantics(serial, solve(hom, starts, cont; opts..., executor = SerialExecutor()))
         end
 
         @testset "public error reporting" begin
@@ -420,11 +418,7 @@ include("../helpers/solution_sets.jl")
 
             err = try
                 solve(
-                    F_param,
-                    starts,
-                    p₀,
-                    [ComplexF64[1.0]],
-                    Sweep(); executor = DistributedExecutor(), seed = UInt32(1), show_progress = false,
+                    F_param, ParameterSweep(starts, p₀ => [ComplexF64[1.0]]); executor = DistributedExecutor(), seed = UInt32(1), show_progress = false,
                 )
                 nothing
             catch e

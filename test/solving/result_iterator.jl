@@ -42,7 +42,7 @@ using LinearAlgebra: norm
     @testset "sliced" begin
         F = System([x^2 + y^2 - 5]; variables = [x, y])
         L = rand_subspace(2; codim = 1)
-        ri = result_iterator(F, L)
+        ri = result_iterator(slice(F, L))
         w = collect(ri)
         @test length(w) == 2
         @test w isa Vector{PathResult}
@@ -54,15 +54,16 @@ using LinearAlgebra: norm
         F = System([x^2 + y^2 - 5]; variables = [x, y])
         l₁ = rand_subspace(2; codim = 1)
         l₂ = rand_subspace(2; codim = 1)
-        r₁ = result_iterator(F, l₁)
-        r₂ = result_iterator(F, r₁, l₁, l₂)
+        r₁ = result_iterator(slice(F, l₁))
+        S₁ = [solution(p) for p in r₁ if is_success(p) && !is_singular(p)]
+        r₂ = result_iterator(F, Continuation(S₁, l₁ => l₂))
         w₂ = collect(r₂)
         @test length(w₂) == 2
         E = extrinsic(l₂)
         @test maximum(pr -> maximum(abs, E.A * solution(pr) - E.b), w₂) < 1.0e-10
         # also usable as start solutions for an eager solve and a sweep
-        @test nsolutions(solve(F, r₁, l₁, l₂, Continuation(); show_progress = false)) == 2
-        sweep = solve(F, r₁, l₁, [l₂], Sweep(); executor = SerialExecutor(), show_progress = false)
+        @test nsolutions(solve(F, Continuation(S₁, l₁ => l₂); show_progress = false)) == 2
+        sweep = solve(F, ParameterSweep(S₁, l₁ => [l₂]); executor = SerialExecutor(), show_progress = false)
         @test nsolutions(first(only(sweep))) == 2
     end
 
@@ -71,7 +72,7 @@ using LinearAlgebra: norm
         F = System([x^2 + y^2 - p, x - y]; variables = [x, y], parameters = [p])
         G = System([x^2 + y^2 - 2.0, x - y]; variables = [x, y])
         S = solutions(solve(G, TotalDegree(); executor = SerialExecutor(), show_progress = false))
-        ri = result_iterator(F, S, [2.0], [8.0])
+        ri = result_iterator(F, Continuation(S, [2.0] => [8.0]))
         @test length(collect(ri)) == length(S)
         for s in solutions(Result(ri))
             @test abs(s[1]^2 + s[2]^2 - 8) < 1.0e-10
@@ -201,7 +202,7 @@ using LinearAlgebra: norm
         # foot of the perpendicular, so the trace is twice that point.
         C = System([x^2 + y^2 - 5]; variables = [x, y])
         L = rand_subspace(2; codim = 1)
-        ri = result_iterator(C, L)
+        ri = result_iterator(slice(C, L))
         @test trace(ri) ≈ sum(solution, collect(ri))
 
         # Diverging paths contribute nothing, and an empty selection sums to
@@ -212,7 +213,7 @@ using LinearAlgebra: norm
     @testset "start to target route" begin
         G = System([x^2 - 1, y^2 - 1]; variables = [x, y])
         F = System([x^2 + 2 * y^2 - 3, x * y - 1]; variables = [x, y])
-        ri = result_iterator(G, F, total_degree_start_solutions([2, 2]))
+        ri = result_iterator(F, Continuation(total_degree_start_solutions([2, 2]), G))
         @test length(ri) == 4
         @test all(is_success, collect(ri))
         @test nsolutions(Result(ri)) == 4
@@ -230,8 +231,7 @@ using LinearAlgebra: norm
         @test length(S) == 120
 
         G = System([vi^di - 1 for (vi, di) in zip(vars, d)]; variables = vars)
-        alg = Continuation()
-        full = result_iterator(G, F, S, alg; seed = UInt32(1))
+        full = result_iterator(F, Continuation(S, G); seed = UInt32(1))
         @test length(full) == 120
 
         B = select_paths(is_success, full)
@@ -272,27 +272,14 @@ using LinearAlgebra: norm
     @testset "two paths ending on one regular root start two paths from either" begin
         @polyvar x a
         F = System([x^2 - a]; variables = [x], parameters = [a])
-        alg = Continuation()
         s = [1.0 + 0im]
-        r = solve(F, [s, s], [1.0], [4.0], alg; executor = SerialExecutor(), seed = UInt32(1), show_progress = false)
+        run = (; executor = SerialExecutor(), seed = UInt32(1), show_progress = false)
+        r = solve(F, Continuation([s, s], [1.0] => [4.0]); run...)
         @test nsolutions(r) == 2
-        ri = result_iterator(F, [s, s], [1.0], [4.0], alg; seed = UInt32(1))
-        from_result = solve(F, r, [4.0], [9.0], alg; executor = SerialExecutor(), seed = UInt32(1), show_progress = false)
-        from_iterator = solve(F, ri, [4.0], [9.0], alg; executor = SerialExecutor(), seed = UInt32(1), show_progress = false)
-        @test npaths(from_result) == npaths(from_iterator) == 2
-        @test solutions(from_result) ≈ solutions(from_iterator)
-    end
-
-    @testset "two paths ending on one regular root start two paths from either" begin
-        @polyvar x a
-        F = System([x^2 - a]; variables = [x], parameters = [a])
-        alg = Continuation()
-        s = [1.0 + 0im]
-        r = solve(F, [s, s], [1.0], [4.0], alg; executor = SerialExecutor(), seed = UInt32(1), show_progress = false)
-        @test nsolutions(r) == 2
-        ri = result_iterator(F, [s, s], [1.0], [4.0], alg; seed = UInt32(1))
-        from_result = solve(F, r, [4.0], [9.0], alg; executor = SerialExecutor(), seed = UInt32(1), show_progress = false)
-        from_iterator = solve(F, ri, [4.0], [9.0], alg; executor = SerialExecutor(), seed = UInt32(1), show_progress = false)
+        ri = result_iterator(F, Continuation([s, s], [1.0] => [4.0]); seed = UInt32(1))
+        from_result = solve(F, Continuation(solutions(r), [4.0] => [9.0]); run...)
+        nonsingular = [solution(p) for p in ri if is_success(p) && !is_singular(p)]
+        from_iterator = solve(F, Continuation(nonsingular, [4.0] => [9.0]); run...)
         @test npaths(from_result) == npaths(from_iterator) == 2
         @test solutions(from_result) ≈ solutions(from_iterator)
     end

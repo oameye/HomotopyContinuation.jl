@@ -40,7 +40,7 @@ include("../helpers/solution_sets.jl")
             ),
         )
         targets = [[4.0, 3.0], [9.0, -1.0]]
-        results = solve(F, starts, p₀, targets, Sweep(); executor = SerialExecutor(), show_progress = false)
+        results = solve(F, ParameterSweep(starts, p₀ => targets); executor = SerialExecutor(), show_progress = false)
 
         @test length(results) == length(targets)
         for ((result, p), target) in zip(results, targets)
@@ -93,7 +93,7 @@ end
     L = LinearSubspace(reshape([1.0, 0.0], 1, 2), [1.0])
 
     sliced = solve(
-        F, L, TotalDegree(); executor = SerialExecutor(), seed = UInt32(0x1234), show_progress = false,
+        slice(F, L), TotalDegree(); executor = SerialExecutor(), seed = UInt32(0x1234), show_progress = false,
     )
     @test nsolutions(sliced) == 2
     @test all(abs(s[1] - 1) < 1.0e-8 for s in solutions(sliced))
@@ -130,14 +130,14 @@ end
 
     first_result = first(
         result_iterator(
-            F, L, TotalDegree(); seed = UInt32(0x1234),
+            slice(F, L), TotalDegree(); seed = UInt32(0x1234),
         )
     )
     @test is_success(first_result)
 
     result = Result(
         result_iterator(
-            F, L, TotalDegree(); seed = UInt32(0x1234),
+            slice(F, L), TotalDegree(); seed = UInt32(0x1234),
         )
     )
     @test nsolutions(result) == 2

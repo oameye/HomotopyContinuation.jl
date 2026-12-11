@@ -53,7 +53,7 @@ export is_success, is_singular, is_nonsingular, is_at_infinity, is_real, is_exce
 export return_code, PathResultCode
 export is_failed
 export TotalDegree, Polyhedral, Result, PathResult, mixed_volume
-export Continuation, Sweep, Monodromy, Witness, Membership
+export Continuation, ParameterSweep, Monodromy, Witness, Membership
 export Regeneration, Intersection, Decomposition, EquationSorting
 export excess_residual_tol
 export path_results, seed, npaths, failed, at_infinity
@@ -74,7 +74,7 @@ export LinearSubspace, ExtrinsicDescription, IntrinsicDescription
 export intrinsic, extrinsic, is_linear, dim, codim, ambient_dim, SubspaceCoords
 export rand_subspace, rand_subspace!, translate, geodesic, geodesic_distance, coord_change
 export IntrinsicSubspaceHomotopy, ExtrinsicSubspaceHomotopy, set_subspaces!, set_parameters!
-export AffineChartHomotopy, on_affine_chart, with_linear_subspace_homotopy
+export AffineChartHomotopy, on_affine_chart
 export verify_solution_completeness, Completeness, TraceTest
 export MonodromyResult, MonodromyCode, permutations, trace
 export trace_residual, has_trace_test, base_point
@@ -97,6 +97,7 @@ export write_solutions, read_solutions, write_parameters, read_parameters
 @public TaylorVector, DoubleF64, ComplexDF64
 @public evaluate!, evaluate_and_jacobian!, taylor!
 @public StraightLineHomotopy, SubspaceTracker
+@public SlicedSystem, chart
 @public MatrixWorkspace, updated!, factorize!, iterative_refinement!
 @public skeel_row_scaling!, apply_row_scaling!
 @public inf_norm, inf_distance, euclidean_norm, euclidean_distance
@@ -145,7 +146,7 @@ include("solving/support.jl")
 include("core/linear_subspace.jl")
 include("core/total_degree_start_system.jl")
 include("core/affine_chart_system.jl")
-include("core/sliced_system.jl")
+include("core/linear_rows_system.jl")
 include("core/randomized_system.jl")
 include("core/composed_system.jl")
 include("core/bound_parameter_system.jl")
@@ -155,6 +156,7 @@ include("core/system.jl")
 include("core/serialization.jl")
 include("core/composition_system.jl")
 include("core/fixed_parameter_system.jl")
+include("core/sliced_system.jl")
 include("core/straight_line_homotopy.jl")
 include("core/linear_parameter_homotopy.jl")
 include("core/subspace_homotopies.jl")

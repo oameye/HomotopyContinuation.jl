@@ -88,7 +88,7 @@ include("../helpers/solution_sets.jl")
 
         F = System([x^2 - a, y - 1]; parameters = [a])
         starts = solutions(solve(System([x^2 - 1, y - 1]), TotalDegree(); show_progress = false))
-        parameter_cache = CommonSolve.init(F, starts, [1.0], [4.0])
+        parameter_cache = CommonSolve.init(F, Continuation(starts, [1.0] => [4.0]))
         @test nsolutions(CommonSolve.solve!(parameter_cache)) == 2
     end
 
@@ -298,11 +298,7 @@ include("../helpers/solution_sets.jl")
             ),
         )
         result = solve(
-            F,
-            starts,
-            [1.0, 0.5],
-            [2.0, 1.0],
-            Continuation(); show_progress = false,
+            F, Continuation(starts, [1.0, 0.5] => [2.0, 1.0]); show_progress = false,
         )
         # Both fibers reduce to a cubic in x: x³ - x + 1/2 and x³ - x + 2.
         @test length(starts) == 3
@@ -320,11 +316,7 @@ include("../helpers/solution_sets.jl")
             solve(System([x^2 - 1, y^2 - 1]), TotalDegree(); show_progress = false),
         )
         result = solve(
-            F,
-            starts,
-            [1.0],
-            [4.0],
-            Continuation(); show_progress = false,
+            F, Continuation(starts, [1.0] => [4.0]); show_progress = false,
         )
         @test nsolutions(result) == 4
         @test length(real_solutions(result)) == 4
@@ -346,8 +338,7 @@ include("../helpers/solution_sets.jl")
             )
         end
         @test_throws ArgumentError solve(
-            F,
-            rand_subspace(2; codim = 1),
+            slice(F, rand_subspace(2; codim = 1)),
             TotalDegree(); executor = SerialExecutor(), show_progress = false,
         )
 
@@ -394,18 +385,10 @@ include("../helpers/solution_sets.jl")
         )
 
         serial = solve(
-            F,
-            starts,
-            [1.0],
-            [4.0],
-            Continuation(); executor = SerialExecutor(), show_progress = false,
+            F, Continuation(starts, [1.0] => [4.0]); executor = SerialExecutor(), show_progress = false,
         )
         threaded = solve(
-            F,
-            starts,
-            [1.0],
-            [4.0],
-            Continuation(); executor = ThreadedExecutor(), show_progress = false,
+            F, Continuation(starts, [1.0] => [4.0]); executor = ThreadedExecutor(), show_progress = false,
         )
         @test nsolutions(serial) == nsolutions(threaded) == 4
         @test same_solution_set(solutions(serial), solutions(threaded))
@@ -555,8 +538,8 @@ include("../helpers/solution_sets.jl")
         L = LinearSubspace(ComplexF64[1 -1], ComplexF64[0])
         P = FixedParameterSystem(System([x^2 + y^2 - a]; parameters = [a]), [5.0])
         for input in (circle, circle ∘ id, P)
-            @test nsolutions(solve(input, L, alg; executor = SerialExecutor(), seed = UInt32(3), show_progress = false)) == 2
-            @test length(result_iterator(input, L, alg; seed = UInt32(3))) == 2
+            @test nsolutions(solve(slice(input, L), alg; executor = SerialExecutor(), seed = UInt32(3), show_progress = false)) == 2
+            @test length(result_iterator(slice(input, L), alg; seed = UInt32(3))) == 2
         end
         line = System([x + y - 3])
         for input in (line, line ∘ System([x, y]))
@@ -564,8 +547,7 @@ include("../helpers/solution_sets.jl")
             @test degree(W) == 1
         end
         @test_throws ArgumentError solve(
-            P, [ComplexF64[1, 2]], [5.0], [4.0],
-            Continuation(); executor = SerialExecutor(), show_progress = false,
+            P, Continuation([ComplexF64[1, 2]], [5.0] => [4.0]); executor = SerialExecutor(), show_progress = false,
         )
     end
 end

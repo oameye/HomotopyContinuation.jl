@@ -343,13 +343,13 @@ end
 init_witness_slice(
     F::System, L::LinearSubspace, chart::Vector{ComplexF64},
     solver::TotalDegree, run::RunSettings,
-) = init_sliced_total_degree(F, L, chart, solver, run)
+) = CommonSolve.init(SlicedSystem(F, L, chart), solver, run)
 
 # The polyhedral route redraws its own chart, so the chart above is unused there.
 init_witness_slice(
     F::System, L::LinearSubspace, ::Vector{ComplexF64},
     solver::Polyhedral, run::RunSettings,
-) = CommonSolve.init(F, L, solver, run)
+) = CommonSolve.init(rebuild_sliced(F, L, seeded_chart(F, L, run.seed)), solver, run)
 
 # The gamma perturbation only rescales the linear equations by a unit complex, so
 # the start points stay exact.
@@ -380,7 +380,10 @@ function move_witness_points(
         F, convert(LinearSubspace{ComplexF64}, L_start),
         convert(LinearSubspace{ComplexF64}, L_target), c, gamma, coords,
     )
-    plan = TrackingPlan(route, points, alg, run)
+    plan = TrackingPlan(
+        route, points,
+        CommonOptions(algorithm_tracker_options(alg), algorithm_endgame_options(alg)), run,
+    )
     prs = map_paths(
         run.executor, WorkerPool{SubspaceTracker}(), plan, 1:length(points), NoReport(),
         NoStop(),

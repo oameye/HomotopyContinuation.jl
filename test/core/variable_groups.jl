@@ -201,15 +201,14 @@ end
             F, Polyhedral(); executor = SerialExecutor(), seed = UInt32(1), show_progress = false,
         )
         @test_throws "variable groups" solve(
-            F, L, TotalDegree(); executor = SerialExecutor(), seed = UInt32(1), show_progress = false,
+            slice(F, L), TotalDegree(); executor = SerialExecutor(), seed = UInt32(1), show_progress = false,
         )
         @test_throws "variable groups" solve(
-            F, L, Polyhedral(); executor = SerialExecutor(), seed = UInt32(1), show_progress = false,
+            slice(F, L), Polyhedral(); executor = SerialExecutor(), seed = UInt32(1), show_progress = false,
         )
         @test_throws "variable groups" solve(F, Witness())
         @test_throws "positive-dimensional" solve(
-            F,
-            rand_subspace(4; codim = 1),
+            slice(F, rand_subspace(4; codim = 1)),
             TotalDegree(); executor = SerialExecutor(), seed = UInt32(1), show_progress = false,
         )
 

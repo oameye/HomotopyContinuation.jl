@@ -93,8 +93,6 @@ Base.size(F::FixedParameterSystem)::Tuple{Int, Int} = size(F.system)
 # Conservative: binding values can only create homogeneity, never destroy it.
 is_homogeneous(F::FixedParameterSystem)::Bool = is_homogeneous(F.system)
 
-const CloneableSystem = Union{System, CompositionSystem, FixedParameterSystem}
-
 bound_evaluator(
     inner::SystemEvaluator, p::AbstractVector{<:Number},
 )::SystemEvaluator = SystemEvaluator(BoundParameterSystem(inner, p))
