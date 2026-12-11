@@ -130,7 +130,7 @@ function check_parameter_free(S::SlicedSystem, route::String)::Nothing
     return nothing
 end
 
-function CommonSolve.init(
+function solve_cache(
         ::SlicedSystem, ::Continuation{SubspaceEnds}, ::RunSettings,
     )
     throw(

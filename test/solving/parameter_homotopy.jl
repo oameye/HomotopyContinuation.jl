@@ -1,6 +1,6 @@
 using Test
 using HomotopyContinuation
-using HomotopyContinuation: TaylorVector, evaluate!, evaluate_and_jacobian!, taylor!
+using HomotopyContinuation: TaylorVector, evaluate!, evaluate_and_jacobian!, taylor!, init, solve!
 using DynamicPolynomials: @polyvar, subs, differentiate
 using MultivariatePolynomials: coefficient
 
@@ -72,7 +72,7 @@ end
         )
         reference = key(solve(F, Continuation(solutions(base), [1.0] => [4.0]); run...))
         @test length(reference) == 4
-        ri = result_iterator(base_system)
+        ri = init(base_system; show_progress = false)
         nonsingular = [solution(p) for p in ri if is_success(p) && !is_singular(p)]
         @test key(solve(F, Continuation(nonsingular, [1.0] => [4.0]); run...)) == reference
 
@@ -80,7 +80,7 @@ end
             solve(F, ParameterSweep(solutions(base), [1.0] => [[4.0], [9.0]]); run...),
         ) == 2
         @test key(
-            Result(result_iterator(F, Continuation(solutions(base), [1.0] => [4.0]))),
+            solve!(init(F, Continuation(solutions(base), [1.0] => [4.0]); show_progress = false)),
         ) == reference
 
         @test_throws ArgumentError Continuation(

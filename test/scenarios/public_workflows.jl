@@ -1,5 +1,6 @@
 using Test
 using HomotopyContinuation
+using HomotopyContinuation: init, solve!
 
 include("../helpers/solution_sets.jl")
 
@@ -123,15 +124,15 @@ end
     L = AffineSubspace(reshape([1.0, 0.0], 1, 2), [1.0])
 
     first_result = first(
-        result_iterator(
-            slice(F, L), TotalDegree(); seed = UInt32(0x1234),
+        init(
+            slice(F, L), TotalDegree(); seed = UInt32(0x1234), show_progress = false,
         )
     )
     @test is_success(first_result)
 
-    result = Result(
-        result_iterator(
-            slice(F, L), TotalDegree(); seed = UInt32(0x1234),
+    result = solve!(
+        init(
+            slice(F, L), TotalDegree(); seed = UInt32(0x1234), show_progress = false,
         )
     )
     @test nsolutions(result) == 2

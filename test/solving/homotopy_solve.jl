@@ -133,7 +133,7 @@ end
         result = solve(F, Continuation(solutions(starts), G); show_progress = false)
         @test nsolutions(result) == 4
         @test max_distance(solutions(result), reference) < 1.0e-8
-        ri = result_iterator(G, TotalDegree())
+        ri = init(G, TotalDegree(); show_progress = false)
         nonsingular = [solution(p) for p in ri if is_success(p) && !is_singular(p)]
         @test nsolutions(solve(F, Continuation(nonsingular, G); show_progress = false)) == 4
     end

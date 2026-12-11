@@ -1,6 +1,6 @@
 using Test
 using HomotopyContinuation:
-    @var, System, Polyhedral, SerialExecutor, ThreadedExecutor, fix_parameters, result_iterator,
+    @var, System, Polyhedral, SerialExecutor, ThreadedExecutor, fix_parameters, init,
     restrict, selection, is_success, solve, solutions, slice, rand_subspace,
     ParameterHomotopy, select_paths, Continuation, solution, is_singular
 using HomotopyContinuationCertification:
@@ -32,7 +32,7 @@ quiet(;
 @testset "iterator certification: parameter-free" begin
     @var x y
     F = System([x^2 - 1, y - 1]; variables = [x, y])
-    ri = result_iterator(F)
+    ri = init(F; show_progress = false)
 
     res = certify(F, ri, quiet(; leaf_size_bound = 2, boundaries = -3:3))
 
@@ -72,7 +72,7 @@ PARAMETRIC = System(
 PARAMS = [0.257, -0.139, -1.73, -0.199, 1.79, -1.32]
 
 @testset "iterator certification: parametric" begin
-    ri = result_iterator(fix_parameters(PARAMETRIC, PARAMS), Polyhedral())
+    ri = init(fix_parameters(PARAMETRIC, PARAMS), Polyhedral(); show_progress = false)
     # Certified against the parametric system at an enclosure of `PARAMS`, which
     # is a stronger statement than certifying the substituted system.
     res = certify(PARAMETRIC, ri, PARAMS, quiet())
@@ -85,7 +85,7 @@ PARAMS = [0.257, -0.139, -1.73, -0.199, 1.79, -1.32]
 end
 
 @testset "iterator certification: restricted iterator" begin
-    ri = result_iterator(fix_parameters(PARAMETRIC, PARAMS), Polyhedral())
+    ri = init(fix_parameters(PARAMETRIC, PARAMS), Polyhedral(); show_progress = false)
     finite = restrict(ri, select_paths(is_success, ri))
     res = certify(
         PARAMETRIC, finite, PARAMS,
@@ -100,7 +100,7 @@ end
 end
 
 @testset "iterator certification: lazily filtered iterator" begin
-    ri = result_iterator(fix_parameters(PARAMETRIC, PARAMS), Polyhedral())
+    ri = init(fix_parameters(PARAMETRIC, PARAMS), Polyhedral(); show_progress = false)
     res = certify(
         PARAMETRIC, Iterators.filter(is_success, ri), PARAMS, quiet(),
     )
@@ -119,9 +119,9 @@ end
     @var u v p
     F = System([v - u^2 + p, v - u^3 - p]; variables = [u, v], parameters = [p])
 
-    first_iter = result_iterator(F, Continuation([[1, 1], [-1, 1]], [0] => [-1]))
+    first_iter = init(F, Continuation([[1, 1], [-1, 1]], [0] => [-1]); show_progress = false)
     starts = [solution(p) for p in first_iter if is_success(p) && !is_singular(p)]
-    second_iter = result_iterator(F, Continuation(starts, [-1] => [-2]))
+    second_iter = init(F, Continuation(starts, [-1] => [-2]); show_progress = false)
 
     res = certify(F, second_iter, [-2], quiet(; max_depth = 0))
     results = collect(second_iter)
@@ -144,7 +144,7 @@ end
     F = System([x^2 + y^2 - 4]; variables = [x, y])
     L₀ = rand_subspace(2; codim = 1)
     L₁ = rand_subspace(2; codim = 1)
-    ri = result_iterator(F, Continuation(solutions(solve(slice(F, L₀))), L₀ => L₁))
+    ri = init(F, Continuation(solutions(solve(slice(F, L₀))), L₀ => L₁); show_progress = false)
 
     res = certify(System(slice(F, L₁)), ri, quiet())
 
@@ -157,7 +157,7 @@ end
     # refined until every solution is separated.
     @var x y
     F = System([x^2 + y^2 - 4, x * y - 1]; variables = [x, y])
-    ri = result_iterator(F)
+    ri = init(F; show_progress = false)
     res = certify(
         F, ri,
         quiet(; leaf_size_bound = 1, boundaries = Float64[]),
@@ -184,7 +184,7 @@ end
     F = System(
         [x^5 + 2y^5 + x^2 * y - 3, 2x^5 - y^5 + x * y^2 + 1]; variables = [x, y],
     )
-    ri = result_iterator(F)
+    ri = init(F; show_progress = false)
     res = certify(
         F, ri, quiet(; leaf_size_bound = 3, boundaries = Float64[]),
     )
@@ -207,7 +207,7 @@ end
     @var x y
     F = System([x^3 - x, y - 1]; variables = [x, y])
     res = certify(
-        F, result_iterator(F),
+        F, init(F; show_progress = false),
         quiet(; leaf_size_bound = 1, boundaries = -1:1),
     )
 
@@ -240,7 +240,7 @@ end
     alg = quiet(; leaf_size_bound = 1, boundaries = Float64[])
     # The same iterator both times: a fresh one would draw its own seed, and
     # which solution the iterator yields first is what picks the split points.
-    ri = result_iterator(F)
+    ri = init(F; show_progress = false)
 
     serial = certify(F, ri, alg; executor = SerialExecutor())
     threaded = certify(F, ri, alg; executor = ThreadedExecutor(; ntasks = min(4, Threads.nthreads())))
@@ -264,7 +264,7 @@ end
     H = ParameterHomotopy(F, [1.0], [4.0])
     G = fix_parameters(F, [4.0])
     alg = quiet(; leaf_size_bound = 1, boundaries = Float64[])
-    ri = result_iterator(H, Continuation([[1.0, 0.0], [-1.0, 0.0]]))
+    ri = init(H, Continuation([[1.0, 0.0], [-1.0, 0.0]]); show_progress = false)
 
     serial = certify(G, ri, alg; executor = SerialExecutor())
     threaded = certify(G, ri, alg; executor = ThreadedExecutor(; ntasks = 4))
@@ -278,7 +278,7 @@ end
 @testset "iterator certification: oversized leaves" begin
     @var x y
     F = System([x^2 + y^2 - 4, x * y - 1]; variables = [x, y])
-    ri = result_iterator(F)
+    ri = init(F; show_progress = false)
     # No depth to split with, so the single leaf stays oversized. It is reported
     # either way, and only certified when asked for. Leaving it out of the distinct
     # counts is warned about: the count is otherwise a silent undercount.
@@ -305,7 +305,7 @@ end
 @testset "iterator certification: option and input errors" begin
     @var x y
     F = System([x^2 - 1, y - 1]; variables = [x, y])
-    ri = result_iterator(F)
+    ri = init(F; show_progress = false)
 
     @test_throws ArgumentError IteratorCertification(; leaf_size_bound = 0)
     @test_throws ArgumentError IteratorCertification(; coordinate = 0)
@@ -338,7 +338,7 @@ end
     F = System([x^2 - 1, y - 1]; variables = [x, y])
     res = redirect_stdout(devnull) do
         certify(
-            F, result_iterator(F),
+            F, init(F; show_progress = false),
             IteratorCertification(; boundaries = -3:3),
         )
     end
@@ -348,7 +348,7 @@ end
 @testset "iterator certification: show" begin
     @var x y
     F = System([x^2 - 1, y - 1]; variables = [x, y])
-    res = certify(F, result_iterator(F), quiet(; boundaries = -3:3))
+    res = certify(F, init(F; show_progress = false), quiet(; boundaries = -3:3))
 
     @test occursin("2 distinct certified", sprint(show, res))
     plain = sprint((io, r) -> show(io, MIME("text/plain"), r), res)
@@ -363,7 +363,7 @@ end
 @testset "iterator certification: partition accessors" begin
     @var x y
     F = System([x^2 - 1, y - 1]; variables = [x, y])
-    res = certify(F, result_iterator(F), quiet(; boundaries = -3:3))
+    res = certify(F, init(F; show_progress = false), quiet(; boundaries = -3:3))
     partition = bsp(res)
 
     @test length(partition) == nleaves(res)

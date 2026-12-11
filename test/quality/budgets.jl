@@ -10,7 +10,7 @@ using Test
 using DynamicPolynomials: @polyvar
 using Random: MersenneTwister
 using HomotopyContinuation
-using HomotopyContinuation: start_parameters!, target_parameters!
+using HomotopyContinuation: start_parameters!, target_parameters!, init
 
 alloc_start_parameters(H, p) = @allocated start_parameters!(H, p)
 alloc_target_parameters(H, q) = @allocated target_parameters!(H, q)
@@ -141,12 +141,12 @@ alloc_sweep(F, alg) = @allocated solve(F, alg; executor = SerialExecutor())
         starts256 = [copy(x0) for _ in 1:256]
 
         # Warmup compilation before measuring fresh iterators.
-        ri_warm = result_iterator(F, Continuation(starts4, p0 => p1))
+        ri_warm = init(F, Continuation(starts4, p0 => p1); show_progress = false)
         _, st_warm = iterate(ri_warm)
         iterate(ri_warm, st_warm)
 
-        ri4 = result_iterator(F, Continuation(starts4, p0 => p1))
-        ri256 = result_iterator(F, Continuation(starts256, p0 => p1))
+        ri4 = init(F, Continuation(starts4, p0 => p1); show_progress = false)
+        ri256 = init(F, Continuation(starts256, p0 => p1); show_progress = false)
 
         # The cost of a result does not depend on the number of start paths.
         @test alloc_iterate_first(ri256) == alloc_iterate_first(ri4)
@@ -170,7 +170,7 @@ alloc_sweep(F, alg) = @allocated solve(F, alg; executor = SerialExecutor())
             variables = z,
         )
         function td_costs(G)
-            ri = result_iterator(G, TotalDegree(); seed = UInt32(1))
+            ri = init(G, TotalDegree(); seed = UInt32(1), show_progress = false)
             first = alloc_iterate_first(ri)
             _, st = iterate(ri)
             next1 = alloc_iterate_next(ri, st)

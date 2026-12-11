@@ -154,7 +154,7 @@ function path_worker(
     )
 end
 
-function init_parameter_sweep(
+function solve_cache(
         F::CloneableSystem, alg::ParameterSweep{Vector{ComplexF64}}, run::RunSettings{E},
     )::SolveCache{E} where {E <: AbstractExecutor}
     check_square_or_overdetermined(F)
@@ -180,6 +180,17 @@ function init_parameter_sweep(
     return SolveCache(run, TrackingPlan(route, tracked_starts(alg), alg.common, run), alg)
 end
 
+function solve_cache(
+        F::CloneableSystem, alg::ParameterSweep{AffineSubspace{ComplexF64}},
+        run::RunSettings{E},
+    )::SolveCache{E} where {E <: AbstractExecutor}
+    G = as_system(F)
+    L₁, L₀ = alg.start, first(alg.targets)
+    points = tracked_starts(alg)
+    chart, gamma = subspace_solve_setup(G, points, L₁, L₀, run.seed)
+    return init_subspace(G, points, L₁, L₀, chart, gamma, run, alg)
+end
+
 """
     solve(F, alg::ParameterSweep; run...)
 
@@ -188,20 +199,5 @@ single homotopy per target. Unlike a [`Continuation`](@ref), which returns one
 [`Result`](@ref), this returns a `Vector` with one entry per target, built by the
 sweep's `transform_result`. See [`ParameterSweep`](@ref).
 """
-function solve(
-        F::CloneableSystem, alg::ParameterSweep{Vector{ComplexF64}}, run::RunSettings,
-    )
-    return run_sweep(init_parameter_sweep(F, alg, run), alg, run.show_progress)
-end
-
-function solve(
-        F::CloneableSystem, alg::ParameterSweep{AffineSubspace{ComplexF64}},
-        run::RunSettings,
-    )
-    G = as_system(F)
-    L₁, L₀ = alg.start, first(alg.targets)
-    points = tracked_starts(alg)
-    chart, gamma = subspace_solve_setup(G, points, L₁, L₀, run.seed)
-    cache = init_subspace(G, points, L₁, L₀, chart, gamma, run, alg)
-    return run_sweep(cache, alg, run.show_progress)
-end
+solve(F::CloneableSystem, alg::ParameterSweep, run::RunSettings) =
+    run_sweep(solve_cache(F, alg, run), alg, run.show_progress)

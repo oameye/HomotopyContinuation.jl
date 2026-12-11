@@ -539,7 +539,7 @@ include("../helpers/solution_sets.jl")
         P = FixedParameterSystem(System([x^2 + y^2 - a]; parameters = [a]), [5.0])
         for input in (circle, circle ∘ id, P)
             @test nsolutions(solve(slice(input, L), alg; executor = SerialExecutor(), seed = UInt32(3), show_progress = false)) == 2
-            @test length(result_iterator(slice(input, L), alg; seed = UInt32(3))) == 2
+            @test length(CommonSolve.init(slice(input, L), alg; seed = UInt32(3), show_progress = false)) == 2
         end
         @test_throws ArgumentError solve(
             P, Continuation([ComplexF64[1, 2]], [5.0] => [4.0]); executor = SerialExecutor(), show_progress = false,
