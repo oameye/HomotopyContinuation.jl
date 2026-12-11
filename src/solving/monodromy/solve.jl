@@ -212,7 +212,7 @@ function monodromy_solve!(
         p::P,
         alg::Monodromy,
         run::RunSettings{E},
-    )::MonodromyResult{P, P, S} where {P, S, E <: AbstractExecutor}
+    )::MonodromyResult{S, P} where {P, S, E <: AbstractExecutor}
     run.show_progress && return monodromy_with_progress!(
         MS, F, X, p, run.seed, run.executor, alg.catch_interrupt, alg.warning,
     )
@@ -234,7 +234,7 @@ end
 @noinline function monodromy_without_progress!(
         MS::MonodromySolver{P}, F::S, X, p::P, seed::UInt32,
         executor::E, catch_interrupt::Bool, warning::Bool,
-    )::MonodromyResult{P, P, S} where {P, S, E <: AbstractExecutor}
+    )::MonodromyResult{S, P} where {P, S, E <: AbstractExecutor}
     return monodromy_solve_body!(
         MS, F, X, p, seed, NoProgress(), executor, catch_interrupt, warning,
     )
@@ -243,7 +243,7 @@ end
 @noinline function monodromy_with_progress!(
         MS::MonodromySolver{P}, F::S, X, p::P, seed::UInt32,
         executor::E, catch_interrupt::Bool, warning::Bool,
-    )::MonodromyResult{P, P, S} where {P, S, E <: AbstractExecutor}
+    )::MonodromyResult{S, P} where {P, S, E <: AbstractExecutor}
     return monodromy_solve_body!(
         MS, F, X, p, seed, make_monodromy_progress(MS), executor,
         catch_interrupt, warning,
@@ -270,7 +270,7 @@ function monodromy_solve_body!(
         executor::E,
         catch_interrupt::Bool,
         warning::Bool,
-    )::MonodromyResult{P, P, S} where {P, S, E <: AbstractExecutor}
+    )::MonodromyResult{S, P} where {P, S, E <: AbstractExecutor}
     MS.statistics = MonodromyStatistics()
     empty!(MS.unique_points)
     reset_certified!(MS)
@@ -353,7 +353,7 @@ function solve(
         F::S,
         alg::Monodromy{MO, NoBase},
         run::RunSettings{E},
-    )::MonodromyResult{Vector{ComplexF64}, Vector{ComplexF64}, S} where {
+    )::MonodromyResult{S, Vector{ComplexF64}} where {
         S <: CloneableSystem, MO, E <: AbstractExecutor,
     }
     check_monodromy_base(Vector{ComplexF64}, alg.coords, alg.options.group_actions)
@@ -377,7 +377,7 @@ function solve(
         F::S,
         alg::Monodromy{MO, Vector{ComplexF64}},
         run::RunSettings{E},
-    )::MonodromyResult{Vector{ComplexF64}, Vector{ComplexF64}, S} where {
+    )::MonodromyResult{S, Vector{ComplexF64}} where {
         S <: CloneableSystem, MO, E <: AbstractExecutor,
     }
     return monodromy_parameters(
@@ -390,7 +390,7 @@ function solve(
         F::S,
         alg::Monodromy{MO, AffineSubspace{ComplexF64}},
         run::RunSettings{E},
-    )::MonodromyResult{AffineSubspace{ComplexF64}, AffineSubspace{ComplexF64}, S} where {
+    )::MonodromyResult{S, AffineSubspace{ComplexF64}} where {
         S <: CloneableSystem, MO, E <: AbstractExecutor,
     }
     return monodromy_subspace(
@@ -403,7 +403,7 @@ end
 function monodromy_parameters(
         F::FS, G::SystemLike, S::AbstractVector{<:AbstractVector}, p, alg::Monodromy,
         run::RunSettings{E}, rng::Random.AbstractRNG,
-    )::MonodromyResult{Vector{ComplexF64}, Vector{ComplexF64}, FS} where {
+    )::MonodromyResult{FS, Vector{ComplexF64}} where {
         FS, E <: AbstractExecutor,
     }
     cp = convert(Vector{ComplexF64}, p)
@@ -417,7 +417,7 @@ end
 function monodromy_subspace(
         F::FS, G::SystemLike, S::AbstractVector{<:AbstractVector}, L, alg::Monodromy,
         run::RunSettings{E}, rng::Random.AbstractRNG,
-    )::MonodromyResult{AffineSubspace{ComplexF64}, AffineSubspace{ComplexF64}, FS} where {
+    )::MonodromyResult{FS, AffineSubspace{ComplexF64}} where {
         FS, E <: AbstractExecutor,
     }
     cp = convert(AffineSubspace{ComplexF64}, L)

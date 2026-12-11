@@ -1,15 +1,16 @@
 """
-    MonodromyResult
+    MonodromyResult{S, B}
 
-Contains the result of a [`Monodromy`](@ref) computation.
+Contains the result of a [`Monodromy`](@ref) computation on a system of type `S`
+from a base point of type `B`, a parameter vector or an [`AffineSubspace`](@ref).
 """
-struct MonodromyResult{P, LP, S} <: AbstractSolutionResult
+struct MonodromyResult{S, B} <: AbstractSolutionResult
     returncode::MonodromyCode.T
     results::Vector{PathResult}
     system::S
-    parameters::P
+    parameters::B
     chart::Vector{ComplexF64}
-    loops::Vector{MonodromyLoop{LP}}
+    loops::Vector{MonodromyLoop{B}}
     statistics::@NamedTuple{
         tracked_loops::Int, generated_loops::Int, tracking_failures::Int,
         certified_duplicates::Int, certification_attempts::Int,
