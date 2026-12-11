@@ -4,12 +4,8 @@ using Random: Random
 using HomotopyContinuation: HomotopyContinuation, MatrixWorkspace, updated!, factorize!,
     iterative_refinement!, skeel_row_scaling!, apply_row_scaling!
 
-@static if VERSION < v"1.11"
-    const Vec{T} = Vector{T}
-else
-    using FixedSizeArrays: FixedSizeVectorDefault
-    const Vec{T} = FixedSizeVectorDefault{T}
-end
+using FixedSizeArrays: FixedSizeVectorDefault
+const Vec{T} = FixedSizeVectorDefault{T}
 
 cvec(v::AbstractVector) = Vec{ComplexF64}(collect(ComplexF64, v))
 cvec(n::Integer) = Vec{ComplexF64}(zeros(ComplexF64, n))

@@ -15,13 +15,11 @@ using ExplicitImports: check_no_implicit_imports, check_no_stale_explicit_import
     @test check_all_explicit_imports_via_owners(SLP) === nothing
     @test check_all_qualified_accesses_via_owners(SLP) === nothing
     @test check_no_self_qualified_accesses(SLP) === nothing
-    @static if VERSION >= v"1.11"
-        @test check_all_explicit_imports_are_public(
-            SLP;
-            ignore = (
-                :FunctionWrapper, Symbol("@data"), Symbol("@derive"),
-                Symbol("@RuntimeGeneratedFunction"),
-            ),
-        ) === nothing
-    end
+    @test check_all_explicit_imports_are_public(
+        SLP;
+        ignore = (
+            :FunctionWrapper, Symbol("@data"), Symbol("@derive"),
+            Symbol("@RuntimeGeneratedFunction"),
+        ),
+    ) === nothing
 end
