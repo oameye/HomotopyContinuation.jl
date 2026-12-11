@@ -134,15 +134,19 @@ import MultivariatePolynomials as MP
             [z[1]^2 + 2z[2]^2 + 3z[3]^2 + z[1] * z[2] - 1];
             variables = z,
         )
-        # Each loop swaps the two points with probability about one half, so five
-        # loops without progress stop early for a few seeds in a hundred.
+        # Each loop swaps the two points with probability about one half; five
+        # fruitless loops stopped a seed in eight while the trace proved a point missing.
+        for seed in UInt32[1, 2, 6, 14, 24, 25, 53, 61, 76, 78, 79, 84, 88]
+            W = solve(
+                Q, Witness(; solver = Monodromy(), dim = 2);
+                executor = SerialExecutor(), seed, show_progress = false,
+            )
+            @test degree(W) == 2
+        end
         W = solve(
-            Q,
-            Witness(;
-                solver = Monodromy(; max_loops_no_progress = 20), dim = 2
-            ); executor = SerialExecutor(), seed = UInt32(2), show_progress = false,
+            Q, Witness(; solver = Monodromy(), dim = 2);
+            executor = SerialExecutor(), seed = UInt32(2), show_progress = false,
         )
-        @test degree(W) == 2
         @test trace_residual(trace_test(W; seed = 0x7ace)) < 1.0e-6
     end
 end

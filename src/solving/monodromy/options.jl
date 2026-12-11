@@ -6,7 +6,8 @@ Why a monodromy run stopped, as [`return_code`](@ref) reports it:
 * `SUCCESS`: the run reached `target_solutions_count`, the trace test passed, or
   the single loop of `single_loop_per_start_solution` is exhausted.
 * `HEURISTIC_STOP`: `max_loops_no_progress` generations in a row found no new
-  solution. The solutions may be incomplete.
+  solution, four times as many while the trace residual exceeds
+  `max(1e-6, trace_tol)`. The solutions may be incomplete.
 * `TIMEOUT`: the run exceeded `timeout` seconds.
 * `TERMINATED_CALLBACK`: `loop_finished_callback` returned `true`.
 * `INVALID_STARTVALUE`: no given start solution was valid at the base parameters.
@@ -391,7 +392,9 @@ Stopping:
   no new solution, with or without a `target_solutions_count`. `5` without a
   target; with a target the bound is off unless set, so a target above the true
   number of solutions ends only by this bound or by the `timeout` of
-  `monodromy_options`. Non-negative.
+  `monodromy_options`. While the trace of loops of linear subspaces indicates a point
+  missing, with a residual above `max(1e-6, trace_tol)`, the bound is four times
+  this. Non-negative.
 * `min_solutions = 0`: the stop by `max_loops_no_progress` applies only once this
   many solutions are found. Non-negative.
 * `stop_on_trace_test = true`: for loops of linear subspaces, stop once the trace test
