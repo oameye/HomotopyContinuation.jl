@@ -246,6 +246,7 @@ end
 
 """
     certificates(R::CertificationResult; only_real = false)
+    certificates(R::IteratorCertificationResult; only_real = false)
 
 Return one certified [`SolutionCertificate`](@ref) per distinct certified
 solution, the one of the lowest-numbered candidate, in the order of
@@ -263,9 +264,11 @@ end
 
 """
     clusters(R::CertificationResult) -> Vector{Vector{Int}}
+    clusters(R::IteratorCertificationResult) -> Vector{Vector{Int}}
 
 The certified candidates grouped by the true solution they approximate, as
-indices into the candidates given to [`certify`](@ref), in the order given. Each
+indices into the candidates given to [`certify`](@ref), in the order given, or for
+an iterator as positions of its paths. Each
 cluster is sorted, so its first index is the representative whose certificate
 [`certificates`](@ref) returns, and the clusters are sorted by it. An uncertified
 candidate is in no cluster.

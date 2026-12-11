@@ -7,6 +7,7 @@ using HomotopyContinuation:
 using HomotopyContinuationCertification:
     IteratorCertification, IteratorCertificationResult, BSPPartition,
     Certification, certify, bsp, nsolutions, real_solutions, statistics,
+    certificates, clusters, certificate_index,
     BSPLeafEntry, build_partition, ensure_leaf!, inside
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -163,6 +164,22 @@ end
     @test statistics(res).certified <= nsuccess
     # `max_depth = 0` forbids every split.
     @test statistics(res).leaf_splits == 0
+end
+
+@testset "iterator certification: certificates and clusters by path" begin
+    # Three paths of `x^2 = p, y = 1` from p = 1 to p = 4: the first two start at one
+    # point and end at one solution.
+    @var x y p
+    F = System([x^2 - p, y - 1]; variables = [x, y], parameters = [p])
+    ri = init(F, Continuation([[1, 1], [1, 1], [-1, 1]], [1] => [4]); show_progress = false)
+    res = certify(F, ri, [4], quiet(; boundaries = -3:3))
+
+    @test clusters(res) == [[1, 2], [3]]
+    cs = certificates(res)
+    @test certificate_index.(cs) == [1, 3]
+    @test solution.(cs) == solutions(res)
+    @test sort(real.(first.(solutions(res)))) ≈ [-2.0, 2.0]
+    @test statistics(res).duplicates == 1
 end
 
 @testset "iterator certification: subspace-move iterator" begin
