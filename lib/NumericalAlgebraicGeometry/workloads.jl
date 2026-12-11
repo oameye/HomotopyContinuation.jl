@@ -39,7 +39,7 @@ run(::Val{:move_slice}) = move_slice(
 function run(::Val{:membership})
     W = sphere_witness_set()
     return membership(
-        ComplexF64[0.6, 0.8, 0.0], W, Membership(); executor = SerialExecutor(), seed = SEED, show_progress = false,
+        W, ComplexF64[0.6, 0.8, 0.0]; executor = SerialExecutor(), seed = SEED, show_progress = false,
     )
 end
 
