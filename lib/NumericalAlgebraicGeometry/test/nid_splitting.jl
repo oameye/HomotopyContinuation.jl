@@ -60,7 +60,7 @@ end
 @testset "a superset short of a point fails its trace test" begin
     @polyvar x y
     F = System([x^2 + y^2 - 5]; variables = [x, y])
-    W = solve(F, Witness(); executor = SerialExecutor(), seed = UInt32(0x92), show_progress = false)
+    W = solve(F, Witness(; dim = 1); executor = SerialExecutor(), seed = UInt32(0x92), show_progress = false)
     half = WitnessSet(F, subspace(W), solutions(W)[1:1])
     for seed in (UInt32(0x92), UInt32.(1:20)...)
         N = solve(half, IrreducibleDecomposition(; warning = false); executor = SerialExecutor(), seed = seed)
@@ -86,7 +86,7 @@ end
 @testset "inaccurate input points are refined before they are compared" begin
     @polyvar x y
     F = System([(x^2 + y^2 - 5) * (x - y - 1)]; variables = [x, y])
-    W = solve(F, Witness(); seed = UInt32(3), show_progress = false)
+    W = solve(F, Witness(; dim = 1); seed = UInt32(3), show_progress = false)
     P = [p .+ 1.0e-7 for p in solutions(W)]
     N = solve(WitnessSet(F, subspace(W), P), IrreducibleDecomposition(); seed = UInt32(3), show_progress = false)
     @test return_code(N) == DecompositionCode.COMPLETE
