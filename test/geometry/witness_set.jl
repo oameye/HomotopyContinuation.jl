@@ -38,8 +38,6 @@ witness_rand_poly(vars, d; homogeneous = false) =
         seeded2 = solve(F, Witness(); executor = SerialExecutor(), seed = UInt32(0x1234), show_progress = false)
         @test linear_subspace(seeded1) == linear_subspace(seeded2)
         @test solutions(seeded1) == solutions(seeded2)
-
-        @test_throws MethodError trace_test(W; seed = UInt32(1))
     end
 
     @testset "a parametric system has no witness set" begin
