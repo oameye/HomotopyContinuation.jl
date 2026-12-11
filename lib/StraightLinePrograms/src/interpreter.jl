@@ -11,6 +11,21 @@ exec_variant(op::OpType.T)::Expr = Expr(:., :ExecInstruction, QuoteNode(Symbol(o
     )
 end
 
+@doc """
+    ExecInstruction
+
+Executable tape instruction, a sum type with one variant per [`OpType`](@ref) named
+after the opcode. A variant holds the `Int32` fields `arg_1, …, arg_k`, one per
+operand, and `output`, the tape slot it writes. An operand is a tape slot, except the
+integer exponent of `OP_POW_INT`, which is the literal value.
+""" ExecInstruction
+
+"""
+    ExecInstructionT
+
+The concrete type of every [`ExecInstruction`](@ref) variant, the element type of the
+instructions [`compile_exec_instructions`](@ref) returns.
+"""
 const ExecInstructionT = typeof(ExecInstruction.OP_STOP(Int32(0)))
 
 """
@@ -70,6 +85,12 @@ end
     )
 end
 
+"""
+    compile_exec_instructions(instructions) -> Vector{ExecInstructionT}
+
+The instructions of an [`InstructionSequence`](@ref) in executable form, built once per
+sequence and shared by every interpreter of it.
+"""
 function compile_exec_instructions(
         instructions::Vector{Instruction},
     )::Vector{ExecInstructionT}
@@ -87,6 +108,14 @@ function execute_operands(op::OpType.T)::Vector{Any}
     ]
 end
 
+"""
+    generate_execute_arms(arm_body) -> Vector{Expr}
+
+The arms of a `Moshi.Match.@match` over an [`ExecInstruction`](@ref), one per opcode, for
+generating an execute loop. `arm_body(op, operands)` returns the expression that applies
+`op`, given its operands as `tape[arg_k]` or, for a literal operand, `arg_k`. The
+generated code reads `tape` and writes `tape[output]`; the arm of `OP_STOP` returns.
+"""
 function generate_execute_arms(arm_body::Function)::Vector{Expr}
     return map(collect(instances(OpType.T))) do op
         pattern = Expr(:call, exec_variant(op), operand_fields(op)..., :output)

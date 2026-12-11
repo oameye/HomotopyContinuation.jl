@@ -15,17 +15,9 @@ end
 function Serialization.serialize(s::Serialization.AbstractSerializer, ev::SystemEvaluator)
     Serialization.serialize_type(s, SystemEvaluator)
     @match ev begin
-        SystemBackend.Interpreted(sys) => begin
+        SystemBackend.Kernels(sys) => begin
             Serialization.serialize(s, SystemEvaluatorTag.KERNELS)
-            Serialization.serialize(s, sys.kernels)
-        end
-        SystemBackend.CompiledEval(sys) => begin
-            Serialization.serialize(s, SystemEvaluatorTag.KERNELS)
-            Serialization.serialize(s, sys.kernels)
-        end
-        SystemBackend.CompiledAll(sys) => begin
-            Serialization.serialize(s, SystemEvaluatorTag.KERNELS)
-            Serialization.serialize(s, sys.kernels)
+            Serialization.serialize(s, EvaluatorKernels(sys))
         end
         SystemBackend.TotalDegreeStart(sys) => begin
             Serialization.serialize(s, SystemEvaluatorTag.TOTAL_DEGREE)
@@ -73,7 +65,7 @@ function Serialization.deserialize(
     )::SystemEvaluator
     tag = Serialization.deserialize(s)::SystemEvaluatorTag.T
     if tag == SystemEvaluatorTag.KERNELS
-        return (Serialization.deserialize(s)::EvaluatorKernels)()
+        return SystemEvaluator(Serialization.deserialize(s)::EvaluatorKernels)
     elseif tag == SystemEvaluatorTag.TOTAL_DEGREE
         return SystemEvaluator(TotalDegreeStartSystem(Serialization.deserialize(s)::Vector{Int}))
     elseif tag == SystemEvaluatorTag.AFFINE_CHART
@@ -104,25 +96,6 @@ function Serialization.deserialize(
         inner = Serialization.deserialize(s)::SystemEvaluator
         return SystemEvaluator(StartPairSystem(inner))
     end
-end
-
-# Shared kernels hold generated code, so only the spec and the mode ship and the
-# far side lowers them again.
-function Serialization.serialize(
-        s::Serialization.AbstractSerializer, kernels::EvaluatorKernels,
-    )
-    Serialization.serialize_type(s, EvaluatorKernels)
-    Serialization.serialize(s, kernels.spec)
-    Serialization.serialize(s, kernels.mode)
-    return nothing
-end
-
-function Serialization.deserialize(
-        s::Serialization.AbstractSerializer, ::Type{EvaluatorKernels},
-    )::EvaluatorKernels
-    spec = Serialization.deserialize(s)::SystemSpec
-    mode = Serialization.deserialize(s)::CompileMode.T
-    return lower(spec, mode)
 end
 
 function Serialization.serialize(s::Serialization.AbstractSerializer, sys::System)

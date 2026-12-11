@@ -1,12 +1,6 @@
 @data SystemBackend begin
-    struct Interpreted
-        sys::InterpretedSystem
-    end
-    struct CompiledEval
-        sys::CompiledEvalSystem
-    end
-    struct CompiledAll
-        sys::CompiledAllSystem
+    struct Kernels
+        sys::Evaluator
     end
     struct TotalDegreeStart
         sys::TotalDegreeStartSystem
@@ -33,9 +27,9 @@ end
 
 const SystemEvaluator = typeof(SystemBackend.TotalDegreeStart(TotalDegreeStartSystem(Int[])))
 
-SystemEvaluator(F::InterpretedSystem)::SystemEvaluator = SystemBackend.Interpreted(F)
-SystemEvaluator(F::CompiledEvalSystem)::SystemEvaluator = SystemBackend.CompiledEval(F)
-SystemEvaluator(F::CompiledAllSystem)::SystemEvaluator = SystemBackend.CompiledAll(F)
+SystemEvaluator(F::Evaluator)::SystemEvaluator = SystemBackend.Kernels(F)
+SystemEvaluator(kernels::EvaluatorKernels)::SystemEvaluator =
+    SystemEvaluator(Evaluator(kernels))
 SystemEvaluator(F::TotalDegreeStartSystem)::SystemEvaluator =
     SystemBackend.TotalDegreeStart(F)
 SystemEvaluator(F::AffineChartSystem{SystemEvaluator})::SystemEvaluator =
@@ -51,14 +45,6 @@ SystemEvaluator(F::BoundParameterSystem{SystemEvaluator})::SystemEvaluator =
 SystemEvaluator(F::StartPairSystem{SystemEvaluator})::SystemEvaluator =
     SystemBackend.StartPair(F)
 
-function (kernels::EvaluatorKernels)()::SystemEvaluator
-    kernels.mode == CompileMode.INTERPRETED &&
-        return SystemEvaluator(InterpretedSystem(kernels))
-    kernels.mode == CompileMode.COMPILED &&
-        return SystemEvaluator(CompiledEvalSystem(kernels))
-    return SystemEvaluator(CompiledAllSystem(kernels))
-end
-
 sliced_evaluator(
     inner::SystemEvaluator, L::LinearSubspace, chart::Vector{ComplexF64},
 )::SystemEvaluator = SystemEvaluator(SlicedSystem(inner, L, chart))
@@ -73,9 +59,7 @@ composition_evaluator(
 
 function clone_system_evaluator(S::SystemEvaluator)::SystemEvaluator
     return @match S begin
-        SystemBackend.Interpreted(sys) => SystemEvaluator(clone_system(sys))
-        SystemBackend.CompiledEval(sys) => SystemEvaluator(clone_system(sys))
-        SystemBackend.CompiledAll(sys) => SystemEvaluator(clone_system(sys))
+        SystemBackend.Kernels(sys) => SystemEvaluator(EvaluatorKernels(sys))
         SystemBackend.TotalDegreeStart(sys) => SystemEvaluator(clone_system(sys))
         SystemBackend.AffineChart(sys) => SystemEvaluator(clone_system(sys))
         SystemBackend.Sliced(sys) => SystemEvaluator(clone_system(sys))
@@ -92,9 +76,7 @@ Base.deepcopy_internal(S::SystemEvaluator, stackdict::IdDict)::SystemEvaluator =
 
 function Base.size(S::SystemEvaluator)::Tuple{Int, Int}
     return @match S begin
-        SystemBackend.Interpreted(sys) => size(sys)
-        SystemBackend.CompiledEval(sys) => size(sys)
-        SystemBackend.CompiledAll(sys) => size(sys)
+        SystemBackend.Kernels(sys) => size(sys)
         SystemBackend.TotalDegreeStart(sys) => size(sys)
         SystemBackend.AffineChart(sys) => size(sys)
         SystemBackend.Sliced(sys) => size(sys)
@@ -107,9 +89,7 @@ end
 
 function nparameters(S::SystemEvaluator)::Int
     return @match S begin
-        SystemBackend.Interpreted(sys) => nparameters(sys)
-        SystemBackend.CompiledEval(sys) => nparameters(sys)
-        SystemBackend.CompiledAll(sys) => nparameters(sys)
+        SystemBackend.Kernels(sys) => nparameters(sys)
         SystemBackend.TotalDegreeStart(sys) => nparameters(sys)
         SystemBackend.AffineChart(sys) => nparameters(sys)
         SystemBackend.Sliced(sys) => nparameters(sys)
@@ -125,9 +105,7 @@ function evaluate!(
         x::FSVec{ComplexF64}, p::FSVec{ComplexF64},
     )::Nothing
     @match S begin
-        SystemBackend.Interpreted(sys) => evaluate!(u, sys, x, p)
-        SystemBackend.CompiledEval(sys) => evaluate!(u, sys, x, p)
-        SystemBackend.CompiledAll(sys) => evaluate!(u, sys, x, p)
+        SystemBackend.Kernels(sys) => evaluate!(u, sys, x, p)
         SystemBackend.TotalDegreeStart(sys) => evaluate!(u, sys, x, p)
         SystemBackend.AffineChart(sys) => evaluate!(u, sys, x, p)
         SystemBackend.Sliced(sys) => evaluate!(u, sys, x, p)
@@ -144,9 +122,7 @@ function evaluate!(
         x::FSVec{ComplexDF64}, p::FSVec{ComplexF64},
     )::Nothing
     @match S begin
-        SystemBackend.Interpreted(sys) => evaluate!(u, sys, x, p)
-        SystemBackend.CompiledEval(sys) => evaluate!(u, sys, x, p)
-        SystemBackend.CompiledAll(sys) => evaluate!(u, sys, x, p)
+        SystemBackend.Kernels(sys) => evaluate!(u, sys, x, p)
         SystemBackend.TotalDegreeStart(sys) => evaluate!(u, sys, x, p)
         SystemBackend.AffineChart(sys) => evaluate!(u, sys, x, p)
         SystemBackend.Sliced(sys) => evaluate!(u, sys, x, p)
@@ -163,9 +139,7 @@ function evaluate!(
         x::FSVec{ComplexDF64}, p::FSVec{ComplexF64},
     )::Nothing
     @match S begin
-        SystemBackend.Interpreted(sys) => evaluate!(u, sys, x, p)
-        SystemBackend.CompiledEval(sys) => evaluate!(u, sys, x, p)
-        SystemBackend.CompiledAll(sys) => evaluate!(u, sys, x, p)
+        SystemBackend.Kernels(sys) => evaluate!(u, sys, x, p)
         SystemBackend.TotalDegreeStart(sys) => evaluate!(u, sys, x, p)
         SystemBackend.AffineChart(sys) => evaluate!(u, sys, x, p)
         SystemBackend.Sliced(sys) => evaluate!(u, sys, x, p)
@@ -182,9 +156,7 @@ function evaluate_and_jacobian!(
         x::FSVec{ComplexF64}, p::FSVec{ComplexF64},
     )::Nothing
     @match S begin
-        SystemBackend.Interpreted(sys) => evaluate_and_jacobian!(u, U, sys, x, p)
-        SystemBackend.CompiledEval(sys) => evaluate_and_jacobian!(u, U, sys, x, p)
-        SystemBackend.CompiledAll(sys) => evaluate_and_jacobian!(u, U, sys, x, p)
+        SystemBackend.Kernels(sys) => evaluate_and_jacobian!(u, U, sys, x, p)
         SystemBackend.TotalDegreeStart(sys) => evaluate_and_jacobian!(u, U, sys, x, p)
         SystemBackend.AffineChart(sys) => evaluate_and_jacobian!(u, U, sys, x, p)
         SystemBackend.Sliced(sys) => evaluate_and_jacobian!(u, U, sys, x, p)
@@ -203,9 +175,7 @@ for (K, N) in ((1, 2), (2, 3), (3, 4))
                 tx::TaylorVector{$N, ComplexF64}, p::FSVec{ComplexF64},
             )::Nothing
             @match S begin
-                SystemBackend.Interpreted(sys) => taylor!(u, v, sys, tx, p)
-                SystemBackend.CompiledEval(sys) => taylor!(u, v, sys, tx, p)
-                SystemBackend.CompiledAll(sys) => taylor!(u, v, sys, tx, p)
+                SystemBackend.Kernels(sys) => taylor!(u, v, sys, tx, p)
                 SystemBackend.TotalDegreeStart(sys) => taylor!(u, v, sys, tx, p)
                 SystemBackend.AffineChart(sys) => taylor!(u, v, sys, tx, p)
                 SystemBackend.Sliced(sys) => taylor!(u, v, sys, tx, p)
@@ -222,9 +192,7 @@ for (K, N) in ((1, 2), (2, 3), (3, 4))
                 tx::TaylorVector{$N, ComplexF64}, tp::TaylorVector{$N, ComplexF64},
             )::Nothing
             @match S begin
-                SystemBackend.Interpreted(sys) => taylor!(u, v, sys, tx, tp)
-                SystemBackend.CompiledEval(sys) => taylor!(u, v, sys, tx, tp)
-                SystemBackend.CompiledAll(sys) => taylor!(u, v, sys, tx, tp)
+                SystemBackend.Kernels(sys) => taylor!(u, v, sys, tx, tp)
                 SystemBackend.TotalDegreeStart(sys) => taylor!(u, v, sys, tx, tp)
                 SystemBackend.AffineChart(sys) => taylor!(u, v, sys, tx, tp)
                 SystemBackend.Sliced(sys) => taylor!(u, v, sys, tx, tp)

@@ -1,6 +1,7 @@
 using Test
 using JET: JET
 using HomotopyContinuation
+using StraightLinePrograms: StraightLinePrograms
 using StrictMode: StrictMode
 using StrictModeTest
 
@@ -9,7 +10,7 @@ include(joinpath(@__DIR__, "..", "..", "helpers", "jet_analysis.jl"))
 include(joinpath(@__DIR__, "..", "exemptions.jl"))
 
 const HC = HomotopyContinuation
-const PACKAGE = (HC, HC.ModelKit)
+const PACKAGE = (HC, StraightLinePrograms)
 
 for workload in Workloads.workloads()
     @info "StrictMode workload" workload
@@ -54,9 +55,9 @@ const STATIC_CORE = Set(
         "core/symbolic_homotopy.jl",
         "core/system_evaluate.jl",
         "core/toric_homotopy.jl",
-        "model_kit/interpreter.jl",
-        "model_kit/taylor.jl",
-        "primitives/double_f64.jl",
+        "interpreter.jl",
+        "taylor.jl",
+        "double_f64.jl",
         "primitives/linear_algebra.jl",
         "primitives/norms.jl",
         "tracking/endgame_tracker/classification.jl",

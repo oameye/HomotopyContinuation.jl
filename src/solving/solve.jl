@@ -102,12 +102,10 @@ function check_polynomial(C::CompositionSystem, route::String)::Nothing
 end
 
 solve(F::EquationInput, args...) = solve(as_system(F), args...)
-CommonSolve.init(F::Union{AbstractVector{Expression}, Expression}, args...) =
-    CommonSolve.init(as_system(F), args...)
-# `CommonSolve.init` and the polynomial types are both foreign, so a package type
-# must follow the input, or the method would be type piracy.
+# `CommonSolve.init` and the equation types are all foreign, so a package type must
+# follow the input, or the method would be type piracy.
 CommonSolve.init(
-    F::Union{AbstractVector{<:MP.AbstractPolynomialLike}, MP.AbstractPolynomialLike},
+    F::EquationInput,
     x::Union{AbstractAlgorithm, AbstractExecutor, LinearSubspace}, args...,
 ) = CommonSolve.init(as_system(F), x, args...)
 

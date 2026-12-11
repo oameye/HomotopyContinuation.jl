@@ -47,6 +47,14 @@ const INSTRUCTION_SET = (
     $(map(first, INSTRUCTION_SET)...)
 end
 
+@doc """
+    OpType.T
+
+Opcode of a tape instruction, one instance per operation of the instruction set, from
+`OpType.OP_STOP`, which ends a program, to `OpType.OP_POW`. An interpreter over another
+number type implements the scalar function [`op_call`](@ref) names for each opcode.
+""" OpType
+
 const OP_ARITY = map(row -> row[2], INSTRUCTION_SET)
 const OP_IMMEDIATE_INPUT = map(row -> row[3], INSTRUCTION_SET)
 const OP_CALL = map(row -> Symbol(lowercase(String(row[1]))), INSTRUCTION_SET)
@@ -54,6 +62,12 @@ const OP_CALL = map(row -> Symbol(lowercase(String(row[1]))), INSTRUCTION_SET)
 @inline op_index(op::OpType.T) = Int(op) + 1
 
 @inline arity(op::OpType.T)::Int = @inbounds OP_ARITY[op_index(op)]
+"""
+    op_call(op::OpType.T) -> Symbol
+
+Name of the scalar function that applies `op`, the lowercase opcode, as in `:op_add`
+for `OpType.OP_ADD`. Its arguments are the operand values in order.
+"""
 @inline op_call(op::OpType.T)::Symbol = @inbounds OP_CALL[op_index(op)]
 
 @inline function should_use_index_not_reference(op::OpType.T, index::Int)::Bool

@@ -1,6 +1,7 @@
 using Test
 using JET: JET
 using HomotopyContinuation: HomotopyContinuation
+using StraightLinePrograms: StraightLinePrograms
 using HomotopyContinuationCertification: HomotopyContinuationCertification as Cert
 
 include(joinpath(dirname(dirname(@__DIR__)), "workloads.jl"))
@@ -38,6 +39,6 @@ const SPECIALIZATIONS = compiled_specializations(TARGETS)
     test_jet_workloads(
         CertificationWorkloads.run, CertificationWorkloads.workloads(), SPECIALIZATIONS;
         targets = TARGETS, exemptions = CERTIFICATION_EXEMPTIONS,
-        inherited_owners = (HomotopyContinuation, HomotopyContinuation.ModelKit), inherited = EXEMPTIONS,
+        inherited_owners = (HomotopyContinuation, StraightLinePrograms), inherited = EXEMPTIONS,
     )
 end

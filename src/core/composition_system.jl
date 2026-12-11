@@ -82,15 +82,12 @@ function uniform_degree(degs::Vector{Int})::Int
     return d
 end
 
-as_expression_vector(vars::AbstractVector)::Vector{Expression} =
-    Expression[convert(Expression, v) for v in vars]
-
 composition_variables(F::System)::Vector{Expression} =
-    as_expression_vector(F.variables)
+    as_expressions(F.variables)
 composition_variables(C::CompositionSystem)::Vector{Expression} = C.variables
 
 composition_parameters(F::System)::Vector{Expression} =
-    as_expression_vector(F.parameters)
+    as_expressions(F.parameters)
 composition_parameters(C::CompositionSystem)::Vector{Expression} = C.parameters
 
 """

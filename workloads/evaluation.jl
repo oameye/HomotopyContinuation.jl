@@ -1,4 +1,4 @@
-# ModelKit expressions and direct System / Homotopy evaluation
+# StraightLinePrograms expressions and direct System / Homotopy evaluation
 
 const EVALUATION = (
     :expression_algebra,

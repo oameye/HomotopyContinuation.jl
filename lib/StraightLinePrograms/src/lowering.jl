@@ -1,5 +1,63 @@
-# `EvaluatorKernels` are immutable and shared by every worker; each `SystemEvaluator`
+# `EvaluatorKernels` are immutable and shared by every worker; each `Evaluator`
 # built from them owns its tapes.
+
+"""
+    CompileMode.INTERPRETED
+    CompileMode.COMPILED
+    CompileMode.COMPILED_ALL
+
+Evaluation backend of a [`System`](@ref) or [`Homotopy`](@ref), chosen with the
+`compile` keyword. `INTERPRETED`, the default, runs a tape interpreter and
+generates no code, so the first evaluation starts at once. `COMPILED` generates
+Julia code for the value and the Jacobian and interprets the Taylor
+coefficients; `COMPILED_ALL` also generates the Taylor kernels. The compiled
+modes pay a compilation pause per system for faster evaluation, which pays off
+when one system is solved many times. All modes evaluate the same function.
+"""
+@enumx CompileMode::Int8 begin
+    INTERPRETED
+    COMPILED
+    COMPILED_ALL
+end
+
+"""
+    EMPTY_PARAMS
+
+The empty parameter vector, passed to a kernel of a program without parameters.
+"""
+const EMPTY_PARAMS = FSVec{ComplexF64}(ComplexF64[])
+
+"""
+    evaluate!(u, E::Evaluator, x, p) -> nothing
+
+Write the values of the program of `E` at the variables `x` and parameters `p` into `u`.
+`x` may hold `ComplexDF64` entries.
+"""
+function evaluate! end
+
+"""
+    evaluate_and_jacobian!(u, U, E::Evaluator, x, p) -> nothing
+
+Write the values of the program of `E` at `x` and `p` into `u` and their Jacobian in
+`x` into `U`.
+"""
+function evaluate_and_jacobian! end
+
+"""
+    taylor!(u, Val(K), E::Evaluator, tx, p) -> nothing
+
+Write into `u` the coefficient of `s^K` of the program of `E` along the series `tx`
+of the variables, for `K = 1, 2, 3`. `p` is a parameter vector or a
+[`TaylorVector`](@ref) of parameter series.
+"""
+function taylor! end
+
+"""
+    nparameters(x) -> Int
+
+The number of parameters of `x`.
+"""
+function nparameters end
 
 # A generated evaluation kernel returns whether every divisor stayed in the window
 # of `windowed_op_inv`; when one did not, the interpreter recomputes the outputs.
@@ -45,6 +103,15 @@ const SysTaylor3ParamFW = FunctionWrapper{
     },
 }
 
+"""
+    SystemSpec(exprs, variables, parameters)
+    SystemSpec(support::Vector{Matrix{Int32}})
+
+The two straight-line programs of a map, one for its values and one for its values
+and Jacobian, with its size and parameter count. Built from expressions in
+`variables` and `parameters`, or from the supports of polynomials whose coefficients
+are the parameters, one per column of a support. [`lower`](@ref) turns it into kernels.
+"""
 struct SystemSpec
     eval_sequence::InstructionSequence
     jacobian_sequence::InstructionSequence
@@ -52,11 +119,39 @@ struct SystemSpec
     nparameters::Int
 end
 
+function SystemSpec(
+        exprs::AbstractVector{Expression}, variables::AbstractVector{Expression},
+        parameters::AbstractVector{Expression},
+    )::SystemSpec
+    return SystemSpec(
+        build_instruction_sequence_from_expressions(exprs, variables, parameters, false),
+        build_instruction_sequence_from_expressions(exprs, variables, parameters, true),
+        (length(exprs), length(variables)), length(parameters),
+    )
+end
+
+# The coefficients of the support monomials are the parameters, one per column.
+function SystemSpec(support::Vector{Matrix{Int32}})::SystemSpec
+    return SystemSpec(
+        build_support_instruction_sequence(support, false),
+        build_support_instruction_sequence(support, true),
+        (length(support), size(first(support), 1)),
+        support_parameter_count(support),
+    )
+end
+
 const TaylorKernels = Tuple{
     SysTaylor1FW, SysTaylor2FW, SysTaylor3FW,
     SysTaylor1ParamFW, SysTaylor2ParamFW, SysTaylor3ParamFW,
 }
 
+"""
+    EvaluatorKernels
+
+The kernels [`lower`](@ref) builds from a [`SystemSpec`](@ref): the executable
+instructions and, in the compiled modes, the generated code. Immutable and shared by
+every [`Evaluator`](@ref) built from it.
+"""
 struct EvaluatorKernels
     spec::SystemSpec
     mode::CompileMode.T
@@ -67,10 +162,34 @@ struct EvaluatorKernels
     taylor::TaylorKernels
 end
 
+Base.size(kernels::EvaluatorKernels)::Tuple{Int, Int} = kernels.spec.size
+nparameters(kernels::EvaluatorKernels)::Int = kernels.spec.nparameters
+"""
+    compile_mode(kernels::EvaluatorKernels) -> CompileMode.T
+
+The backend `kernels` were lowered for.
+"""
+compile_mode(kernels::EvaluatorKernels)::CompileMode.T = kernels.mode
+"""
+    instruction_sequences(kernels::EvaluatorKernels) -> (; evaluate, jacobian)
+
+The two programs `kernels` were lowered from. They are shared and must not be mutated.
+"""
+instruction_sequences(
+    kernels::EvaluatorKernels,
+)::@NamedTuple{evaluate::InstructionSequence, jacobian::InstructionSequence} =
+    (evaluate = kernels.spec.eval_sequence, jacobian = kernels.spec.jacobian_sequence)
+
 @noinline function uncompiled_kernel!(::Vararg{Any})::Nothing
     throw(ArgumentError("this kernel is interpreted and has no compiled form"))
 end
 
+"""
+    lower(spec::SystemSpec, mode::CompileMode.T) -> EvaluatorKernels
+
+The kernels of `spec` for the backend `mode`. The compiled modes generate code here,
+once per program.
+"""
 function lower(spec::SystemSpec, mode::CompileMode.T)::EvaluatorKernels
     evaluate, jacobian = mode == CompileMode.INTERPRETED ?
         (SysEvalFW(uncompiled_kernel!), SysEvalJacFW(uncompiled_kernel!)) :
@@ -143,6 +262,12 @@ end
     return nothing
 end
 
+"""
+    evaluate_once!(u, kernels::EvaluatorKernels, x, p) -> nothing
+
+[`evaluate!`](@ref) without an [`Evaluator`](@ref): builds the one tape it needs,
+for a single evaluation.
+"""
 function evaluate_once!(
         u::FSVec{ComplexF64}, kernels::EvaluatorKernels,
         x::FSVec{ComplexF64}, p::FSVec{ComplexF64},
@@ -161,6 +286,12 @@ function evaluate_once!(
     return nothing
 end
 
+"""
+    evaluate_and_jacobian_once!(u, U, kernels::EvaluatorKernels, x, p) -> nothing
+
+[`evaluate_and_jacobian!`](@ref) without an [`Evaluator`](@ref): builds the one tape
+it needs, for a single evaluation.
+"""
 function evaluate_and_jacobian_once!(
         u::FSVec{ComplexF64}, U::FSMat{ComplexF64}, kernels::EvaluatorKernels,
         x::FSVec{ComplexF64}, p::FSVec{ComplexF64},
@@ -181,86 +312,15 @@ function evaluate_and_jacobian_once!(
     return nothing
 end
 
-struct InterpretedSystem <: AbstractSystem
-    kernels::EvaluatorKernels
-    interp_f64::Interpreter{Vector{ComplexF64}}
-    interp_df64::Interpreter{Vector{ComplexDF64}}
-    interp_jac::Interpreter{Vector{ComplexF64}}
-    interp_t1::Interpreter{Vector{TruncatedTaylorSeries{2, ComplexF64}}}
-    interp_t2::Interpreter{Vector{TruncatedTaylorSeries{3, ComplexF64}}}
-    interp_t3::Interpreter{Vector{TruncatedTaylorSeries{4, ComplexF64}}}
-    has_params::Bool
-end
+"""
+    Evaluator(kernels::EvaluatorKernels)
 
-function InterpretedSystem(kernels::EvaluatorKernels)::InterpretedSystem
-    spec = kernels.spec
-    seq = spec.eval_sequence
-    instrs = kernels.eval_instructions
-    return InterpretedSystem(
-        kernels,
-        Interpreter(Vector{ComplexF64}, seq, instrs),
-        Interpreter(Vector{ComplexDF64}, seq, instrs),
-        Interpreter(Vector{ComplexF64}, spec.jacobian_sequence, kernels.jacobian_instructions),
-        Interpreter(Vector{TruncatedTaylorSeries{2, ComplexF64}}, seq, instrs),
-        Interpreter(Vector{TruncatedTaylorSeries{3, ComplexF64}}, seq, instrs),
-        Interpreter(Vector{TruncatedTaylorSeries{4, ComplexF64}}, seq, instrs),
-        !iszero(spec.nparameters),
-    )
-end
-
-Base.size(S::InterpretedSystem)::Tuple{Int, Int} = S.kernels.spec.size
-nparameters(S::InterpretedSystem)::Int = S.kernels.spec.nparameters
-clone_system(S::InterpretedSystem)::InterpretedSystem = InterpretedSystem(S.kernels)
-
-function evaluate!(
-        u::FSVec{ComplexF64}, S::InterpretedSystem,
-        x::FSVec{ComplexF64}, p::FSVec{ComplexF64},
-    )::Nothing
-    execute_eval_fw!(u, S.interp_f64, x, p)
-    return nothing
-end
-
-function evaluate!(
-        u::Union{FSVec{ComplexF64}, FSVec{ComplexDF64}}, S::InterpretedSystem,
-        x::FSVec{ComplexDF64}, p::FSVec{ComplexF64},
-    )::Nothing
-    execute_eval_fw!(u, S.interp_df64, x, p)
-    return nothing
-end
-
-function evaluate_and_jacobian!(
-        u::FSVec{ComplexF64}, U::FSMat{ComplexF64}, S::InterpretedSystem,
-        x::FSVec{ComplexF64}, p::FSVec{ComplexF64},
-    )::Nothing
-    execute_jac_fw!(u, U, S.interp_jac, x, p)
-    return nothing
-end
-
-for (K, N, field) in ((1, 2, :interp_t1), (2, 3, :interp_t2), (3, 4, :interp_t3))
-    @eval begin
-        function taylor!(
-                u::FSVec{ComplexF64}, ::Val{$K}, S::InterpretedSystem,
-                tx::TaylorVector{$N, ComplexF64}, p::FSVec{ComplexF64},
-            )::Nothing
-            execute_taylor!(u, Val($K), S.$field, tx, p)
-            return nothing
-        end
-
-        function taylor!(
-                u::FSVec{ComplexF64}, ::Val{$K}, S::InterpretedSystem,
-                tx::TaylorVector{$N, ComplexF64}, tp::TaylorVector{$N, ComplexF64},
-            )::Nothing
-            if S.has_params
-                execute_taylor!(u, Val($K), S.$field, tx, tp)
-            else
-                execute_taylor!(u, Val($K), S.$field, tx, EMPTY_PARAMS)
-            end
-            return nothing
-        end
-    end
-end
-
-struct CompiledEvalSystem <: AbstractSystem
+The mutable evaluation state of a lowered program: one tape per number type, owned
+by one task. Runs the generated kernels of `kernels` where its mode compiled them and
+the interpreter otherwise, also when a compiled kernel leaves the window of its
+divisors.
+"""
+struct Evaluator
     kernels::EvaluatorKernels
     interp_f64::Interpreter{Vector{ComplexF64}}
     interp_jac::Interpreter{Vector{ComplexF64}}
@@ -271,11 +331,11 @@ struct CompiledEvalSystem <: AbstractSystem
     has_params::Bool
 end
 
-function CompiledEvalSystem(kernels::EvaluatorKernels)::CompiledEvalSystem
+function Evaluator(kernels::EvaluatorKernels)::Evaluator
     spec = kernels.spec
     seq = spec.eval_sequence
     instrs = kernels.eval_instructions
-    return CompiledEvalSystem(
+    return Evaluator(
         kernels,
         Interpreter(Vector{ComplexF64}, seq, instrs),
         Interpreter(Vector{ComplexF64}, spec.jacobian_sequence, kernels.jacobian_instructions),
@@ -287,9 +347,9 @@ function CompiledEvalSystem(kernels::EvaluatorKernels)::CompiledEvalSystem
     )
 end
 
-Base.size(S::CompiledEvalSystem)::Tuple{Int, Int} = S.kernels.spec.size
-nparameters(S::CompiledEvalSystem)::Int = S.kernels.spec.nparameters
-clone_system(S::CompiledEvalSystem)::CompiledEvalSystem = CompiledEvalSystem(S.kernels)
+Base.size(E::Evaluator)::Tuple{Int, Int} = size(E.kernels)
+nparameters(E::Evaluator)::Int = nparameters(E.kernels)
+EvaluatorKernels(E::Evaluator)::EvaluatorKernels = E.kernels
 
 @noinline function eval_compiled!(
         u::FSVec{ComplexF64}, kernels::EvaluatorKernels,
@@ -306,101 +366,33 @@ end
 end
 
 function evaluate!(
-        u::FSVec{ComplexF64}, S::CompiledEvalSystem,
+        u::FSVec{ComplexF64}, E::Evaluator,
         x::FSVec{ComplexF64}, p::FSVec{ComplexF64},
     )::Nothing
-    eval_compiled!(u, S.kernels, x, p) || execute_eval_fw!(u, S.interp_f64, x, p)
+    (E.kernels.mode != CompileMode.INTERPRETED && eval_compiled!(u, E.kernels, x, p)) ||
+        execute_eval_fw!(u, E.interp_f64, x, p)
     return nothing
 end
 
 function evaluate!(
-        u::Union{FSVec{ComplexF64}, FSVec{ComplexDF64}}, S::CompiledEvalSystem,
+        u::Union{FSVec{ComplexF64}, FSVec{ComplexDF64}}, E::Evaluator,
         x::FSVec{ComplexDF64}, p::FSVec{ComplexF64},
     )::Nothing
-    execute_eval_fw!(u, S.interp_df64, x, p)
+    execute_eval_fw!(u, E.interp_df64, x, p)
     return nothing
 end
 
 function evaluate_and_jacobian!(
-        u::FSVec{ComplexF64}, U::FSMat{ComplexF64}, S::CompiledEvalSystem,
+        u::FSVec{ComplexF64}, U::FSMat{ComplexF64}, E::Evaluator,
         x::FSVec{ComplexF64}, p::FSVec{ComplexF64},
     )::Nothing
-    eval_jac_compiled!(u, U, S.kernels, x, p) ||
-        execute_jac_fw!(u, U, S.interp_jac, x, p)
+    (E.kernels.mode != CompileMode.INTERPRETED && eval_jac_compiled!(u, U, E.kernels, x, p)) ||
+        execute_jac_fw!(u, U, E.interp_jac, x, p)
     return nothing
 end
 
-for (K, N, field) in ((1, 2, :interp_t1), (2, 3, :interp_t2), (3, 4, :interp_t3))
-    @eval begin
-        function taylor!(
-                u::FSVec{ComplexF64}, ::Val{$K}, S::CompiledEvalSystem,
-                tx::TaylorVector{$N, ComplexF64}, p::FSVec{ComplexF64},
-            )::Nothing
-            execute_taylor!(u, Val($K), S.$field, tx, p)
-            return nothing
-        end
-
-        function taylor!(
-                u::FSVec{ComplexF64}, ::Val{$K}, S::CompiledEvalSystem,
-                tx::TaylorVector{$N, ComplexF64}, tp::TaylorVector{$N, ComplexF64},
-            )::Nothing
-            if S.has_params
-                execute_taylor!(u, Val($K), S.$field, tx, tp)
-            else
-                execute_taylor!(u, Val($K), S.$field, tx, EMPTY_PARAMS)
-            end
-            return nothing
-        end
-    end
-end
-
-struct CompiledAllSystem <: AbstractSystem
-    kernels::EvaluatorKernels
-    interp_f64::Interpreter{Vector{ComplexF64}}
-    interp_jac::Interpreter{Vector{ComplexF64}}
-    interp_df64::Interpreter{Vector{ComplexDF64}}
-end
-
-function CompiledAllSystem(kernels::EvaluatorKernels)::CompiledAllSystem
-    spec = kernels.spec
-    return CompiledAllSystem(
-        kernels,
-        Interpreter(Vector{ComplexF64}, spec.eval_sequence, kernels.eval_instructions),
-        Interpreter(Vector{ComplexF64}, spec.jacobian_sequence, kernels.jacobian_instructions),
-        Interpreter(Vector{ComplexDF64}, spec.eval_sequence, kernels.eval_instructions),
-    )
-end
-
-Base.size(S::CompiledAllSystem)::Tuple{Int, Int} = S.kernels.spec.size
-nparameters(S::CompiledAllSystem)::Int = S.kernels.spec.nparameters
-clone_system(S::CompiledAllSystem)::CompiledAllSystem = CompiledAllSystem(S.kernels)
-
-function evaluate!(
-        u::FSVec{ComplexF64}, S::CompiledAllSystem,
-        x::FSVec{ComplexF64}, p::FSVec{ComplexF64},
-    )::Nothing
-    eval_compiled!(u, S.kernels, x, p) || execute_eval_fw!(u, S.interp_f64, x, p)
-    return nothing
-end
-
-function evaluate!(
-        u::Union{FSVec{ComplexF64}, FSVec{ComplexDF64}}, S::CompiledAllSystem,
-        x::FSVec{ComplexDF64}, p::FSVec{ComplexF64},
-    )::Nothing
-    execute_eval_fw!(u, S.interp_df64, x, p)
-    return nothing
-end
-
-function evaluate_and_jacobian!(
-        u::FSVec{ComplexF64}, U::FSMat{ComplexF64}, S::CompiledAllSystem,
-        x::FSVec{ComplexF64}, p::FSVec{ComplexF64},
-    )::Nothing
-    eval_jac_compiled!(u, U, S.kernels, x, p) ||
-        execute_jac_fw!(u, U, S.interp_jac, x, p)
-    return nothing
-end
-
-for (K, N, idx, pidx) in ((1, 2, 1, 4), (2, 3, 2, 5), (3, 4, 3, 6))
+for (K, N, idx, pidx, field) in
+    ((1, 2, 1, 4, :interp_t1), (2, 3, 2, 5, :interp_t2), (3, 4, 3, 6, :interp_t3))
     @eval begin
         @noinline function taylor_compiled!(
                 u::FSVec{ComplexF64}, ::Val{$K}, kernels::EvaluatorKernels,
@@ -419,19 +411,48 @@ for (K, N, idx, pidx) in ((1, 2, 1, 4), (2, 3, 2, 5), (3, 4, 3, 6))
         end
 
         function taylor!(
-                u::FSVec{ComplexF64}, v::Val{$K}, S::CompiledAllSystem,
+                u::FSVec{ComplexF64}, v::Val{$K}, E::Evaluator,
                 tx::TaylorVector{$N, ComplexF64}, p::FSVec{ComplexF64},
             )::Nothing
-            taylor_compiled!(u, v, S.kernels, tx, p)
+            if E.kernels.mode == CompileMode.COMPILED_ALL
+                taylor_compiled!(u, v, E.kernels, tx, p)
+            else
+                execute_taylor!(u, v, E.$field, tx, p)
+            end
             return nothing
         end
 
         function taylor!(
-                u::FSVec{ComplexF64}, v::Val{$K}, S::CompiledAllSystem,
+                u::FSVec{ComplexF64}, v::Val{$K}, E::Evaluator,
                 tx::TaylorVector{$N, ComplexF64}, tp::TaylorVector{$N, ComplexF64},
             )::Nothing
-            taylor_compiled!(u, v, S.kernels, tx, tp)
+            if E.kernels.mode == CompileMode.COMPILED_ALL
+                taylor_compiled!(u, v, E.kernels, tx, tp)
+            elseif E.has_params
+                execute_taylor!(u, v, E.$field, tx, tp)
+            else
+                execute_taylor!(u, v, E.$field, tx, EMPTY_PARAMS)
+            end
             return nothing
         end
     end
+end
+
+# Shared kernels hold generated code, so only the spec and the mode ship and the
+# far side lowers them again.
+function Serialization.serialize(
+        s::Serialization.AbstractSerializer, kernels::EvaluatorKernels,
+    )
+    Serialization.serialize_type(s, EvaluatorKernels)
+    Serialization.serialize(s, kernels.spec)
+    Serialization.serialize(s, kernels.mode)
+    return nothing
+end
+
+function Serialization.deserialize(
+        s::Serialization.AbstractSerializer, ::Type{EvaluatorKernels},
+    )::EvaluatorKernels
+    spec = Serialization.deserialize(s)::SystemSpec
+    mode = Serialization.deserialize(s)::CompileMode.T
+    return lower(spec, mode)
 end

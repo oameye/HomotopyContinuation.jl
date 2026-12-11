@@ -119,6 +119,11 @@ end
 
 @inline expr_number(e::Expression)::ExprNumber = expr_number(e.node)
 
+"""
+    is_variable(e::Expression) -> Bool
+
+Whether `e` is a single variable.
+"""
 is_variable(e::Expression)::Bool = isa_variant(e.node, SymExpr.EVar)
 
 function Base.Symbol(e::Expression)::Symbol
@@ -454,14 +459,30 @@ const SUBSCRIPTS = ('₀', '₁', '₂', '₃', '₄', '₅', '₆', '₇', '₈
 const SUBSCRIPT_MAP = Dict{Char, Char}(first(string(i)) => SUBSCRIPTS[i + 1] for i in 0:9)
 const SUBSCRIPT_TO_INT = Dict{Char, Int}(SUBSCRIPTS[i + 1] => i for i in 0:9)
 
+"""
+    map_subscripts(index) -> String
+
+The digits of `index` as Unicode subscripts, as in `"₁₂"` for `12`.
+"""
 map_subscripts(index)::String = join(SUBSCRIPT_MAP[c] for c in string(index))
 
+"""
+    variable(name)
+    variable(name, indices::Integer...)
+
+The variable called `name`, with the `indices` appended as subscripts separated by `₋`.
+"""
 variable(name::Union{Symbol, AbstractString})::Expression =
     Expression(SymExpr.EVar(Symbol(name)))
 function variable(name::Union{Symbol, AbstractString}, indices::Integer...)::Expression
     return Expression(SymExpr.EVar(Symbol(name, join(map_subscripts.(indices), "₋"))))
 end
 
+"""
+    variable_array(prefix, indices...) -> Array{Expression}
+
+The array of [`variable`](@ref)`(prefix, i...)` over the product of the index ranges `indices`.
+"""
 function variable_array(prefix::Union{Symbol, AbstractString}, indices...)
     return map(i -> variable(prefix, i...), Iterators.product(indices...))
 end
@@ -528,6 +549,11 @@ macro unique_var(args...)
     return Base.Expr(:block, exprs..., Base.Expr(:tuple, esc.(names)...))
 end
 
+"""
+    unique_variable(name, vars, params) -> Expression
+
+A variable called `name`, or `name##k` for the smallest `k ≥ 0`, that occurs in neither `vars` nor `params`.
+"""
 function unique_variable(
         name::Union{Symbol, AbstractString},
         vars::AbstractVector{Expression},
@@ -617,6 +643,11 @@ end
 
 # Named wrapper so `System` can fill in its `variables` keyword, which shadows
 # the `variables` function.
+"""
+    default_variables(exprs, params) -> Vector{Expression}
+
+The variables of `exprs` other than `params`, in canonical order.
+"""
 default_variables(
     exprs::AbstractVector{Expression}, params::Vector{Expression},
 )::Vector{Expression} = variables(exprs; parameters = params)
@@ -980,10 +1011,39 @@ function degree(f::Expression, vars::AbstractVector{Expression})::Int
     return bounds[2]
 end
 
+"""
+    expression_degrees(exprs, vars) -> (degrees, homogeneous)
+
+The total degree of each expression in `vars`, and whether every expression is homogeneous in them. Throws an `ArgumentError` for an expression that is not polynomial in `vars`.
+"""
 expression_degrees(
     exprs::AbstractVector{Expression}, vars::AbstractVector{Expression},
 )::Tuple{Vector{Int}, Bool} = weighted_degrees(exprs, unit_weights(vars))
 
+"""
+    variable_group_degrees(polys, variables, groups) -> (D, homogeneous)
+
+The degree `D[j, i]` of `polys[i]` in the variables `variables[groups[j]]`, and whether every polynomial is homogeneous in every group.
+"""
+@noinline function variable_group_degrees(
+        polys::Vector{Expression}, variables::Vector{Expression},
+        groups::Vector{Vector{Int}},
+    )::Tuple{Matrix{Int}, Bool}
+    D = Matrix{Int}(undef, length(groups), length(polys))
+    homogeneous = true
+    for (j, group) in enumerate(groups)
+        degs, hom = expression_degrees(polys, variables[group])
+        D[j, :] .= degs
+        homogeneous &= hom
+    end
+    return D, homogeneous
+end
+
+"""
+    weighted_degrees(exprs, weights) -> (degrees, homogeneous)
+
+The degree of each expression when the variable named `v` has degree `weights[v]` and every other symbol degree 0, and whether every expression is weighted homogeneous.
+"""
 function weighted_degrees(
         exprs::AbstractVector{Expression}, weights::Dict{Symbol, Int},
     )::Tuple{Vector{Int}, Bool}
@@ -1015,7 +1075,20 @@ function has_real_coefficients_node(e::SymExprT)::Bool
     end
 end
 
+"""
+    has_real_coefficients(e::Expression) -> Bool
+    has_real_coefficients(exprs::AbstractVector{Expression}) -> Bool
+
+Whether every numeric coefficient of `e`, or of every expression in `exprs`, is real.
+"""
 has_real_coefficients(e::Expression)::Bool = has_real_coefficients_node(e.node)
+
+function has_real_coefficients(exprs::AbstractVector{Expression})::Bool
+    for e in exprs
+        has_real_coefficients(e) || return false
+    end
+    return true
+end
 
 # Bounds the ℓ1 norm of the coefficients of a polynomial from above, exactly when nothing cancels.
 function expression_scale_node(e::SymExprT)::Float64
@@ -1043,6 +1116,11 @@ function expression_scale_node(e::SymExprT)::Float64
     end
 end
 
+"""
+    expression_scale(e::Expression) -> Float64
+
+An upper bound on the ℓ¹ norm of the coefficients of `e`, exact when no terms cancel.
+"""
 expression_scale(e::Expression)::Float64 = expression_scale_node(e.node)
 
 function divide_coefficient_node(term::SymExprT, scale::Float64)::SymExprT
@@ -1054,6 +1132,11 @@ function divide_coefficient_node(term::SymExprT, scale::Float64)::SymExprT
     return emul_node(SymExprT[SymExpr.ENum(c / scale), base])
 end
 
+"""
+    divide_coefficients(e::Expression, scale::Float64) -> Expression
+
+`e` with the coefficient of every term divided by `scale`.
+"""
 function divide_coefficients(e::Expression, scale::Float64)::Expression
     isone(scale) && return e
     terms = @match e.node begin

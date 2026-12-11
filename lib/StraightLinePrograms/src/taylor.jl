@@ -101,6 +101,11 @@ Base.eltype(::Type{TaylorVector{N, T}}) where {N, T} = TTS{N, T}
 Base.IndexStyle(::Type{<:TaylorVector}) = IndexLinear()
 Base.fill!(tv::TaylorVector, x) = (fill!(tv.data, x); tv)
 
+"""
+    vectors(tv::TaylorVector{N}) -> NTuple{N}
+
+The coefficient vectors `x₀, …, x_{N-1}` of `tv`, as views.
+"""
 @generated function vectors(tv::TaylorVector{N}) where {N}
     return Expr(:tuple, (:(view(tv.data, $k, :)) for k in 1:N)...)
 end
@@ -273,6 +278,11 @@ end
 
 # The recurrence divides by `a[0]` and would give `Inf * 0 = NaN` for the finite
 # `a^r = O(t^r)` at `a[0] = 0`, `r > 0`; a negative `r` there is a genuine pole.
+"""
+    taylor_op_pow_int(a::TruncatedTaylorSeries, r::Integer) -> TruncatedTaylorSeries
+
+The truncated series of `a^r`.
+"""
 @inline function taylor_op_pow_int(a::TTS{N, T}, r::I) where {N, T, I <: Integer}
     if N > 1 && iszero(a.val[1]) && r > 0
         return taylor_pow_by_squaring(a, r)
