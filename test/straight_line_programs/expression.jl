@@ -147,6 +147,14 @@ using LinearAlgebra: det, dot
         @test_throws ArgumentError Expression(big(2)^2000 * z)
     end
 
+    @testset "an irrational constant is rejected" begin
+        @var x
+        for f in (() -> x * π, () -> π + x, () -> x * ℯ, () -> Expression(π), () -> x^π)
+            @test_throws "approximation" f()
+        end
+        @test x * Float64(π) == Float64(π) * x
+    end
+
     @testset "degree and rational normalization" begin
         @var x y z a
         @test degree(x^2 * y + 1, [x, y]) == 3
