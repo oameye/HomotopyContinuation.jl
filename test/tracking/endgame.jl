@@ -255,8 +255,9 @@ include("../helpers/test_systems.jl")
 
     # Roots `2^-49` apart are conditioned near 5e14, below `1/eps`, and their
     # double-precision residual is already near the double-double level. The gap is a
-    # power of two, so every constant of the system and its Jacobian is a double and
-    # no rounding decides the classification.
+    # power of two, so every constant of the system and its Jacobian is a double: at a
+    # gap of 2e-15 the half-ulp rounding of the Jacobian's constant decides the
+    # classification, and either rounding is as accurate.
     @testset "two regular roots close together stay regular" begin
         @var x
         result = solve(

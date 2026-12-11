@@ -265,5 +265,17 @@ using LinearAlgebra: det, dot
         @test occursin("cos(", sprint(show, cos(x)))
         @test sprint(show, x) == "x"
         @test occursin("^-1", sprint(show, inv(x + y)))
+        # Negative and fractional constants in a power, and a complex rational, read back.
+        @test sprint(show, x - Expression(-2)^(1 // 2)) == "x + -1*(-2)^0.5"
+        @test sprint(show, x^(1 // 3)) == "x^(1//3)"
+        @test sprint(show, Expression(1 // 3 - 2im // 7)) == "(1//3 + -2//7*im)"
+    end
+
+    @testset "a constant power too large to hold exactly is rejected" begin
+        @var x
+        @test_throws ArgumentError Expression(3 // 7)^(10^7)
+        @test_throws ArgumentError Expression(10.0)^400
+        @test_throws ArgumentError Expression(1.0e-10)^-40
+        @test Expression(2)^10 == Expression(1024)
     end
 end

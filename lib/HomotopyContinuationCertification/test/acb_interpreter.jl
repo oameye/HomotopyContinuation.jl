@@ -230,3 +230,13 @@ end
         end
     end
 end
+
+@testset "a constant is enclosed again at a raised precision" begin
+    @var x
+    seq = instruction_sequences(System([x - 1 // 3])).evaluate
+    interp = AcbInterpreter(seq; prec = 128)
+    setprecision!(interp, 512)
+    u = Arblib.AcbRefMatrix(1, 1; prec = 512)
+    acb_execute!(u, interp, ComplexF64[0], ComplexF64[])
+    @test Float64(Arblib.radius(Arblib.realref(u[1]))) < 1.0e-140
+end

@@ -152,8 +152,8 @@ function AcbInterpreter(seq::InstructionSequence; prec::Int = 128)
     return AcbInterpreter(seq, instructions, tape)
 end
 
-# Constants keep the enclosures they were loaded with: the tape data is shared and
-# only the precision view changes.
+# The tape data is shared and only the precision view changes, so the constants are
+# enclosed again at the new precision.
 """
     setprecision!(I::AcbInterpreter, prec::Int) -> AcbInterpreter
 
@@ -161,6 +161,9 @@ Set the working precision of `I` to `prec` bits.
 """
 function setprecision!(I::AcbInterpreter, prec::Int)
     I.tape = Base.setprecision(I.tape, prec)
+    @inbounds for (i, k) in enumerate(I.sequence.constants_range)
+        set_exact!(I.tape[k], I.sequence.exact_constants[i])
+    end
     return I
 end
 
