@@ -66,7 +66,7 @@ function drop_poles(
     for r in R
         v = LA.norm(evaluate(Q, r), Inf)
         isfinite(v) || continue
-        grad = euclidean_norm(view(jacobian(Q, r), 1, :))
+        grad = EuclideanNorm()(view(jacobian(Q, r), 1, :))
         # Without a gradient only an exactly vanishing denominator counts.
         d = grad > 0.0 ? v / grad : (iszero(v) ? 0.0 : Inf)
         d > POLE_DISTANCE_TOL * max(LA.norm(r, Inf), 1.0) && push!(out, r)

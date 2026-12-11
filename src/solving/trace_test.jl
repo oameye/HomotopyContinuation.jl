@@ -57,9 +57,10 @@ has_trace_test(t::TraceTestResult)::Bool = t.code == TraceTestCode.CONCLUSIVE
 """
     trace_residual(t::TraceTestResult) -> Float64
 
-The relative deviation of the three barycenters from a line: the smallest over
-the largest singular value of the trace matrix, which vanishes for a complete
-witness set. Throws an `ArgumentError` unless [`has_trace_test`](@ref) holds.
+The second difference of the sums of the points on three equally spaced parallel
+slices, over the sum of the norms of all these points. It vanishes for
+a complete witness set, up to the points' relative accuracy, and does not depend on
+the scale of the coordinates. Throws an `ArgumentError` unless [`has_trace_test`](@ref) holds.
 """
 function trace_residual(t::TraceTestResult)::Float64
     has_trace_test(t) || throw(

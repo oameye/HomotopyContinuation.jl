@@ -172,7 +172,7 @@ function path_info(
             steps,
             PathStep(
                 s, Δs, ω, μ, acc, τ, cond, state.norm_Δx₀, Δx_t,
-                weighted_distance(state.x, state.x̂, state.norm),
+                state.norm(state.x, state.x̂),
                 maximum(fast_abs, state.x), accepted, extended_prec,
             ),
         )

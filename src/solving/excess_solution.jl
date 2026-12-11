@@ -71,16 +71,16 @@ function newton_refines(
         evaluate!(c.r, c.system, c.x_ext, c.p)
         LA.ldiv!(c.Δx, c.workspace, c.r)
 
-        # `inf_norm` drops NaN entries, so every component is checked.
+        # `InfNorm()` drops NaN entries, so every component is checked.
         all(isfinite, c.Δx) || return false
-        norm_Δx = inf_norm(c.Δx)
+        norm_Δx = InfNorm()(c.Δx)
 
         @inbounds for i in eachindex(c.x, c.Δx)
             c.x[i] -= c.Δx[i]
         end
 
         k == 1 && norm_Δx > max_norm_first_update && return false
-        norm_Δx <= max(atol, rtol * inf_norm(c.x)) && return true
+        norm_Δx <= max(atol, rtol * InfNorm()(c.x)) && return true
         # Newton contracts quadratically on a regular solution, so a stalling update
         # means the least-squares residual does not vanish.
         k > 1 && norm_Δx > 0.5 * norm_Δx_prev && return false
@@ -96,9 +96,9 @@ function residual_comparable(
     )::Bool
     copyto!(c.x, solution)
     evaluate!(c.r, c.system, c.x, c.p)
-    res_F = inf_norm(c.r)
+    res_F = InfNorm()(c.r)
     randomize_values!(c.r_rand, c.A, c.perm, c.r)
-    res_G = inf_norm(c.r_rand)
+    res_G = InfNorm()(c.r_rand)
     return res_F <= 100.0 * max(res_G, eps())
 end
 
@@ -110,7 +110,7 @@ function residual_within_tol(
     c.residual_tol > 0 || return false
     copyto!(c.x, solution)
     evaluate!(c.r, c.system, c.x, c.p)
-    return inf_norm(c.r) <= c.residual_tol
+    return InfNorm()(c.r) <= c.residual_tol
 end
 
 function check_excess_solution(c::ExcessSolutionChecker, r::PathResult)::PathResult

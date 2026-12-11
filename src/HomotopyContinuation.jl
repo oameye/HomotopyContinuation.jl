@@ -94,9 +94,9 @@ export write_solutions, read_solutions, write_parameters, read_parameters
 @public SlicedSystem, chart
 @public MatrixWorkspace, updated!, factorize!, iterative_refinement!
 @public skeel_row_scaling!, apply_row_scaling!
-@public inf_norm, inf_distance, euclidean_norm, euclidean_distance
-@public WeightedNorm, weighted_norm, weighted_distance
+@public WeightedNorm
 @public NoProgress, next_progress!, make_progress, make_progress_spinner
+@public trace_step
 @public InstructionSequence, Interpreter, execute!, instruction_sequences
 @public init, solve!, foreach_path, replay_ntasks
 @public AbstractCertifiedSolutions, AbstractCertifiedCandidate, AddSolutionCode

@@ -16,7 +16,7 @@ using EnumX: @enumx
 using HomotopyContinuation: HomotopyContinuation,
     System, CompositionSystem, FixedParameterSystem, expressions, nvariables, jacobian,
     AffineSubspace, SubspaceCoords, ExtrinsicDescription, IntrinsicDescription, extrinsic, is_linear,
-    ambient_dim, rand_subspace, translate, set_parameters!, slice,
+    ambient_dim, rand_subspace, translate, set_parameters!, slice, trace_step,
     TotalDegree, Polyhedral, Continuation, Monodromy, MonodromyCode, MonodromyOptions,
     HeuristicDuplicates,
     MonodromyResult, monodromy_permutations, weighted_normal, trace_residual,
@@ -29,7 +29,7 @@ using HomotopyContinuation: HomotopyContinuation,
     RunSettings, executor, show_progress, AbstractAlgorithm, AbstractResult,
     PathWork, WorkerPool, map_paths, NoReport, StepReport, NoStop,
     make_progress, NoProgress, next_progress!, random_gamma, on_chart!, is_homogeneous,
-    find_start_pair, rebase, chart, inf_distance, euclidean_norm
+    find_start_pair, rebase, chart, InfNorm, EuclideanNorm
 using StraightLinePrograms: CompileMode, Expression, evaluate, variables, nparameters,
     is_polynomial, num_den, stable_sort!, stable_sortperm, isgreater_than, variable
 import HomotopyContinuation: solve, trace_test, system, subspace, solutions,

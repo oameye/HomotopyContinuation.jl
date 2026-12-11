@@ -320,7 +320,7 @@ function use_extended_precision!(tracker::Tracker)::Float64
             state.x̄, tracker.corrector, tracker.homotopy, state.x,
             state.segment.t, state.jacobian, state.norm, false,
         )
-        if isfinite(μ̄) && isfinite(inf_norm(state.x̄))
+        if isfinite(μ̄) && isfinite(InfNorm()(state.x̄))
             copyto!(state.x, state.x̄)
             μ = μ̄
         else
@@ -363,7 +363,7 @@ function refine!(
         state.x̄, tracker.corrector, tracker.homotopy, x, t, state.jacobian, state.norm,
         false,
     )
-    if μ̄ < μ && isfinite(inf_norm(state.x̄))
+    if μ̄ < μ && isfinite(InfNorm()(state.x̄))
         copyto!(x, state.x̄)
         μ = μ̄
     end
@@ -374,7 +374,7 @@ function refine!(
             state.x̄, tracker.corrector, tracker.homotopy, x, t, state.jacobian,
             state.norm, true,
         )
-        (μ̄ < μ && isfinite(inf_norm(state.x̄))) || break
+        (μ̄ < μ && isfinite(InfNorm()(state.x̄))) || break
         copyto!(x, state.x̄)
         μ = μ̄
         k += 1
