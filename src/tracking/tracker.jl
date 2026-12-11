@@ -1,13 +1,13 @@
 """
     TrackerCode.T
 
-How [`track!`](@ref) on a [`Tracker`](@ref) stopped: `TRACKER_SUCCESS` when the
+How [`track!`](@ref) on a [`Tracker`](@ref) stopped: `SUCCESS` when the
 path reached `t₀`, `TRACKING` while it is under way, and a `TERMINATED_*` value
 naming the reason of a failure.
 """
 @enumx TrackerCode::Int8 begin
     TRACKING
-    TRACKER_SUCCESS
+    SUCCESS
     TERMINATED_MAX_STEPS
     TERMINATED_ACCURACY_LIMIT
     TERMINATED_INVALID_STARTVALUE
@@ -284,7 +284,7 @@ function check_terminated!(
         state::TrackerState, opts::TrackerOptions, consts::TrackerConstants,
     )::Nothing
     if is_done(state.segment)
-        state.code = TrackerCode.TRACKER_SUCCESS
+        state.code = TrackerCode.SUCCESS
     elseif state.accepted_steps + state.rejected_steps >= opts.max_steps
         state.code = TrackerCode.TERMINATED_MAX_STEPS
     else
@@ -579,7 +579,7 @@ resume_from!(tracker::Tracker, t₀::ComplexF64)::TrackerCode.T =
 
 Track the path of the tracker's homotopy that starts at `x₀` for `t = t₁` until
 `t₀` or until it fails, leaving the endpoint and its diagnostics in `tracker`,
-and return how it stopped. `TrackerCode.TRACKER_SUCCESS` or
+and return how it stopped. `TrackerCode.SUCCESS` or
 `EndgameCode.SUCCESS` means the path reached its target. [`track`](@ref) reads
 the outcome into a [`PathResult`](@ref).
 """

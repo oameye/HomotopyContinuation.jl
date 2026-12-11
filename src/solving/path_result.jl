@@ -312,7 +312,7 @@ function is_real(r::PathResult; real_tol::Float64 = DEFAULT_REAL_TOL)::Bool
 end
 
 function tracker_code_to_path_code(code::TrackerCode.T)::PathCode.T
-    if code == TrackerCode.TRACKER_SUCCESS
+    if code == TrackerCode.SUCCESS
         return PathCode.SUCCESS
     elseif code == TrackerCode.TERMINATED_MAX_STEPS
         return PathCode.TERMINATED_MAX_STEPS

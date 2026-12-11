@@ -415,7 +415,7 @@ function track_toric_phase!(
     while tracker.state.code == TrackerCode.TRACKING
         step!(tracker)
     end
-    if tracker.state.code != TrackerCode.TRACKER_SUCCESS
+    if tracker.state.code != TrackerCode.SUCCESS
         return tracker.state.code
     end
 
@@ -452,7 +452,7 @@ function track_polyhedral_path!(
         toric_tracker, toric_H, x₀, min_w, max_w, support, lifting, cell,
     )
 
-    if code != TrackerCode.TRACKER_SUCCESS
+    if code != TrackerCode.SUCCESS
         return PathResult(
             toric_tracker; path_number = k, start_solution = Vector{ComplexF64}(x₀),
         )
