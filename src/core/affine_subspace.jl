@@ -301,9 +301,10 @@ end
 
 # The choice is made against the start subspace, which the algorithm struct does
 # not know, so `AUTO` is resolved here rather than at construction.
-use_intrinsic(coords::SubspaceCoords.T, L::AffineSubspace)::Bool =
-    coords == SubspaceCoords.AUTO ? default_intrinsic(L) :
-    coords == SubspaceCoords.INTRINSIC
+function resolved_coords(coords::SubspaceCoords.T, L::AffineSubspace)::SubspaceCoords.T
+    coords == SubspaceCoords.AUTO || return coords
+    return default_intrinsic(L) ? SubspaceCoords.INTRINSIC : SubspaceCoords.EXTRINSIC
+end
 
 """
     ambient_dim(A::AffineSubspace)
