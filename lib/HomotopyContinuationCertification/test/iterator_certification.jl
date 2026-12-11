@@ -126,6 +126,24 @@ end
     @test statistics(none).tracked == 7
 end
 
+@testset "iterator certification takes nonsingular endpoints by default" begin
+    # Two paths end at the double root x = 0 and one at x = 1.
+    @var x y
+    F = System([x^2 * (x - 1), y - 1]; variables = [x, y])
+    ri = init(F; executor = SerialExecutor(), seed = 0x5a, show_progress = false)
+    @test count(is_singular, ri) == 2
+
+    res = certify(F, ri, quiet(; boundaries = -3:3))
+    @test statistics(res).candidates == 1
+    @test statistics(res).uncertified == 0
+    @test solutions(res) ≈ [[1.0, 1.0]]
+
+    # A filter's predicate replaces the default.
+    singular = certify(F, Iterators.filter(is_singular, ri), quiet(; boundaries = -3:3))
+    @test statistics(singular).candidates == 2
+    @test nsolutions(singular) == 0
+end
+
 @testset "iterator certification: iterator as start solutions" begin
     @var u v p
     F = System([v - u^2 + p, v - u^3 - p]; variables = [u, v], parameters = [p])
@@ -136,7 +154,7 @@ end
 
     res = certify(F, second_iter, [-2], quiet(; max_depth = 0))
     results = collect(second_iter)
-    nsuccess = count(is_success, results)
+    nsuccess = count(r -> is_success(r) && !is_singular(r), results)
 
     @test statistics(res).start_solutions == length(starts)
     @test statistics(res).tracked >= length(results)

@@ -33,7 +33,7 @@ using HomotopyContinuation:
     newton, NewtonCache, solution, accuracy, residual,
     PathResult, MonodromyResult, AbstractSolutionResult,
     AbstractCertifiedSolutions, AbstractCertifiedCandidate, AddSolutionCode,
-    CertifiedDuplicates, ResultIterator, selection, restrict, is_success, npaths,
+    CertifiedDuplicates, ResultIterator, selection, restrict, is_success, is_singular, npaths,
     foreach_path, replay_ntasks,
     make_progress, make_progress_spinner, NoProgress, next_progress!,
     AbstractExecutor, SerialExecutor, ThreadedExecutor, ntasks

@@ -627,12 +627,16 @@ function certify_iterator(
 end
 
 # A lazy filter is carried as a predicate rather than materialized, so `certify` still
-# sees every path exactly once per pass.
-iterator_and_predicate(ri::ResultIterator) = (ri, Returns(true))
-function iterator_and_predicate(it::Iterators.Filter)
-    inner, predicate = iterator_and_predicate(it.itr)
+# sees every path exactly once per pass. A filter replaces the nonsingular default.
+iterator_and_predicate(ri::ResultIterator) = (ri, !is_singular)
+iterator_and_predicate(it::Iterators.Filter) = filtered_iterator_and_predicate(it)
+
+filtered_iterator_and_predicate(ri::ResultIterator) = (ri, Returns(true))
+function filtered_iterator_and_predicate(it::Iterators.Filter)
+    inner, predicate = filtered_iterator_and_predicate(it.itr)
     return inner, x -> predicate(x) && it.flt(x)::Bool
 end
+filtered_iterator_and_predicate(it) = iterator_and_predicate(it)
 iterator_and_predicate(it) = throw(
     ArgumentError(
         "`certify` takes a `ResultIterator`, or a `Iterators.filter` of one, got " *
@@ -660,12 +664,12 @@ time on the executor `ri` was built with. Certificates hold Arb data, which does
 not cross processes, so an iterator built with a `DistributedExecutor` is an
 `ArgumentError`.
 
-Only the endpoints with `is_success` are certified, singular ones included. This
-differs from `certify(F, path_results)`, which certifies every endpoint given, and
-from `certify(F, result)`, which takes the nonsingular ones.
-
-A lazily filtered iterator (`Iterators.filter(f, ri)`) is accepted and certifies
-the successful results passing `f`.
+The nonsingular endpoints are certified, those with `is_success` and not
+`is_singular`, as `certify(F, result)` takes the nonsingular solutions of a
+`Result`; `certify(F, path_results)` certifies every endpoint given. A lazily
+filtered iterator (`Iterators.filter(f, ri)`) is accepted, and its predicate
+replaces the default: it certifies the successful endpoints passing `f`, so
+`Iterators.filter(is_singular, ri)` certifies the singular ones.
 
 The counts returned are of certified enclosures, not of paths: `p` is enclosed
 and what is certified is `F` at that enclosure, exactly as for the other `certify`
