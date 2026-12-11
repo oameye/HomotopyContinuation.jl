@@ -53,7 +53,7 @@ export is_success, is_singular, is_nonsingular, is_at_infinity, is_real, is_exce
 export return_code, PathResultCode
 export is_failed
 export TotalDegree, Polyhedral, Result, PathResult, mixed_volume
-export Continuation, Sweep, Monodromy, Witness, Membership
+export Continuation, ParameterSweep, Monodromy, Witness, Membership
 export Regeneration, Intersection, Decomposition, EquationSorting
 export excess_residual_tol
 export path_results, seed, npaths, failed, at_infinity
@@ -74,7 +74,7 @@ export LinearSubspace, ExtrinsicDescription, IntrinsicDescription
 export intrinsic, extrinsic, is_linear, dim, codim, ambient_dim, SubspaceCoords
 export rand_subspace, rand_subspace!, translate, geodesic, geodesic_distance, coord_change
 export IntrinsicSubspaceHomotopy, ExtrinsicSubspaceHomotopy, set_subspaces!, set_parameters!
-export AffineChartHomotopy, on_affine_chart, with_linear_subspace_homotopy
+export AffineChartHomotopy, on_affine_chart
 export find_start_pair, StartPair, is_parameterized
 export verify_solution_completeness, Completeness, TraceTest
 export MonodromyResult, MonodromyCode, is_heuristic_stop, permutations, trace

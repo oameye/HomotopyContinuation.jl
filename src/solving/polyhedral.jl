@@ -368,7 +368,7 @@ function init_polyhedral(
     route = PolyhedralRoute(
         lower(SystemSpec(support), CompileMode.INTERPRETED), support, lifting, start_coeffs, target_coeffs,
     )
-    return SolveCache(run, TrackingPlan(route, all_starts, alg, run, excess_checkers), alg)
+    return SolveCache(run, TrackingPlan(route, all_starts, alg.common, run, excess_checkers), alg)
 end
 
 function init_toric!(

@@ -10,7 +10,7 @@ const CONTINUATION = (
     :subspace_continuation_extrinsic,
     :subspace_sweep_intrinsic,
     :subspace_sweep_extrinsic,
-    :linear_subspace_homotopy,
+    :projective_subspace_continuation,
     :subspace_tracker_track,
     :straight_line_homotopy_track,
     :find_start_pair,
@@ -25,8 +25,7 @@ function run(::Val{:parameter_interpreted_serial})
     @polyvar x p
     F = System([x^2 - p]; variables = [x], parameters = [p])
     return solve(
-        F, [[1.0 + 0.0im]], [1.0 + 0.0im], [9.0 + 0.0im],
-        Continuation(); executor = SerialExecutor(), seed = UInt32(1), show_progress = false,
+        F, Continuation([[1.0 + 0.0im]], [1.0 + 0.0im] => [9.0 + 0.0im]); executor = SerialExecutor(), seed = UInt32(1), show_progress = false,
     )
 end
 
@@ -36,8 +35,7 @@ function run(::Val{:parameter_compiled_all_threaded})
         [x^2 - p]; variables = [x], parameters = [p], compile = CompileMode.COMPILED_ALL,
     )
     return solve(
-        F, [[1.0 + 0.0im]], [1.0 + 0.0im], [9.0 + 0.0im],
-        Continuation(); executor = ThreadedExecutor(; ntasks = 1), seed = UInt32(1), show_progress = false,
+        F, Continuation([[1.0 + 0.0im]], [1.0 + 0.0im] => [9.0 + 0.0im]); executor = ThreadedExecutor(; ntasks = 1), seed = UInt32(1), show_progress = false,
     )
 end
 
@@ -46,7 +44,7 @@ function run(::Val{:system_to_system_homotopy})
     G = System([x^2 - 1, y^2 - 1]; variables = [x, y])
     F = System([x^2 + y - 1, x * y - 0.5]; variables = [x, y])
     starts = [[1.0, 1.0], [1.0, -1.0], [-1.0, 1.0], [-1.0, -1.0]]
-    return solve(G, F, starts, Continuation(); executor = SerialExecutor(), seed = SEED, show_progress = false)
+    return solve(F, Continuation(starts, G); executor = SerialExecutor(), seed = SEED, show_progress = false)
 end
 
 function parameter_homotopy()
@@ -56,7 +54,7 @@ function parameter_homotopy()
 end
 
 run(::Val{:parameter_homotopy_solve}) = solve(
-    parameter_homotopy(), [[1.0, 1.0]], Continuation(); executor = SerialExecutor(), show_progress = false,
+    parameter_homotopy(), Continuation([[1.0, 1.0]]); executor = SerialExecutor(), show_progress = false,
 )
 
 function run(::Val{:parameter_sweep})
@@ -70,7 +68,7 @@ function run(::Val{:parameter_sweep})
     starts = [[1.0 + 0.0im, 0.0 + 0.0im], [-1.0 + 0.0im, 0.0 + 0.0im]]
     targets = [randn(rng, 3) for _ in 1:3]
     return solve(
-        F, starts, p₀, targets, Sweep(); executor = SerialExecutor(), seed = SEED, show_progress = false,
+        F, ParameterSweep(starts, p₀ => targets); executor = SerialExecutor(), seed = SEED, show_progress = false,
     )
 end
 
@@ -84,8 +82,7 @@ function subspace_continuation(coords::SubspaceCoords.T)
     F, starts, L₀ = conic_line_starts()
     L₁ = rand_subspace(2; codim = 1)
     return solve(
-        F, starts, L₀, L₁,
-        Continuation(; coords = coords); executor = SerialExecutor(), seed = SEED, show_progress = false,
+        F, Continuation(starts, L₀ => L₁; coords = coords); executor = SerialExecutor(), seed = SEED, show_progress = false,
     )
 end
 
@@ -99,24 +96,23 @@ function subspace_sweep(coords::SubspaceCoords.T)
     Random.seed!(23)
     targets = [rand_subspace(2; codim = 1) for _ in 1:3]
     return solve(
-        F, starts, L₀, targets,
-        Sweep(; coords = coords); executor = SerialExecutor(), seed = SEED, show_progress = false,
+        F, ParameterSweep(starts, L₀ => targets; coords = coords); executor = SerialExecutor(), seed = SEED, show_progress = false,
     )
 end
 
 run(::Val{:subspace_sweep_intrinsic}) = subspace_sweep(SubspaceCoords.INTRINSIC)
 run(::Val{:subspace_sweep_extrinsic}) = subspace_sweep(SubspaceCoords.EXTRINSIC)
 
-function run(::Val{:linear_subspace_homotopy})
+function run(::Val{:projective_subspace_continuation})
     Random.seed!(14)
     @polyvar w[1:3]
     F = System([w[1]^2 + w[2]^2 - w[3]^2]; variables = w)
     V = rand_subspace(3; dim = 2, linear = true)
     W = rand_subspace(3; dim = 2, linear = true)
     starts = solutions(solve(F, V, TotalDegree(); executor = SerialExecutor(), seed = SEED, show_progress = false))
-    return with_linear_subspace_homotopy(F, V, W) do H
-        solve(H, starts, Continuation(); executor = SerialExecutor(), seed = SEED, show_progress = false)
-    end
+    return solve(
+        F, Continuation(starts, V => W); executor = SerialExecutor(), seed = SEED, show_progress = false,
+    )
 end
 
 function run(::Val{:subspace_tracker_track})

@@ -51,7 +51,6 @@ end
 # Every coordinate choice, affine or on a chart, tracks one subspace route.
 @testset "subspace init infers" begin
     @polyvar x y z
-    alg(coords) = Continuation(; coords)
     F = System([x^2 + y^2 - 5])
     L₁, L₂ = rand_subspace(2; codim = 1), rand_subspace(2; codim = 1)
     starts = solutions(solve(F, L₁, TotalDegree(); executor = SerialExecutor(), show_progress = false))
@@ -60,8 +59,8 @@ end
     cone_starts = solutions(solve(G, V₁, TotalDegree(); executor = SerialExecutor(), show_progress = false))
     for coords in (SubspaceCoords.AUTO, SubspaceCoords.INTRINSIC, SubspaceCoords.EXTRINSIC),
             exec in (SerialExecutor(), ThreadedExecutor())
-        @test @inferred(CommonSolve.init(F, starts, L₁, L₂, alg(coords); executor = exec, show_progress = false)) !== nothing
-        @test @inferred(CommonSolve.init(G, cone_starts, V₁, V₂, alg(coords); executor = exec, show_progress = false)) !==
+        @test @inferred(CommonSolve.init(F, Continuation(starts, L₁ => L₂; coords); executor = exec, show_progress = false)) !== nothing
+        @test @inferred(CommonSolve.init(G, Continuation(cone_starts, V₁ => V₂; coords); executor = exec, show_progress = false)) !==
             nothing
     end
 end

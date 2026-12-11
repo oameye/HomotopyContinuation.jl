@@ -357,7 +357,10 @@ end
         Monodromy(; target_solutions_count = 21, max_loops_no_progress = 20); executor = SerialExecutor(), seed = UInt32(0xf001), show_progress = false,
     )
     Random.seed!(0xf002)
-    r = solve(F, mres, randn(ComplexF64, 4), Continuation(); show_progress = false)
+    r = solve(
+        F, Continuation(solutions(mres), base_point(mres) => randn(ComplexF64, 4));
+        show_progress = false,
+    )
     @test nsolutions(r) == 21
 end
 
@@ -367,11 +370,7 @@ end
     l = a * x + b * y + c
     sys = System([f, l]; variables = [x, y], parameters = [a, b, c])
     res = solve(
-        sys,
-        [[-0.6 - 0.8im, -1.2 + 0.4im]],
-        [1.0 + 0im, 2.0 + 0im, 3.0 + 0im],
-        [1.0 + 0im, 2.0 + 0im, 3.0 + 0im],
-        Continuation(); seed = UInt32(0xce01), show_progress = false,
+        sys, Continuation([[-0.6 - 0.8im, -1.2 + 0.4im]], [1.0 + 0im, 2.0 + 0im, 3.0 + 0im] => [1.0 + 0im, 2.0 + 0im, 3.0 + 0im]); seed = UInt32(0xce01), show_progress = false,
     )
     @test nsolutions(res) == 1
     # complete the witness set by monodromy, then verify

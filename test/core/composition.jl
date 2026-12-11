@@ -176,7 +176,7 @@ include("../helpers/solution_sets.jl")
         @test norm(A * solution(corrected) + c - target_roots[1], Inf) < 1.0e-8
 
         q = ComplexF64[5, 2]
-        result = solve(C, starts, p0, q, Continuation(); executor = SerialExecutor(), show_progress = false)
+        result = solve(C, Continuation(starts, p0 => q); executor = SerialExecutor(), show_progress = false)
         @test nfailed(result) == 0
         @test nsolutions(result) == 2
         for s in solutions(result)

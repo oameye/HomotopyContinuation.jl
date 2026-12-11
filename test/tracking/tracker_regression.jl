@@ -76,11 +76,7 @@ include("../helpers/test_systems.jl")
     ]
 
     result = solve(
-        F,
-        [s],
-        p,
-        q,
-        Continuation(); executor = SerialExecutor(), show_progress = false,
+        F, Continuation([s], p => q); executor = SerialExecutor(), show_progress = false,
     )
     @test npaths(result) == 1
     @test nfailed(result) == 0
@@ -196,11 +192,7 @@ end
     ]
 
     forward = solve(
-        F,
-        [s_p],
-        p,
-        q,
-        Continuation(); executor = SerialExecutor(), show_progress = false,
+        F, Continuation([s_p], p => q); executor = SerialExecutor(), show_progress = false,
     )
     @test npaths(forward) == 1
     @test nfailed(forward) == 0
@@ -212,11 +204,7 @@ end
     @test maximum(abs.(evaluate(F, x_q, q))) < 1.0e-8
 
     reverse = solve(
-        F,
-        [x_q],
-        q,
-        p,
-        Continuation(); executor = SerialExecutor(), show_progress = false,
+        F, Continuation([x_q], q => p); executor = SerialExecutor(), show_progress = false,
     )
     @test npaths(reverse) == 1
     @test nfailed(reverse) == 0
