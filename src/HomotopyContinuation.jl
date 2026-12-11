@@ -79,7 +79,7 @@ export find_start_pair, StartPair, is_parameterized
 export verify_solution_completeness, Completeness, TraceTest
 export MonodromyResult, MonodromyCode, permutations, trace
 export trace_residual, has_trace_test, base_point
-export ReuseLoops, DuplicateCheck
+export ReuseLoops, DuplicateCheck, MonodromyOptions
 export independent_normal, weighted_normal
 export slice
 export ResultIterator, result_iterator, selection, select_paths, restrict, start_solutions

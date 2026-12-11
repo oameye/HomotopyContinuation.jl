@@ -20,8 +20,8 @@ include(joinpath(@__DIR__, "..", "..", "..", "test", "helpers", "test_systems.jl
 # stored is the midpoint of its certified interval.
 # ─────────────────────────────────────────────────────────────────────────────
 
-certified(; kwargs...) = Monodromy(;
-    duplicate_check = DuplicateCheck.CERTIFIED, max_loops_no_progress = 20, kwargs...,
+certified(base...; kwargs...) = Monodromy(
+    base...; duplicate_check = DuplicateCheck.CERTIFIED, max_loops_no_progress = 20, kwargs...,
 )
 
 @testset "certified duplicate checks" begin
@@ -34,7 +34,7 @@ certified(; kwargs...) = Monodromy(;
             (ThreadedExecutor(), [[1.0 + 0im]]),
         )
         r = solve(
-            F, starts, p, certified(; target_solutions_count = 2);
+            F, certified(starts, p; target_solutions_count = 2);
             executor = exec, show_progress = false,
         )
         cert = certify(F, r, Certification(); executor = SerialExecutor(), show_progress = false)
@@ -55,8 +55,7 @@ certified(; kwargs...) = Monodromy(;
 
     @testset "heuristic route is unchanged" begin
         r = solve(
-            F, [[1.0 + 0im]], p,
-            Monodromy(; target_solutions_count = 2); executor = SerialExecutor(), show_progress = false,
+            F, Monodromy([[1.0 + 0im]], p; target_solutions_count = 2); executor = SerialExecutor(), show_progress = false,
         )
         @test !statistics(r).certified_check
         @test nsolutions(r) == 2
@@ -141,8 +140,9 @@ certified(; kwargs...) = Monodromy(;
         G = System([z[1]^2 + z[2]^2 - 1]; variables = z)
         L = LinearSubspace([1.0 + 0im 0.0 + 0im], [0.0 + 0im])
         r = solve(
-            G, [[0.0 + 0im, 1.0 + 0im], [0.0 + 0im, -1.0 + 0im]], L,
-            certified(;
+            G,
+            certified(
+                [[0.0 + 0im, 1.0 + 0im], [0.0 + 0im, -1.0 + 0im]], L;
                 target_solutions_count = 2,
                 coords = intrinsic ? SubspaceCoords.INTRINSIC :
                     SubspaceCoords.EXTRINSIC,
