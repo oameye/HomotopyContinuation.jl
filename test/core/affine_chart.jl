@@ -54,8 +54,7 @@ include("../helpers/cauchy_oracle.jl")
         result = solve(
             A,
             [start],
-            Continuation(; seed = UInt32(0x00aff1ce), show_progress = false),
-            Serial(),
+            Continuation(); executor = SerialExecutor(), seed = UInt32(0x00aff1ce), show_progress = false,
         )
         @test nsolutions(result) == 1
         target = only(solutions(result))

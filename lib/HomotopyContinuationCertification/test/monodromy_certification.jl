@@ -1,6 +1,6 @@
 using Test
 using HomotopyContinuation:
-    @polyvar, System, Monodromy, with_monodromy_solver, add_endpoint!, Serial, Threaded,
+    @polyvar, System, Monodromy, with_monodromy_solver, add_endpoint!, SerialExecutor, ThreadedExecutor,
     solve, solutions, nsolutions, nresults, results, is_singular,
     winding_number, slice, base_point, LinearSubspace, PathResult, PathResultCode,
     DuplicateCheck, SubspaceCoords, ncertified, ndiscarded_uncertified,
@@ -21,8 +21,7 @@ include(joinpath(@__DIR__, "..", "..", "..", "test", "helpers", "test_systems.jl
 # ─────────────────────────────────────────────────────────────────────────────
 
 certified(; kwargs...) = Monodromy(;
-    duplicate_check = DuplicateCheck.CERTIFIED, show_progress = false,
-    max_loops_no_progress = 20, kwargs...,
+    duplicate_check = DuplicateCheck.CERTIFIED, max_loops_no_progress = 20, kwargs...,
 )
 
 @testset "certified duplicate checks" begin
@@ -31,13 +30,14 @@ certified(; kwargs...) = Monodromy(;
     p = [1.0 + 0im]
 
     for (exec, starts) in (
-            (Serial(), [[1.0 + 0im], [1.0 + 0im], [-1.0 + 0im], [-1.0 + 0im]]),
-            (Threaded(), [[1.0 + 0im]]),
+            (SerialExecutor(), [[1.0 + 0im], [1.0 + 0im], [-1.0 + 0im], [-1.0 + 0im]]),
+            (ThreadedExecutor(), [[1.0 + 0im]]),
         )
         r = solve(
-            F, starts, p, certified(; target_solutions_count = 2), exec,
+            F, starts, p, certified(; target_solutions_count = 2);
+            executor = exec, show_progress = false,
         )
-        cert = certify(F, r, Certification(; show_progress = false), Serial())
+        cert = certify(F, r, Certification(); executor = SerialExecutor(), show_progress = false)
         @test return_code(r) == MonodromyCode.SUCCESS
         @test r.duplicate_check == DuplicateCheck.CERTIFIED
         @test nsolutions(r) == 2
@@ -56,7 +56,7 @@ certified(; kwargs...) = Monodromy(;
     @testset "heuristic route is unchanged" begin
         r = solve(
             F, [[1.0 + 0im]], p,
-            Monodromy(; show_progress = false, target_solutions_count = 2), Serial(),
+            Monodromy(; target_solutions_count = 2); executor = SerialExecutor(), show_progress = false,
         )
         @test r.duplicate_check == DuplicateCheck.HEURISTIC
         @test nsolutions(r) == 2
@@ -127,9 +127,7 @@ certified(; kwargs...) = Monodromy(;
             toric,
             certified(;
                 group_actions = toric_ed_roots_of_unity, target_solutions_count = 7,
-                seed = UInt32(0x2f7c1a05),
-            ),
-            Serial(),
+            ); executor = SerialExecutor(), seed = 0x2f7c1a05, show_progress = false,
         )
         @test return_code(r) == MonodromyCode.SUCCESS
         @test nsolutions(r) == 7
@@ -149,12 +147,11 @@ certified(; kwargs...) = Monodromy(;
                 target_solutions_count = 2,
                 coords = intrinsic ? SubspaceCoords.INTRINSIC :
                     SubspaceCoords.EXTRINSIC,
-            ),
-            Serial(),
+            ); executor = SerialExecutor(), show_progress = false,
         )
         sliced = certify(
             slice(G, base_point(r)), solutions(r),
-            Certification(; show_progress = false), Serial(),
+            Certification(); executor = SerialExecutor(), show_progress = false,
         )
         @test return_code(r) == MonodromyCode.SUCCESS
         @test nsolutions(r) == 2

@@ -22,19 +22,13 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
         return (seen[]::Vector{ComplexF64},)
     end
 
-    plain = Monodromy(; trace_test = true, show_progress = false, warning = false)
-    symmetric = Monodromy(;
-        trace_test = true, show_progress = false, warning = false,
-        group_actions = collapse_to_first,
-        equivalence_classes = true,
-    )
+    plain = Monodromy(; trace_test = true, warning = false)
+    symmetric = Monodromy(; trace_test = true, warning = false, group_actions = collapse_to_first, equivalence_classes = true)
 
     expected = degree.(
         solve(
             F,
-            Regeneration(;
-                monodromy = plain, seed = UInt32(0x1234), show_progress = false,
-            ),
+            Regeneration(; monodromy = plain); seed = UInt32(0x1234), show_progress = false,
         )
     )
     @test expected == [2]
@@ -43,9 +37,7 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
     got = degree.(
         solve(
             F,
-            Regeneration(;
-                monodromy = symmetric, seed = UInt32(0x1234), show_progress = false,
-            ),
+            Regeneration(; monodromy = symmetric); seed = UInt32(0x1234), show_progress = false,
         )
     )
     @test got == expected
@@ -62,8 +54,7 @@ end
 
     N = solve(
         W,
-        Decomposition(; max_iters = 0, warning = false, seed = UInt32(0x92)),
-        Serial(),
+        Decomposition(; max_iters = 0, warning = false); executor = SerialExecutor(), seed = UInt32(0x92),
     )
     @test N isa NumericalIrreducibleDecomposition
     all_sets = witness_sets(N)
@@ -87,14 +78,7 @@ end
     W = WitnessSet(F, L, [ComplexF64[1, 0], ComplexF64[0, 1]])
     decompose(max_steps) = solve(
         W,
-        Decomposition(;
-            monodromy = Monodromy(;
-                tracker_options = TrackerOptions(; max_steps),
-                show_progress = false, warning = false,
-            ),
-            warning = false, seed = UInt32(0x92),
-        ),
-        Serial(),
+        Decomposition(; monodromy = Monodromy(; tracker_options = TrackerOptions(; max_steps), warning = false), warning = false); executor = SerialExecutor(), seed = UInt32(0x92),
     )
     @test unresolved_degree(decompose(10_000)) == 0
     @test return_code(decompose(10_000)) == DecompositionCode.TRACE_TEST_PASSED
@@ -109,13 +93,13 @@ end
 @testset "a superset short of a point fails its trace test" begin
     @polyvar x y
     F = System([x^2 + y^2 - 5]; variables = [x, y])
-    W = solve(F, Witness(; seed = UInt32(0x92), show_progress = false), Serial())
+    W = solve(F, Witness(); executor = SerialExecutor(), seed = UInt32(0x92), show_progress = false)
     half = WitnessSet(F, linear_subspace(W), solutions(W)[1:1])
     for seed in (UInt32(0x92), UInt32.(1:20)...)
-        N = solve(half, Decomposition(; warning = false, seed), Serial())
+        N = solve(half, Decomposition(; warning = false); executor = SerialExecutor(), seed = seed)
         @test return_code(N) == DecompositionCode.TRACE_TEST_FAILED
     end
-    @test return_code(solve(W, Decomposition(; seed = UInt32(0x92)), Serial())) ==
+    @test return_code(solve(W, Decomposition(); executor = SerialExecutor(), seed = UInt32(0x92))) ==
         DecompositionCode.TRACE_TEST_PASSED
 end
 
@@ -126,7 +110,7 @@ end
     W = WitnessSet(
         F, L, [ComplexF64[1, 0], ComplexF64[0, 1]]; undecided_queries = 2, lost_paths = 1,
     )
-    N = solve(W, Decomposition(; seed = UInt32(0x92)), Serial())
+    N = solve(W, Decomposition(); executor = SerialExecutor(), seed = UInt32(0x92))
     @test all(V -> degree(V) > 0, Iterators.flatten(values(witness_sets(N))))
     @test unresolved_degree(N) == 0
     @test undecided_queries(N) == 2
@@ -143,20 +127,16 @@ end
         return (seen[]::Vector{ComplexF64},)
     end
 
-    plain = Monodromy(; trace_test = true, show_progress = false, warning = false)
-    symmetric = Monodromy(;
-        trace_test = true, show_progress = false, warning = false,
-        group_actions = collapse_to_first,
-        equivalence_classes = true,
-    )
+    plain = Monodromy(; trace_test = true, warning = false)
+    symmetric = Monodromy(; trace_test = true, warning = false, group_actions = collapse_to_first, equivalence_classes = true)
 
     sorted_degrees(N) = Dict(d => sort(ds) for (d, ds) in degrees(N))
 
     N_plain = solve(
         F,
         Decomposition(
-            Regeneration(; show_progress = false); monodromy = plain, seed = UInt32(0x1234),
-        ),
+            Regeneration(); monodromy = plain
+        ); seed = UInt32(0x1234),
     )
     @test ncomponents(N_plain) == 2
     @test sorted_degrees(N_plain) == Dict(2 => [1, 2])
@@ -165,8 +145,8 @@ end
     N_symmetric = solve(
         F,
         Decomposition(
-            Regeneration(; show_progress = false); monodromy = symmetric, seed = UInt32(0x1234),
-        ),
+            Regeneration(); monodromy = symmetric
+        ); seed = UInt32(0x1234),
     )
     @test ncomponents(N_symmetric) == ncomponents(N_plain)
     @test sorted_degrees(N_symmetric) == sorted_degrees(N_plain)

@@ -10,17 +10,11 @@ using DynamicPolynomials: @polyvar
 
         baseline = solve(
             F,
-            TotalDegree(; seed, show_progress = false),
-            Serial(),
+            TotalDegree(); executor = SerialExecutor(), seed = seed, show_progress = false,
         )
         constrained = solve(
             F,
-            TotalDegree(;
-                seed,
-                tracker_options = TrackerOptions(; max_step_size = 0.01),
-                show_progress = false,
-            ),
-            Serial(),
+            TotalDegree(; tracker_options = TrackerOptions(; max_step_size = 0.01)); executor = SerialExecutor(), seed = seed, show_progress = false,
         )
 
         @test nfailed(baseline) == nfailed(constrained) == 0
@@ -44,8 +38,7 @@ using DynamicPolynomials: @polyvar
         # root of G. (1, 1) is a regular root and continues to (2, 3).
         result = solve(
             G, F, [ComplexF64[0, 0], ComplexF64[1, 1]],
-            Continuation(; seed = UInt32(0x51), show_progress = false),
-            Serial(),
+            Continuation(); executor = SerialExecutor(), seed = UInt32(0x51), show_progress = false,
         )
         invalid, valid = path_results(result)
 
@@ -68,8 +61,7 @@ using DynamicPolynomials: @polyvar
         F = System([x^2 - 4, y^2 - 9])
         result = solve(
             G, F, [ComplexF64[NaN, 1], ComplexF64[1, 0]],
-            Continuation(; seed = UInt32(0x53), show_progress = false),
-            Serial(),
+            Continuation(); executor = SerialExecutor(), seed = UInt32(0x53), show_progress = false,
         )
         nonfinite, singular_start = path_results(result)
         @test is_failed(nonfinite)
@@ -86,8 +78,7 @@ using DynamicPolynomials: @polyvar
         F = System([y - q]; variables = [y], parameters = [q])
         result = solve(
             F, [[1.0 + 0.0im]], [1.0 + 0im], [9.0 + 0im],
-            Continuation(; seed = UInt32(0x54), show_progress = false),
-            Serial(),
+            Continuation(); executor = SerialExecutor(), seed = UInt32(0x54), show_progress = false,
         )
         path = only(path_results(result))
         @test is_success(path)
@@ -102,12 +93,7 @@ using DynamicPolynomials: @polyvar
         F = System([z^2 - p]; variables = [z], parameters = [p])
         result = solve(
             F, [ComplexF64[1]], ComplexF64[1], ComplexF64[-1 + 1.0e-6im],
-            Continuation(;
-                seed = UInt32(0x55),
-                tracker_options = TrackerOptions(; min_step_size = 1.0e-3),
-                show_progress = false,
-            ),
-            Serial(),
+            Continuation(; tracker_options = TrackerOptions(; min_step_size = 1.0e-3)); executor = SerialExecutor(), seed = UInt32(0x55), show_progress = false,
         )
         path = only(path_results(result))
         @test is_failed(path)

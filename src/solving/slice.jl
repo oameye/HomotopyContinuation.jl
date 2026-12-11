@@ -90,42 +90,42 @@ end
 # is rebuilt, so the shape check and the square-up apply.
 function init_sliced_total_degree(
         G::System, L::LinearSubspace, chart::Vector{ComplexF64},
-        alg::TotalDegree, exec::E,
+        alg::TotalDegree, run::RunSettings{E},
     )::SolveCache{E} where {E <: AbstractExecutor}
     # Before the square branch: a degree of -1 would size the start solutions negatively.
     check_polynomial(G, "`TotalDegree`")
     m = size(G)[1]
     nrows = m + codim(L) + (isempty(chart) ? 0 : 1)
     nrows == nvariables(G) || return CommonSolve.init(
-        rebuild_sliced(G, L, chart), alg, exec,
+        rebuild_sliced(G, L, chart), alg, run,
     )
 
     degs = [G.degrees; ones(Int, nrows - m)]
     subspace = convert(LinearSubspace{ComplexF64}, L)
-    γ = random_gamma(algorithm_seed(alg))
+    γ = random_gamma(run.seed)
     route = TotalDegreeRoute(total_degree_startevaluator(degs), G, γ; subspace, chart)
-    return SolveCache(exec, TrackingPlan(route, total_degree_start_solutions(degs), alg), alg)
+    return SolveCache(run, TrackingPlan(route, total_degree_start_solutions(degs), alg, run), alg)
 end
 
 function CommonSolve.init(
-        F::CloneableSystem, L::LinearSubspace, alg::TotalDegree = TotalDegree(),
-        exec::E = Threaded(),
+        F::CloneableSystem, L::LinearSubspace, alg::TotalDegree,
+        run::RunSettings{E},
     )::SolveCache{E} where {E <: AbstractExecutor}
-    G, chart = sliced_solve_setup(as_system(F), L, algorithm_seed(alg))
-    return init_sliced_total_degree(G, L, chart, alg, exec)
+    G, chart = sliced_solve_setup(as_system(F), L, run.seed)
+    return init_sliced_total_degree(G, L, chart, alg, run)
 end
 
 function CommonSolve.init(
         F::CloneableSystem, L::LinearSubspace, alg::Polyhedral,
-        exec::E = Threaded(),
+        run::RunSettings{E},
     )::SolveCache{E} where {E <: AbstractExecutor}
     return CommonSolve.init(
-        sliced_solve_system(as_system(F), L, algorithm_seed(alg)), alg, exec,
+        sliced_solve_system(as_system(F), L, run.seed), alg, run,
     )
 end
 
 """
-    solve(F::System, L::LinearSubspace, alg = TotalDegree(), exec = Threaded())
+    solve(F::System, L::LinearSubspace, alg = TotalDegree(); run...)
 
 Solve `V(F) ∩ L` for the (affine) linear subspace `L`. The returned solutions
 are ambient points, i.e. in the coordinates of `F`.
@@ -142,27 +142,27 @@ result = solve(F, L)
 ```
 """
 function solve(
-        F::CloneableSystem, L::LinearSubspace, alg::TotalDegree = TotalDegree(),
-        exec::E = Threaded(),
+        F::CloneableSystem, L::LinearSubspace, alg::TotalDegree,
+        run::RunSettings{E},
     )::Result where {E <: AbstractExecutor}
-    cache::SolveCache = CommonSolve.init(F, L, alg, exec)
+    cache::SolveCache = CommonSolve.init(F, L, alg, run)
     return CommonSolve.solve!(cache)
 end
 
 function solve(
         F::CloneableSystem, L::LinearSubspace, alg::Polyhedral,
-        exec::E = Threaded(),
+        run::RunSettings{E},
     )::Result where {E <: AbstractExecutor}
-    cache::SolveCache = CommonSolve.init(F, L, alg, exec)
+    cache::SolveCache = CommonSolve.init(F, L, alg, run)
     return CommonSolve.solve!(cache)
 end
 
-function solve(F::CloneableSystem, L::LinearSubspace, exec::E)::Result where {E <: AbstractExecutor}
-    return solve(F, L, TotalDegree(), exec)
+function solve(F::CloneableSystem, L::LinearSubspace, run::RunSettings{E})::Result where {E <: AbstractExecutor}
+    return solve(F, L, TotalDegree(), run)
 end
 
 function CommonSolve.init(
-        F::CloneableSystem, L::LinearSubspace, exec::E,
+        F::CloneableSystem, L::LinearSubspace, run::RunSettings{E},
     )::SolveCache{E} where {E <: AbstractExecutor}
-    return CommonSolve.init(F, L, TotalDegree(), exec)
+    return CommonSolve.init(F, L, TotalDegree(), run)
 end

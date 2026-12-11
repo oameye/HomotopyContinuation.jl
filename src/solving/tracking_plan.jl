@@ -16,11 +16,11 @@ struct TrackingPlan{R <: PathRoute, X} <: PathWork{PathResult}
 end
 
 TrackingPlan(
-    route::PathRoute, starts::Vector, alg::AbstractAlgorithm,
+    route::PathRoute, starts::Vector, alg::AbstractAlgorithm, run::RunSettings,
     excess_checkers::ExcessCheckers = ExcessCheckers(),
 ) = TrackingPlan(
     route, starts, algorithm_tracker_options(alg), algorithm_endgame_options(alg),
-    excess_checkers, algorithm_seed(alg),
+    excess_checkers, run.seed,
 )
 
 builds_independent_workers(plan::TrackingPlan)::Bool =
@@ -46,10 +46,10 @@ struct SolveCache{E <: AbstractExecutor, P <: TrackingPlan, S}
 end
 
 SolveCache(
-    exec::E, plan::TrackingPlan{R}, alg::AbstractAlgorithm,
+    run::RunSettings{E}, plan::TrackingPlan{R}, alg::AbstractAlgorithm,
     workers::WorkerPool = worker_pool(plan.route),
 ) where {E <: AbstractExecutor, R <: PathRoute} = SolveCache(
-    exec, plan, workers, algorithm_show_progress(alg), early_stop_callback(alg),
+    run.executor, plan, workers, run.show_progress, early_stop_callback(alg),
 )
 
 # `start` and `target` are prototypes: every worker tracks on its own clone.

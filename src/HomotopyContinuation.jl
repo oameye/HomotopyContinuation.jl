@@ -91,7 +91,7 @@ export NumericalIrreducibleDecomposition
 export ncomponents, witness_sets, degrees
 export irreducible_components, unresolved_witness_sets, unresolved_degree, DecompositionCode
 export newton, NewtonResult, NewtonCache, NewtonReturnCode
-export Serial, Threaded, DistributedExecutor
+export SerialExecutor, ThreadedExecutor, DistributedExecutor
 export SemialgebraicSetsHCSolver
 export write_solutions, read_solutions, write_parameters, read_parameters
 
@@ -111,6 +111,7 @@ export write_solutions, read_solutions, write_parameters, read_parameters
 @public TrackerCode, EndgameCode, start_parameters!, target_parameters!
 @public AbstractSolutionResult, AbstractResult, AbstractHomotopy
 @public AbstractExecutor, DEFAULT_REAL_TOL
+@public RunSettings, executor, show_progress, ntasks, worker_ids, batch_size
 @public PathWork, WorkerPool, with_worker_state, map_paths, stops_after
 @public map_queue!, with_loop_trackers
 @public EndpointRtol
@@ -205,6 +206,7 @@ include("solving/witness/u_homotopy.jl")
 include("solving/witness/membership.jl")
 include("solving/witness/intersection.jl")
 include("solving/nid.jl")
+include("solving/run_keywords.jl")
 
 include("precompile.jl")
 

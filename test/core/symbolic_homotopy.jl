@@ -2,7 +2,7 @@ using Test
 using DynamicPolynomials: @polyvar
 using HomotopyContinuation: Homotopy, Expression, System, ParameterHomotopy,
     @var, solve, solutions, nsolutions, fix_parameters, variables, parameters,
-    nvariables, nparameters, expressions, evaluate, jacobian, Serial, Threaded,
+    nvariables, nparameters, expressions, evaluate, jacobian, SerialExecutor, ThreadedExecutor,
     CompileMode
 
 @testset "Homotopy: symbolic surface" begin
@@ -109,8 +109,8 @@ end
     end
 
     @testset "executors agree" begin
-        rs = solve(H, starts, Serial())
-        rt = solve(H, starts, Threaded())
+        rs = solve(H, starts; executor = SerialExecutor())
+        rt = solve(H, starts; executor = ThreadedExecutor())
         @test nsolutions(rs) == nsolutions(rt) == 4
         @test sort(round.(abs.(reduce(vcat, solutions(rs))); digits = 8)) ==
             sort(round.(abs.(reduce(vcat, solutions(rt))); digits = 8))

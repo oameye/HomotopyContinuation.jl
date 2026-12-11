@@ -26,7 +26,7 @@ moving the witness points to a subspace through the query point.
   `max(atol, rtol * norm(x, Inf))`. For a projective witness set `x` and `y` are
   representatives on one fixed affine chart, so the test does not depend on the
   scaling of the query. Non-negative.
-* `options...`: the keywords `tracker_options`, `endgame_options`, `seed` and `show_progress`. The default
+* `options...`: the keywords `tracker_options` and `endgame_options`. The default
   `endgame_options` differ from `EndgameOptions()`: `max_endgame_steps = 100` and
   `max_endgame_extended_steps = 100`, so a witness move
   that degenerates (the query point is not on the component) fails fast instead
@@ -43,12 +43,10 @@ function Membership(;
         rtol::Real = sqrt(eps()),
         tracker_options::TrackerOptions = TrackerOptions(),
         endgame_options::EndgameOptions = WITNESS_ENDGAME,
-        seed::UInt32 = rand(Random.RandomDevice(), UInt32),
-        show_progress::Bool = true,
     )
     check_point_tolerances(atol, rtol)
     return Membership(
-        CommonOptions(tracker_options, endgame_options, seed, show_progress),
+        CommonOptions(tracker_options, endgame_options),
         Float64(atol), Float64(rtol),
     )
 end
@@ -60,9 +58,9 @@ function check_point_tolerances(atol::Real, rtol::Real)::Nothing
 end
 
 """
-    membership(p, W::WitnessSet, alg = Membership(), exec = Threaded())
-    membership(P::AbstractVector{<:AbstractVector}, W::WitnessSet, alg = Membership(),
-               exec = Threaded())
+    membership(p, W::WitnessSet, alg = Membership(); run...)
+    membership(P::AbstractVector{<:AbstractVector}, W::WitnessSet, alg = Membership();
+               run...)
 
 Test whether the point `p` (resp. each point in `P`) lies on the algebraic set
 encoded by the witness set `W`. Returns a [`MembershipCode`](@ref) (resp. one
@@ -73,11 +71,18 @@ For a projective witness set the query points are projective representatives
 (any scaling). `alg` carries every setting, the point tolerances included; see
 [`Membership`](@ref).
 """
+function membership(point, W::WitnessSet, args...; run...)
+    any(a -> a isa RunSettings, args) && throw(MethodError(membership, (point, W, args...)))
+    return membership(point, W, args..., RunSettings(; run...))
+end
+
+membership(point, W::WitnessSet, run::RunSettings) = membership(point, W, Membership(), run)
+
 function membership(
         p::AbstractVector{<:Number}, W::WitnessSet,
-        alg::Membership = Membership(), exec::AbstractExecutor = Threaded(),
+        alg::Membership, run::RunSettings,
     )::MembershipCode.T
-    return first(membership([Vector{ComplexF64}(p)], W, alg, exec))
+    return first(membership([Vector{ComplexF64}(p)], W, alg, run))
 end
 
 # Intrinsic coordinates, because the extrinsic system `[F; A x − b]` is singular at
@@ -148,10 +153,10 @@ end
 function membership(
         P::AbstractVector{<:AbstractVector},
         W::WitnessSet{S},
-        alg::Membership = Membership(),
-        exec::AbstractExecutor = Threaded(),
+        alg::Membership,
+        run::RunSettings,
     )::Vector{MembershipCode.T} where {S <: System}
-    rng = Random.MersenneTwister(algorithm_seed(alg))
+    rng = Random.MersenneTwister(run.seed)
     n = size(W.F)[2]
     # One chart for all queries, so the compared representatives are consistent.
     chart = W.geometry == Geometry.PROJECTIVE ? randn(rng, ComplexF64, n) : ComplexF64[]
@@ -165,7 +170,7 @@ function membership(
         W, collect(P), chart, gamma, x0, Rs, algorithm_tracker_options(alg),
         algorithm_endgame_options(alg), alg.atol, alg.rtol,
     )
-    return run_membership(work, exec, algorithm_show_progress(alg))
+    return run_membership(work, run, run.show_progress)
 end
 
 struct MembershipWork{S <: System, V} <: PathWork{MembershipCode.T}
@@ -183,16 +188,16 @@ end
 
 # Each caller draws the randomness of its queries first, in its own order.
 function run_membership(
-        work::MembershipWork, exec::AbstractExecutor, show_progress::Bool,
+        work::MembershipWork, run::RunSettings, show_progress::Bool,
     )::Vector{MembershipCode.T}
     P = work.points
     pool = WorkerPool{MembershipState}()
     # Branching once compiles each call against one concrete report type.
     return if show_progress
         progress = make_progress(length(P), "Testing membership: ")
-        map_paths(exec, pool, work, 1:length(P), StepReport(progress), NoStop())
+        map_paths(run.executor, pool, work, 1:length(P), StepReport(progress), NoStop())
     else
-        map_paths(exec, pool, work, 1:length(P), NoReport(), NoStop())
+        map_paths(run.executor, pool, work, 1:length(P), NoReport(), NoStop())
     end
 end
 
@@ -256,20 +261,20 @@ end
 
 function is_contained(
         X::WitnessPoints, Y::WitnessSet, state::RegenerationState,
-        exec::AbstractExecutor, atol::Float64, rtol::Float64,
+        run::RunSettings, atol::Float64, rtol::Float64,
     )::Vector{MembershipCode.T}
     P = solutions(X)
     (isempty(solutions(Y)) || isempty(P)) &&
         return fill(MembershipCode.NOT_MEMBER, length(P))
-    codes = contained_codes(P, linear_subspace(X), Y, state, exec, atol, rtol)
+    codes = contained_codes(P, linear_subspace(X), Y, state, run, atol, rtol)
     return decide_membership!(codes) do idx
-        contained_codes(P[idx], linear_subspace(X), Y, state, exec, atol, rtol)
+        contained_codes(P[idx], linear_subspace(X), Y, state, run, atol, rtol)
     end
 end
 
 function contained_codes(
         P::Vector{Vector{ComplexF64}}, LX::LinearSubspace, Y::WitnessSet,
-        state::RegenerationState, exec::AbstractExecutor, atol::Float64, rtol::Float64,
+        state::RegenerationState, run::RunSettings, atol::Float64, rtol::Float64,
     )::Vector{MembershipCode.T}
     rng = state.rng
     n = ambient_dim(linear_subspace(Y))
@@ -288,7 +293,7 @@ function contained_codes(
         Y, P, chart, gamma, x0, Rs, state.tracker_options, state.endgame_options,
         atol, rtol,
     )
-    return run_membership(work, exec, false)
+    return run_membership(work, run, false)
 end
 
 # Row 1 fixes `u`, the last variable; the rows after the `k` random ones reuse X's.
@@ -316,7 +321,7 @@ end
 
 function remove_contained_points!(
         out::Vector{<:WitnessSet}, rng::Random.MersenneTwister,
-        exec::AbstractExecutor, atol::Float64, rtol::Float64,
+        run::RunSettings, atol::Float64, rtol::Float64,
     )
     stable_sort!(out, dim_greater)
     for i in eachindex(out)
@@ -331,8 +336,7 @@ function remove_contained_points!(
             isempty(idx) && break
             query(sub) = membership(
                 P[sub], out[j],
-                Membership(; atol, rtol, show_progress = false, seed = rand(rng, UInt32)),
-                exec,
+                Membership(; atol, rtol), nested_run(run, rand(rng, UInt32)),
             )
             codes = decide_membership!(query(idx)) do k
                 query(idx[k])

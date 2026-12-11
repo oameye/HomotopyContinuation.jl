@@ -1,6 +1,6 @@
 using Test
 using HomotopyContinuation:
-    @var, System, Polyhedral, Serial, Threaded, fix_parameters, result_iterator,
+    @var, System, Polyhedral, SerialExecutor, ThreadedExecutor, fix_parameters, result_iterator,
     restrict, selection, is_success, solve, solutions, slice, rand_subspace,
     ParameterHomotopy, select_paths
 using HomotopyContinuationCertification:
@@ -25,7 +25,7 @@ quiet(;
     max_depth::Int = 500,
     certify_oversized_leaves::Bool = false,
 ) = IteratorCertification(
-    Certification(; show_progress = false); leaf_size_bound, coordinate, boundaries,
+    Certification(); leaf_size_bound, coordinate, boundaries,
     max_depth, certify_oversized_leaves,
 )
 
@@ -244,8 +244,8 @@ end
     # which solution the iterator yields first is what picks the split points.
     ri = result_iterator(F)
 
-    serial = certify(F, ri, alg, Serial())
-    threaded = certify(F, ri, alg, Threaded(min(4, Threads.nthreads())))
+    serial = certify(F, ri, alg; executor = SerialExecutor())
+    threaded = certify(F, ri, alg; executor = ThreadedExecutor(; ntasks = min(4, Threads.nthreads())))
 
     for f in (
             statistics, solutions, ntracked, nleaves, max_leaf_size, nleaf_splits,
@@ -268,8 +268,8 @@ end
     alg = quiet(; leaf_size_bound = 1, boundaries = Float64[])
     ri = result_iterator(H, [[1.0, 0.0], [-1.0, 0.0]])
 
-    serial = certify(G, ri, alg, Serial())
-    threaded = certify(G, ri, alg, Threaded(4))
+    serial = certify(G, ri, alg; executor = SerialExecutor())
+    threaded = certify(G, ri, alg; executor = ThreadedExecutor(; ntasks = 4))
 
     @test ncertified(serial) == 2
     for f in (ncertified, nsolutions, ntracked, nleaves, max_leaf_size)

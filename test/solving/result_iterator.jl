@@ -1,6 +1,6 @@
 using Test
 using HomotopyContinuation
-using HomotopyContinuation: Serial, Result, PathResult, TotalDegree, Polyhedral,
+using HomotopyContinuation: SerialExecutor, Result, PathResult, TotalDegree, Polyhedral,
     solution, is_success, is_real, seed, path_results, nsolutions, solutions,
     nexcess_solutions, path_number, start_solution, total_degree_start_solutions,
     System, Continuation, trace
@@ -14,8 +14,8 @@ using LinearAlgebra: norm
 
     @testset "total degree" begin
         F = System([x^2 + y - 1, x * y - 2]; variables = [x, y])
-        alg = TotalDegree(; seed = UInt32(5))
-        ri = result_iterator(F, alg)
+        alg = TotalDegree()
+        ri = result_iterator(F, alg; seed = UInt32(5))
         @test eltype(ri) === PathResult
         @test length(ri) == 4                     # Bezout bound
         @test Base.IteratorSize(typeof(ri)) === Base.HasLength()
@@ -24,7 +24,7 @@ using LinearAlgebra: norm
         @test length(prs) == 4
         # tracking is lazy: one path at a time
         @test first(ri) isa PathResult
-        eager = solve(F, alg, Serial())
+        eager = solve(F, alg; executor = SerialExecutor(), seed = UInt32(5))
         @test seed(ri) == seed(eager) == UInt32(5)
         @test nsolutions(Result(ri)) == nsolutions(eager)
     end
@@ -36,7 +36,7 @@ using LinearAlgebra: norm
         @test !isempty(prs)
         @test all(pr -> pr isa PathResult, prs)
         @test nsolutions(Result(ri)) ==
-            nsolutions(solve(F, Polyhedral(; show_progress = false), Serial()))
+            nsolutions(solve(F, Polyhedral(); executor = SerialExecutor(), show_progress = false))
     end
 
     @testset "sliced" begin
@@ -61,8 +61,8 @@ using LinearAlgebra: norm
         E = extrinsic(l₂)
         @test maximum(pr -> maximum(abs, E.A * solution(pr) - E.b), w₂) < 1.0e-10
         # also usable as start solutions for an eager solve and a sweep
-        @test nsolutions(solve(F, r₁, l₁, l₂, Continuation(; show_progress = false))) == 2
-        sweep = solve(F, r₁, l₁, [l₂], Sweep(; show_progress = false), Serial())
+        @test nsolutions(solve(F, r₁, l₁, l₂, Continuation(); show_progress = false)) == 2
+        sweep = solve(F, r₁, l₁, [l₂], Sweep(); executor = SerialExecutor(), show_progress = false)
         @test nsolutions(first(only(sweep))) == 2
     end
 
@@ -70,7 +70,7 @@ using LinearAlgebra: norm
         @polyvar p
         F = System([x^2 + y^2 - p, x - y]; variables = [x, y], parameters = [p])
         G = System([x^2 + y^2 - 2.0, x - y]; variables = [x, y])
-        S = solutions(solve(G, TotalDegree(; show_progress = false), Serial()))
+        S = solutions(solve(G, TotalDegree(); executor = SerialExecutor(), show_progress = false))
         ri = result_iterator(F, S, [2.0], [8.0])
         @test length(collect(ri)) == length(S)
         for s in solutions(Result(ri))
@@ -99,11 +99,11 @@ using LinearAlgebra: norm
 
     @testset "foreach_path agrees with iteration on every executor" begin
         F = System([x^3 + y^2 - 2, x * y^2 - 3x + 2y - 1]; variables = [x, y])
-        ri = result_iterator(F, TotalDegree(; seed = UInt32(11)))
+        ri = result_iterator(F, TotalDegree(); seed = UInt32(11))
         shown(pr) = sprint(show, MIME("text/plain"), pr)
         for it in (ri, restrict(ri, select_paths(pr -> real(solution(pr)[1]) > 0, ri)))
             expected = [shown(pr) for pr in it]
-            for exec in (Serial(), Threaded(), Threaded(min(2, Threads.nthreads())))
+            for exec in (SerialExecutor(), ThreadedExecutor(), ThreadedExecutor(; ntasks = min(2, Threads.nthreads())))
                 got = Vector{String}(undef, length(it))
                 nstates = Threads.Atomic{Int}(0)
                 make_state = () -> Threads.atomic_add!(nstates, 1)
@@ -138,7 +138,7 @@ using LinearAlgebra: norm
     @testset "explicit mask selects a subset of the paths up front" begin
         F = System([x^2 - 1, y^2 - 4]; variables = [x, y])
         cache = CommonSolve.init(
-            F, TotalDegree(; seed = UInt32(3), show_progress = false), Serial(),
+            F, TotalDegree(); executor = SerialExecutor(), seed = UInt32(3), show_progress = false,
         )
         mask = BitVector([true, false, false, true])
         ri = ResultIterator(cache, mask)
@@ -158,7 +158,7 @@ using LinearAlgebra: norm
         ri = result_iterator(F)
         res = Result(ri)
         @test nexcess_solutions(res) ==
-            nexcess_solutions(solve(F, TotalDegree(; show_progress = false), Serial()))
+            nexcess_solutions(solve(F, TotalDegree(); executor = SerialExecutor(), show_progress = false))
     end
 
     @testset "show" begin
@@ -191,7 +191,7 @@ using LinearAlgebra: norm
         # tracks 6 paths, 3 of which stay finite, and their coordinate sums are
         # 0 + 0 + 1 in each coordinate.
         G = System([y - x^2, y - x^3]; variables = [x, y])
-        td = result_iterator(G, TotalDegree(; seed = UInt32(2)))
+        td = result_iterator(G, TotalDegree(); seed = UInt32(2))
         @test length(td) == 6
         finite = select_paths(is_success, td)
         @test count(finite) == 3
@@ -230,8 +230,8 @@ using LinearAlgebra: norm
         @test length(S) == 120
 
         G = System([vi^di - 1 for (vi, di) in zip(vars, d)]; variables = vars)
-        alg = Continuation(; seed = UInt32(1), show_progress = false)
-        full = result_iterator(G, F, S, alg)
+        alg = Continuation()
+        full = result_iterator(G, F, S, alg; seed = UInt32(1))
         @test length(full) == 120
 
         B = select_paths(is_success, full)
@@ -252,11 +252,11 @@ using LinearAlgebra: norm
     @testset "concurrent replays of one cache do not share a worker state" begin
         @var x y z
         F = System([x^3 + y^2 - z - 1, x * y * z - 2 + x^2, x + y + z^3 - 3])
-        ri = result_iterator(F, TotalDegree(; seed = UInt32(1)))
+        ri = result_iterator(F, TotalDegree(); seed = UInt32(1))
         reference = [solution(pr) for pr in ri]
         function replay()
             out = Vector{Vector{ComplexF64}}(undef, length(reference))
-            HomotopyContinuation.foreach_path(() -> nothing, ri, Threaded()) do _, k, pr
+            HomotopyContinuation.foreach_path(() -> nothing, ri, ThreadedExecutor()) do _, k, pr
                 out[k] = solution(pr)
             end
             return out
@@ -272,13 +272,13 @@ using LinearAlgebra: norm
     @testset "two paths ending on one regular root start two paths from either" begin
         @polyvar x a
         F = System([x^2 - a]; variables = [x], parameters = [a])
-        alg = Continuation(; seed = UInt32(1), show_progress = false)
+        alg = Continuation()
         s = [1.0 + 0im]
-        r = solve(F, [s, s], [1.0], [4.0], alg, Serial())
+        r = solve(F, [s, s], [1.0], [4.0], alg; executor = SerialExecutor(), seed = UInt32(1), show_progress = false)
         @test nsolutions(r) == 2
-        ri = result_iterator(F, [s, s], [1.0], [4.0], alg)
-        from_result = solve(F, r, [4.0], [9.0], alg, Serial())
-        from_iterator = solve(F, ri, [4.0], [9.0], alg, Serial())
+        ri = result_iterator(F, [s, s], [1.0], [4.0], alg; seed = UInt32(1))
+        from_result = solve(F, r, [4.0], [9.0], alg; executor = SerialExecutor(), seed = UInt32(1), show_progress = false)
+        from_iterator = solve(F, ri, [4.0], [9.0], alg; executor = SerialExecutor(), seed = UInt32(1), show_progress = false)
         @test npaths(from_result) == npaths(from_iterator) == 2
         @test solutions(from_result) ≈ solutions(from_iterator)
     end
@@ -286,13 +286,13 @@ using LinearAlgebra: norm
     @testset "two paths ending on one regular root start two paths from either" begin
         @polyvar x a
         F = System([x^2 - a]; variables = [x], parameters = [a])
-        alg = Continuation(; seed = UInt32(1), show_progress = false)
+        alg = Continuation()
         s = [1.0 + 0im]
-        r = solve(F, [s, s], [1.0], [4.0], alg, Serial())
+        r = solve(F, [s, s], [1.0], [4.0], alg; executor = SerialExecutor(), seed = UInt32(1), show_progress = false)
         @test nsolutions(r) == 2
-        ri = result_iterator(F, [s, s], [1.0], [4.0], alg)
-        from_result = solve(F, r, [4.0], [9.0], alg, Serial())
-        from_iterator = solve(F, ri, [4.0], [9.0], alg, Serial())
+        ri = result_iterator(F, [s, s], [1.0], [4.0], alg; seed = UInt32(1))
+        from_result = solve(F, r, [4.0], [9.0], alg; executor = SerialExecutor(), seed = UInt32(1), show_progress = false)
+        from_iterator = solve(F, ri, [4.0], [9.0], alg; executor = SerialExecutor(), seed = UInt32(1), show_progress = false)
         @test npaths(from_result) == npaths(from_iterator) == 2
         @test solutions(from_result) ≈ solutions(from_iterator)
     end

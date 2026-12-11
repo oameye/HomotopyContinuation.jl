@@ -267,7 +267,7 @@ track_cube(H, tracker_options = TrackerOptions()) = only(
     path_results(
         solve(
             H, [ComplexF64[2]],
-            Continuation(; tracker_options, show_progress = false), Serial(),
+            Continuation(; tracker_options); executor = SerialExecutor(), show_progress = false,
         ),
     ),
 )

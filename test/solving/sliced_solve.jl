@@ -32,7 +32,7 @@ end
         @test nparameters(PG) == 1
         @test collect(parameters(PG)) == collect(parameters(P))
         @test nsolutions(
-            solve(fix_parameters(PG, [5.0]), TotalDegree(; show_progress = false)),
+            solve(fix_parameters(PG, [5.0]), TotalDegree(); show_progress = false),
         ) == 2
 
         @polyvar z
@@ -47,7 +47,7 @@ end
         @polyvar x y
         F = System([x^2 + y^2 - 5]; variables = [x, y])
         L = rand_subspace(2; codim = 1)
-        result = solve(F, L, TotalDegree(; show_progress = false))
+        result = solve(F, L, TotalDegree(); show_progress = false)
         @test nsolutions(result) == 2
         for s in solutions(result)
             @test length(s) == 2
@@ -60,7 +60,7 @@ end
         @polyvar x y z
         F = System([x^2 + y^2 - 5, x * y + 1]; variables = [x, y, z])
         L = rand_subspace(3; codim = 1)
-        result = solve(F, L, TotalDegree(; show_progress = false))
+        result = solve(F, L, TotalDegree(); show_progress = false)
         @test nsolutions(result) == 4
         for s in solutions(result)
             @test subspace_residual(L, s) < 1.0e-10
@@ -71,7 +71,7 @@ end
         @polyvar x y z
         F = System([x^2 + y^2 - z^2]; variables = [x, y, z])
         L = rand_subspace(3; codim = 1, linear = true)
-        result = solve(F, L, TotalDegree(; show_progress = false))
+        result = solve(F, L, TotalDegree(); show_progress = false)
         @test nsolutions(result) == 2
         for s in solutions(result)
             @test abs(s[1]^2 + s[2]^2 - s[3]^2) < 1.0e-10 * norm(s, Inf)^2
@@ -83,13 +83,13 @@ end
         @polyvar x y a
         F = System([x^2 + y^2 - a]; variables = [x, y], parameters = [a])
         L = rand_subspace(2; codim = 1)
-        result = solve(fix_parameters(F, [5.0]), L, TotalDegree(; show_progress = false))
+        result = solve(fix_parameters(F, [5.0]), L, TotalDegree(); show_progress = false)
         @test nsolutions(result) == 2
         for s in solutions(result)
             @test abs(s[1]^2 + s[2]^2 - 5) < 1.0e-10
             @test subspace_residual(L, s) < 1.0e-10
         end
-        @test_throws ArgumentError solve(F, L, TotalDegree(; show_progress = false))
+        @test_throws ArgumentError solve(F, L, TotalDegree(); show_progress = false)
 
         parameter_free = System([x^2 + y^2 - 5]; variables = [x, y])
         @test_throws ArgumentError fix_parameters(parameter_free, [1.0])
@@ -98,7 +98,7 @@ end
     @testset "overdetermined slicing preserves excess filtering" begin
         @polyvar x y
         F = System([x^2 + y^2 - 5, x * y - 1]; variables = [x, y])
-        result = solve(F, rand_subspace(2; codim = 1), TotalDegree(; show_progress = false))
+        result = solve(F, rand_subspace(2; codim = 1), TotalDegree(); show_progress = false)
         @test nsolutions(result) == 0
         @test nexcess_solutions(result) > 0
     end
@@ -107,7 +107,7 @@ end
         @polyvar x y z
         F = System([x^2 + y^2 - 5, x * y + 1]; variables = [x, y, z])
         L = rand_subspace(3; codim = 1)
-        result = solve(F, L, Polyhedral(; show_progress = false))
+        result = solve(F, L, Polyhedral(); show_progress = false)
         @test nsolutions(result) == 4
         for s in solutions(result)
             @test subspace_residual(L, s) < 1.0e-10
@@ -118,19 +118,19 @@ end
         @polyvar x y
         F = System([x^2 + y^2 - 5]; variables = [x, y])
         L = rand_subspace(2; codim = 1)
-        alg = TotalDegree(; seed = UInt32(0x1234), show_progress = false)
-        serial = solve(F, L, alg, Serial())
-        threaded = solve(F, L, alg, Threaded())
+        alg = TotalDegree()
+        serial = solve(F, L, alg; executor = SerialExecutor(), seed = UInt32(0x1234), show_progress = false)
+        threaded = solve(F, L, alg; executor = ThreadedExecutor(), seed = UInt32(0x1234), show_progress = false)
         @test nsolutions(serial) == nsolutions(threaded) == 2
         @test seed(serial) == seed(threaded) == UInt32(0x1234)
-        @test nsolutions(solve(F, L, TotalDegree(; show_progress = false), Serial())) == 2
+        @test nsolutions(solve(F, L, TotalDegree(); executor = SerialExecutor(), show_progress = false)) == 2
     end
 
     @testset "CommonSolve init/solve!" begin
         @polyvar x y
         F = System([x^2 + y^2 - 5]; variables = [x, y])
         L = rand_subspace(2; codim = 1)
-        cache = CommonSolve.init(F, L, TotalDegree(; show_progress = false), Serial())
+        cache = CommonSolve.init(F, L, TotalDegree(); executor = SerialExecutor(), show_progress = false)
         result = CommonSolve.solve!(cache)
         @test result isa Result
         @test nsolutions(result) == 2
@@ -164,9 +164,9 @@ end
         @polyvar x y z
         F = System([x^3 + y^2 * z - 2 * z^3, x * y - z^2]; variables = [x, y, z])
         L = rand_subspace(3; codim = 1)
-        alg = TotalDegree(; seed = UInt32(11), show_progress = false)
-        on_L = solve(F, L, alg, Serial())
-        sliced = solve(slice(F, L), alg, Serial())
+        alg = TotalDegree()
+        on_L = solve(F, L, alg; executor = SerialExecutor(), seed = UInt32(11), show_progress = false)
+        sliced = solve(slice(F, L), alg; executor = SerialExecutor(), seed = UInt32(11), show_progress = false)
         @test nsolutions(on_L) == nsolutions(sliced) == 6
         @test same_points(solutions(on_L), solutions(sliced))
         for s in solutions(on_L)
@@ -179,9 +179,9 @@ end
         @polyvar x y z
         F = System([x^2 + y^2 - z^2]; variables = [x, y, z])
         L = rand_subspace(3; codim = 1, linear = true)
-        alg = TotalDegree(; seed = UInt32(0x2024), show_progress = false)
-        first_run = solve(F, L, alg, Serial())
-        second_run = solve(F, L, alg, Serial())
+        alg = TotalDegree()
+        first_run = solve(F, L, alg; executor = SerialExecutor(), seed = UInt32(0x2024), show_progress = false)
+        second_run = solve(F, L, alg; executor = SerialExecutor(), seed = UInt32(0x2024), show_progress = false)
         @test solutions(first_run) == solutions(second_run)
     end
 end

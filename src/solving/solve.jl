@@ -49,13 +49,13 @@ function check_single_group(F::System)::Nothing
 end
 
 function init_projective(
-        F::CloneableSystem, alg::TotalDegree, exec::E, route::String,
+        F::CloneableSystem, alg::TotalDegree, run::RunSettings{E}, route::String,
     )::SolveCache{E} where {E <: AbstractExecutor}
     # Before the count check, whose message is confusing for grouped input.
     check_single_group(F)
     check_projective_determined(F, route)
     G = as_system(F)
-    return CommonSolve.init(G, full_subspace(nvariables(G)), alg, exec)
+    return CommonSolve.init(G, full_subspace(nvariables(G)), alg, run)
 end
 
 function check_parameter_free(F::CloneableSystem, route::String)::Nothing
@@ -102,50 +102,50 @@ function check_polynomial(C::CompositionSystem, route::String)::Nothing
 end
 
 function CommonSolve.init(
-        F::CloneableSystem, alg::TotalDegree = TotalDegree(),
-        exec::E = Threaded(),
+        F::CloneableSystem, alg::TotalDegree,
+        run::RunSettings{E},
     )::SolveCache{E} where {E <: AbstractExecutor}
     check_parameter_free(F, "`TotalDegree`")
     check_polynomial(F, "`TotalDegree`")
     # A grouped system is homogeneous per group, so grouping is decided first.
-    is_grouped(F) && return init_multi_homogeneous(F, alg, exec)
-    is_homogeneous(F) && return init_projective(F, alg, exec, "`TotalDegree`")
+    is_grouped(F) && return init_multi_homogeneous(F, alg, run)
+    is_homogeneous(F) && return init_projective(F, alg, run, "`TotalDegree`")
     check_square_or_overdetermined(F)
 
-    rng = Random.MersenneTwister(algorithm_seed(alg))
+    rng = Random.MersenneTwister(run.seed)
     γ = random_gamma(rng)
-    return init_total_degree_shaped(F, alg, exec, rng, γ)
+    return init_total_degree_shaped(F, alg, run, rng, γ)
 end
 
 function init_total_degree_shaped(
-        F::CloneableSystem, alg::TotalDegree, exec::E,
+        F::CloneableSystem, alg::TotalDegree, run::RunSettings{E},
         rng::Random.MersenneTwister, γ::ComplexF64,
     )::SolveCache{E} where {E <: AbstractExecutor}
     return with_system_shape(F) do shape
-        init_total_degree(shape, F, alg, exec, rng, γ)
+        init_total_degree(shape, F, alg, run, rng, γ)
     end
 end
 
 function init_total_degree(
-        shape::UnderdeterminedShape, F::CloneableSystem, ::TotalDegree, ::E,
+        shape::UnderdeterminedShape, F::CloneableSystem, ::TotalDegree, ::RunSettings{E},
         ::Random.MersenneTwister, ::ComplexF64,
     )::SolveCache{E} where {E <: AbstractExecutor}
     return check_square_or_overdetermined(shape, F)
 end
 
 function init_total_degree(
-        ::SquareShape, F::CloneableSystem, alg::TotalDegree, exec::E,
+        ::SquareShape, F::CloneableSystem, alg::TotalDegree, run::RunSettings{E},
         ::Random.MersenneTwister, γ::ComplexF64,
     )::SolveCache{E} where {E <: AbstractExecutor}
     degs = degrees(F)
     route = TotalDegreeRoute(total_degree_startevaluator(degs), F, γ)
-    plan = TrackingPlan(route, total_degree_start_solutions(degs), alg)
-    return SolveCache(exec, plan, alg)
+    plan = TrackingPlan(route, total_degree_start_solutions(degs), alg, run)
+    return SolveCache(run, plan, alg)
 end
 
 function init_total_degree(
         ::OverdeterminedShape, F::CloneableSystem, alg::TotalDegree,
-        exec::E, rng::Random.MersenneTwister, γ::ComplexF64,
+        run::RunSettings{E}, rng::Random.MersenneTwister, γ::ComplexF64,
     )::SolveCache{E} where {E <: AbstractExecutor}
     n = nvariables(F)
     A, perm, excess_checker =
@@ -153,9 +153,9 @@ function init_total_degree(
     degs = degrees(F)[perm[1:n]]
     route = TotalDegreeRoute(total_degree_startevaluator(degs), F, γ; A, perm)
     plan = TrackingPlan(
-        route, total_degree_start_solutions(degs), alg, ExcessCheckers([excess_checker]),
+        route, total_degree_start_solutions(degs), alg, run, ExcessCheckers([excess_checker]),
     )
-    return SolveCache(exec, plan, alg)
+    return SolveCache(run, plan, alg)
 end
 
 # `start_solution` is copied: the caller's `starts` vector outlives the result.
@@ -167,7 +167,7 @@ function track_path!(
 end
 
 """
-    solve(F::System, alg = TotalDegree(), exec = Threaded())
+    solve(F::System, alg = TotalDegree(); run...)
 
 Solve a polynomial system using homotopy continuation.
 
@@ -187,7 +187,7 @@ Every route takes a [`System`](@ref), a [`CompositionSystem`](@ref) or a
 [`fix_parameters`](@ref).
 
 A homogeneous `F` is solved projectively, on a random affine chart drawn from the
-algorithm's seed. One equation fewer than there are variables is therefore square,
+run's `seed`. One equation fewer than there are variables is therefore square,
 and the returned solutions are representatives of projective points, so any two of
 them that agree up to a complex scaling are the same solution.
 
@@ -197,28 +197,30 @@ equations are never rebuilt.
 """
 function solve(
         F::CloneableSystem,
-        alg::TotalDegree = TotalDegree(),
-        exec::E = Threaded(),
+        alg::TotalDegree,
+        run::RunSettings{E},
     )::Result where {E <: AbstractExecutor}
-    cache::SolveCache = CommonSolve.init(F, alg, exec)
+    cache::SolveCache = CommonSolve.init(F, alg, run)
     return CommonSolve.solve!(cache)
 end
 
-function solve(F::CloneableSystem, exec::E)::Result where {E <: AbstractExecutor}
-    return solve(F, TotalDegree(), exec)
+function solve(F::CloneableSystem, run::RunSettings{E})::Result where {E <: AbstractExecutor}
+    return solve(F, TotalDegree(), run)
 end
 
 function CommonSolve.init(
-        F::CloneableSystem, exec::E,
+        F::CloneableSystem, run::RunSettings{E},
     )::SolveCache{E} where {E <: AbstractExecutor}
-    return CommonSolve.init(F, TotalDegree(), exec)
+    return CommonSolve.init(F, TotalDegree(), run)
 end
 
 """
-    npaths(F::System, alg = TotalDegree()) -> Int
+    npaths(F::System, alg = TotalDegree(); seed) -> Int
 
 Number of paths [`solve`](@ref) would track for `F` under `alg`, without tracking
 any of them. Throws whatever `solve` would throw for input it cannot handle.
+`seed` is the run keyword of `solve`: it draws the combination that squares up an
+overdetermined `F` and the chart of a homogeneous one.
 
 For a system built with `variable_groups` this is the multi-homogeneous Bezout
 number, which is at most the total Bezout number and usually far below it.
@@ -230,13 +232,23 @@ npaths(System([x * y - 2, x^2 - 4]))                                # 4
 npaths(System([x * y - 2, x^2 - 4]; variable_groups = [[x], [y]]))  # 2
 ```
 """
-npaths(F::CloneableSystem, alg::TotalDegree = TotalDegree())::Int =
-    length(CommonSolve.init(F, without_progress(alg), Serial()).plan.starts)
+function npaths(
+        F::CloneableSystem, alg::TotalDegree = TotalDegree();
+        seed::Integer = rand(Random.RandomDevice(), UInt32),
+    )::Int
+    run = RunSettings(; executor = SerialExecutor(), seed, show_progress = false)
+    return length(CommonSolve.init(F, alg, run).plan.starts)
+end
 
 # The mixed volume rather than a solve, whose start solutions would be discarded.
-npaths(F::CloneableSystem, alg::Polyhedral)::Int =
-    with_polyhedral_system(as_system(F), alg) do G
-    support_mixed_volume(polyhedral_support(G, alg))
+function npaths(
+        F::CloneableSystem, alg::Polyhedral;
+        seed::Integer = rand(Random.RandomDevice(), UInt32),
+    )::Int
+    s = RunSettings(; seed).seed
+    return with_polyhedral_system(as_system(F), alg, s) do G
+        support_mixed_volume(polyhedral_support(G, alg, s))
+    end
 end
 
 """
@@ -253,16 +265,17 @@ chart first, as [`Polyhedral`](@ref) does.
 mixed_volume(F::System)::Int = npaths(F, Polyhedral(; only_torus = true))
 
 """
-    SemialgebraicSetsHCSolver(alg = TotalDegree(), exec = Threaded(); real_tol, compile)
+    SemialgebraicSetsHCSolver(alg = TotalDegree(); real_tol, compile, run...)
 
 A `SemialgebraicSets.AbstractAlgebraicSolver` backed by homotopy continuation,
 for use with `SemialgebraicSets.@set` and `algebraicset`. Load SemialgebraicSets
 to make it available.
 
-`alg` (a [`TotalDegree`](@ref) or [`Polyhedral`](@ref)) and `exec` are
-forwarded to [`solve`](@ref), with the same defaults, `compile` to
-[`System`](@ref), and `real_tol` to [`real_solutions`](@ref), which is what
-selects the returned points.
+`alg` (a [`TotalDegree`](@ref) or [`Polyhedral`](@ref)) and the run keywords
+`executor`, `seed` and `show_progress` are forwarded to [`solve`](@ref), with the
+same defaults; the seed is drawn once, so every solve of one solver repeats it.
+`compile` goes to [`System`](@ref), and `real_tol` to [`real_solutions`](@ref),
+which is what selects the returned points.
 
 With SemialgebraicSets loaded, [`solve`](@ref) also takes an algebraic set
 directly and returns the full [`Result`](@ref).
@@ -286,21 +299,21 @@ function SemialgebraicSetsHCSolver(args...; kwargs...)
 end
 
 function solve(
-        F::CloneableSystem, alg::Polyhedral, exec::E = Threaded(),
+        F::CloneableSystem, alg::Polyhedral, run::RunSettings{E},
     )::Result where {E <: AbstractExecutor}
-    cache::SolveCache = CommonSolve.init(F, alg, exec)
+    cache::SolveCache = CommonSolve.init(F, alg, run)
     return CommonSolve.solve!(cache)
 end
 
 function CommonSolve.init(
         F::Union{CompositionSystem, FixedParameterSystem}, alg::Polyhedral,
-        exec::E = Threaded(),
+        run::RunSettings{E},
     )::SolveCache{E} where {E <: AbstractExecutor}
-    return CommonSolve.init(as_system(F), alg, exec)
+    return CommonSolve.init(as_system(F), alg, run)
 end
 
 """
-    solve(F::System, starts, p_start, p_target, alg = Continuation(), exec = Threaded())
+    solve(F::System, starts, p_start, p_target, alg = Continuation(); run...)
 
 Track the solutions `starts` of `F(x; p_start)` to `F(x; p_target)` along a
 parameter homotopy, moving the parameters linearly and leaving the equations
@@ -322,11 +335,11 @@ function solve(
         starts::StartsLike,
         p_start::AbstractVector{<:Number},
         p_target::AbstractVector{<:Number},
-        alg::Continuation = Continuation(),
-        exec::E = Threaded(),
+        alg::Continuation,
+        run::RunSettings{E},
     )::Result where {E <: AbstractExecutor}
     return CommonSolve.solve!(
-        CommonSolve.init(F, starts, p_start, p_target, alg, exec),
+        CommonSolve.init(F, starts, p_start, p_target, alg, run),
     )
 end
 
@@ -335,8 +348,8 @@ function CommonSolve.init(
         starts::StartsLike,
         p_start::AbstractVector{<:Number},
         p_target::AbstractVector{<:Number},
-        alg::Continuation = Continuation(),
-        exec::E = Threaded(),
+        alg::Continuation,
+        run::RunSettings{E},
     )::SolveCache{E} where {E <: AbstractExecutor}
     check_square_or_overdetermined(F)
     check_no_subspace_coords(alg.coords, "A parameter homotopy")
@@ -365,26 +378,26 @@ function CommonSolve.init(
     )
 
     route = ParameterRoute(F, ComplexF64.(p_start), ComplexF64.(p_target))
-    return SolveCache(exec, TrackingPlan(route, start_points(starts), alg), alg)
+    return SolveCache(run, TrackingPlan(route, start_points(starts), alg, run), alg)
 end
 
 for f in (:(solve), :(CommonSolve.init))
     @eval begin
         $f(
             F::CloneableSystem, starts::StartsLike, p_start::AbstractVector{<:Number},
-            p_target::AbstractVector{<:Number}, exec::E,
+            p_target::AbstractVector{<:Number}, run::RunSettings{E},
         ) where {E <: AbstractExecutor} =
-            $f(F, starts, p_start, p_target, Continuation(), exec)
+            $f(F, starts, p_start, p_target, Continuation(), run)
 
         $f(
             ::CloneableSystem, starts, ::AbstractVector{<:Number},
-            ::AbstractVector{<:Number}, ::Continuation = Continuation(),
-            ::AbstractExecutor = Threaded(),
+            ::AbstractVector{<:Number}, ::Continuation,
+            ::RunSettings,
         ) = bad_starts(starts)
 
         $f(
             ::CloneableSystem, starts, ::AbstractVector{<:Number},
-            ::AbstractVector{<:Number}, ::AbstractExecutor,
+            ::AbstractVector{<:Number}, ::RunSettings,
         ) = bad_starts(starts)
     end
 end

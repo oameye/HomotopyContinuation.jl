@@ -101,7 +101,7 @@ fresh_variable(vars::Vector{Expression})::Expression =
     variable(fresh_variable_name(vars))
 
 function intersect_all!(
-        out, H, state::RegenerationState, exec::AbstractExecutor,
+        out, H, state::RegenerationState, run::RunSettings,
         atol::Float64, rtol::Float64,
     )
     i = state.i
@@ -112,9 +112,9 @@ function intersect_all!(
     for k in length(out):-1:1
         Wₖ = out[k]
         if k < codim && k < i
-            intersect_with_hypersurface!(Wₖ, Hᵢ, out[k + 1], state, exec, atol, rtol)
+            intersect_with_hypersurface!(Wₖ, Hᵢ, out[k + 1], state, run, atol, rtol)
         elseif k < i
-            intersect_with_hypersurface!(Wₖ, Hᵢ, state, exec, atol, rtol)
+            intersect_with_hypersurface!(Wₖ, Hᵢ, state, run, atol, rtol)
         end
     end
     return nothing
@@ -124,9 +124,9 @@ end
 # along `system(H)`: they are not on `V(Fᵢ)`, so `state.Fᵢ` gives false positives.
 function points_off_hypersurface!(
         W::WitnessPoints, H::WitnessSet, state::RegenerationState,
-        exec::AbstractExecutor, atol::Float64, rtol::Float64,
+        run::RunSettings, atol::Float64, rtol::Float64,
     )
-    codes = is_contained(W, H, state, exec, atol, rtol)
+    codes = is_contained(W, H, state, run, atol, rtol)
     P = solutions(W)
     W.undecided_queries += count(==(MembershipCode.UNDECIDED), codes)
     member = codes .== MembershipCode.MEMBER
@@ -138,21 +138,21 @@ end
 # At the largest codimension the points off `H` have nowhere to go and are dropped.
 function intersect_with_hypersurface!(
         W::WitnessPoints, H::WitnessSet, state::RegenerationState,
-        exec::AbstractExecutor, atol::Float64, rtol::Float64,
+        run::RunSettings, atol::Float64, rtol::Float64,
     )
-    points_off_hypersurface!(W, H, state, exec, atol, rtol)
+    points_off_hypersurface!(W, H, state, run, atol, rtol)
     return nothing
 end
 
 function intersect_with_hypersurface!(
         W::WitnessPoints, H::WitnessSet, X::WitnessPoints, state::RegenerationState,
-        exec::AbstractExecutor, atol::Float64, rtol::Float64,
+        run::RunSettings, atol::Float64, rtol::Float64,
     )
     F = state.Fᵢ
     h = state.eqs[state.i]
     u = state.u
     vars = state.vars
-    P_next = points_off_hypersurface!(W, H, state, exec, atol, rtol)
+    P_next = points_off_hypersurface!(W, H, state, run, atol, rtol)
     isempty(P_next) && return nothing
 
     F₀, G₀, d = u_homotopy_systems(W, F, X, h, vars, u, state.ℓ)
@@ -168,7 +168,7 @@ function intersect_with_hypersurface!(
         F₀, G₀, chart, γ, starts, state.tracker_options, state.endgame_options,
     )
     endpoints = map_paths(
-        exec, WorkerPool{UWorker}(), work, 1:length(starts), NoReport(), NoStop(),
+        run.executor, WorkerPool{UWorker}(), work, 1:length(starts), NoReport(), NoStop(),
     )
     for q in endpoints
         q.lost && (X.lost_paths += 1)

@@ -70,22 +70,22 @@ end
 end
 
 @testset "concrete public result and option types" begin
-    base = Monodromy(; show_progress = false)
+    base = Monodromy()
     @test isconcretetype(typeof(base))
     @test isconcretetype(typeof(Witness(base; dim = 1)))
 
     @polyvar x y
     F = System([x * y]; variables = [x, y])
     seed = UInt32(0x1234)
-    witness_superset = solve(F, Regeneration(; seed, show_progress = false), Serial())
+    witness_superset = solve(F, Regeneration(); executor = SerialExecutor(), seed = seed, show_progress = false)
     @test isconcretetype(eltype(witness_superset))
     decomposition = solve(
-        witness_superset, Decomposition(; seed), Serial(),
+        witness_superset, Decomposition(); executor = SerialExecutor(), seed = seed,
     )
     @test isconcretetype(typeof(decomposition))
     @test decomposition isa NumericalIrreducibleDecomposition{eltype(witness_superset)}
     nid = solve(
-        F, Decomposition(Regeneration(; show_progress = false); seed), Serial(),
+        F, Decomposition(Regeneration()); executor = SerialExecutor(), seed = seed,
     )
     @test isconcretetype(typeof(nid))
 end
