@@ -118,13 +118,15 @@ end
 
 # A monodromy run of a stage: the values every stage fixes, the user's tracker and
 # monodromy options, and the stage's own `options`. Its points are compared by
-# `atol` and `rtol` and never modulo a symmetry.
+# `atol` and `rtol` and never modulo a symmetry. A stage keeps witness points it
+# cannot certify, so its duplicate check is heuristic.
 stage_monodromy(
     starts, L::AffineSubspace, tracker_options::TrackerOptions,
     monodromy_options::MonodromyOptions, atol::Float64, rtol::Float64; options...,
 ) = Monodromy(
     starts, L; tracker_options, monodromy_options, parameter_sampler = weighted_normal,
-    warning = false, unique_points_atol = atol, unique_points_rtol = rtol, options...,
+    warning = false, unique_points_atol = atol, unique_points_rtol = rtol,
+    duplicate_check = HeuristicDuplicates(), options...,
 )
 
 """

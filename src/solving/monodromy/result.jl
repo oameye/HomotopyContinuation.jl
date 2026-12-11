@@ -3,9 +3,10 @@
 
 Contains the result of a [`Monodromy`](@ref) computation.
 """
-struct MonodromyResult{P, LP} <: AbstractSolutionResult
+struct MonodromyResult{P, LP, S} <: AbstractSolutionResult
     returncode::MonodromyCode.T
     results::Vector{PathResult}
+    system::S
     parameters::P
     chart::Vector{ComplexF64}
     loops::Vector{MonodromyLoop{LP}}
@@ -18,13 +19,8 @@ struct MonodromyResult{P, LP} <: AbstractSolutionResult
     permutations::Vector{Vector{Int}}
     equivalence_classes::Bool
     trace_residual::Float64
+    trace_tol::Float64
 end
-
-const ParameterMonodromyResult =
-    MonodromyResult{Vector{ComplexF64}, Vector{ComplexF64}}
-
-const SubspaceMonodromyResult =
-    MonodromyResult{AffineSubspace{ComplexF64}, AffineSubspace{ComplexF64}}
 
 function Base.show(io::IO, result::MonodromyResult)
     println(io, "MonodromyResult")
@@ -65,7 +61,7 @@ The counts of the run, its seed and two flags, taken when the run ended:
   those dropped because certification could not decide them; all `0` unless
   `certified_check`;
 * `certified_check`: whether duplicates were certified
-  (`duplicate_check = DuplicateCheck.CERTIFIED`), so a zero count is not mistaken
+  (`duplicate_check = CertifiedDuplicates()`), so a zero count is not mistaken
   for none found;
 * `trace_collected`: whether a subspace run's trace test summed every point
   around its last loop, so that [`trace_residual`](@ref) exists;
@@ -74,6 +70,22 @@ The counts of the run, its seed and two flags, taken when the run ended:
 * `seed`: the seed of the run.
 """
 statistics(r::MonodromyResult) = r.statistics
+
+"""
+    system(result::MonodromyResult)
+
+The system the monodromy run of `result` solved, as it was passed to
+[`solve`](@ref).
+"""
+system(r::MonodromyResult) = r.system
+
+"""
+    trace_tol(result::MonodromyResult) -> Float64
+
+The `trace_tol` of the [`Monodromy`](@ref) run of `result`: the threshold below
+which its in-run trace test passed.
+"""
+trace_tol(r::MonodromyResult)::Float64 = r.trace_tol
 
 """
     chart(result::MonodromyResult) -> Vector{ComplexF64}
