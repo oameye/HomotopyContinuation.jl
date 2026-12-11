@@ -339,4 +339,18 @@ include("../helpers/solution_sets.jl")
         @test !statistics(stopped).trace_collected
     end
 
+    @testset "the in-run trace test does not depend on the scale of the coordinates" begin
+        @polyvar x y
+        for r in (1.0, 1.0e5)
+            F = System([x^2 + y^2 - r^2]; variables = [x, y])
+            q0 = ComplexF64[r, 0]
+            L = rand_subspace(Random.MersenneTwister(7), 2; dim = 1, through = q0)
+            M = solve(
+                F, Monodromy([q0], L);
+                executor = SerialExecutor(), seed = UInt32(4), show_progress = false,
+            )
+            @test return_code(M) != MonodromyCode.SUCCESS || nsolutions(M) == 2
+        end
+    end
+
 end

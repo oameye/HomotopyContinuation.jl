@@ -119,9 +119,9 @@ base_point(r::MonodromyResult) = r.parameters
 """
     trace_residual(result::MonodromyResult) -> Float64
 
-The relative deviation from collinearity of the traces in the last trace test of
-a subspace monodromy: the smallest over the largest singular value of the trace
-matrix, which vanishes for a complete witness set. Throws an `ArgumentError`
+The residual of the last trace test of a subspace monodromy, as for a
+[`TraceTestResult`](@ref): the second difference of the three traces relative to
+the norms of the points, which vanishes for a complete witness set. Throws an `ArgumentError`
 unless `statistics(result).trace_collected`.
 """
 function trace_residual(r::MonodromyResult)::Float64

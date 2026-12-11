@@ -31,15 +31,23 @@ function MonodromyLoop(
     return MonodromyLoop(L, L₀₁, L₁, L₂)
 end
 
-# Projectively `A x = v` forces ‖x‖ ≳ ‖v‖, so the step is the median point norm: a
-# wider one inflates the points, a narrower one stops separating the three slices.
 trace_step(::Vector{ComplexF64}, ::Vector{PathResult})::Float64 = 0.0
+trace_step(::AffineSubspace, results::Vector{PathResult})::Float64 =
+    trace_step(map(solution, results))
 
-function trace_step(L::AffineSubspace, results::Vector{PathResult})::Float64
-    is_linear(L) || return 5.0
+"""
+    trace_step(xs) -> Float64
+
+The distance between the parallel slices of a trace test through the points `xs`:
+their median norm, and `1.0` when none has a finite positive norm.
+"""
+function trace_step(xs::AbstractVector{<:AbstractVector{<:Number}})::Float64
+    # A step fixed independently of the points lets the trace of a large variety look
+    # affine, and projectively `A x = v` forces ‖x‖ ≳ ‖v‖, so a wider step inflates
+    # the points while a narrower one stops separating the slices.
     norms = Float64[]
-    for r in results
-        ν = LA.norm(solution(r))
+    for x in xs
+        ν = LA.norm(x)
         (isfinite(ν) && ν > 0) && push!(norms, ν)
     end
     isempty(norms) && return 1.0
