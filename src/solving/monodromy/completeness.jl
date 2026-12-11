@@ -175,8 +175,9 @@ function verify_solution_completeness(
     base_params = [q0; qq .- q0; a0]
 
     additional_mres = solve(
-        verify_system, Y, [0.0; base_params],
-        Monodromy(;
+        verify_system,
+        Monodromy(
+            Y, [0.0; base_params];
             parameter_sampler = zero_first_parameter_sampler, tracker_options,
             max_loops_no_progress = alg.max_loops_no_progress,
         ),

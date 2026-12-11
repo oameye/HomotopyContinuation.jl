@@ -12,37 +12,6 @@ end
 rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneous = homogeneous)
 
 
-@testset "Regeneration preserves witness cardinality under monodromy group actions" begin
-    @var a b c
-    F = System([a^2 + b^2 + c^2 - 4, a + b + c]; variables = [a, b, c])
-
-    seen = Ref{Union{Nothing, Vector{ComplexF64}}}(nothing)
-    function collapse_to_first(p)
-        seen[] === nothing && (seen[] = collect(ComplexF64, p))
-        return (seen[]::Vector{ComplexF64},)
-    end
-
-    plain = Monodromy(; trace_test = true, warning = false)
-    symmetric = Monodromy(; trace_test = true, warning = false, group_actions = collapse_to_first, equivalence_classes = true)
-
-    expected = degree.(
-        solve(
-            F,
-            Regeneration(; monodromy = plain); seed = UInt32(0x1234), show_progress = false,
-        )
-    )
-    @test expected == [2]
-
-    seen[] = nothing
-    got = degree.(
-        solve(
-            F,
-            Regeneration(; monodromy = symmetric); seed = UInt32(0x1234), show_progress = false,
-        )
-    )
-    @test got == expected
-end
-
 @testset "NID preserves unresolved witness points" begin
     @polyvar x y
     F = System([x * y]; variables = [x, y])
@@ -71,14 +40,14 @@ end
     @test occursin("unresolved", sprint(show, N))
 end
 
-@testset "Decomposition tracks with the tracker options of its Monodromy" begin
+@testset "Decomposition tracks with its tracker options" begin
     @polyvar x y
     F = System([x * y]; variables = [x, y])
     L = LinearSubspace(ComplexF64[1 1], ComplexF64[1])
     W = WitnessSet(F, L, [ComplexF64[1, 0], ComplexF64[0, 1]])
     decompose(max_steps) = solve(
         W,
-        Decomposition(; monodromy = Monodromy(; tracker_options = TrackerOptions(; max_steps), warning = false), warning = false); executor = SerialExecutor(), seed = UInt32(0x92),
+        Decomposition(; tracker_options = TrackerOptions(; max_steps), warning = false); executor = SerialExecutor(), seed = UInt32(0x92),
     )
     @test unresolved_degree(decompose(10_000)) == 0
     @test return_code(decompose(10_000)) == DecompositionCode.TRACE_TEST_PASSED
@@ -115,39 +84,4 @@ end
     @test unresolved_degree(N) == 0
     @test undecided_queries(N) == 2
     @test nlost_paths(N) == 1
-end
-
-@testset "Decomposition preserves component identity under nested monodromy group actions" begin
-    @var a b c
-    F = System([a * (a^2 + b^2 + c^2 - 1)])
-
-    seen = Ref{Union{Nothing, Vector{ComplexF64}}}(nothing)
-    function collapse_to_first(p)
-        seen[] === nothing && (seen[] = collect(ComplexF64, p))
-        return (seen[]::Vector{ComplexF64},)
-    end
-
-    plain = Monodromy(; trace_test = true, warning = false)
-    symmetric = Monodromy(; trace_test = true, warning = false, group_actions = collapse_to_first, equivalence_classes = true)
-
-    sorted_degrees(N) = Dict(d => sort(ds) for (d, ds) in degrees(N))
-
-    N_plain = solve(
-        F,
-        Decomposition(
-            Regeneration(); monodromy = plain
-        ); seed = UInt32(0x1234),
-    )
-    @test ncomponents(N_plain) == 2
-    @test sorted_degrees(N_plain) == Dict(2 => [1, 2])
-
-    seen[] = nothing
-    N_symmetric = solve(
-        F,
-        Decomposition(
-            Regeneration(); monodromy = symmetric
-        ); seed = UInt32(0x1234),
-    )
-    @test ncomponents(N_symmetric) == ncomponents(N_plain)
-    @test sorted_degrees(N_symmetric) == sorted_degrees(N_plain)
 end

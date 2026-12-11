@@ -6,7 +6,7 @@ Why a monodromy run stopped, as [`return_code`](@ref) reports it:
 * `SUCCESS`: the run reached `target_solutions_count`, the trace test passed, or
   the single loop of `single_loop_per_start_solution` is exhausted.
 * `HEURISTIC_STOP`: `max_loops_no_progress` generations in a row found no new
-  solution, see [`is_heuristic_stop`](@ref). The solutions may be incomplete.
+  solution. The solutions may be incomplete.
 * `TIMEOUT`: the run exceeded `timeout` seconds.
 * `TERMINATED_CALLBACK`: `loop_finished_callback` returned `true`.
 * `INVALID_STARTVALUE`: no given start solution was valid at the base parameters.
@@ -214,8 +214,43 @@ function weighted_normal(
     return convert(LinearSubspace{ComplexF64}, LinearSubspace(A, a))
 end
 
-struct MonodromyOptions{D, GA <: GroupActions, CB, PS}
+"""
+    MonodromyOptions(; timeout = Inf, reuse_loops = ReuseLoops.ALL, check_start_solutions = true)
+
+What a monodromy stage may vary: taken by [`Monodromy`](@ref),
+[`Regeneration`](@ref), [`Decomposition`](@ref) and [`Intersection`](@ref).
+
+* `timeout = Inf`: stop a run after this many seconds. A stage that makes several
+  runs applies it to each. Non-negative.
+* `reuse_loops = ReuseLoops.ALL`: which existing loops a newly found solution is
+  tracked along: `ReuseLoops.ALL`, `ReuseLoops.RANDOM` or `ReuseLoops.NONE`. It
+  acts in the runs that look for new solutions, so not in the single loop per
+  point of a decomposition.
+* `check_start_solutions = true`: track each given start solution at the base and
+  drop any that fails to converge. With `false` the start solutions are refined
+  but trusted, and a point that does not converge is kept.
+"""
+struct MonodromyOptions
+    timeout::Float64
+    reuse_loops::ReuseLoops.T
     check_start_solutions::Bool
+end
+
+function MonodromyOptions(;
+        timeout::Real = Inf,
+        reuse_loops::ReuseLoops.T = ReuseLoops.ALL,
+        check_start_solutions::Bool = true,
+    )
+    check_option(timeout >= 0, :timeout, timeout, "non-negative")
+    return MonodromyOptions(Float64(timeout), reuse_loops, check_start_solutions)
+end
+
+show_field(io::IO, ::Symbol, x::MonodromyOptions)::Nothing = show_fields(io, x)
+
+# Every setting of a monodromy run: the user's `MonodromyOptions` and the values a
+# stage fixes.
+struct MonodromySettings{D, GA <: GroupActions, CB, PS}
+    monodromy_options::MonodromyOptions
     group_actions::GA
     loop_finished_callback::CB
     parameter_sampler::PS
@@ -224,10 +259,8 @@ struct MonodromyOptions{D, GA <: GroupActions, CB, PS}
     trace_test_tol::Float64
     # `typemax(Int)` is the no-target sentinel, which no solution count reaches.
     target_solutions_count::Int
-    timeout::Float64
     min_solutions::Int
     max_loops_no_progress::Int
-    reuse_loops::ReuseLoops.T
     permutations::Bool
     duplicate_check::DuplicateCheck.T
     certification_max_precision::Int
@@ -242,7 +275,7 @@ struct MonodromyOptions{D, GA <: GroupActions, CB, PS}
     single_loop_per_start_solution::Bool
 end
 
-show_field(io::IO, ::Symbol, x::MonodromyOptions)::Nothing = show_fields(io, x)
+show_field(io::IO, ::Symbol, x::MonodromySettings)::Nothing = show_fields(io, x)
 
 """
     EndpointRtol()
@@ -267,14 +300,18 @@ end
 const MONODROMY_ENDGAME = EndgameOptions(; endgame_start = 0.0)
 
 """
+    Monodromy(starts, p; options...)
+    Monodromy(starts, L::LinearSubspace; options...)
     Monodromy(; options...)
 
 Find solutions of `F(x; p)` by tracking loops in the parameter space of `F`.
 
-Pass start data positionally: `solve(F, sols, p, Monodromy())` bases the loops at
-the parameters `p`, and `solve(F, sols, L, Monodromy())` intersects with a
-[`LinearSubspace`](@ref). With no start data, `solve(F, Monodromy())` computes a
-start pair itself, which needs the parameters to occur linearly in `F`.
+`solve(F, Monodromy(starts, p))` bases the loops at the parameters `p`, where the
+points `starts` (one point or a collection) are solutions, and
+`solve(F, Monodromy(starts, L))` loops the [`LinearSubspace`](@ref) `L` that
+`starts` lie on, which intersects `F = 0` with `L`. Without starts and base,
+`solve(F, Monodromy())` computes a start pair itself, which needs the parameters to
+occur linearly in `F`, and `Witness(Monodromy(); dim)` loops a subspace it draws.
 
 A parameter-free system has no parameter space to loop in. To compute a witness
 set of one of its components by monodromy, pass this algorithm to
@@ -284,10 +321,10 @@ set of one of its components by monodromy, pass this algorithm to
 
 Input:
 * `coords = SubspaceCoords.AUTO`: the [`SubspaceCoords`](@ref) to track loops of
-  linear subspaces in; `AUTO` tracks intrinsically when `dim(L) <= codim(L)`.
-* `check_start_solutions = true`: track each given start solution at the base
-  parameters and drop any that fails to converge. With `false` the start solutions
-  are refined but trusted, and a point that does not converge is kept.
+  linear subspaces in; `AUTO` tracks intrinsically when `dim(L) <= codim(L)`. Any
+  other value on a parameter base is an `ArgumentError`.
+* `monodromy_options = MonodromyOptions()`: the [`MonodromyOptions`](@ref)
+  `timeout`, `reuse_loops` and `check_start_solutions`.
 
 Run:
 * `tracker_options = TrackerOptions()`: the [`TrackerOptions`](@ref) of every
@@ -309,8 +346,6 @@ generation.
   new random parameters `q` near `p`, see [`independent_normal`](@ref) and
   [`weighted_normal`](@ref). Drawing from the given `rng` is what makes the run's `seed`
   determine the result.
-* `reuse_loops = ReuseLoops.ALL`: which existing loops a newly found solution is
-  tracked along: `ReuseLoops.ALL`, `ReuseLoops.RANDOM` or `ReuseLoops.NONE`.
 * `permutations = false`: record the permutation of the solutions each loop
   induces. The target count then stops the run only at the end of a loop
   generation, so it may return more solutions than `target_solutions_count`, the
@@ -323,7 +358,9 @@ generation.
 Symmetry:
 * `group_actions = ()`: a `Function`, `Tuple`, `AbstractVector` or
   [`GroupActions`](@ref) of functions, each taking a solution and returning other
-  solutions obtainable from it (e.g. by symmetry). Empty means none.
+  solutions obtainable from it (e.g. by symmetry). Empty means none. A group must
+  map the fiber over the base to itself, so group actions on a subspace base are
+  an `ArgumentError`.
 * `equivalence_classes = true`: with group actions, consider two solutions
   equivalent when one maps to the other, and track one solution per class.
   Without group actions it is `false`.
@@ -332,13 +369,14 @@ Stopping:
 * `target_solutions_count = typemax(Int)`: stop once this many solutions are
   found; the default sets no target. At least `1`. A target above the true
   number of solutions is never reached, so such a run ends only by
-  `max_loops_no_progress` or `timeout`, and with a target the no-progress bound
+  `max_loops_no_progress` or the `timeout` of `monodromy_options`, and with a
+  target the no-progress bound
   is off unless set.
-* `timeout = Inf`: stop after this many seconds. Non-negative.
 * `max_loops_no_progress`: stop after this many loop generations in a row found
   no new solution, with or without a `target_solutions_count`. `5` without a
   target; with a target the bound is off unless set, so a target above the true
-  number of solutions ends only by this bound or by `timeout`. Non-negative.
+  number of solutions ends only by this bound or by the `timeout` of
+  `monodromy_options`. Non-negative.
 * `min_solutions = 0`: the stop by `max_loops_no_progress` applies only once this
   many solutions are found. Non-negative.
 * `trace_test = true`: for loops of linear subspaces, stop once the trace test
@@ -352,9 +390,10 @@ Deduplication:
   [`UniquePoints`](@ref). `DuplicateCheck.CERTIFIED` accepts a solution only if it
   certifies as distinct from every solution found so far, and discards an endpoint
   that certifies as neither; the accepted solutions are the certified interval
-  midpoints, so [`solutions`](@ref) returns certified approximations, and
-  `ncertified_distinct` and [`ndiscarded_uncertified`](@ref) report the
-  counts. Needs `using HomotopyContinuationCertification`.
+  midpoints, so [`solutions`](@ref) returns certified approximations, and the
+  `certified_duplicates` and `discarded_uncertified` keys of
+  [`statistics`](@ref) report the counts. Needs
+  `using HomotopyContinuationCertification`.
 * `certification_max_precision = 256`: largest precision, in bits, used when
   certifying under `DuplicateCheck.CERTIFIED`. At least `53`.
 * `certification_refine_solution = true`: refine an endpoint with Newton's method
@@ -368,29 +407,70 @@ Deduplication:
   solutions are the same: a non-negative number, or [`EndpointRtol`](@ref) to
   derive it from each endpoint.
 """
-struct Monodromy{MO <: MonodromyOptions} <: AbstractAlgorithm
+struct Monodromy{MO <: MonodromySettings, B} <: AbstractAlgorithm
     common::CommonOptions
     options::MO
     coords::SubspaceCoords.T
     catch_interrupt::Bool
     warning::Bool
+    starts::Vector{Vector{ComplexF64}}
+    base::B
 end
 
-function Monodromy(;
+# The base of `Monodromy()`, which the algorithm using it supplies.
+struct NoBase end
+
+monodromy_base(::NoBase)::NoBase = NoBase()
+monodromy_base(p::AbstractVector{<:Number})::Vector{ComplexF64} = Vector{ComplexF64}(p)
+monodromy_base(L::LinearSubspace)::LinearSubspace{ComplexF64} =
+    copy(convert(LinearSubspace{ComplexF64}, L))
+
+monodromy_starts(x::AbstractVector{<:Number})::Vector{Vector{ComplexF64}} =
+    [Vector{ComplexF64}(x)]
+monodromy_starts(starts::StartsLike)::Vector{Vector{ComplexF64}} = start_points(starts)
+monodromy_starts(x) = bad_starts(x)
+
+check_monodromy_base(::Type{NoBase}, ::SubspaceCoords.T, ::GroupActions)::Nothing =
+    nothing
+function check_monodromy_base(
+        ::Type{Vector{ComplexF64}}, coords::SubspaceCoords.T, ::GroupActions,
+    )::Nothing
+    coords == SubspaceCoords.AUTO || throw(
+        ArgumentError(
+            "`coords` chooses the coordinates of a subspace base, but the base is a " *
+                "parameter vector.",
+        ),
+    )
+    return nothing
+end
+function check_monodromy_base(
+        ::Type{LinearSubspace{ComplexF64}}, ::SubspaceCoords.T, actions::GroupActions,
+    )::Nothing
+    has_actions(actions) && throw(
+        ArgumentError(
+            "`group_actions` must map the fiber over the base to itself, which a " *
+                "linear subspace base does not have; drop them.",
+        ),
+    )
+    return nothing
+end
+
+Monodromy(; options...) = Monodromy(Vector{ComplexF64}[], NoBase(); options...)
+
+function Monodromy(
+        starts, base;
         coords::SubspaceCoords.T = SubspaceCoords.AUTO,
-        check_start_solutions::Bool = true,
+        monodromy_options::MonodromyOptions = MonodromyOptions(),
         tracker_options::TrackerOptions = TrackerOptions(),
         catch_interrupt::Bool = true,
         warning::Bool = true,
         parameter_sampler = independent_normal,
-        reuse_loops::ReuseLoops.T = ReuseLoops.ALL,
         permutations::Bool = false,
         single_loop_per_start_solution::Bool = false,
         loop_finished_callback = always_false,
         group_actions = (),
         equivalence_classes::Bool = true,
         target_solutions_count::Int = typemax(Int),
-        timeout::Real = Inf,
         max_loops_no_progress::Int = target_solutions_count == typemax(Int) ? 5 : typemax(Int),
         min_solutions::Int = 0,
         trace_test::Bool = true,
@@ -408,7 +488,6 @@ function Monodromy(;
         target_solutions_count >= 1, :target_solutions_count, target_solutions_count,
         "at least 1",
     )
-    check_option(timeout >= 0, :timeout, timeout, "non-negative")
     check_option(min_solutions >= 0, :min_solutions, min_solutions, "non-negative")
     check_option(
         max_loops_no_progress >= 0, :max_loops_no_progress, max_loops_no_progress,
@@ -423,8 +502,10 @@ function Monodromy(;
     )
     endpoint_rtol, rtol = rtol_rule(unique_points_rtol)
     actions = GroupActions(group_actions)
-    options = MonodromyOptions(
-        check_start_solutions,
+    B = monodromy_base(base)
+    check_monodromy_base(typeof(B), coords, actions)
+    options = MonodromySettings(
+        monodromy_options,
         actions,
         loop_finished_callback,
         parameter_sampler,
@@ -432,10 +513,8 @@ function Monodromy(;
         trace_test,
         Float64(trace_test_tol),
         target_solutions_count,
-        Float64(timeout),
         min_solutions,
         max_loops_no_progress,
-        reuse_loops,
         permutations,
         duplicate_check,
         certification_max_precision,
@@ -449,7 +528,7 @@ function Monodromy(;
     )
     return Monodromy(
         CommonOptions(tracker_options, MONODROMY_ENDGAME),
-        options, coords, catch_interrupt, warning,
+        options, coords, catch_interrupt, warning, monodromy_starts(starts), B,
     )
 end
 

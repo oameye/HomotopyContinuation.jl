@@ -3,7 +3,7 @@ using HomotopyContinuation:
     @polyvar, System, Monodromy, with_monodromy_solver, add_endpoint!, SerialExecutor, ThreadedExecutor,
     solve, solutions, nsolutions, nresults, results, is_singular,
     winding_number, slice, base_point, LinearSubspace, PathResult, PathResultCode,
-    DuplicateCheck, SubspaceCoords, ncertified, ndiscarded_uncertified,
+    DuplicateCheck, SubspaceCoords, statistics,
     return_code, MonodromyCode,
     accuracy, residual, condition_jacobian, path_results, TrackerOptions
 using Random: Random
@@ -20,8 +20,8 @@ include(joinpath(@__DIR__, "..", "..", "..", "test", "helpers", "test_systems.jl
 # stored is the midpoint of its certified interval.
 # ─────────────────────────────────────────────────────────────────────────────
 
-certified(; kwargs...) = Monodromy(;
-    duplicate_check = DuplicateCheck.CERTIFIED, max_loops_no_progress = 20, kwargs...,
+certified(base...; kwargs...) = Monodromy(
+    base...; duplicate_check = DuplicateCheck.CERTIFIED, max_loops_no_progress = 20, kwargs...,
 )
 
 @testset "certified duplicate checks" begin
@@ -34,18 +34,18 @@ certified(; kwargs...) = Monodromy(;
             (ThreadedExecutor(), [[1.0 + 0im]]),
         )
         r = solve(
-            F, starts, p, certified(; target_solutions_count = 2);
+            F, certified(starts, p; target_solutions_count = 2);
             executor = exec, show_progress = false,
         )
         cert = certify(F, r, Certification(); executor = SerialExecutor(), show_progress = false)
         @test return_code(r) == MonodromyCode.SUCCESS
-        @test r.duplicate_check == DuplicateCheck.CERTIFIED
+        @test statistics(r).certified_check
         @test nsolutions(r) == 2
         @test length(solutions(r)) == nsolutions(r)
         @test nresults(r) == length(results(r))
         # Every certified endpoint counts, the duplicates of a solution included.
-        @test ncertified(r) >= nsolutions(r)
-        @test ndiscarded_uncertified(r) == 0
+        @test nresults(r) + statistics(r).certified_duplicates >= nsolutions(r)
+        @test statistics(r).discarded_uncertified == 0
         @test nsolutions(cert) == nsolutions(r)
         # Every stored endpoint is the midpoint of a certified interval, and its
         # diagnostics were measured there.
@@ -55,14 +55,12 @@ certified(; kwargs...) = Monodromy(;
 
     @testset "heuristic route is unchanged" begin
         r = solve(
-            F, [[1.0 + 0im]], p,
-            Monodromy(; target_solutions_count = 2); executor = SerialExecutor(), show_progress = false,
+            F, Monodromy([[1.0 + 0im]], p; target_solutions_count = 2); executor = SerialExecutor(), show_progress = false,
         )
-        @test r.duplicate_check == DuplicateCheck.HEURISTIC
+        @test !statistics(r).certified_check
         @test nsolutions(r) == 2
-        @test_throws ArgumentError ncertified(r)
-        @test ndiscarded_uncertified(r) == 0
-        @test r.statistics.certification_attempts[] == 0
+        @test statistics(r).discarded_uncertified == 0
+        @test statistics(r).certification_attempts == 0
     end
 
     @testset "a certified endpoint is not singular" begin
@@ -132,7 +130,7 @@ certified(; kwargs...) = Monodromy(;
         @test return_code(r) == MonodromyCode.SUCCESS
         @test nsolutions(r) == 7
         @test length(solutions(r)) == nsolutions(r)
-        @test ncertified(r) == 7
+        @test nresults(r) + statistics(r).certified_duplicates == 7
     end
 
     # Both subspace regimes: the solutions are certified in ambient coordinates,
@@ -142,8 +140,9 @@ certified(; kwargs...) = Monodromy(;
         G = System([z[1]^2 + z[2]^2 - 1]; variables = z)
         L = LinearSubspace([1.0 + 0im 0.0 + 0im], [0.0 + 0im])
         r = solve(
-            G, [[0.0 + 0im, 1.0 + 0im], [0.0 + 0im, -1.0 + 0im]], L,
-            certified(;
+            G,
+            certified(
+                [[0.0 + 0im, 1.0 + 0im], [0.0 + 0im, -1.0 + 0im]], L;
                 target_solutions_count = 2,
                 coords = intrinsic ? SubspaceCoords.INTRINSIC :
                     SubspaceCoords.EXTRINSIC,
@@ -155,7 +154,7 @@ certified(; kwargs...) = Monodromy(;
         )
         @test return_code(r) == MonodromyCode.SUCCESS
         @test nsolutions(r) == 2
-        @test ncertified(r) == 2
+        @test nresults(r) + statistics(r).certified_duplicates == 2
         @test nsolutions(sliced) == 2
     end
 

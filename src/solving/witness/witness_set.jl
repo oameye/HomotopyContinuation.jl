@@ -273,6 +273,18 @@ function Witness(
         dimension...,
     )
     spec, k = dimension_spec(values(dimension))
+    if solver isa Monodromy
+        solver.base isa NoBase || throw(
+            ArgumentError(
+                "`Witness` draws the subspace its `Monodromy` solver loops, so the " *
+                    "solver takes neither starts nor a base: pass " *
+                    "`Monodromy(; options...)`.",
+            ),
+        )
+        check_monodromy_base(
+            LinearSubspace{ComplexF64}, solver.coords, solver.options.group_actions,
+        )
+    end
     solver isa Monodromy && spec == DimensionSpec.RANK && throw(
         ArgumentError(
             "`Witness` with a `Monodromy` solver needs the `dim` or `codim` of " *
@@ -500,7 +512,7 @@ solve(
     ArgumentError(
         "`Witness` with a `Monodromy` solver draws its own subspace. To intersect " *
             "with a given subspace `L` from known points, use " *
-            "`solve(F, sols, L, Monodromy())`.",
+            "`solve(F, Monodromy(starts, L))`.",
     ),
 )
 

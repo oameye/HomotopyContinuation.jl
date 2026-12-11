@@ -1,22 +1,23 @@
 """
-    Intersection(; monodromy, atol, rtol, options...)
+    Intersection(; trace_tol, atol, rtol, monodromy_options, options...)
 
 Intersect a [`WitnessSet`](@ref) with another witness set or with a hypersurface,
 by one regeneration step followed by a monodromy fill-up.
 
 ## Options
 
-* `monodromy`, `atol`, `rtol`: as for [`Regeneration`](@ref), with the same
-  defaults; the `Monodromy` runs the fill-up.
+* `trace_tol`, `atol`, `rtol`, `monodromy_options`: as for
+  [`Regeneration`](@ref), with the same defaults, for the fill-up.
 * `options...`: the keywords `tracker_options` and `endgame_options` of the
   regeneration step, with the default `endgame_options` of
   [`Regeneration`](@ref). One regeneration step renders no bar of its own: the
   run's `show_progress` applies to the witness set computed for a hypersurface
   argument.
 """
-struct Intersection{M <: Monodromy} <: AbstractAlgorithm
+struct Intersection <: AbstractAlgorithm
     common::CommonOptions
-    monodromy::M
+    monodromy_options::MonodromyOptions
+    trace_tol::Float64
     atol::Float64
     rtol::Float64
 end
@@ -24,14 +25,16 @@ end
 function Intersection(;
         atol::Real = 1.0e-14,
         rtol::Real = sqrt(eps()),
+        trace_tol::Real = 1.0e-6,
         tracker_options::TrackerOptions = TrackerOptions(),
-        monodromy::Monodromy = equation_by_equation_monodromy(tracker_options),
         endgame_options::EndgameOptions = WITNESS_ENDGAME,
+        monodromy_options::MonodromyOptions = MonodromyOptions(),
     )
+    check_option(trace_tol > 0, :trace_tol, trace_tol, "positive")
     check_point_tolerances(atol, rtol)
     return Intersection(
-        CommonOptions(tracker_options, endgame_options),
-        monodromy, atol, rtol,
+        CommonOptions(tracker_options, endgame_options), monodromy_options,
+        Float64(trace_tol), atol, rtol,
     )
 end
 
@@ -77,7 +80,7 @@ function Base.intersect(
     )
     tracker_options = algorithm_tracker_options(alg)
     endgame_options = algorithm_endgame_options(alg)
-    monodromy = alg.monodromy
+    monodromy = stage_monodromy(tracker_options, alg.monodromy_options, alg.trace_tol)
     atol = alg.atol
     rtol = alg.rtol
     rng = Random.MersenneTwister(run.seed)

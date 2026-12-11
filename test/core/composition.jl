@@ -2,6 +2,7 @@ using Test
 using Random: MersenneTwister, randn
 using LinearAlgebra: norm
 using HomotopyContinuation
+using HomotopyContinuation: find_start_pair
 
 composition_relerr(a, b) = maximum(abs, a .- b) / max(maximum(abs, b), 1.0)
 
@@ -202,8 +203,7 @@ include("../helpers/solution_sets.jl")
         start = A \ (truth[1] - c)
 
         result = solve(
-            C, [start], p0,
-            Monodromy(; target_solutions_count = 2); executor = SerialExecutor(), show_progress = false, seed = UInt32(0x5cbe),
+            C, Monodromy([start], p0; target_solutions_count = 2); executor = SerialExecutor(), show_progress = false, seed = UInt32(0x5cbe),
         )
         @test nsolutions(result) == 2
         @test same_solution_set([A * s + c for s in solutions(result)], truth)
@@ -220,8 +220,7 @@ include("../helpers/solution_sets.jl")
         c = randn(rng, ComplexF64, 2)
         C = family ∘ System(A * [x, y] + c; variables = [x, y])
 
-        pair = find_start_pair(C)
-        @test pair.found
+        pair = find_start_pair(C; seed = 0x5cc2)
         @test length(pair.x) == 2
         @test length(pair.p) == 2
         @test maximum(abs.(evaluate(C, pair.x, pair.p))) < 1.0e-9
@@ -234,8 +233,7 @@ include("../helpers/solution_sets.jl")
 
         parameter_free = System([x^2 + y^2 - 3, x + y - 1]; variables = [x, y]) ∘
             System(A * [x, y] + c; variables = [x, y])
-        free_pair = find_start_pair(parameter_free)
-        @test free_pair.found
+        free_pair = find_start_pair(parameter_free; seed = 0x5cc2)
         @test isempty(free_pair.p)
         @test maximum(abs.(evaluate(parameter_free, free_pair.x))) < 1.0e-9
     end
@@ -256,9 +254,9 @@ include("../helpers/solution_sets.jl")
         starts = [A \ (s - c) for s in truth]
         # Both solutions start the run, so a target of three is never reached and
         # no loop finds progress.
-        alg = Monodromy(; target_solutions_count = 3, max_loops_no_progress = 3)
+        alg = Monodromy(starts, p0; target_solutions_count = 3, max_loops_no_progress = 3)
         for F in (C, System(C))
-            result = solve(F, starts, p0, alg; executor = SerialExecutor(), show_progress = false, seed = UInt32(0x5cc3))
+            result = solve(F, alg; executor = SerialExecutor(), show_progress = false, seed = UInt32(0x5cc3))
             @test nsolutions(result) == 2
             @test return_code(result) == MonodromyCode.HEURISTIC_STOP
         end
