@@ -540,11 +540,13 @@ function certify_leaf!(
             "Re-tracking a leaf enclosed a solution in ($(entry.lo), $(entry.hi)), " *
                 "which reaches outside the leaf ($lo, $hi) it was filed into.",
         )
-        added, _ = add_certificate!(distinct, cert)
-        if added
+        code, _ = add_certificate!(distinct, cert)
+        if code == AddSolutionCode.NEW
             push!(ctx.points, CertifiedPoint(solution(cert), is_real(cert)))
-        else
+        elseif code == AddSolutionCode.DUPLICATE
             ctx.stats.duplicates += 1
+        else
+            ctx.stats.certified -= 1
         end
     end
     return nothing
