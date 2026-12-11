@@ -16,7 +16,7 @@ using EnumX: @enumx
 
 using HomotopyContinuation: HomotopyContinuation,
     System, CompositionSystem, FixedParameterSystem, expressions, nvariables, jacobian,
-    AffineSubspace, ExtrinsicDescription, IntrinsicDescription, extrinsic, is_linear,
+    AffineSubspace, SubspaceCoords, ExtrinsicDescription, IntrinsicDescription, extrinsic, is_linear,
     ambient_dim, rand_subspace, translate, set_subspaces!, slice,
     TotalDegree, Polyhedral, Continuation, Monodromy, MonodromyCode, MonodromyOptions,
     MonodromyResult, monodromy_permutations, weighted_normal, trace_residual,
@@ -54,7 +54,7 @@ function solve(problem::Union{WitnessSet, AbstractVector{<:WitnessSet}}, args...
 end
 
 export Witness, Membership, Regeneration, Intersection, IrreducibleDecomposition, EquationSorting
-export WitnessSet, membership, MembershipCode, WitnessSetCode
+export WitnessSet, move_slice, membership, MembershipCode, WitnessSetCode
 export inconclusive_points
 export irreducibility, Irreducibility
 export NumericalIrreducibleDecomposition, ncomponents, witness_sets

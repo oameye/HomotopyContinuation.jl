@@ -22,12 +22,12 @@ using Random: Xoshiro
             alg = Membership()
             expected = membership(P, W, alg; executor = SerialExecutor(), seed = wseed, show_progress = false)
             L = rand_subspace(rng, 3; codim = 1)
-            moved = solutions(solve(W, L, Witness(); executor = SerialExecutor(), seed = wseed, show_progress = false))
+            moved = solutions(move_slice(W, L; executor = SerialExecutor(), seed = wseed, show_progress = false))
             trace = trace_test(W, Witness(); executor = SerialExecutor(), seed = wseed)
             for exec in (DistributedExecutor(), DistributedExecutor(; batch_size = 1), lockstep)
                 @test membership(P, W, alg; executor = exec, seed = wseed, show_progress = false) == expected
                 @test solutions(
-                    solve(W, L, Witness(); executor = exec, seed = wseed, show_progress = false),
+                    move_slice(W, L; executor = exec, seed = wseed, show_progress = false),
                 ) == moved
                 @test isequal(trace_test(W, Witness(); executor = exec, seed = wseed), trace)
             end
