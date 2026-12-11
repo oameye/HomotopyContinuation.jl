@@ -115,6 +115,7 @@ export write_solutions, read_solutions, write_parameters, read_parameters
 @public PathWork, WorkerPool, with_worker_state, map_paths, stops_after
 @public map_queue!, with_loop_trackers, path_worker, NoReport, StepReport, NoStop
 @public EndpointRtol, find_start_pair
+@public random_gamma, on_chart!
 
 const MP = MultivariatePolynomials
 
