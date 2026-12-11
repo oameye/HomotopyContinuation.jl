@@ -1,5 +1,6 @@
 using Test
 using HomotopyContinuation
+using StraightLinePrograms: is_polynomial
 
 @testset "Principal logarithm" begin
     @var x

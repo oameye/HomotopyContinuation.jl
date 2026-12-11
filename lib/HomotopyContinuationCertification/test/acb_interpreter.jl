@@ -1,8 +1,7 @@
 using Test
 using HomotopyContinuation: @polyvar, @var, System, Expression, instruction_sequences
-using HomotopyContinuationCertification: AcbInterpreter, acb_execute!, acb_execute_jacobian!, setprecision!,
-    acb_op_exp!, acb_op_sinh!, acb_op_cosh!, acb_op_tan!, acb_op_tanh!, acb_op_asin!,
-    acb_op_acos!, acb_op_pow!, acb_op_sqrt!
+using HomotopyContinuationCertification: AcbInterpreter, acb_execute!, acb_execute_jacobian!, setprecision!
+
 import DynamicPolynomials as DP
 import Arblib
 
@@ -179,33 +178,27 @@ end
             Arblib.add_error!(z, Arblib.Mag(err));
             z
         )
-        t = Arblib.Acb(0; prec)
-        for (op!, f) in (
-                (acb_op_exp!, exp), (acb_op_sinh!, sinh), (acb_op_cosh!, cosh),
-                (acb_op_tan!, tan), (acb_op_tanh!, tanh),
-                (acb_op_asin!, asin), (acb_op_acos!, acos),
-            )
-            op!(t, ball(0.7, -1.3, 0.0), ())
-            @test ComplexF64(t) ≈ f(0.7 - 1.3im) rtol = 1.0e-12
+        @var x
+        function value(f, z)
+            I = AcbInterpreter(instruction_sequences(System([f(x)]; variables = [x])).evaluate; prec)
+            u = Arblib.AcbRefMatrix(1, 1; prec)
+            acb_execute!(u, I, [z], ComplexF64[])
+            return u[1]
         end
-        acb_op_pow!(t, ball(1.7, 0.4, 0.0), Arblib.Acb(1.5, 0.0; prec), ())
-        @test ComplexF64(t) ≈ (1.7 + 0.4im)^1.5 rtol = 1.0e-12
+        for f in (exp, sinh, cosh, tan, tanh, asin, acos, y -> y^1.5)
+            @test ComplexF64(value(f, ball(0.7, -1.3, 0.0))) ≈ f(0.7 - 1.3im) rtol = 1.0e-12
+        end
 
         # These are the widths Arb itself still answers on, with a sound but
         # discontinuous enclosure the Krawczyk hypotheses cannot use.
-        for op! in (acb_op_asin!, acb_op_acos!)
-            op!(t, ball(2.0, 0.0, 1.0e-12), ())
-            @test !isfinite(t)
-            op!(t, ball(-2.0, 0.0, 1.0e-12), ())
-            @test !isfinite(t)
-            op!(t, ball(0.3, 0.0, 1.0e-12), ())
-            @test isfinite(t)
+        for f in (asin, acos)
+            @test !isfinite(value(f, ball(2.0, 0.0, 1.0e-12)))
+            @test !isfinite(value(f, ball(-2.0, 0.0, 1.0e-12)))
+            @test isfinite(value(f, ball(0.3, 0.0, 1.0e-12)))
         end
-        for op! in (acb_op_sqrt!, (u, x, m) -> acb_op_pow!(u, x, Arblib.Acb(1.5), m))
-            op!(t, ball(-2.0, 0.0, 1.0e-12), ())
-            @test !isfinite(t)
-            op!(t, ball(2.0, 0.0, 1.0e-12), ())
-            @test isfinite(t)
+        for f in (sqrt, y -> y^1.5)
+            @test !isfinite(value(f, ball(-2.0, 0.0, 1.0e-12)))
+            @test isfinite(value(f, ball(2.0, 0.0, 1.0e-12)))
         end
     end
 end

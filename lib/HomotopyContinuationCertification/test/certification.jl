@@ -4,6 +4,7 @@ using HomotopyContinuation:
     @polyvar, @var, System, solve, solutions, is_real, path_results,
     nsolutions, Expression, differentiate, TotalDegree, Monodromy, SerialExecutor,
     ThreadedExecutor
+using StraightLinePrograms: execute!
 using HomotopyContinuationCertification:
     Certification, certify, certificates, clusters, is_complex, is_positive,
     enclosure, krawczyk_enclosure, solution, solution_candidate, certificate_index,

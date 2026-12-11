@@ -1,5 +1,6 @@
 using Test
 using HomotopyContinuation
+using StraightLinePrograms: @unique_var, num_den, is_polynomial
 using LinearAlgebra: det, dot
 
 @testset "Expression frontend" begin

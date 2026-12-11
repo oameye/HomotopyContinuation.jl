@@ -40,10 +40,9 @@ as well as [`Expression`](@ref)s in [`@var`](@ref) variables.
 export @polyvar, solve, System
 export CompositionSystem, compose
 export FixedParameterSystem, FixedParameterHomotopy, fix_parameters
-export @var, @unique_var, Expression, differentiate, subs, num_den
-export expand, to_dict, horner, monomials, dense_poly, rand_poly, is_polynomial
+export @var, Expression, differentiate, subs
+export expand, monomials, dense_poly, rand_poly
 export coefficients, coeffs_as_dense_poly
-export exponents_coefficients, poly_from_exponents_coefficients
 export to_number, evaluate, jacobian
 export CompileMode
 export solutions, real_solutions, nsolutions
@@ -87,7 +86,7 @@ export SerialExecutor, ThreadedExecutor, DistributedExecutor
 export SemialgebraicSetsHCSolver
 export write_solutions, read_solutions, write_parameters, read_parameters
 
-@public TaylorVector, DoubleF64, ComplexDF64
+@public TaylorVector
 @public evaluate!, evaluate_and_jacobian!, taylor!, taylor_prefix!
 @public system_evaluator, EMPTY_PARAMS, FSVec, FSMat
 @public StraightLineHomotopy, SubspaceTracker
@@ -97,7 +96,7 @@ export write_solutions, read_solutions, write_parameters, read_parameters
 @public WeightedNorm
 @public NoProgress, next_progress!, make_progress, make_progress_spinner
 @public TraceTestResult, trace_test_settings, trace_test_on_slice, slice_traces, arrived_points
-@public InstructionSequence, Interpreter, execute!, instruction_sequences
+@public instruction_sequences
 @public init, solve!, foreach_path, replay_ntasks
 @public AbstractCertifiedSolutions, AbstractCertifiedCandidate, AddSolutionCode
 @public AbstractDuplicateCheck, CertifiedDuplicates
@@ -113,6 +112,7 @@ export write_solutions, read_solutions, write_parameters, read_parameters
 @public EndpointRtol, find_start_pair, rebase
 @public random_gamma, on_chart!, is_homogeneous, AbstractAlgorithm
 @public algorithm_tracker_options, algorithm_endgame_options
+@public FAST_TRACKER_OPTIONS, CONSERVATIVE_TRACKER_OPTIONS
 
 const MP = MultivariatePolynomials
 
