@@ -148,6 +148,14 @@ end
         @test isempty(certificates(c))
     end
 
+    @testset "an unevaluated function of a constant is real only on its real domain" begin
+        @var x
+        F = System([x - sqrt(Expression(-1)) * (1 // 10^20)])
+        @test !is_real(only(certificates(certify(F, [[0.0im]]; show_progress = false))))
+        G = System([x - sqrt(Expression(2)) * (1 // 10^20)])
+        @test is_real(only(certificates(certify(G, [[0.0im]]; show_progress = false))))
+    end
+
     @testset "complex parameters make no root real" begin
         # `x = ±(1 + p)` is not real at `p = 1e-30im`, although the coefficients are.
         @var x p

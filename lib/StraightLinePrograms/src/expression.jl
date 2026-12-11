@@ -386,10 +386,33 @@ end
 
 epow(base::Expression, k::Int)::Expression = Expression(epow_node(base.node, k))
 
+# The exact power has about `|k|` times the bits of `val`, so a power whose `ComplexF64`
+# rounding overflows, or whose exact value outgrows `MAX_CONSTANT_BITS`, is rejected
+# before it is computed.
+const MAX_CONSTANT_BITS = 1 << 16
+
 function exact_power(val::ExactConstant, k::Int)::ExactConstant
     k < 0 && iszero(val) && throw(ArgumentError("a negative power of zero is not finite"))
+    (iszero(val) || isone(val) || k == 0) && return k == 0 ? one(ExactConstant) : val
+    scale = log2(abs(ComplexF64(val)))
+    k * scale > 1023 && throw(
+        ArgumentError("the constant $(show_number_string(val))^$k is not finite in ComplexF64"),
+    )
+    abs(k) * constant_bits(val) > MAX_CONSTANT_BITS && throw(
+        ArgumentError(
+            "the constant $(show_number_string(val))^$k has more than " *
+                "$MAX_CONSTANT_BITS bits and is not kept exactly",
+        ),
+    )
     return k < 0 ? inv(val)^(-k) : val^k
 end
+
+constant_bits(val::ExactConstant)::Int = max(
+    ndigits(numerator(real(val)); base = 2), ndigits(denominator(real(val)); base = 2),
+    ndigits(numerator(imag(val)); base = 2), ndigits(denominator(imag(val)); base = 2),
+)
+
+show_number_string(val::ExactConstant)::String = sprint(show_number, val, 3)
 
 # A rational power of a constant has no exact value in general, so it stays unevaluated.
 function erpow_node(base::SymExprT, r::ExactConstant)::SymExprT
@@ -1122,10 +1145,29 @@ function has_real_coefficients_node(e::SymExprT)::Bool
         SymExpr.EAdd(args) => all(has_real_coefficients_node, args)
         SymExpr.EMul(args) => all(has_real_coefficients_node, args)
         SymExpr.EPow(base, _) => has_real_coefficients_node(base)
-        SymExpr.ERPow(base, exp) =>
-            isreal(exp) && has_real_coefficients_node(base)
-        SymExpr.EFn(_, arg) => has_real_coefficients_node(arg)
+        SymExpr.ERPow(base, exp) => isreal(exp) && (
+            is_constant_node(base) ? number_in(base, >(0)) :
+                has_real_coefficients_node(base)
+        )
+        SymExpr.EFn(kind, arg) => is_constant_node(arg) ?
+            real_function_of_constant(kind, arg) : has_real_coefficients_node(arg)
     end
+end
+
+# A function or rational power of a constant is left unevaluated, so its value is
+# real only where its argument provably lies in the function's real domain; a
+# nested constant is not decided and counts as not real.
+function real_function_of_constant(kind::SUnaryKind.T, arg::SymExprT)::Bool
+    kind == SUnaryKind.UNARY_SQRT && return number_in(arg, >=(0))
+    kind == SUnaryKind.UNARY_LOG && return number_in(arg, >(0))
+    (kind == SUnaryKind.UNARY_ASIN || kind == SUnaryKind.UNARY_ACOS) &&
+        return number_in(arg, v -> -1 <= v <= 1)
+    return has_real_coefficients_node(arg)
+end
+
+number_in(e::SymExprT, accepts::F) where {F} = @match e begin
+    SymExpr.ENum(val) => isreal(val) && accepts(real(val))
+    _ => false
 end
 
 """
@@ -1199,34 +1241,40 @@ function divide_coefficients(e::Expression, scale::Float64)::Expression
     return Expression(eadd_node(SymExprT[divide_coefficient_node(t, scale) for t in terms]))
 end
 
-function show_number(io::IO, val::ExactConstant)::Nothing
+# `prec` is the binding of the surrounding operator, as in `show_expr`: a power's base
+# or exponent (3) parenthesizes a negative or a quotient.
+function show_number(io::IO, val::ExactConstant, prec::Int = 0)::Nothing
     if iszero(imag(val))
-        show_real(io, real(val))
+        show_real(io, real(val), prec)
     else
         print(io, "(")
-        show_real(io, real(val))
+        show_real(io, real(val), 1)
         print(io, " + ")
-        show_real(io, imag(val))
-        print(io, "im)")
+        show_real(io, imag(val), 2)
+        print(io, "*im)")
     end
     return nothing
 end
 
 # A value a `Float64` holds exactly prints as one, so that `0.1` reads back as typed.
-function show_real(io::IO, r::Rational{BigInt})::Nothing
+function show_real(io::IO, r::Rational{BigInt}, prec::Int)::Nothing
+    quotient = !isinteger(r) && Float64(r) != r
+    wrap = prec >= 3 && (r < 0 || quotient)
+    wrap && print(io, "(")
     if isinteger(r)
         print(io, numerator(r))
-    elseif Float64(r) == r
+    elseif !quotient
         print(io, Float64(r))
     else
         print(io, numerator(r), "//", denominator(r))
     end
+    wrap && print(io, ")")
     return nothing
 end
 
 function show_expr(io::IO, e::SymExprT, prec::Int)::Nothing
     @match e begin
-        SymExpr.ENum(val) => show_number(io, val)
+        SymExpr.ENum(val) => show_number(io, val, prec)
         SymExpr.EVar(name) => print(io, name)
         SymExpr.EAdd(args) => begin
             prec > 1 && print(io, "(")
@@ -1251,7 +1299,7 @@ function show_expr(io::IO, e::SymExprT, prec::Int)::Nothing
         SymExpr.ERPow(base, exp) => begin
             show_expr(io, base, 3)
             print(io, "^")
-            show_number(io, exp)
+            show_number(io, exp, 3)
         end
         SymExpr.EFn(kind, arg) => begin
             print(io, unary_name(kind), "(")
