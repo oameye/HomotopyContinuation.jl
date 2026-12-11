@@ -377,17 +377,37 @@ function move_witness_points(
     end
     coords = use_intrinsic(SubspaceCoords.AUTO, L_start) ? SubspaceCoords.INTRINSIC :
         SubspaceCoords.EXTRINSIC
-    route = SubspaceRoute(
+    work = MoveWork(
         F, convert(LinearSubspace{ComplexF64}, L_start),
-        convert(LinearSubspace{ComplexF64}, L_target), c, gamma, coords,
+        convert(LinearSubspace{ComplexF64}, L_target), c, gamma, coords, points,
+        algorithm_tracker_options(alg), algorithm_endgame_options(alg),
     )
-    plan = TrackingPlan(route, points, alg)
     prs = map_paths(
-        exec, WorkerPool{SubspaceWorkerState}(), plan, 1:length(points), NoReport(),
+        exec, WorkerPool{SubspaceTracker}(), work, 1:length(points), NoReport(),
         NoStop(),
     )
     return Result(prs, length(points), algorithm_seed(alg))
 end
+
+struct MoveWork <: PathWork{PathResult}
+    F::System
+    start::LinearSubspace{ComplexF64}
+    target::LinearSubspace{ComplexF64}
+    chart::Vector{ComplexF64}
+    gamma::ComplexF64
+    coords::SubspaceCoords.T
+    points::Vector{Vector{ComplexF64}}
+    tracker_options::TrackerOptions
+    endgame_options::EndgameOptions
+end
+
+path_worker(w::MoveWork)::SubspaceTracker = SubspaceTracker(
+    w.F, w.start, w.target;
+    w.chart, w.gamma, w.coords, w.tracker_options, w.endgame_options,
+)
+
+(w::MoveWork)(T::SubspaceTracker, i::Int)::PathResult =
+    track(T, w.points[i]; path_number = i)
 
 # A regular endpoint near a singular one is still a witness point. Two regular paths
 # on one point mean a path jumped: one copy is kept and the caller counts the other.

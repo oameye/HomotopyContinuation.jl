@@ -11,6 +11,7 @@ const CONTINUATION = (
     :subspace_sweep_intrinsic,
     :subspace_sweep_extrinsic,
     :linear_subspace_homotopy,
+    :subspace_tracker_track,
     :find_start_pair,
     :path_info,
     :tracker_track,
@@ -115,6 +116,15 @@ function run(::Val{:linear_subspace_homotopy})
     return with_linear_subspace_homotopy(F, V, W) do H
         solve(H, starts, Continuation(; seed = SEED, show_progress = false), Serial())
     end
+end
+
+function run(::Val{:subspace_tracker_track})
+    @polyvar x y
+    F = System([x^2 + y^2 - 5]; variables = [x, y])
+    L₁ = LinearSubspace([1.0 -1.0], [0.0])
+    L₂ = LinearSubspace([1.0 1.0], [1.0])
+    s = sqrt(2.5)
+    return track(SubspaceTracker(F, L₁, L₂), [s, s]; path_number = 1)
 end
 
 function run(::Val{:find_start_pair})

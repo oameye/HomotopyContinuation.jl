@@ -62,7 +62,7 @@ export statistics, ResultStatistics
 export solution, accuracy, residual, steps, accepted_steps, rejected_steps
 export winding_number, condition_jacobian, last_path_point
 export path_number, start_solution, valuation
-export TrackerOptions, EndgameOptions, Tracker, EndgameTracker, track, track!
+export TrackerOptions, EndgameOptions, Tracker, EndgameTracker, SubspaceTracker, track, track!
 export path_iterator, path_info, PathInfo, PathStep, path_table
 export ParameterHomotopy, Homotopy, expressions, equation_scales
 export nvariables, nparameters, variables, parameters, variable_groups

@@ -452,11 +452,14 @@ function PathResult(
 end
 
 """
-    track(tracker, x₀, t₁ = 1.0, t₀ = 0.0) -> PathResult
+    track(tracker, x₀, t₁ = 1.0, t₀ = 0.0; path_number = 0) -> PathResult
+    track(tracker::SubspaceTracker, x₀; path_number = 0) -> PathResult
 
 Track the path that starts at `x₀` for `t = t₁` with a [`Tracker`](@ref) or an
 [`EndgameTracker`](@ref), as [`track!`](@ref) does, and return its outcome as a
-[`PathResult`](@ref) whose `start_solution` is `x₀`.
+[`PathResult`](@ref) whose `start_solution` is `x₀` and whose number is
+`path_number`. A [`SubspaceTracker`](@ref) tracks from its start subspace to its
+target subspace.
 
 ```julia
 @var x t
@@ -466,8 +469,8 @@ track(EndgameTracker(H), [2.0])
 """
 function track(
         tracker::Union{Tracker, EndgameTracker}, x₀::AbstractVector{<:Number},
-        t₁::Number = 1.0, t₀::Number = 0.0,
+        t₁::Number = 1.0, t₀::Number = 0.0; path_number::Integer = 0,
     )::PathResult
     track!(tracker, x₀, t₁, t₀)
-    return PathResult(tracker; start_solution = Vector{ComplexF64}(x₀))
+    return PathResult(tracker; path_number, start_solution = Vector{ComplexF64}(x₀))
 end

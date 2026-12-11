@@ -84,7 +84,7 @@ end
 # the start points when `dim(W.L) <= codim(W.L)` and its tracks die there.
 struct MembershipState
     evaluator::SystemEvaluator
-    mover::SubspaceWorkerState
+    mover::SubspaceTracker
     y0::FSVec{ComplexF64}
     y::FSVec{ComplexF64}
     xc::Vector{ComplexF64}
@@ -92,24 +92,6 @@ struct MembershipState
     gauge::FSVec{ComplexF64}
     p_empty::FSVec{ComplexF64}
     q_chart::Vector{ComplexF64}
-end
-
-function MembershipState(
-        route::SubspaceRoute, tracker_options::TrackerOptions,
-        endgame_options::EndgameOptions,
-    )::MembershipState
-    m, n = size(route.system)
-    return MembershipState(
-        clone_system_evaluator(route.system),
-        subspace_worker(route, tracker_options, endgame_options),
-        FSVec{ComplexF64}(zeros(ComplexF64, m)),
-        FSVec{ComplexF64}(zeros(ComplexF64, m)),
-        zeros(ComplexF64, n),
-        FSVec{ComplexF64}(zeros(ComplexF64, n)),
-        FSVec{ComplexF64}(zeros(ComplexF64, n)),
-        FSVec{ComplexF64}(ComplexF64[]),
-        zeros(ComplexF64, n),
-    )
 end
 
 # `A` and `b` are fresh per query: `LinearSubspace` keeps them by reference and the
@@ -140,7 +122,7 @@ function membership_query!(
     else
         LinearSubspace(solution_space(R, R * st.xc))
     end
-    set_subspaces!(st.mover.intrinsic, W.L, L_x)
+    set_subspaces!(st.mover, W.L, L_x)
 
     rad = max(atol, LA.norm(st.xc, Inf) * rtol)
     failed = false
@@ -152,7 +134,7 @@ function membership_query!(
         else
             q0
         end
-        pr = track_path!(st.mover, q, k)
+        pr = track(st.mover, q; path_number = k)
         if is_failed(pr)
             failed = true
         elseif is_success(pr) && vt_distance(InfNorm(), solution(pr), st.xc) < rad
@@ -180,7 +162,7 @@ function membership(
     Rs = [randn(rng, ComplexF64, k, n) for _ in eachindex(P)]
     W.geometry == Geometry.PROJECTIVE || map!(orthonormal_rows, Rs, Rs)
     work = MembershipWork(
-        W, collect(P), chart, x0, Rs, gamma, algorithm_tracker_options(alg),
+        W, collect(P), chart, gamma, x0, Rs, algorithm_tracker_options(alg),
         algorithm_endgame_options(alg), alg.atol, alg.rtol,
     )
     return run_membership(work, exec, algorithm_show_progress(alg))
@@ -189,7 +171,8 @@ end
 struct MembershipWork{S <: System, V} <: PathWork{MembershipCode.T}
     W::WitnessSet{S}
     points::Vector{V}
-    route::SubspaceRoute
+    chart::Vector{ComplexF64}
+    gamma::ComplexF64
     x0::Vector{ComplexF64}
     Rs::Vector{Matrix{ComplexF64}}
     tracker_options::TrackerOptions
@@ -197,16 +180,6 @@ struct MembershipWork{S <: System, V} <: PathWork{MembershipCode.T}
     atol::Float64
     rtol::Float64
 end
-
-MembershipWork(
-    W::WitnessSet, P::Vector, chart::Vector{ComplexF64}, x0::Vector{ComplexF64},
-    Rs::Vector{Matrix{ComplexF64}}, gamma::ComplexF64,
-    tracker_options::TrackerOptions, endgame_options::EndgameOptions,
-    atol::Float64, rtol::Float64,
-) = MembershipWork(
-    W, P, SubspaceRoute(W.F, W.L, W.L, chart, gamma, SubspaceCoords.INTRINSIC),
-    x0, Rs, tracker_options, endgame_options, atol, rtol,
-)
 
 # Each caller draws the randomness of its queries first, in its own order.
 function run_membership(
@@ -223,11 +196,29 @@ function run_membership(
     end
 end
 
-path_worker(w::MembershipWork)::MembershipState =
-    MembershipState(w.route, w.tracker_options, w.endgame_options)
+function MembershipState(w::MembershipWork)::MembershipState
+    m, n = size(w.W.F)
+    return MembershipState(
+        clone_system_evaluator(w.W.F),
+        SubspaceTracker(
+            w.W.F, w.W.L, w.W.L;
+            chart = w.chart, gamma = w.gamma, tracker_options = w.tracker_options,
+            endgame_options = w.endgame_options,
+        ),
+        FSVec{ComplexF64}(zeros(ComplexF64, m)),
+        FSVec{ComplexF64}(zeros(ComplexF64, m)),
+        zeros(ComplexF64, n),
+        FSVec{ComplexF64}(zeros(ComplexF64, n)),
+        FSVec{ComplexF64}(zeros(ComplexF64, n)),
+        FSVec{ComplexF64}(ComplexF64[]),
+        zeros(ComplexF64, n),
+    )
+end
+
+path_worker(w::MembershipWork)::MembershipState = MembershipState(w)
 
 (w::MembershipWork)(st::MembershipState, i::Int)::MembershipCode.T = membership_query!(
-    st, w.W, w.route.chart, w.x0, w.points[i], w.Rs[i], w.atol, w.rtol,
+    st, w.W, w.chart, w.x0, w.points[i], w.Rs[i], w.atol, w.rtol,
 )
 
 function orthonormal_rows(R::Matrix{ComplexF64})::Matrix{ComplexF64}
@@ -294,7 +285,7 @@ function contained_codes(
     x0 = LA.normalize!(randn(rng, ComplexF64, n))
     gamma = random_gamma(rng)
     work = MembershipWork(
-        Y, P, chart, x0, Rs, gamma, state.tracker_options, state.endgame_options,
+        Y, P, chart, gamma, x0, Rs, state.tracker_options, state.endgame_options,
         atol, rtol,
     )
     return run_membership(work, exec, false)

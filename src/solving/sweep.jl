@@ -16,7 +16,7 @@ function check_target(
     return nothing
 end
 
-function check_target(ws::SubspaceWorkerState, q::LinearSubspace)::Nothing
+function check_target(ws::SubspaceTracker, q::LinearSubspace)::Nothing
     V = ws.coords == SubspaceCoords.INTRINSIC ? ws.intrinsic.start : ws.extrinsic.start
     dim(V) == dim(q) && ambient_dim(V) == ambient_dim(q) || throw(
         ArgumentError(
@@ -34,7 +34,7 @@ function retarget!(
     return nothing
 end
 
-function retarget!(ws::SubspaceWorkerState, q::LinearSubspace)::Nothing
+function retarget!(ws::SubspaceTracker, q::LinearSubspace)::Nothing
     if ws.coords == SubspaceCoords.INTRINSIC
         target_parameters!(ws.intrinsic, q)
     else
