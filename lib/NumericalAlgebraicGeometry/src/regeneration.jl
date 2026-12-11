@@ -385,22 +385,21 @@ solve(
 
 # A trace-tested monodromy run fills up each witness superset; the target count
 # leaves slack in case a singular solution slips through.
-function fill_up!(
-        out, alg::A, state::RegenerationState, run::RunSettings,
-    ) where {A <: AbstractAlgorithm}
+# `opts` is a `Regeneration` or the options of `intersect`, read by their shared names.
+function fill_up!(out, opts, state::RegenerationState, run::RunSettings)
     Fᵢ = state.Fᵢ
     for W in out
         if dim(W) > 0 && degree(W) > 0
             monodromy = stage_monodromy(
-                W.R, subspace(W), algorithm_tracker_options(alg),
-                alg.monodromy_options, alg.atol, alg.rtol;
-                trace_tol = alg.trace_tol,
+                W.R, subspace(W), opts.tracker_options,
+                opts.monodromy_options, opts.atol, opts.rtol;
+                trace_tol = opts.trace_tol,
                 target_solutions_count = Int(floor(1.5 * degree(W))),
             )
             res = solve(Fᵢ, monodromy, nested_run(run, rand(state.rng, UInt32)))
             W.monodromy_stopped = return_code(res) != MonodromyCode.SUCCESS
             W.R = nsolutions(res) == 0 ? Vector{Vector{ComplexF64}}() :
-                unique_points(solutions(res); atol = alg.atol, rtol = alg.rtol)
+                unique_points(solutions(res); atol = opts.atol, rtol = opts.rtol)
         end
     end
     return nothing

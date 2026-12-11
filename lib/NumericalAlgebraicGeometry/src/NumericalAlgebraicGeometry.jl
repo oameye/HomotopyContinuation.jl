@@ -11,7 +11,6 @@ module NumericalAlgebraicGeometry
 
 using LinearAlgebra: LinearAlgebra as LA
 using Random: Random
-import MultivariatePolynomials as MP
 using EnumX: @enumx
 
 using HomotopyContinuation: HomotopyContinuation,
@@ -32,8 +31,7 @@ using HomotopyContinuation: HomotopyContinuation,
     make_progress, NoProgress, next_progress!, random_gamma, on_chart!, is_homogeneous,
     find_start_pair, rebase, chart, inf_distance, euclidean_norm
 using StraightLinePrograms: CompileMode, Expression, evaluate, variables, nparameters,
-    is_polynomial, num_den, stable_sort!, stable_sortperm, isgreater_than, variable,
-    as_variables
+    is_polynomial, num_den, stable_sort!, stable_sortperm, isgreater_than, variable
 import HomotopyContinuation: solve, trace_test, system, subspace, solutions,
     degrees, dim, codim, return_code, statistics, path_worker, algorithm_tracker_options,
     algorithm_endgame_options
@@ -54,7 +52,7 @@ function solve(problem::Union{WitnessSet, AbstractVector{<:WitnessSet}}, args...
     return solve(problem, args..., RunSettings(; run...))
 end
 
-export Witness, Regeneration, Intersection, IrreducibleDecomposition, EquationSorting
+export Witness, Regeneration, IrreducibleDecomposition, EquationSorting
 export WitnessSet, move_slice, membership, MembershipCode, WitnessSetCode
 public MembershipResult
 export inconclusive_points

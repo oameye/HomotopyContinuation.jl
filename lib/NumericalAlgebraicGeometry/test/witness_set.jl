@@ -260,7 +260,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
             System([f2]; variables = [x, y, z]), rand_subspace(rng, 3; dim = 1),
             [randn(rng, ComplexF64, 3) for _ in 1:4],
         )
-        out = intersect(W, H, Intersection(); seed = UInt32(3))
+        out = intersect(W, H; seed = UInt32(3))
         curves = filter(V -> dim(V) == 1, out)
         @test sum(degree, curves; init = 0) == 4
         @test sum(W -> statistics(W).inconclusive_queries, out) == 3
@@ -273,14 +273,15 @@ witness_rand_poly(vars, d; homogeneous = false) =
             System([x^2 + y^2 + z^2 - 1]; variables = [x, y, z]),
             Witness(); seed = UInt32(1), show_progress = false,
         )
-        starved = Intersection(; tracker_options = TrackerOptions(; max_steps = 2))
-        out = intersect(W, x + y + z - 1, starved; seed = UInt32(1))
+        plane = System([x + y + z - 1]; variables = [x, y, z])
+        starved = TrackerOptions(; max_steps = 2)
+        out = intersect(W, plane; tracker_options = starved, seed = UInt32(1))
         @test length(out) == 1
         @test degree(only(out)) == 0
         @test statistics(only(out)).lost_paths == 2
         @test return_code(only(out)) == WitnessSetCode.PATHS_LOST
         @test occursin("2 lost path(s)", sprint(show, only(out)))
-        full = intersect(W, x + y + z - 1, Intersection(); seed = UInt32(1))
+        full = intersect(W, plane; seed = UInt32(1))
         @test degree(only(full)) == 2
         @test return_code(only(full)) == WitnessSetCode.SUCCESS
     end
@@ -388,7 +389,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
         pairwise = intersect(hypersurfaces[1], hypersurfaces[2])
         components = vcat(
             [
-                intersect(W, hypersurfaces[3], Intersection(); show_progress = false)
+                intersect(W, hypersurfaces[3]; show_progress = false)
                     for W in pairwise
             ]...
         )
@@ -396,12 +397,11 @@ witness_rand_poly(vars, d; homogeneous = false) =
 
         threaded_pairwise = intersect(
             hypersurfaces[1],
-            hypersurfaces[2],
-            Intersection(); executor = ThreadedExecutor(),
+            hypersurfaces[2]; executor = ThreadedExecutor(),
         )
         threaded_components = vcat(
             [
-                intersect(W, hypersurfaces[3], Intersection(); executor = ThreadedExecutor(), show_progress = false)
+                intersect(W, hypersurfaces[3]; executor = ThreadedExecutor(), show_progress = false)
                     for W in threaded_pairwise
             ]...
         )
@@ -418,12 +418,12 @@ witness_rand_poly(vars, d; homogeneous = false) =
             solve(System([g]; variables = w), Witness(); show_progress = false)
                 for g in (a * c, b * c)
         ]
-        components = intersect(H[1], H[2], Intersection(); show_progress = false)
+        components = intersect(H[1], H[2]; show_progress = false)
         @test sort(degree.(components)) == [4, 6]
         @test sort(dim.(components)) == [1, 2]
         @test all(W -> is_linear(subspace(W)), components)
 
-        direct = intersect(H[1], b * c, Intersection(); show_progress = false)
+        direct = intersect(H[1], System([b * c]; variables = w); show_progress = false)
         @test sort(degree.(direct)) == [4, 6]
 
         affine = solve(
@@ -432,8 +432,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
         )
         @test_throws ArgumentError intersect(
             H[1],
-            affine,
-            Intersection(); show_progress = false,
+            affine; show_progress = false,
         )
     end
 
@@ -535,13 +534,11 @@ end
 
     @test_throws ArgumentError intersect(
         W,
-        WH,
-        Intersection(); executor = SerialExecutor(), show_progress = false,
+        WH; executor = SerialExecutor(), show_progress = false,
     )
     @test_throws ArgumentError intersect(
         W,
-        WR,
-        Intersection(); executor = SerialExecutor(), show_progress = false,
+        WR; executor = SerialExecutor(), show_progress = false,
     )
 end
 

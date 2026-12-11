@@ -53,10 +53,9 @@ using DynamicPolynomials: @polyvar
         end
 
         W = first(regeneration)
-        @test_throws ArgumentError intersect(W, 1 / sqrt(x), Intersection(); show_progress = false)
-        @test_throws ArgumentError intersect(W, x / (1 + sqrt(y)), Intersection(); show_progress = false)
-        @var w
-        foreign = @test_throws ArgumentError intersect(W, x^2 + w, Intersection(); show_progress = false)
-        @test occursin("also uses w", sprint(showerror, foreign.value))
+        for equation in (1 / sqrt(x), x / (1 + sqrt(y)))
+            V = System([equation]; variables = [x, y, z])
+            @test_throws ArgumentError intersect(W, V; show_progress = false)
+        end
     end
 end
