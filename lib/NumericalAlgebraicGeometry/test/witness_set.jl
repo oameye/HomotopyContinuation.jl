@@ -331,6 +331,20 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test return_code(only(full)) == WitnessSetCode.SUCCESS
     end
 
+    # From one of the sphere's two witness points the cut starts with two of the
+    # curve's four, so only the fill-up's trace test can say when it is complete.
+    @testset "a fill-up succeeds only when its trace test passes" begin
+        @polyvar x y z
+        sphere = System([x^2 + y^2 + z^2 - 1]; variables = [x, y, z])
+        W = solve(sphere, Witness(; dim = 2); seed = UInt32(3), show_progress = false)
+        half = WitnessSet(sphere, subspace(W), solutions(W)[1:1])
+        cut = System([z - x^2 - 0.3y]; variables = [x, y, z])
+        for s in UInt32.(1:4)
+            C = only(intersect(half, cut; seed = s, show_progress = false))
+            @test degree(C) == 4 || return_code(C) == WitnessSetCode.MONODROMY_STOPPED
+        end
+    end
+
     # A move whose paths fail must say so: the moved set warns, and the trace
     # test has no residual instead of reporting one.
     @testset "a witness point that does not arrive is reported" begin
