@@ -168,29 +168,29 @@ include("../helpers/solution_sets.jl")
             q = ComplexF64[2.3, 0.9]
             opts = (; seed = UInt32(55), show_progress = false)
 
-            serial = solve(F_param, starts, p₀, q, Continuation(; opts...); executor = SerialExecutor())
+            serial = solve(F_param, starts, p₀, q, Continuation(); opts..., executor = SerialExecutor())
             @test length(starts) == 4
             for exec in (DistributedExecutor(), DistributedExecutor(; batch_size = 1))
                 @test same_path_semantics(
                     serial,
-                    solve(F_param, starts, p₀, q, Continuation(; opts...); executor = exec),
+                    solve(F_param, starts, p₀, q, Continuation(); opts..., executor = exec),
                 )
             end
 
             G = fix_parameters(F_param, p₀)
             H = fix_parameters(F_param, q)
-            serial_target = solve(G, H, starts, Continuation(; opts...); executor = SerialExecutor())
+            serial_target = solve(G, H, starts, Continuation(); opts..., executor = SerialExecutor())
             @test nsolutions(serial_target) == 4
             @test same_path_semantics(
                 serial_target,
-                solve(G, H, starts, Continuation(; opts...); executor = DistributedExecutor()),
+                solve(G, H, starts, Continuation(); opts..., executor = DistributedExecutor()),
             )
 
             hom = ParameterHomotopy(F_param, p₀, q)
-            serial_hom = solve(hom, starts, Continuation(; opts...); executor = SerialExecutor())
+            serial_hom = solve(hom, starts, Continuation(); opts..., executor = SerialExecutor())
             @test same_path_semantics(
                 serial_hom,
-                solve(hom, starts, Continuation(; opts...); executor = DistributedExecutor()),
+                solve(hom, starts, Continuation(); opts..., executor = DistributedExecutor()),
             )
         end
 
@@ -208,11 +208,11 @@ include("../helpers/solution_sets.jl")
         @testset "subspace continuation" begin
             @test length(starts_V) == 2
             for coords in (SubspaceCoords.EXTRINSIC, SubspaceCoords.INTRINSIC)
-                opts = (; coords = coords, seed = UInt32(8), show_progress = false)
-                serial = solve(F_curve, starts_V, V, W, Continuation(; opts...); executor = SerialExecutor())
+                opts = (; seed = UInt32(8), show_progress = false)
+                serial = solve(F_curve, starts_V, V, W, Continuation(; coords); opts..., executor = SerialExecutor())
                 @test same_path_semantics(
                     serial,
-                    solve(F_curve, starts_V, V, W, Continuation(; opts...); executor = DistributedExecutor()),
+                    solve(F_curve, starts_V, V, W, Continuation(; coords); opts..., executor = DistributedExecutor()),
                 )
             end
         end
@@ -220,7 +220,7 @@ include("../helpers/solution_sets.jl")
         @testset "parameter and subspace sweeps" begin
             targets = [ComplexF64[2.0 + 0.1k, 0.4 + 0.05k] for k in 1:7]
             opts = (; seed = UInt32(55), show_progress = false)
-            serial = solve(F_param, starts, p₀, targets, Sweep(; opts...); executor = SerialExecutor())
+            serial = solve(F_param, starts, p₀, targets, Sweep(); opts..., executor = SerialExecutor())
             @test length(serial) == length(targets)
             for exec in (
                     DistributedExecutor(),
@@ -230,20 +230,20 @@ include("../helpers/solution_sets.jl")
                 )
                 @test same_sweep_semantics(
                     serial,
-                    solve(F_param, starts, p₀, targets, Sweep(; opts...); executor = exec),
+                    solve(F_param, starts, p₀, targets, Sweep(); opts..., executor = exec),
                 )
             end
 
             subspace_targets = [rand_subspace(3; codim = 1) for _ in 1:5]
             subspace_opts = (; seed = UInt32(8), show_progress = false)
             serial_subspace =
-                solve(F_curve, starts_V, V, subspace_targets, Sweep(; subspace_opts...); executor = SerialExecutor())
+                solve(F_curve, starts_V, V, subspace_targets, Sweep(); subspace_opts..., executor = SerialExecutor())
             for exec in (DistributedExecutor(), DistributedExecutor(; batch_size = 3), lockstep)
                 @test same_sweep_semantics(
                     serial_subspace,
                     solve(
                         F_curve, starts_V, V, subspace_targets,
-                        Sweep(; subspace_opts...); executor = exec,
+                        Sweep(); subspace_opts..., executor = exec,
                     ),
                 )
             end
@@ -272,15 +272,13 @@ include("../helpers/solution_sets.jl")
                 [x^2 + y^2 - a^2, x * y - b^3];
                 variables = [x, y], parameters = [a, b],
             )
-            opts = (;
-                seed = UInt32(123), show_progress = false,
-                target_solutions_count = 4, max_loops_no_progress = 50,
-            )
-            serial = solve(G, Monodromy(; opts...); executor = SerialExecutor())
+            opts = (; target_solutions_count = 4, max_loops_no_progress = 50)
+            run_opts = (; seed = UInt32(123), show_progress = false)
+            serial = solve(G, Monodromy(; opts...); run_opts..., executor = SerialExecutor())
             @test nsolutions(serial) == 4
 
             for exec in (DistributedExecutor(), DistributedExecutor(; batch_size = 1), lockstep)
-                r = solve(G, Monodromy(; opts...); executor = exec)
+                r = solve(G, Monodromy(; opts...); run_opts..., executor = exec)
                 @test return_code(r) == return_code(serial)
                 @test is_heuristic_stop(r) == is_heuristic_stop(serial)
                 @test nsolutions(r) == 4
@@ -290,11 +288,11 @@ include("../helpers/solution_sets.jl")
 
             rperm = solve(
                 G,
-                Monodromy(; permutations = true, opts...); executor = DistributedExecutor(),
+                Monodromy(; permutations = true, opts...); run_opts..., executor = DistributedExecutor(),
             )
             perm = permutations(rperm)
             @test perm == permutations(
-                solve(G, Monodromy(; permutations = true, opts...); executor = SerialExecutor()),
+                solve(G, Monodromy(; permutations = true, opts...); run_opts..., executor = SerialExecutor()),
             )
             @test size(perm, 1) == 4
             for k in axes(perm, 2)
@@ -307,10 +305,10 @@ include("../helpers/solution_sets.jl")
             seed!(0x51ab)
             Lq = rand_subspace(length(q0); dim = 1, through = q0)
             q_opts = (; seed = UInt32(99), show_progress = false)
-            serial_q = solve(Q, [q0], Lq, Monodromy(; q_opts...); executor = SerialExecutor())
+            serial_q = solve(Q, [q0], Lq, Monodromy(); q_opts..., executor = SerialExecutor())
             @test nsolutions(serial_q) == 2 && return_code(serial_q) == MonodromyCode.SUCCESS
             for exec in (DistributedExecutor(), lockstep)
-                r = solve(Q, [q0], Lq, Monodromy(; q_opts...); executor = exec)
+                r = solve(Q, [q0], Lq, Monodromy(); q_opts..., executor = exec)
                 @test nsolutions(r) == 2
                 @test return_code(r) == MonodromyCode.SUCCESS
                 @test has_trace_test(r) && trace_residual(r) < 1.0e-10
@@ -321,15 +319,15 @@ include("../helpers/solution_sets.jl")
             # Two steps cannot complete a loop, so every loop fails: it maps its
             # start to no solution, counts as untracked, and the trace sums no path.
             failing = (;
-                q_opts..., max_loops_no_progress = 2, permutations = true,
+                max_loops_no_progress = 2, permutations = true,
                 tracker_options = TrackerOptions(; max_steps = 2),
             )
-            serial_failing = solve(Q, [q0], Lq, Monodromy(; failing...); executor = SerialExecutor())
+            serial_failing = solve(Q, [q0], Lq, Monodromy(; failing...); q_opts..., executor = SerialExecutor())
             @test nsolutions(serial_failing) == 1
             @test all(iszero, permutations(serial_failing; reduced = false))
             @test occursin("• 0 tracked loops", sprint(show, serial_failing))
             for exec in (DistributedExecutor(), lockstep)
-                r = solve(Q, [q0], Lq, Monodromy(; failing...); executor = exec)
+                r = solve(Q, [q0], Lq, Monodromy(; failing...); q_opts..., executor = exec)
                 @test nsolutions(r) == 1
                 @test all(is_success, path_results(r))
                 @test return_code(r) == return_code(serial_failing) ==
@@ -352,42 +350,42 @@ include("../helpers/solution_sets.jl")
         # paths, solutions and return codes.
         @testset "every route agrees on SerialExecutor, ThreadedExecutor and Distributed" begin
             opts = (; seed = UInt32(41), show_progress = false)
-            td = TotalDegree(; opts...)
-            cont = Continuation(; opts...)
+            td = TotalDegree()
+            cont = Continuation()
             q = ComplexF64[2.3, 0.9]
             F_cone = System([x^2 + y^2 - 2z^2]; variables = [x, y, z])
             seed!(0x9a7e)
             V_lin = rand_subspace(3; codim = 1, linear = true)
             W_lin = rand_subspace(3; codim = 1, linear = true)
             W_aff = rand_subspace(3; codim = 1)
-            starts_cone = solutions(solve(F_cone, V_lin, td; executor = SerialExecutor()))
+            starts_cone = solutions(solve(F_cone, V_lin, td; opts..., executor = SerialExecutor()))
             @test length(starts_cone) == 2
             hom = ParameterHomotopy(F_param, p₀, q)
             routes = [
-                "total degree" => exec -> solve(F, td; executor = exec),
-                "squared up" => exec -> solve(F_over, td; executor = exec),
-                "projective" => exec -> solve(System([x^2 + y^2 - z^2, x * y - z^2]), td; executor = exec),
-                "sliced" => exec -> solve(F_curve, V, td; executor = exec),
+                "total degree" => exec -> solve(F, td; opts..., executor = exec),
+                "squared up" => exec -> solve(F_over, td; opts..., executor = exec),
+                "projective" => exec -> solve(System([x^2 + y^2 - z^2, x * y - z^2]), td; opts..., executor = exec),
+                "sliced" => exec -> solve(F_curve, V, td; opts..., executor = exec),
                 "variable groups" => exec -> solve(
-                    System([x * y - 2, x^2 - 4]; variable_groups = [[x], [y]]), td; executor = exec,
+                    System([x * y - 2, x^2 - 4]; variable_groups = [[x], [y]]), td; opts..., executor = exec,
                 ),
-                "polyhedral" => exec -> solve(F, Polyhedral(; opts...); executor = exec),
-                "parameter" => exec -> solve(F_param, starts, p₀, q, cont; executor = exec),
+                "polyhedral" => exec -> solve(F, Polyhedral(); opts..., executor = exec),
+                "parameter" => exec -> solve(F_param, starts, p₀, q, cont; opts..., executor = exec),
                 "start and target" => exec -> solve(
-                    fix_parameters(F_param, p₀), fix_parameters(F_param, q), starts, cont; executor = exec,
+                    fix_parameters(F_param, p₀), fix_parameters(F_param, q), starts, cont; opts..., executor = exec,
                 ),
-                "homotopy" => exec -> solve(hom, starts, cont; executor = exec),
+                "homotopy" => exec -> solve(hom, starts, cont; opts..., executor = exec),
                 "intrinsic subspace" => exec -> solve(
                     F_curve, starts_V, V, W_aff,
-                    Continuation(; coords = SubspaceCoords.INTRINSIC, opts...); executor = exec,
+                    Continuation(; coords = SubspaceCoords.INTRINSIC); opts..., executor = exec,
                 ),
                 "extrinsic subspace" => exec -> solve(
                     F_curve, starts_V, V, W_aff,
-                    Continuation(; coords = SubspaceCoords.EXTRINSIC, opts...); executor = exec,
+                    Continuation(; coords = SubspaceCoords.EXTRINSIC); opts..., executor = exec,
                 ),
                 "extrinsic subspace on a chart" => exec -> solve(
                     F_cone, starts_cone, V_lin, W_lin,
-                    Continuation(; coords = SubspaceCoords.EXTRINSIC, opts...); executor = exec,
+                    Continuation(; coords = SubspaceCoords.EXTRINSIC); opts..., executor = exec,
                 ),
             ]
             for (name, run) in routes
@@ -399,9 +397,9 @@ include("../helpers/solution_sets.jl")
             # A build function crosses to a worker process by reference, so only
             # the local executors run it.
             build = () -> ParameterHomotopy(F_param, p₀, q)
-            serial = solve(build, starts, cont; executor = SerialExecutor())
-            @test same_path_semantics(serial, solve(build, starts, cont; executor = ThreadedExecutor()))
-            @test same_path_semantics(serial, solve(hom, starts, cont; executor = SerialExecutor()))
+            serial = solve(build, starts, cont; opts..., executor = SerialExecutor())
+            @test same_path_semantics(serial, solve(build, starts, cont; opts..., executor = ThreadedExecutor()))
+            @test same_path_semantics(serial, solve(hom, starts, cont; opts..., executor = SerialExecutor()))
         end
 
         @testset "public error reporting" begin
