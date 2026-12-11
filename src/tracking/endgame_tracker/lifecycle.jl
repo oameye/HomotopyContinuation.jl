@@ -103,8 +103,8 @@ function tracking_stopped!(eg::EndgameTracker)::Nothing
 
     regular_accuracy = ts.accuracy
     if regular_accuracy > 1.0e-14
-        regular_accuracy = refine_current_solution!(
-            eg.tracker, 1.0e-14, opts.refine_steps,
+        regular_accuracy = refine!(
+            eg.tracker, ts.x, ts.segment.t, regular_accuracy, 1.0e-14, opts.refine_steps,
         )
     end
     state.accuracy = regular_accuracy
@@ -115,14 +115,21 @@ function tracking_stopped!(eg::EndgameTracker)::Nothing
 
     # The singular endgame hands a path back before its acceptance test fires, so a
     # better singular prediction beats the tracker's endpoint, provided it passes the
-    # endpoint checks; otherwise the tracker's endpoint is checked on its own.
+    # endpoint checks; otherwise the tracker's endpoint is checked on its own. A
+    # winding-number-one prediction is better only once Newton has refined it, and
+    # never better than an endpoint the tracker refined to `singular_accuracy`, since
+    # Newton from the prediction may have converged to a neighbouring root.
     code = EndgameCode.TERMINATED_ACCURACY_LIMIT
-    if state.best_singular_accuracy < regular_accuracy
+    if state.best_singular_accuracy < regular_accuracy &&
+            (state.best_singular_winding > 1 || !(regular_accuracy <= opts.singular_accuracy))
         copyto!(state.solution, state.best_singular)
         state.accuracy = state.best_singular_accuracy
         state.winding_number = state.best_singular_winding
         state.singular = state.best_singular_winding > 1
-        code = verify_endpoint!(eg)
+        state.singular || refine_prediction!(eg)
+        if state.singular || state.accuracy < regular_accuracy
+            code = verify_endpoint!(eg)
+        end
         if code != EndgameCode.SUCCESS
             copyto!(state.solution, ts.x)
             state.accuracy = regular_accuracy
@@ -142,6 +149,25 @@ function tracking_stopped!(eg::EndgameTracker)::Nothing
     state.singular || classify_endpoint!(eg, ts.jacobian.workspace)
 
     state.code = EndgameCode.SUCCESS
+    return nothing
+end
+
+# A prediction's accuracy estimates its extrapolation error, which Newton at `t = 0`
+# replaces with the size of its last update. The prediction can start outside the
+# region where Newton converges quadratically, where an update need not shrink, so
+# every step is taken.
+# The budget is the smallest that refines every regular root of the close pair in
+# `((x-1)^2 - ε)(x+2)(x-3im)` down to ε = 1e-16 over 30 seeds; 20 steps walk some
+# predictions onto the neighbouring root at ε = 1e-20.
+const PREDICTION_REFINE_STEPS = 12
+
+function refine_prediction!(eg::EndgameTracker)::Nothing
+    μ = Inf
+    for _ in 1:PREDICTION_REFINE_STEPS
+        μ = refine!(eg.tracker, eg.state.solution, complex(0.0), Inf, 1.0e-14, 0)
+        isfinite(μ) && μ > 1.0e-14 || break
+    end
+    eg.state.accuracy = μ
     return nothing
 end
 

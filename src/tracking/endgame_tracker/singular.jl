@@ -106,6 +106,15 @@ function accept_singular_from_workspace!(eg::EndgameTracker, strict::Bool)::Bool
     if m > 1 || !strict
         state.singular = true
     else
+        refine_prediction!(eg)
+        evaluate_and_jacobian!(
+            eg.tracker.corrector.r, ws.A, eg.tracker.homotopy,
+            state.solution, complex(0.0),
+        )
+        updated!(ws)
+        state.cond = max(
+            scaled_cond(ws, state.col_scaling), inv(inf_norm_matrix(ws.A, unit_weight)),
+        )
         classify_endpoint!(eg, ws)
     end
     return true

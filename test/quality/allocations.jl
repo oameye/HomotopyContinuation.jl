@@ -474,7 +474,7 @@ end
     @testset "Tracker hot paths" begin
         @test isempty(_unexempted_allocs(HC.use_extended_precision!, (Tracker,)))
         @test isempty(_unexempted_allocs(HC.update_precision!, (Tracker, Float64)))
-        @test isempty(_unexempted_allocs(HC.refine_current_solution!, (Tracker, Float64, Int)))
+        @test isempty(_unexempted_allocs(HC.refine!, (Tracker, FSVec{ComplexF64}, ComplexF64, Float64, Float64, Int)))
         @test isempty(_unexempted_allocs(HC.step!, (Tracker,)))
     end
 

@@ -255,6 +255,21 @@ include("../helpers/test_systems.jl")
         end
     end
 
+    # Roots `2e-5` apart look like a double root to the singular endgame until close to
+    # `t = 0`, so it predicts endpoints for them with winding number one.
+    @testset "a regular root of a close pair is found by Newton from its prediction" begin
+        @var x
+        result = solve(
+            System([((x - 1)^2 - 1.0e-10) * (x + 2) * (x - 3im)]),
+            TotalDegree(; seed = UInt32(2), show_progress = false),
+        )
+        @test nnonsingular(result) == 4
+        @test nsolutions(result) == 4 && isapprox(
+            sort(real.(first.(solutions(result))))[3:4], [1 - 1.0e-5, 1 + 1.0e-5];
+            rtol = 1.0e-12,
+        )
+    end
+
     # Roots `2e-15` apart are conditioned near 5e14, below `1/eps`, and their
     # double-precision residual is already near the double-double level.
     @testset "two regular roots close together stay regular" begin
