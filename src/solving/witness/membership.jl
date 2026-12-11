@@ -134,7 +134,7 @@ function membership_query!(
         else
             q0
         end
-        pr = track(st.mover, q; path_number = k)
+        pr = track(st.mover, q)
         if is_failed(pr)
             failed = true
         elseif is_success(pr) && vt_distance(InfNorm(), solution(pr), st.xc) < rad

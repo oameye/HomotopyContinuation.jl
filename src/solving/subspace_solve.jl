@@ -50,9 +50,8 @@ function SubspaceTracker(
     return SubspaceTracker(coords, intrinsic, extrinsic, eg, u)
 end
 
-track(
-    T::SubspaceTracker, x₀::AbstractVector{<:Number}; path_number::Integer = 0,
-)::PathResult = track_path!(T, convert(Vector{ComplexF64}, x₀), Int(path_number))
+track(T::SubspaceTracker, x₀::AbstractVector{<:Number})::PathResult =
+    track_path!(T, convert(Vector{ComplexF64}, x₀), 0)
 
 function set_subspaces!(
         T::SubspaceTracker, start::LinearSubspace, target::LinearSubspace,

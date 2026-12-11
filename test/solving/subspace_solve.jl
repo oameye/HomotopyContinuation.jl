@@ -198,10 +198,9 @@ subspace_residual(L, x) =
         S₁ = solutions(solve(F, L₁, TotalDegree(; show_progress = false)))
         for coords in (SubspaceCoords.INTRINSIC, SubspaceCoords.EXTRINSIC)
             T = SubspaceTracker(F, L₁, L₂; coords)
-            for (k, s) in enumerate(S₁)
-                pr = track(T, s; path_number = k)
+            for s in S₁
+                pr = track(T, s)
                 @test is_success(pr)
-                @test path_number(pr) == k
                 @test subspace_residual(L₂, solution(pr)) < 1.0e-10
             end
             set_subspaces!(T, L₁, L₃)
