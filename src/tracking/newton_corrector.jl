@@ -110,7 +110,7 @@ function extended_prec_refinement_step!(
         LA.ldiv!(NC.Δx, J, NC.r, norm)
     end
 
-    return weighted_norm(NC.Δx, norm)
+    return norm(NC.Δx)
 end
 
 function newton!(
@@ -151,7 +151,7 @@ function newton!(
             mixed_refine!(Δx, J, r, norm, ā^2)
         end
 
-        norm_Δx = weighted_norm(Δx, norm)
+        norm_Δx = norm(Δx)
 
         if !isfinite(norm_Δx)
             return NewtonCorrectorResult(
@@ -199,14 +199,14 @@ function newton!(
 
             if extended_precision
                 LA.ldiv!(Δx, J, r, norm)
-                μ_low = weighted_norm(Δx, norm)
+                μ_low = norm(Δx)
                 evaluate_residual!(NC, H, x̄, t, true)
             end
             LA.ldiv!(Δx, J, r)
             if extended_precision
                 mixed_refine!(Δx, J, r, norm, ā^2)
             end
-            norm_Δx_next = weighted_norm(Δx, norm)
+            norm_Δx_next = norm(Δx)
 
             if !isfinite(norm_Δx_next)
                 return NewtonCorrectorResult(
@@ -233,7 +233,7 @@ function newton!(
             if norm_Δx_next > 2.0 * μ || accurate_μ
                 evaluate_residual!(NC, H, x̄, t, extended_precision && norm_Δx_next > 2.0 * μ)
                 LA.ldiv!(Δx, J, r, norm)
-                μ = weighted_norm(Δx, norm)
+                μ = norm(Δx)
             else
                 μ = norm_Δx_next
             end
@@ -292,7 +292,7 @@ function init_newton!(
 
     linearize!(NC, H, x₀, t, J, extended_precision)
     LA.ldiv!(Δx, J, r, norm)
-    v = weighted_norm(Δx, norm) + eps()
+    v = norm(Δx) + eps()
 
     # Perturb from x₀ directly: using x₀ - Δx would couple the perturbation
     # direction to the Newton correction quality
@@ -310,7 +310,7 @@ function init_newton!(
 
         linearize!(NC, H, x̄, t, J, extended_precision)
         LA.ldiv!(Δx, J, r, norm)
-        norm_Δx₀ = weighted_norm(Δx, norm)
+        norm_Δx₀ = norm(Δx)
 
         if isnan(norm_Δx₀)
             ε = ε * sqrt(ε)
@@ -325,7 +325,7 @@ function init_newton!(
         # small corrections.
         evaluate_residual!(NC, H, x̄, t, extended_precision)
         LA.ldiv!(Δx, J, r, norm)
-        norm_Δx₁ = weighted_norm(Δx, norm) + eps()  # prevent zero-division in ω estimate
+        norm_Δx₁ = norm(Δx) + eps()  # prevent zero-division in ω estimate
 
         if norm_Δx₁ < a * norm_Δx₀
             @inbounds for i in eachindex(x̄)

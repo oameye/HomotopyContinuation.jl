@@ -359,7 +359,7 @@ function homotopy_residual!(
         x::FSVec{ComplexF64}, t::ComplexF64,
     )::Float64
     evaluate!(scratch, H, x, t)
-    return inf_norm(scratch)
+    return InfNorm()(scratch)
 end
 
 function PathResult(

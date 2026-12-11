@@ -235,7 +235,7 @@ function newton_iterate(
 
     copyto!(x, x₀)
     a = contraction_factor
-    norm_x = inf_norm(x)
+    norm_x = InfNorm()(x)
     norm_Δxᵢ = NaN
     norm_Δxᵢ₋₁ = NaN
     res = NaN
@@ -256,8 +256,8 @@ function newton_iterate(
         else
             LA.ldiv!(Δx, WS, r)
         end
-        norm_Δxᵢ = inf_norm(Δx)
-        res = inf_norm(r)
+        norm_Δxᵢ = InfNorm()(Δx)
+        res = InfNorm()(r)
         isfinite(norm_Δxᵢ) || return NewtonResult(
             NewtonCode.REJECTED, Vector{ComplexF64}(x),
             norm_Δxᵢ, res, i, norm_Δxᵢ / norm_Δxᵢ₋₁,
