@@ -1,5 +1,6 @@
 using Test
 using HomotopyContinuation
+using HomotopyContinuation: init
 using HomotopyContinuationCertification:
     Certification, IteratorCertification, certify, ncertified, nuncertified,
     ntracked, nleaves, max_leaf_size, oversized_leaves, unsplittable_leaves,
@@ -17,8 +18,8 @@ isdefined(@__MODULE__, :steiner_system) || include("../helpers/test_systems.jl")
     F = System(polys; variables = vars, parameters = params)
     p = randn(MersenneTwister(2), ComplexF64, 30)
 
-    ri = result_iterator(
-        fix_parameters(F, p), Polyhedral(); seed = 0x9a8b7c6d,
+    ri = init(
+        fix_parameters(F, p), Polyhedral(); seed = 0x9a8b7c6d, show_progress = false,
     )
     res = certify(
         F, ri, p,

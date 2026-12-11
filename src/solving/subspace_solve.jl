@@ -148,7 +148,7 @@ function subspace_solve_setup(
     return chart, gamma
 end
 
-function CommonSolve.init(
+function solve_cache(
         F::CloneableSystem, alg::Continuation{SubspaceEnds}, run::RunSettings{E},
     )::SolveCache{E} where {E <: AbstractExecutor}
     G = as_system(F)

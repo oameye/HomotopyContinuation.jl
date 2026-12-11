@@ -24,7 +24,7 @@ using DynamicPolynomials: @polyvar
 using MixedSubdivisions: MixedSubdivisions
 
 import FunctionWrappers: FunctionWrapper
-using CommonSolve: CommonSolve
+using CommonSolve: CommonSolve, init, solve!
 
 using PrecompileTools: @compile_workload
 
@@ -79,7 +79,7 @@ export trace_residual, has_trace_test, base_point, trace_tol
 export ReuseLoops, HeuristicDuplicates, MonodromyOptions
 export independent_normal, weighted_normal
 export slice
-export ResultIterator, result_iterator, selection, select_paths, restrict, start_solutions
+export ResultIterator, selection, select_paths, restrict, start_solutions
 export total_degree_start_solutions
 export trace_test, TraceTestResult, TraceTestCode
 export system, subspace, degree, degrees
@@ -98,7 +98,7 @@ export write_solutions, read_solutions, write_parameters, read_parameters
 @public WeightedNorm, weighted_norm, weighted_distance
 @public NoProgress, next_progress!, make_progress, make_progress_spinner
 @public InstructionSequence, Interpreter, execute!, instruction_sequences
-@public foreach_path, replay_ntasks
+@public init, solve!, foreach_path, replay_ntasks
 @public AbstractCertifiedSolutions, AbstractCertifiedCandidate, AddSolutionCode
 @public AbstractDuplicateCheck, CertifiedDuplicates
 @public monodromy_certified_solutions, monodromy_certify_candidate

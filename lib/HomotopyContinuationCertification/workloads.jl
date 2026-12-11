@@ -4,7 +4,7 @@ module CertificationWorkloads
 # API only. Each workload builds and solves its own problem first.
 
 using HomotopyContinuation: @polyvar, @var, System, TotalDegree, Monodromy,
-    SerialExecutor, ThreadedExecutor, solve, solutions, result_iterator
+    SerialExecutor, ThreadedExecutor, solve, solutions, init
 using HomotopyContinuationCertification: Certification, CertifiedDuplicates,
     IteratorCertification, certify,
     certificates, interval, DistinctCertifiedSolutions, add_solution!, add_solutions!,
@@ -73,7 +73,7 @@ function run(::Val{:iterator_certification})
     @var x y
     F = System([x^2 - 1, y - 1]; variables = [x, y])
     alg = IteratorCertification(Certification(); boundaries = -3:3)
-    return certify(F, result_iterator(F), alg)
+    return certify(F, init(F; show_progress = false), alg)
 end
 
 function run(::Val{:monodromy_certified_duplicates})
