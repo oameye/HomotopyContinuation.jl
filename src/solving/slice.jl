@@ -73,6 +73,13 @@ function slice(
     return SlicedSystem(F, L, seeded_chart(F, L, RunSettings(; seed).seed))
 end
 
+slice(::SlicedSystem, ::LinearSubspace; seed::Integer = 0) = throw(
+    ArgumentError(
+        "A `SlicedSystem` is sliced once: slice `system(S)` by a subspace of " *
+            "`linear_subspace(S)` instead.",
+    ),
+)
+
 """
     system(S::SlicedSystem)
 

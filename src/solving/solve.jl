@@ -55,7 +55,7 @@ function init_projective(
     check_single_group(F)
     check_projective_determined(F, route)
     L = full_subspace(nvariables(F))
-    return CommonSolve.init(SlicedSystem(F, L, seeded_chart(F, L, run.seed)), alg, run)
+    return CommonSolve.init(slice(F, L; seed = run.seed), alg, run)
 end
 
 function check_parameter_free(F::CloneableSystem, route::String)::Nothing
@@ -355,6 +355,12 @@ function CommonSolve.init(
         ArgumentError(
             "a parameter homotopy moves the parameters, which a " *
                 "`FixedParameterSystem` has fixed; pass the parametric system.",
+        ),
+    )
+    F isa SlicedSystem && throw(
+        ArgumentError(
+            "a parameter homotopy does not take a `SlicedSystem`; pass `System(S)`, " *
+                "which carries the slice as equations.",
         ),
     )
     np = nparameters(F)
