@@ -4,8 +4,9 @@ module CertificationWorkloads
 # API only. Each workload builds and solves its own problem first.
 
 using HomotopyContinuation: @polyvar, @var, System, TotalDegree, Monodromy,
-    DuplicateCheck, SerialExecutor, ThreadedExecutor, solve, solutions, result_iterator
-using HomotopyContinuationCertification: Certification, IteratorCertification, certify,
+    SerialExecutor, ThreadedExecutor, solve, solutions, result_iterator
+using HomotopyContinuationCertification: Certification, CertifiedDuplicates,
+    IteratorCertification, certify,
     certificates, interval, DistinctCertifiedSolutions, add_solution!, add_solutions!,
     write_certificates, ncertified, nreal, statistics, real_solutions, is_real
 
@@ -80,7 +81,7 @@ function run(::Val{:monodromy_certified_duplicates})
     F = System([x^2 - a]; variables = [x], parameters = [a])
     alg = Monodromy(
         [[1.0 + 0im]], [1.0 + 0im];
-        duplicate_check = DuplicateCheck.CERTIFIED, target_solutions_count = 2,
+        duplicate_check = CertifiedDuplicates(), target_solutions_count = 2,
     )
     return solve(F, alg; executor = SerialExecutor(), show_progress = false, seed = SEED)
 end

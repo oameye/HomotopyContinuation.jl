@@ -321,7 +321,7 @@ end
 
 @noinline certification_needs_equations(F) = throw(
     ArgumentError(
-        "`duplicate_check = DuplicateCheck.CERTIFIED` certifies the equations of a " *
+        "`duplicate_check = CertifiedDuplicates()` certifies the equations of a " *
             "`System`, which a $(typeof(F)) does not carry.",
     ),
 )
@@ -338,37 +338,26 @@ with_certified_system(
     ::F, G::SystemLike, ::AffineSubspace{ComplexF64}, ::Vector{ComplexF64},
 ) where {F} = certification_needs_equations(G)
 
+with_certified_accumulator(
+    f::Fn, ::SystemLike, ::HeuristicDuplicates, base, ::Vector{ComplexF64},
+) where {Fn} = f(NoCertifiedSolutions())
+
 function with_certified_accumulator(
-        f::Fn, F::SystemLike, options::MonodromySettings, p::Vector{ComplexF64},
+        f::Fn, F::SystemLike, check::CertifiedDuplicates, p::Vector{ComplexF64},
         chart::Vector{ComplexF64},
     ) where {Fn}
-    options.duplicate_check == DuplicateCheck.CERTIFIED ||
-        return f(NoCertifiedSolutions())
     return with_certified_system(F, chart) do G
-        f(
-            monodromy_certified_solutions(
-                G, p, options.certification_max_precision,
-                options.refine,
-            ),
-        )
+        f(monodromy_certified_solutions(G, p, check))
     end
 end
 
 function with_certified_accumulator(
-        f::Fn, F::SystemLike, options::MonodromySettings,
+        f::Fn, F::SystemLike, check::CertifiedDuplicates,
         L::AffineSubspace{ComplexF64}, chart::Vector{ComplexF64},
     ) where {Fn}
-    options.duplicate_check == DuplicateCheck.CERTIFIED ||
-        return f(NoCertifiedSolutions())
     # The sliced system is parameter-free.
     return with_certified_system(F, L, chart) do G
-        f(
-            monodromy_certified_solutions(
-                G, ComplexF64[],
-                options.certification_max_precision,
-                options.refine,
-            ),
-        )
+        f(monodromy_certified_solutions(G, ComplexF64[], check))
     end
 end
 
@@ -386,7 +375,7 @@ function with_monodromy_solver(
         SubspaceCoords.EXTRINSIC,
     )
     worker = monodromy_worker(clone_system_evaluator(F), builder)
-    return with_certified_accumulator(F, options, copy(p), chart) do cs
+    return with_certified_accumulator(F, options.duplicate_check, copy(p), chart) do cs
         with_monodromy_solver_from_builder(
             f, worker, builder, n, options, chart, projective, cs,
         )
@@ -410,7 +399,7 @@ function with_monodromy_solver(
         F, copy(L), chart, n, tracker_options, gamma,
         use_intrinsic(coords, L) ? SubspaceCoords.INTRINSIC : SubspaceCoords.EXTRINSIC,
     )
-    return with_certified_accumulator(F, options, L, chart) do cs
+    return with_certified_accumulator(F, options.duplicate_check, L, chart) do cs
         with_monodromy_solver_from_builder(
             f, builder(), builder, n, options, drawn, projective, cs,
         )

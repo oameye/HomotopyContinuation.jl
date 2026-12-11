@@ -32,7 +32,7 @@ using HomotopyContinuation:
     newton, NewtonCache, solution, accuracy, residual,
     PathResult, MonodromyResult, AbstractSolutionResult,
     AbstractCertifiedSolutions, AbstractCertifiedCandidate, AddSolutionCode,
-    ResultIterator, selection, restrict, is_success, npaths,
+    CertifiedDuplicates, ResultIterator, selection, restrict, is_success, npaths,
     foreach_path, replay_ntasks,
     make_progress, make_progress_spinner, NoProgress, next_progress!,
     SerialExecutor, ThreadedExecutor, ntasks
@@ -61,7 +61,7 @@ export certify, Certification, IteratorCertification,
     is_certified, is_real, is_complex, is_positive, solution,
     solutions, real_solutions, nsolutions, nreal, statistics,
     ncandidates, ncertified, nuncertified, nduplicates,
-    add_solution!, add_solutions!, AddSolutionCode, write_certificates,
+    add_solution!, add_solutions!, AddSolutionCode, CertifiedDuplicates, write_certificates,
     nstart_solutions, ntracked, nleaves, max_leaf_size,
     oversized_leaves, unsplittable_leaves, nleaf_splits
 
