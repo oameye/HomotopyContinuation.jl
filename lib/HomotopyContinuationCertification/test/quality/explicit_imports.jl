@@ -15,17 +15,15 @@ using ExplicitImports: ExplicitImports,
     @test check_no_stale_explicit_imports(Cert; allow_unanalyzable, ignore) === nothing
     @test check_all_explicit_imports_via_owners(Cert) === nothing
     @test check_all_qualified_accesses_via_owners(Cert) === nothing
-    @static if VERSION >= v"1.11"
-        @test check_all_explicit_imports_are_public(Cert) === nothing
-        # Only HomotopyContinuation's interface is checked: Arblib's in-place kernels
-        # are reached qualified, and Arblib declares few of them public.
-        offenders = Symbol[]
-        for (_, rows) in ExplicitImports.improper_qualified_accesses(Cert, pathof(Cert))
-            for row in rows
-                row.accessing_from === HomotopyContinuation && !row.public_access &&
-                    push!(offenders, row.name)
-            end
+    @test check_all_explicit_imports_are_public(Cert) === nothing
+    # Only HomotopyContinuation's interface is checked: Arblib's in-place kernels
+    # are reached qualified, and Arblib declares few of them public.
+    offenders = Symbol[]
+    for (_, rows) in ExplicitImports.improper_qualified_accesses(Cert, pathof(Cert))
+        for row in rows
+            row.accessing_from === HomotopyContinuation && !row.public_access &&
+                push!(offenders, row.name)
         end
-        @test isempty(offenders)
     end
+    @test isempty(offenders)
 end

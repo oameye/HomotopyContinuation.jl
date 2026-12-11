@@ -83,13 +83,8 @@ end
 # `evaluate!`, `evaluate_and_jacobian!` and `taylor!` of a `System` are reached
 # through the homotopy `H(x, t) = F(x; t·p₁ + (1 - t)·p₀)`. Its buffers are the
 # fixed-size arrays the package tracks with.
-@static if VERSION < v"1.11"
-    buffer(v::AbstractVector{T}) where {T} = Vector{T}(v)
-    buffer(M::AbstractMatrix{T}) where {T} = Matrix{T}(M)
-else
-    buffer(v::AbstractVector{T}) where {T} = FixedSizeVectorDefault{T}(v)
-    buffer(M::AbstractMatrix{T}) where {T} = FixedSizeMatrixDefault{T}(M)
-end
+buffer(v::AbstractVector{T}) where {T} = FixedSizeVectorDefault{T}(v)
+buffer(M::AbstractMatrix{T}) where {T} = FixedSizeMatrixDefault{T}(M)
 
 # Taylor series whose order-k coefficients are the rows of `X`.
 function taylor_vector(X::AbstractMatrix{ComplexF64})
