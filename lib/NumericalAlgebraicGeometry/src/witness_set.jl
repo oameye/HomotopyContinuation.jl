@@ -463,14 +463,14 @@ function solve(
         rand_subspace(rng, n; dim = alg.given + Int(projective), linear = projective, through = x)
     end
     result = solve(G, rebase(solver, [x], L), solver_run)
-    solver.warning && return_code(result) != MonodromyCode.SUCCESS && @warn(
-        "Monodromy stopped with $(return_code(result)) before the trace test " *
-            "passed: the witness set may be incomplete."
+    # A target count or a callback ends a run with `SUCCESS` too, so only the trace
+    # tells whether the set is complete.
+    passed = statistics(result).trace_collected && trace_residual(result) < trace_tol(result)
+    solver.warning && !passed && @warn(
+        "Monodromy stopped with $(return_code(result)) without its trace test " *
+            "passing: the witness set may be incomplete."
     )
-    W = WitnessSet(
-        G, L, solutions(result);
-        monodromy_stopped = return_code(result) != MonodromyCode.SUCCESS,
-    )
+    W = WitnessSet(G, L, solutions(result); monodromy_stopped = !passed)
     return as_run_output(W, seed(run))
 end
 

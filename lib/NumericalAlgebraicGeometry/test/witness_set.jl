@@ -357,10 +357,17 @@ witness_rand_poly(vars, d; homogeneous = false) =
         W = solve(sphere, Witness(; dim = 2); seed = UInt32(3), show_progress = false)
         half = WitnessSet(sphere, subspace(W), solutions(W)[1:1])
         cut = System([z - x^2 - 0.3y]; variables = [x, y, z])
-        for s in UInt32.(1:4)
-            C = only(intersect(half, cut; seed = s, show_progress = false))
-            @test degree(C) == 4 || return_code(C) == WitnessSetCode.MONODROMY_STOPPED
-        end
+        cuts = [only(intersect(half, cut; seed = s, show_progress = false)) for s in UInt32.(1:4)]
+        @test all(C -> degree(C) == 4 || return_code(C) == WitnessSetCode.MONODROMY_STOPPED, cuts)
+        @test any(C -> degree(C) == 4 && return_code(C) == WitnessSetCode.SUCCESS, cuts)
+
+        # A target count of one ends the run at its start point, before any trace.
+        circle = System([x^2 + y^2 - 1]; variables = [x, y])
+        W = @test_logs (:warn, r"without its trace test") solve(
+            circle, Witness(; solver = Monodromy(; target_solutions_count = 1), dim = 1);
+            seed = UInt32(1), show_progress = false,
+        )
+        @test return_code(W) == WitnessSetCode.MONODROMY_STOPPED
     end
 
     # A move whose paths fail must say so: the moved set warns, and the trace

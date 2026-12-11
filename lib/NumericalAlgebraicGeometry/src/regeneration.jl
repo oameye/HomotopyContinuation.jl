@@ -174,9 +174,9 @@ the equation are dropped.
   trace test passes at this relative tolerance. Positive and finite.
 * `monodromy_options = MonodromyOptions()`: the [`MonodromyOptions`](@ref) of
   every fill-up. A fill-up is a [`Monodromy`](@ref) run on the witness slice that
-  tracks with `tracker_options`, samples with [`weighted_normal`](@ref), aims at
-  one and a half times the points it starts from, stops after `5` loops without
-  progress, and identifies points by `atol` and `rtol`. It runs without a
+  tracks with `tracker_options`, samples with [`weighted_normal`](@ref), has no
+  target count, so it succeeds only when its trace test passes, stops after `5`
+  loops without progress, and identifies points by `atol` and `rtol`. It runs without a
   progress bar or warnings, on a seed drawn from the run's `seed`.
 * `atol = 1e-14`, `rtol = sqrt(eps())`: two points closer than
   `max(atol, rtol * ‖x‖∞)` in the infinity norm are the same point. Non-negative.
