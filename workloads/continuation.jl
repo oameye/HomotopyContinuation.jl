@@ -133,7 +133,7 @@ function run(::Val{:straight_line_homotopy_track})
     G = System([x^2 - 1, y^2 - 1]; variables = [x, y])
     F = System([x^2 + y^2 - 5, x * y - 2]; variables = [x, y])
     H = HomotopyContinuation.StraightLineHomotopy(G => F)
-    return track(EndgameTracker(H), [1.0, 1.0]; path_number = 1)
+    return track(EndgameTracker(H), [1.0, 1.0])
 end
 
 function run(::Val{:find_start_pair})
