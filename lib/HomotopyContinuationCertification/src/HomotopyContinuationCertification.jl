@@ -27,7 +27,8 @@ using SciMLPublic: @public
 
 using HomotopyContinuation:
     HomotopyContinuation,
-    System, AffineSubspace, SlicedSystem, chart, system, expressions, variables,
+    System, Expression, AffineSubspace, SlicedSystem, chart, system, expressions, variables,
+    subs, has_real_coefficients,
     nparameters, parameters, base_point,
     instruction_sequences,
     newton, NewtonCache, solution, accuracy, residual,
