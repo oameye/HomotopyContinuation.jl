@@ -58,7 +58,7 @@ has_trace_test(t::TraceTestResult)::Bool = t.code == TraceTestCode.CONCLUSIVE
     trace_residual(t::TraceTestResult) -> Float64
 
 The second difference of the sums of the points on three equally spaced parallel
-slices, over the sum of the norms of the points on the middle one. It vanishes for
+slices, over the sum of the norms of all these points. It vanishes for
 a complete witness set, up to the points' relative accuracy, and does not depend on
 the scale of the coordinates. Throws an `ArgumentError` unless [`has_trace_test`](@ref) holds.
 """

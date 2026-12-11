@@ -40,8 +40,6 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test solutions(seeded1) == solutions(seeded2)
     end
 
-    # A trace step and residual fixed independently of the points let one point of a
-    # large circle pass the trace test.
     @testset "the trace residual does not depend on the scale of the coordinates" begin
         @polyvar x y
         for r in (1.0, 1.0e5)
@@ -52,6 +50,12 @@ witness_rand_poly(vars, d; homogeneous = false) =
             @test trace_residual(trace_test(W; opts...)) < 1.0e-12
             @test trace_residual(trace_test(half; opts...)) > 1.0e-2
         end
+        # The component `y = 0` of `V(y (x + 1))`, whose only witness point is the origin.
+        line = WitnessSet(
+            System([y * (x + 1)]; variables = [x, y]), AffineSubspace([1 0], [0]),
+            [ComplexF64[0, 0]],
+        )
+        @test trace_residual(trace_test(line; seed = UInt32(2), show_progress = false)) < 1.0e-12
     end
 
     @testset "a parametric system has no witness set" begin

@@ -219,7 +219,7 @@ function verify_solution_completeness(
         return Completeness.INCONCLUSIVE
     end
 
-    trace_norm = trace_residual([sum(S) sum(S1) sum(S2)], sum(LA.norm, S1))
+    trace_norm = trace_residual([sum(S) sum(S1) sum(S2)], sum(LA.norm, S) + sum(LA.norm, S1) + sum(LA.norm, S2))
 
     if show_progress
         @info "Norm of trace: $trace_norm"

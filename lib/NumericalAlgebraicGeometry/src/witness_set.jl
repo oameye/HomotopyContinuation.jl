@@ -561,7 +561,8 @@ Trace test of the witness set `W`: move its points to two parallel translates of
 its subspace, as far from it as the median point norm, on `run`, and compare the
 three sums of points. The [`trace_residual`](@ref) of the returned
 [`TraceTestResult`](@ref) is their second difference over the sum of the norms of
-the points of `W`, which does not depend on the scale of the coordinates. It
+the points on the three slices, which does not depend on the scale of the
+coordinates. It
 vanishes for a complete witness set; in floating point it is small but
 nonzero, so compare it against a tolerance. When a witness point does not reach a
 translate as a distinct nonsingular solution, nothing shows the set complete: the return code is
@@ -589,7 +590,7 @@ function trace_test(
     codim(L₀) == 0 && return TraceTestResult(TraceTestCode.CONCLUSIVE, 0.0, seed(run))
     rng = Random.MersenneTwister(seed(run))
 
-    # One chart for the witness points and both translates, so the barycenters compare.
+    # One chart for the witness points and both translates, so the sums compare.
     chart = W.geometry == Geometry.PROJECTIVE ?
         randn(rng, ComplexF64, nvariables(F)) : ComplexF64[]
     on_one_chart(X) = isempty(chart) ? X : map(X) do s
@@ -615,10 +616,10 @@ function trace_test(
     R₋₁ = arrived_points(move_witness_points(F, S₀, L₀, L₋₁, rng, move_options(alg), run))
     length(R₋₁) == degree(W) || return lost
 
-    s₁ = sum(on_one_chart(R₁))
-    s₋₁ = sum(on_one_chart(R₋₁))
-
+    C₁ = on_one_chart(R₁)
+    C₋₁ = on_one_chart(R₋₁)
+    scale = sum(LA.norm, C₋₁) + sum(LA.norm, C₀) + sum(LA.norm, C₁)
     return TraceTestResult(
-        TraceTestCode.CONCLUSIVE, trace_residual([s₋₁ s₀ s₁], sum(LA.norm, C₀)), seed(run),
+        TraceTestCode.CONCLUSIVE, trace_residual([sum(C₋₁) s₀ sum(C₁)], scale), seed(run),
     )
 end

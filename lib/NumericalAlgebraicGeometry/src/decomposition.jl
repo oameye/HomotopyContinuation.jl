@@ -313,7 +313,7 @@ function decompose_with_monodromy(
                     if !done[k] && identity_root!(identity, k) == root
             ]
 
-            if trace_gate(res_orbit) >= alg.trace_tol
+            if !(trace_gate(res_orbit) < alg.trace_tol)
                 (statistics(res_orbit).trace_collected || discovered_new_points(res_orbit)) ||
                     (inconclusive += 1)
                 continue

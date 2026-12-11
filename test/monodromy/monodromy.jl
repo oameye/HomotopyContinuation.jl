@@ -339,8 +339,6 @@ include("../helpers/solution_sets.jl")
         @test !statistics(stopped).trace_collected
     end
 
-    # A trace step and residual fixed independently of the points let one point of a
-    # large circle pass the in-run trace test.
     @testset "the in-run trace test does not depend on the scale of the coordinates" begin
         @polyvar x y
         for r in (1.0, 1.0e5)

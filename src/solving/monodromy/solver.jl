@@ -444,7 +444,7 @@ function reset_trace!(MS::MonodromySolver)::Nothing
 end
 
 # A trace that lost paths is short by their contribution, so a failed
-# colinearity test is attributed through this first.
+# trace test is attributed through this first.
 trace_complete(MS::MonodromySolver)::Bool = MS.trace_dropped == 0
 
 # The trace is a sum over all `nsolutions` points along the newest loop. A stop inside
@@ -456,19 +456,16 @@ trace_conclusive(MS::MonodromySolver, nsolutions::Int)::Bool =
     trace_residual(sums::AbstractMatrix{ComplexF64}, scale::Float64) -> Float64
 
 The trace residual of the sums `sums = [s₋ s₀ s₊]` of the points on three equally
-spaced slices, whose norms sum to `scale` on the middle one: `‖s₋ - 2s₀ + s₊‖ / scale`.
+spaced slices, whose norms sum to `scale` over the three: `‖s₋ - 2s₀ + s₊‖ / scale`.
 The sums of a complete set of points move affinely with the slice, so the residual
 vanishes exactly then, up to the points' relative accuracy, and it does not change
 when the coordinates are scaled.
 """
 function trace_residual(sums::AbstractMatrix{ComplexF64}, scale::Float64)::Float64
     # The scale of the points and not the spread of the sums: the sums of a complete
-    # fiber in the parameter form can stand still.
-    curvature = 0.0
-    for i in axes(sums, 1)
-        curvature += abs2(sums[i, 1] - 2 * sums[i, 2] + sums[i, 3])
-    end
-    return sqrt(curvature) / scale
+    # fiber in the parameter form can stand still. Summed over the three slices, since
+    # one of them may hold only the origin.
+    return LA.norm(view(sums, :, 1) - 2 * view(sums, :, 2) + view(sums, :, 3)) / scale
 end
 
 # The outer `max` keeps the clamp bounds ordered when sqrt(accuracy) < 1e-14.
@@ -500,7 +497,9 @@ function accumulate_trace!(MS::MonodromySolver, columns::Matrix{ComplexF64})::No
     for j in 1:3, i in axes(columns, 1)
         MS.trace[i, j] += columns[i, j]
     end
-    MS.trace_scale += LA.norm(view(columns, :, 2))
+    for j in 1:3
+        MS.trace_scale += LA.norm(view(columns, :, j))
+    end
     MS.trace_paths += 1
     return nothing
 end
