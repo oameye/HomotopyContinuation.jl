@@ -80,6 +80,9 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test trace_residual(shifted) > 1.0e-6
         @test return_code(shifted) == TraceTestCode.INCONCLUSIVE
         @test incomplete_tol(shifted) > trace_residual(shifted)
+        # A missing point still shows through a small error in the others.
+        noisy_half = WitnessSet(F, subspace(W), [solutions(W)[1] .+ 1.0e-10])
+        @test return_code(trace_test(noisy_half; opts...)) == TraceTestCode.INCOMPLETE
     end
 
     @testset "a parametric system has no witness set" begin
