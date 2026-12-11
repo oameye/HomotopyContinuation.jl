@@ -6,7 +6,7 @@ struct AmbientWorkerState{H}
 end
 
 """
-    SubspaceTracker(F::System, start::LinearSubspace, target::LinearSubspace;
+    SubspaceTracker(F::System, start::AffineSubspace, target::AffineSubspace;
                     chart = ComplexF64[], gamma, coords = SubspaceCoords.INTRINSIC,
                     tracker_options = TrackerOptions(), endgame_options = EndgameOptions())
 

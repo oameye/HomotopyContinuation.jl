@@ -1,19 +1,19 @@
 # u-regeneration of Duff, Leykin and Rodriguez (https://arxiv.org/abs/2206.02869).
 
 mutable struct WitnessPoints
-    L::LinearSubspace{ComplexF64}
-    Lᵤ::LinearSubspace{ComplexF64}
+    L::AffineSubspace{ComplexF64}
+    Lᵤ::AffineSubspace{ComplexF64}
     R::Vector{Vector{ComplexF64}}
     inconclusive_queries::Int
     lost_paths::Int
     monodromy_stopped::Bool
 end
 
-WitnessPoints(L::LinearSubspace{ComplexF64}, Lᵤ::LinearSubspace{ComplexF64}, R::Vector{Vector{ComplexF64}}) =
+WitnessPoints(L::AffineSubspace{ComplexF64}, Lᵤ::AffineSubspace{ComplexF64}, R::Vector{Vector{ComplexF64}}) =
     WitnessPoints(L, Lᵤ, R, 0, 0, false)
 
-linear_subspace(W::WitnessPoints) = W.L
-linear_subspace_u(W::WitnessPoints) = W.Lᵤ
+subspace(W::WitnessPoints) = W.L
+subspace_u(W::WitnessPoints) = W.Lᵤ
 solutions(W::WitnessPoints) = W.R
 codim(W::WitnessPoints)::Int = dim(W.L)
 dim(W::WitnessPoints)::Int = codim(W.L)
@@ -31,16 +31,16 @@ function u_transform(W::WitnessPoints, F::System, geometry::Geometry.T)::Witness
     E2 = ExtrinsicDescription(E.A[:, 1:(end - 1)], E.b; orthonormal = false)
     strip(P) = Vector{ComplexF64}[p[1:(end - 1)] for p in P]
     return WitnessSet(
-        F, LinearSubspace(E2), strip(W.R); geometry, inconclusive_queries = W.inconclusive_queries,
+        F, AffineSubspace(E2), strip(W.R); geometry, inconclusive_queries = W.inconclusive_queries,
         lost_paths = W.lost_paths, monodromy_stopped = W.monodromy_stopped,
     )
 end
 
-const FlagPair = Tuple{LinearSubspace{ComplexF64}, LinearSubspace{ComplexF64}}
+const FlagPair = Tuple{AffineSubspace{ComplexF64}, AffineSubspace{ComplexF64}}
 
 # `map` cannot infer the `ComplexF64` element type through the constructor.
 function get_flag(
-        iter, L₀::LinearSubspace, rng::Random.MersenneTwister,
+        iter, L₀::AffineSubspace, rng::Random.MersenneTwister,
     )::Vector{FlagPair}
     A₀ = extrinsic(L₀).A          # orthonormal rows
     b₀ = extrinsic(L₀).b
@@ -57,10 +57,10 @@ function get_flag(
     return map(iter) do i
         idx = i <= n - 1 ? (i:(n - 1)) : (n:(n - 1))
         Eᵤ = ExtrinsicDescription(Aᵤ[idx, :], bᵤ[idx]; orthonormal = true)
-        Lᵤ = LinearSubspace(Eᵤ)
+        Lᵤ = AffineSubspace(Eᵤ)
         rows = [1; idx .+ 1]
         E = ExtrinsicDescription(A[rows, :], b[rows]; orthonormal = true)
-        L = LinearSubspace(E)
+        L = AffineSubspace(E)
         return (L, Lᵤ)
     end
 end
@@ -70,7 +70,7 @@ function initialize_witness_sets(
     )::Vector{WitnessPoints}
     affine = geometry == Geometry.AFFINE
     d = affine ? 1 : 2
-    L₀ = d == n ? LinearSubspace(zeros(ComplexF64, 0, n)) :
+    L₀ = d == n ? AffineSubspace(zeros(ComplexF64, 0, n)) :
         rand_subspace(rng, n; dim = d, linear = !affine)
     flag = get_flag(1:codim, L₀, rng)
     out = Vector{WitnessPoints}(undef, length(flag))
@@ -81,7 +81,7 @@ function initialize_witness_sets(
 end
 
 function initialize_hypersurfaces(
-        F::System, vars::Vector{Expression}, L::LinearSubspace,
+        F::System, vars::Vector{Expression}, L::AffineSubspace,
         rng::Random.MersenneTwister, run::RunSettings,
         tracker_options::TrackerOptions, endgame_options::EndgameOptions,
     )::Vector{WitnessSet{System}}
@@ -120,7 +120,7 @@ end
 # monodromy options, and the stage's own `options`. Its points are compared by
 # `atol` and `rtol` and never modulo a symmetry.
 stage_monodromy(
-    starts, L::LinearSubspace, tracker_options::TrackerOptions,
+    starts, L::AffineSubspace, tracker_options::TrackerOptions,
     monodromy_options::MonodromyOptions, atol::Float64, rtol::Float64; options...,
 ) = Monodromy(
     starts, L; tracker_options, monodromy_options, parameter_sampler = weighted_normal,
@@ -281,7 +281,7 @@ function solve(
     out = initialize_witness_sets(codim, n, rng, geometry)
 
     H = initialize_hypersurfaces(
-        F, vars, linear_subspace(out[1]), rng, run,
+        F, vars, subspace(out[1]), rng, run,
         tracker_options, endgame_options,
     )
 
@@ -297,7 +297,7 @@ function solve(
         # degrees, but not the hypersurface witness sets.
         H = initialize_hypersurfaces(
             System(eqs; parameters = empty(vars), variables = vars),
-            vars, linear_subspace(out[1]), rng, run,
+            vars, subspace(out[1]), rng, run,
             tracker_options, endgame_options,
         )
     end
@@ -390,7 +390,7 @@ function fill_up!(
     for W in out
         if dim(W) > 0 && degree(W) > 0
             monodromy = stage_monodromy(
-                W.R, linear_subspace(W), algorithm_tracker_options(alg),
+                W.R, subspace(W), algorithm_tracker_options(alg),
                 alg.monodromy_options, alg.atol, alg.rtol;
                 trace_test_tol = alg.trace_tol,
                 target_solutions_count = Int(floor(1.5 * degree(W))),

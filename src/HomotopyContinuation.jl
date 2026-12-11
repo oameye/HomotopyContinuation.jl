@@ -69,7 +69,7 @@ export set_solution!, get_solution!
 export GroupActions, SymmetricGroup
 export UniquePoints, search_in_radius, add_point!, multiplicities, unique_points
 export satisfies_triangle_inequality, InfNorm, EuclideanNorm
-export LinearSubspace, ExtrinsicDescription, IntrinsicDescription
+export AffineSubspace, ExtrinsicDescription, IntrinsicDescription
 export intrinsic, extrinsic, is_linear, dim, codim, ambient_dim, SubspaceCoords
 export rand_subspace, rand_subspace!, translate, geodesic, geodesic_distance, coord_change
 export IntrinsicSubspaceHomotopy, ExtrinsicSubspaceHomotopy, set_subspaces!, set_parameters!
@@ -83,7 +83,7 @@ export slice
 export ResultIterator, result_iterator, selection, select_paths, restrict, start_solutions
 export total_degree_start_solutions
 export trace_test, TraceTestResult, TraceTestCode
-export system, linear_subspace, degree, degrees
+export system, subspace, degree, degrees
 export newton, NewtonResult, NewtonCache, NewtonCode
 export SerialExecutor, ThreadedExecutor, DistributedExecutor
 export SemialgebraicSetsHCSolver
@@ -122,7 +122,7 @@ using StraightLinePrograms: @var, @unique_var, Expression, subs, to_number,
     TaylorVector, InstructionSequence, Interpreter, execute!, CompileMode,
     DoubleF64, ComplexDF64, FSVec, FSMat,
     stable_sort!, stable_sortperm, isgreater_than, insertion_sort!,
-    is_variable, variable, variable_array,
+    is_variable, variable_array,
     unique_variable, map_subscripts, as_variables, as_expressions,
     divide_coefficients, expression_scale, has_real_coefficients,
     expression_degrees, weighted_degrees, variable_group_degrees, default_variables,
@@ -140,7 +140,7 @@ include("primitives/linear_algebra.jl")
 
 include("core/abstract_types.jl")
 include("solving/support.jl")
-include("core/linear_subspace.jl")
+include("core/affine_subspace.jl")
 include("core/total_degree_start_system.jl")
 include("core/affine_chart_system.jl")
 include("core/linear_rows_system.jl")

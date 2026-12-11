@@ -169,7 +169,7 @@ always_false(args...) = false
 Sample a vector where each entry is drawn independently from the complex
 normal distribution by calling `randn(rng, ComplexF64)`.
 
-    independent_normal(rng, L::LinearSubspace)
+    independent_normal(rng, L::AffineSubspace)
 
 Creates a random linear subspace by calling [`rand_subspace`](@ref).
 
@@ -179,9 +179,9 @@ is `sampler(rng, p)`.
 independent_normal(rng::Random.AbstractRNG, p::AbstractVector)::Vector{ComplexF64} =
     randn(rng, ComplexF64, length(p))
 independent_normal(
-    rng::Random.AbstractRNG, L::LinearSubspace,
-)::LinearSubspace{ComplexF64} = convert(
-    LinearSubspace{ComplexF64}, rand_subspace(rng, ambient_dim(L); dim = dim(L)),
+    rng::Random.AbstractRNG, L::AffineSubspace,
+)::AffineSubspace{ComplexF64} = convert(
+    AffineSubspace{ComplexF64}, rand_subspace(rng, ambient_dim(L); dim = dim(L)),
 )
 
 """
@@ -190,7 +190,7 @@ independent_normal(
 Sample a vector `q` where each entry `q[i]` is drawn from the complex normal
 distribution with variance `|p[i]|^2`.
 
-    weighted_normal(rng, L::LinearSubspace)
+    weighted_normal(rng, L::AffineSubspace)
 
 Sample a linear subspace `A x = a` where the entries of `A` and `a` are drawn
 from the complex normal distribution with variances `|B[i,j]|^2` and `|b[i]|^2`,
@@ -204,13 +204,13 @@ is `sampler(rng, p)`.
 weighted_normal(rng::Random.AbstractRNG, p::AbstractVector)::Vector{ComplexF64} =
     randn(rng, ComplexF64, length(p)) .* abs.(p)
 function weighted_normal(
-        rng::Random.AbstractRNG, L::LinearSubspace,
-    )::LinearSubspace{ComplexF64}
+        rng::Random.AbstractRNG, L::AffineSubspace,
+    )::AffineSubspace{ComplexF64}
     E = extrinsic(L)
     B, b = E.A, E.b
     A = randn(rng, ComplexF64, size(B)...) .* abs.(B)
     a = randn(rng, ComplexF64, length(b)) .* abs.(b)
-    return convert(LinearSubspace{ComplexF64}, LinearSubspace(A, a))
+    return convert(AffineSubspace{ComplexF64}, AffineSubspace(A, a))
 end
 
 """
@@ -300,14 +300,14 @@ const MONODROMY_ENDGAME = EndgameOptions(; endgame_start = 0.0)
 
 """
     Monodromy(starts, p; options...)
-    Monodromy(starts, L::LinearSubspace; options...)
+    Monodromy(starts, L::AffineSubspace; options...)
     Monodromy(; options...)
 
 Find solutions of `F(x; p)` by tracking loops in the parameter space of `F`.
 
 `solve(F, Monodromy(starts, p))` bases the loops at the parameters `p`, where the
 points `starts` (one point or a collection) are solutions, and
-`solve(F, Monodromy(starts, L))` loops the [`LinearSubspace`](@ref) `L` that
+`solve(F, Monodromy(starts, L))` loops the [`AffineSubspace`](@ref) `L` that
 `starts` lie on, which intersects `F = 0` with `L`. Without starts and base,
 `solve(F, Monodromy())` computes a start pair itself, which needs the parameters to
 occur linearly in `F`.
@@ -421,8 +421,8 @@ struct NoBase end
 
 monodromy_base(::NoBase)::NoBase = NoBase()
 monodromy_base(p::AbstractVector{<:Number})::Vector{ComplexF64} = Vector{ComplexF64}(p)
-monodromy_base(L::LinearSubspace)::LinearSubspace{ComplexF64} =
-    copy(convert(LinearSubspace{ComplexF64}, L))
+monodromy_base(L::AffineSubspace)::AffineSubspace{ComplexF64} =
+    copy(convert(AffineSubspace{ComplexF64}, L))
 
 monodromy_starts(x::AbstractVector{<:Number})::Vector{Vector{ComplexF64}} =
     [Vector{ComplexF64}(x)]
@@ -443,7 +443,7 @@ function check_monodromy_base(
     return nothing
 end
 function check_monodromy_base(
-        ::Type{LinearSubspace{ComplexF64}}, ::SubspaceCoords.T, actions::GroupActions,
+        ::Type{AffineSubspace{ComplexF64}}, ::SubspaceCoords.T, actions::GroupActions,
     )::Nothing
     has_actions(actions) && throw(
         ArgumentError(
@@ -461,7 +461,7 @@ Monodromy(; options...) = Monodromy(Vector{ComplexF64}[], NoBase(); options...)
 
 The algorithm `Monodromy(starts, base; options...)` for the options of `alg`, a
 `Monodromy(; options...)` without starts and base. `base` is a parameter vector or
-a [`LinearSubspace`](@ref), checked against the options as the constructor checks
+an [`AffineSubspace`](@ref), checked against the options as the constructor checks
 it. Throws an `ArgumentError` when `alg` has a base already.
 """
 function rebase(alg::Monodromy, starts, base)::Monodromy
@@ -561,6 +561,6 @@ monodromy_system(F::FixedParameterSystem) = as_system(F)
 monodromy_system(::SlicedSystem) = throw(
     ArgumentError(
         "Monodromy does not take a `SlicedSystem`: to move the slice, pass " *
-            "`system(S)` with `Monodromy(starts, linear_subspace(S))`.",
+            "`system(S)` with `Monodromy(starts, subspace(S))`.",
     ),
 )

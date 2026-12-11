@@ -46,7 +46,7 @@ SystemEvaluator(F::StartPairSystem{SystemEvaluator})::SystemEvaluator =
     SystemBackend.StartPair(F)
 
 sliced_evaluator(
-    inner::SystemEvaluator, L::LinearSubspace, chart::Vector{ComplexF64},
+    inner::SystemEvaluator, L::AffineSubspace, chart::Vector{ComplexF64},
 )::SystemEvaluator = SystemEvaluator(LinearRowsSystem(inner, L, chart))
 
 randomized_evaluator(

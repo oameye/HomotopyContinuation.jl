@@ -216,29 +216,29 @@ function ExtrinsicDescription(I::IntrinsicDescription{T})::ExtrinsicDescription{
 end
 
 """
-    LinearSubspace(A, b)
+    AffineSubspace(A, b)
 
 An ``m``-dimensional (affine) linear subspace ``L`` in ``n``-dimensional space
 given by the extrinsic description ``L = \\{ x | A x = b \\}``.
 
-A `LinearSubspace` always holds both its [`extrinsic`](@ref) description, see
+An `AffineSubspace` always holds both its [`extrinsic`](@ref) description, see
 [`ExtrinsicDescription`](@ref), and its [`intrinsic`](@ref) description, see
 [`IntrinsicDescription`](@ref). It is evaluated in either coordinates of
 [`SubspaceCoords`](@ref): `L(x)` and `L(x, SubspaceCoords.EXTRINSIC)` give
 `A x - b`, and `L(u, SubspaceCoords.INTRINSIC)` gives the point of `L` with
 intrinsic coordinates `u`. [`coord_change`](@ref) converts between them.
 """
-struct LinearSubspace{T} <: AbstractSubspace{T}
+struct AffineSubspace{T} <: AbstractSubspace{T}
     extrinsic::ExtrinsicDescription{T}
     intrinsic::IntrinsicDescription{T}
 end
 
-LinearSubspace(I::IntrinsicDescription{T}) where {T} =
-    LinearSubspace{T}(ExtrinsicDescription(I), I)
-LinearSubspace(E::ExtrinsicDescription{T}) where {T} =
-    LinearSubspace{T}(E, IntrinsicDescription(E))
+AffineSubspace(I::IntrinsicDescription{T}) where {T} =
+    AffineSubspace{T}(ExtrinsicDescription(I), I)
+AffineSubspace(E::ExtrinsicDescription{T}) where {T} =
+    AffineSubspace{T}(E, IntrinsicDescription(E))
 
-function LinearSubspace(
+function AffineSubspace(
         A::AbstractMatrix{T},
         b::AbstractVector{T} = zeros(eltype(A), size(A, 1)),
     ) where {T}
@@ -250,43 +250,43 @@ function LinearSubspace(
     )
 
     F = float(T)
-    return LinearSubspace(
+    return AffineSubspace(
         ExtrinsicDescription(Matrix{F}(A), Vector{F}(b)),
     )
 end
 
-Base.convert(::Type{LinearSubspace{T}}, A::LinearSubspace{T}) where {T} = A
-function Base.convert(::Type{LinearSubspace{T}}, A::LinearSubspace) where {T}
-    return LinearSubspace(
+Base.convert(::Type{AffineSubspace{T}}, A::AffineSubspace{T}) where {T} = A
+function Base.convert(::Type{AffineSubspace{T}}, A::AffineSubspace) where {T}
+    return AffineSubspace(
         convert(ExtrinsicDescription{T}, A.extrinsic),
         convert(IntrinsicDescription{T}, A.intrinsic),
     )
 end
 
-Base.broadcastable(A::LinearSubspace) = Ref(A)
+Base.broadcastable(A::AffineSubspace) = Ref(A)
 
 """
-    dim(A::LinearSubspace)
+    dim(A::AffineSubspace)
 
 Dimension of the (affine) linear subspace `A`.
 """
-dim(A::LinearSubspace) = dim(A.intrinsic)
+dim(A::AffineSubspace) = dim(A.intrinsic)
 
 """
-    codim(A::LinearSubspace)
+    codim(A::AffineSubspace)
 
 Codimension of the (affine) linear subspace `A`.
 """
-codim(A::LinearSubspace) = codim(A.intrinsic)
+codim(A::AffineSubspace) = codim(A.intrinsic)
 
-default_intrinsic(A::LinearSubspace)::Bool = dim(A) <= codim(A)
+default_intrinsic(A::AffineSubspace)::Bool = dim(A) <= codim(A)
 
 """
     SubspaceCoords.AUTO
     SubspaceCoords.INTRINSIC
     SubspaceCoords.EXTRINSIC
 
-Coordinates on a [`LinearSubspace`](@ref) `L`. Intrinsic coordinates `u` have
+Coordinates on an [`AffineSubspace`](@ref) `L`. Intrinsic coordinates `u` have
 `dim(L)` entries and describe the point `A u + b` of the intrinsic description;
 extrinsic coordinates are points of the ambient space. Evaluating a subspace and
 [`coord_change`](@ref) take `INTRINSIC` or `EXTRINSIC`. A subspace homotopy also
@@ -301,26 +301,26 @@ end
 
 # The choice is made against the start subspace, which the algorithm struct does
 # not know, so `AUTO` is resolved here rather than at construction.
-use_intrinsic(coords::SubspaceCoords.T, L::LinearSubspace)::Bool =
+use_intrinsic(coords::SubspaceCoords.T, L::AffineSubspace)::Bool =
     coords == SubspaceCoords.AUTO ? default_intrinsic(L) :
     coords == SubspaceCoords.INTRINSIC
 
 """
-    ambient_dim(A::LinearSubspace)
+    ambient_dim(A::AffineSubspace)
 
 Dimension of the ambient space of the (affine) linear subspace `A`.
 """
-ambient_dim(A::LinearSubspace) = dim(A) + codim(A)
+ambient_dim(A::AffineSubspace) = dim(A) + codim(A)
 
 """
-    is_linear(L::LinearSubspace)
+    is_linear(L::AffineSubspace)
 
 Returns `true` if the space is a proper linear subspace, i.e., described by
 ``L = \\{ x | Ax = 0 \\}``.
 """
-is_linear(A::LinearSubspace)::Bool = all_entries_zero(extrinsic(A).b)
+is_linear(A::AffineSubspace)::Bool = all_entries_zero(extrinsic(A).b)
 
-function Base.show(io::IO, A::LinearSubspace{T}) where {T}
+function Base.show(io::IO, A::AffineSubspace{T}) where {T}
     if is_linear(A)
         println(io, "$(dim(A))-dim. linear subspace {x | Ax=0} with eltype $T:")
         println(io, "A:")
@@ -336,32 +336,32 @@ function Base.show(io::IO, A::LinearSubspace{T}) where {T}
 end
 
 """
-    intrinsic(A::LinearSubspace)
+    intrinsic(A::AffineSubspace)
 
 Obtain the intrinsic description of `A`, see also [`IntrinsicDescription`](@ref).
 """
-intrinsic(A::LinearSubspace) = A.intrinsic
+intrinsic(A::AffineSubspace) = A.intrinsic
 
 """
-    extrinsic(A::LinearSubspace)
+    extrinsic(A::AffineSubspace)
 
 Obtain the extrinsic description of `A`, see also [`ExtrinsicDescription`](@ref).
 """
-extrinsic(A::LinearSubspace) = A.extrinsic
+extrinsic(A::AffineSubspace) = A.extrinsic
 
-function Base.copy!(A::LinearSubspace, B::LinearSubspace)
+function Base.copy!(A::AffineSubspace, B::AffineSubspace)
     copy!(A.intrinsic, B.intrinsic)
     copy!(A.extrinsic, B.extrinsic)
     return A
 end
-Base.copy(A::LinearSubspace) = LinearSubspace(copy(A.extrinsic), copy(A.intrinsic))
+Base.copy(A::AffineSubspace) = AffineSubspace(copy(A.extrinsic), copy(A.intrinsic))
 
-function Base.:(==)(A::LinearSubspace, B::LinearSubspace)::Bool
+function Base.:(==)(A::AffineSubspace, B::AffineSubspace)::Bool
     return intrinsic(A) == intrinsic(B) && extrinsic(A) == extrinsic(B)
 end
-Base.isequal(A::LinearSubspace, B::LinearSubspace) = A === B
+Base.isequal(A::AffineSubspace, B::AffineSubspace) = A === B
 
-function (A::LinearSubspace)(
+function (A::AffineSubspace)(
         x::AbstractVector, coords::SubspaceCoords.T = SubspaceCoords.EXTRINSIC,
     )
     coords == SubspaceCoords.INTRINSIC && return intrinsic(A)(x)
@@ -402,7 +402,7 @@ ambient_dimension(n)::Int = throw(
 """
     rand_subspace([rng], [T::Type], n; dim | codim, linear = false, through)
 
-Generate a random [`LinearSubspace`](@ref) of dimension `dim` or codimension
+Generate a random [`AffineSubspace`](@ref) of dimension `dim` or codimension
 `codim` (exactly one of them) in an ambient space of dimension `n`. `n` is an
 integer or a vector of variables, whose length is the ambient dimension. The
 subspace is affine unless `linear = true`, in which case it passes through the
@@ -423,7 +423,7 @@ function rand_subspace(
         codim = Unspecified(),
         linear::Bool = false,
         through = Unspecified(),
-    )::LinearSubspace{T} where {T}
+    )::AffineSubspace{T} where {T}
     N = ambient_dimension(n)
     k = subspace_dim(dim, codim, N)
     return random_subspace(rng, T, N, k, linear, through)
@@ -461,15 +461,15 @@ rand_subspace(
 function random_subspace(
         rng::Random.AbstractRNG, ::Type{T}, n::Int, k::Int, linear::Bool,
         ::Unspecified,
-    )::LinearSubspace{T} where {T}
+    )::AffineSubspace{T} where {T}
     A = randn(rng, T, n - k, n)
-    return linear ? LinearSubspace(A) : LinearSubspace(A, randn(rng, T, n - k))
+    return linear ? AffineSubspace(A) : AffineSubspace(A, randn(rng, T, n - k))
 end
 
 function random_subspace(
         rng::Random.AbstractRNG, ::Type{T}, n::Int, k::Int, linear::Bool,
         x::AbstractVector{<:Number},
-    )::LinearSubspace{T} where {T}
+    )::AffineSubspace{T} where {T}
     length(x) == n || throw(
         ArgumentError("`through` has $(length(x)) entries but the ambient dimension is $n."),
     )
@@ -482,10 +482,10 @@ function random_subspace(
     end
     if linear
         N = LA.nullspace(Matrix(x'))'
-        return LinearSubspace(Matrix{T}(randn(rng, eltype(N), n - k, size(N, 1)) * N))
+        return AffineSubspace(Matrix{T}(randn(rng, eltype(N), n - k, size(N, 1)) * N))
     end
     A = randn(rng, T, n - k, n)
-    return LinearSubspace(A, Vector{T}(A * x))
+    return AffineSubspace(A, Vector{T}(A * x))
 end
 
 random_subspace(
@@ -495,7 +495,7 @@ random_subspace(
 """
     rand_subspace!([rng], A::AbstractMatrix, b::AbstractVector; linear = false, through)
 
-Redraw a random [`LinearSubspace`](@ref) into the given extrinsic description
+Redraw a random [`AffineSubspace`](@ref) into the given extrinsic description
 buffers `A` and `b`, whose sizes fix the codimension, and return it. `b` is
 zeroed when `linear`.
 
@@ -526,7 +526,7 @@ function redraw_subspace!(
     )
     Random.randn!(rng, A)
     linear ? fill!(b, zero(eltype(b))) : Random.randn!(rng, b)
-    return LinearSubspace(Matrix(A), Vector(b))
+    return AffineSubspace(Matrix(A), Vector(b))
 end
 
 function redraw_subspace!(
@@ -556,7 +556,7 @@ function redraw_subspace!(
             end
         end
     end
-    return LinearSubspace(Matrix(A), Vector(b))
+    return AffineSubspace(Matrix(A), Vector(b))
 end
 
 redraw_subspace!(
@@ -564,7 +564,7 @@ redraw_subspace!(
 ) = throw(ArgumentError("`through` takes a point, a vector of numbers, got $(typeof(x))."))
 
 """
-    coord_change(A::LinearSubspace, from::SubspaceCoords.T, to::SubspaceCoords.T, p)
+    coord_change(A::AffineSubspace, from::SubspaceCoords.T, to::SubspaceCoords.T, p)
 
 Given an (affine) linear subspace `A` and a point `p` in the coordinates `from`,
 compute the point describing `p` in the coordinates `to`. Both are
@@ -572,7 +572,7 @@ compute the point describing `p` in the coordinates `to`. Both are
 `A` is mapped to the intrinsic coordinates of its orthogonal projection.
 """
 function coord_change(
-        A::LinearSubspace, from::SubspaceCoords.T, to::SubspaceCoords.T,
+        A::AffineSubspace, from::SubspaceCoords.T, to::SubspaceCoords.T,
         x::AbstractVector,
     )
     (from == SubspaceCoords.AUTO || to == SubspaceCoords.AUTO) &&
@@ -583,7 +583,7 @@ function coord_change(
 end
 
 """
-    geodesic_distance(V::LinearSubspace, W::LinearSubspace)
+    geodesic_distance(V::AffineSubspace, W::AffineSubspace)
 
 Compute the geodesic distance between `V = {x | Ax = a}` and `W = {x | Bx = b}`
 as `sqrt(d^2 + ||a-b||^2)`, where `d` is the distance from the column span of
@@ -591,7 +591,7 @@ as `sqrt(d^2 + ||a-b||^2)`, where `d` is the distance from the column span of
 
 [^LKK19]: $LKK19_REFERENCE.
 """
-geodesic_distance(A::LinearSubspace, B::LinearSubspace) =
+geodesic_distance(A::AffineSubspace, B::AffineSubspace) =
     geodesic_distance(A.intrinsic, B.intrinsic)
 function geodesic_distance(A::IntrinsicDescription, B::IntrinsicDescription)
     # The principal angles of `grassmannian_svd` keep small angles accurate,
@@ -602,7 +602,7 @@ end
 
 # The factors Q, Θ and U of Corollary 4.3 in LKK19 for the geodesic from `A`
 # (parameter 0) to `B` (parameter 1).
-grassmannian_svd(A::LinearSubspace, B::LinearSubspace) =
+grassmannian_svd(A::AffineSubspace, B::AffineSubspace) =
     grassmannian_svd(extrinsic(A), extrinsic(B))
 grassmannian_svd(A::E1, B::E2) where {E1 <: ExtrinsicDescription, E2 <: ExtrinsicDescription} =
     grassmannian_svd(transpose(A.A), transpose(B.A))
@@ -637,7 +637,7 @@ function grassmannian_svd(A::AbstractMatrix, B::AbstractMatrix)
 end
 
 """
-    geodesic(V::LinearSubspace, W::LinearSubspace)
+    geodesic(V::AffineSubspace, W::AffineSubspace)
 
 Returns the geodesic ``γ(t)`` connecting `V = {x | Ax = a}` and
 `W = {x | Bx = b}`. `A` and `B` are interpolated in the Grassmannian using
@@ -650,11 +650,11 @@ offset, matching the homotopy convention where tracking runs from `t = 1`
 
 [^LKK19]: $LKK19_REFERENCE
 """
-geodesic(A::LinearSubspace, B::LinearSubspace) = geodesic(A.intrinsic, B.intrinsic)
+geodesic(A::AffineSubspace, B::AffineSubspace) = geodesic(A.intrinsic, B.intrinsic)
 function geodesic(A::IntrinsicDescription, B::IntrinsicDescription)
     # Direction from B (t = 0) to A (t = 1), offset t*a + (1-t)*b.
     Q, Θ, U = grassmannian_svd(B, A)
-    return t -> LinearSubspace(
+    return t -> AffineSubspace(
         IntrinsicDescription(
             B.X * U * LA.diagm(cos.(t .* Θ)) * U' + Q * LA.diagm(sin.(t .* Θ)) * U',
             t .* A.b + (1 - t) .* B.b,
@@ -663,24 +663,24 @@ function geodesic(A::IntrinsicDescription, B::IntrinsicDescription)
 end
 
 """
-    translate(L::LinearSubspace, δb::AbstractVector)
+    translate(L::AffineSubspace, δb::AbstractVector)
 
 The subspace `{x | A x = b + δb}` for `L = {x | A x = b}`: `L` moved by a vector
 whose image under `A` is `δb`, with `codim(L)` entries. `L` is left unchanged;
 the element type is promoted to hold `δb`.
 """
 function translate(
-        L::LinearSubspace{T₁},
+        L::AffineSubspace{T₁},
         δb::AbstractVector{T₂},
     ) where {T₁, T₂ <: Number}
     length(δb) == codim(L) || throw(
         ArgumentError("`δb` has $(length(δb)) entries, expected `codim(L) = $(codim(L))`."),
     )
     T = promote_type(T₁, T₂)
-    L′ = T === T₁ ? copy(L) : convert(LinearSubspace{T}, L)
+    L′ = T === T₁ ? copy(L) : convert(AffineSubspace{T}, L)
     return translate!(L′, Vector{T}(δb))
 end
-function translate!(L::LinearSubspace, δb)
+function translate!(L::AffineSubspace, δb)
     ext = extrinsic(L)
     ext.b .+= δb
     int = intrinsic(L)
@@ -690,16 +690,16 @@ function translate!(L::LinearSubspace, δb)
 end
 
 """
-    Base.intersect(L₁::LinearSubspace, L₂::LinearSubspace)
+    Base.intersect(L₁::AffineSubspace, L₂::AffineSubspace)
 
 Intersect the two given linear subspaces. Throws an `ErrorException` if the sum
 of the codimensions is larger than the ambient dimension.
 """
-function Base.intersect(L₁::LinearSubspace, L₂::LinearSubspace)
+function Base.intersect(L₁::AffineSubspace, L₂::AffineSubspace)
     ambient_dim(L₁) == ambient_dim(L₂) || error("Ambient dimensions don't match.")
     codim(L₁) + codim(L₂) <= ambient_dim(L₁) ||
         error("Sum of codimensions larger than ambient dimension.")
     ext₁ = extrinsic(L₁)
     ext₂ = extrinsic(L₂)
-    return LinearSubspace([ext₁.A; ext₂.A], [ext₁.b; ext₂.b])
+    return AffineSubspace([ext₁.A; ext₂.A], [ext₁.b; ext₂.b])
 end

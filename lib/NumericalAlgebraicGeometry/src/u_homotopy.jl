@@ -242,8 +242,8 @@ function u_homotopy_systems(
     h0 = u_start_equation(h, d, u, ℓ)
     eqs = expressions(F)
 
-    L = linear_subspace_u(W)
-    K = linear_subspace(X)
+    L = subspace_u(W)
+    K = subspace(X)
 
     # Without a chart row, because the homotopy carries the chart.
     F₀ = System(

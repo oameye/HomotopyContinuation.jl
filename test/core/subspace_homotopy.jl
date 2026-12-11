@@ -114,8 +114,8 @@ include("../helpers/solution_sets.jl")
         G = System(g; variables = [x, y, w])
         at(h, v) = h(x => v[1], y => v[2], w => v[3])
 
-        L1 = LinearSubspace(reshape([1.0, 0.0, 0.0], 1, 3), [1.0])
-        L2 = LinearSubspace(reshape([-1.0, 1.0, 0.0], 1, 3), [1.0])
+        L1 = AffineSubspace(reshape([1.0, 0.0, 0.0], 1, 3), [1.0])
+        L2 = AffineSubspace(reshape([-1.0, 1.0, 0.0], 1, 3), [1.0])
         @test geodesic_distance(L1, L2) ≈ π / 2
 
         # (1, 1, 3) ∈ C ∩ {x = 1}, where p = -2 ≠ 0 and the Jacobian of g

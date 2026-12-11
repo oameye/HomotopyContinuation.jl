@@ -23,26 +23,26 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test solutions(W) isa Vector{Vector{ComplexF64}}
         @test trace_residual(trace_test(W)) < 1.0e-8
         @test_throws ArgumentError trace_test(
-            WitnessSet(F, linear_subspace(W), Vector{Vector{ComplexF64}}()),
+            WitnessSet(F, subspace(W), Vector{Vector{ComplexF64}}()),
         )
         @test_throws ArgumentError Membership(; atol = -1.0)
 
-        L = LinearSubspace([1 1], [-1])
+        L = AffineSubspace([1 1], [-1])
         W_L = solve(W, L, Witness())
         @test degree(W_L) == 2
         @test sort(real.(solutions(W_L))) ≈ [[-2, 1], [1, -2]]
-        @test linear_subspace(W_L) == convert(typeof(linear_subspace(W_L)), L)
+        @test subspace(W_L) == convert(typeof(subspace(W_L)), L)
         @test all(pt -> norm(L(pt)) < 1.0e-10, solutions(W_L))
 
         seeded1 = solve(F, Witness(); executor = SerialExecutor(), seed = UInt32(0x1234), show_progress = false)
         seeded2 = solve(F, Witness(); executor = SerialExecutor(), seed = UInt32(0x1234), show_progress = false)
-        @test linear_subspace(seeded1) == linear_subspace(seeded2)
+        @test subspace(seeded1) == subspace(seeded2)
         @test solutions(seeded1) == solutions(seeded2)
     end
 
     @testset "a parametric system has no witness set" begin
         @polyvar x y p
-        L = LinearSubspace([1 1], [-1])
+        L = AffineSubspace([1 1], [-1])
         Fpar = System([x^2 + y^2 - p]; variables = [x, y], parameters = [p])
         @test_throws ArgumentError WitnessSet(Fpar, L, Vector{Vector{ComplexF64}}())
     end
@@ -58,7 +58,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test trace_residual(trace_test(W)) < 1.0e-8
 
         for L in (
-                LinearSubspace([1 1 1]),
+                AffineSubspace([1 1 1]),
                 rand_subspace(3; codim = 1, linear = true),
                 rand_subspace([x, y, z]; codim = 1, linear = true),
             )
@@ -130,7 +130,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test dim(W) == 1
         @test nparameters(system(W)) == 0
         @test trace_residual(trace_test(W)) < 1.0e-8
-        @test degree(solve(W, LinearSubspace([1 1], [-1]), Witness())) == 2
+        @test degree(solve(W, AffineSubspace([1 1], [-1]), Witness())) == 2
         @test degree(
             solve(
                 fixed,
@@ -323,7 +323,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
             Witness(; codim = 2); seed = seed, show_progress = false,
         )
         S = solutions(W)
-        doubled = WitnessSet(system(W), linear_subspace(W), [S; [S[1]]])
+        doubled = WitnessSet(system(W), subspace(W), [S; [S[1]]])
         alg = Witness()
         moved = @test_logs (:warn, r"1 of \d+ witness point") solve(
             doubled, rand_subspace(3; codim = 1), alg; seed = seed, show_progress = false,
@@ -340,7 +340,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
         )
         off = randn(MersenneTwister(7), ComplexF64, 3)
         V = WitnessSet(
-            system(W), linear_subspace(W), solutions(W); inconclusive = [off],
+            system(W), subspace(W), solutions(W); inconclusive = [off],
         )
         moved = @test_logs (:warn, r"1 of 1 inconclusive point") solve(
             V, rand_subspace(3; codim = 1), Witness(); seed = seed, show_progress = false,
@@ -357,7 +357,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
         )
         W = solve(F, alg; seed = UInt32(2), show_progress = false)
         @test degree(W) == 3
-        tangent = LinearSubspace(ComplexF64[0 1], ComplexF64[1])
+        tangent = AffineSubspace(ComplexF64[0 1], ComplexF64[1])
         moved = @test_logs (:warn, r"2 of 3") solve(W, tangent, alg; seed = UInt32(2), show_progress = false)
         @test degree(moved) == 1
         @test solutions(moved)[1] ≈ [1.0e-9, 1] atol = 1.0e-12
@@ -428,7 +428,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
         components = intersect(H[1], H[2], Intersection(); show_progress = false)
         @test sort(degree.(components)) == [4, 6]
         @test sort(dim.(components)) == [1, 2]
-        @test all(W -> is_linear(linear_subspace(W)), components)
+        @test all(W -> is_linear(subspace(W)), components)
 
         direct = intersect(H[1], b * c, Intersection(); show_progress = false)
         @test sort(degree.(direct)) == [4, 6]
@@ -536,7 +536,7 @@ end
     F = System([x]; variables = [x, y])
     H = System([z]; variables = [x, z])
     R = System([x]; variables = [y, x])
-    L = LinearSubspace(zeros(ComplexF64, 0, 2), ComplexF64[])
+    L = AffineSubspace(zeros(ComplexF64, 0, 2), ComplexF64[])
     empty_points = Vector{Vector{ComplexF64}}()
 
     W = WitnessSet(F, L, copy(empty_points))

@@ -27,7 +27,7 @@ using SciMLPublic: @public
 
 using HomotopyContinuation:
     HomotopyContinuation,
-    System, LinearSubspace, slice, nparameters, parameters, base_point,
+    System, AffineSubspace, slice, nparameters, parameters, base_point,
     InstructionSequence, Interpreter, execute!, instruction_sequences,
     newton, NewtonCache, solution, accuracy, residual,
     PathResult, MonodromyResult, AbstractSolutionResult,

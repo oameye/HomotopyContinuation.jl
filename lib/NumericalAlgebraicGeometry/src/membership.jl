@@ -96,7 +96,7 @@ struct MembershipState
     q_chart::Vector{ComplexF64}
 end
 
-# `A` and `b` are fresh per query: `LinearSubspace` keeps them by reference and the
+# `A` and `b` are fresh per query: `AffineSubspace` keeps them by reference and the
 # homotopy reads them during tracking.
 function membership_query!(
         st::MembershipState, W::WitnessSet, chart::Vector{ComplexF64},
@@ -216,14 +216,14 @@ path_worker(w::MembershipWork)::MembershipState = MembershipState(w)
 )
 
 # The kernel basis of `M` itself, because the moves are tracked in these intrinsic
-# coordinates and `LinearSubspace(M, c)` would take them from an orthonormalised `M`.
+# coordinates and `AffineSubspace(M, c)` would take them from an orthonormalised `M`.
 function kernel_subspace(
         M::Matrix{ComplexF64}, c::Vector{ComplexF64},
-    )::LinearSubspace{ComplexF64}
+    )::AffineSubspace{ComplexF64}
     svd = LA.svd(M; full = true)
     A = Matrix((@view svd.Vt[(size(M, 1) + 1):end, :])')
     b = all(iszero, c) ? zeros(ComplexF64, size(A, 1)) : svd \ c
-    return LinearSubspace(IntrinsicDescription(A, b))
+    return AffineSubspace(IntrinsicDescription(A, b))
 end
 
 function orthonormal_rows(R::Matrix{ComplexF64})::Matrix{ComplexF64}
@@ -266,24 +266,24 @@ function is_contained(
     P = solutions(X)
     (isempty(solutions(Y)) || isempty(P)) &&
         return fill(MembershipCode.NOT_MEMBER, length(P))
-    codes = contained_codes(P, linear_subspace(X), Y, state, run, atol, rtol)
+    codes = contained_codes(P, subspace(X), Y, state, run, atol, rtol)
     return decide_membership!(codes) do idx
-        contained_codes(P[idx], linear_subspace(X), Y, state, run, atol, rtol)
+        contained_codes(P[idx], subspace(X), Y, state, run, atol, rtol)
     end
 end
 
 function contained_codes(
-        P::Vector{Vector{ComplexF64}}, LX::LinearSubspace, Y::WitnessSet,
+        P::Vector{Vector{ComplexF64}}, LX::AffineSubspace, Y::WitnessSet,
         state::RegenerationState, run::RunSettings, atol::Float64, rtol::Float64,
     )::Vector{MembershipCode.T}
     rng = state.rng
-    n = ambient_dim(linear_subspace(Y))
-    cY = codim(linear_subspace(Y))
+    n = ambient_dim(subspace(Y))
+    cY = codim(subspace(Y))
     projective = Y.geometry == Geometry.PROJECTIVE
     Rs = if projective
         [randn(rng, ComplexF64, cY, n) for _ in P]
     else
-        A = membership_matrix(LX, linear_subspace(Y), rng)
+        A = membership_matrix(LX, subspace(Y), rng)
         fill(A, length(P))
     end
     chart = projective ? randn(rng, ComplexF64, n) : ComplexF64[]
@@ -298,7 +298,7 @@ end
 
 # Row 1 fixes `u`, the last variable; the rows after the `k` random ones reuse X's.
 function membership_matrix(
-        LX::LinearSubspace, LY::LinearSubspace, rng::Random.MersenneTwister,
+        LX::AffineSubspace, LY::AffineSubspace, rng::Random.MersenneTwister,
     )::Matrix{ComplexF64}
     n = ambient_dim(LY)
     cX = codim(LX)

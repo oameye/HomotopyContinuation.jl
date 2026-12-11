@@ -15,7 +15,7 @@ end
     PROJECTIVE
 end
 
-witness_geometry(F::System, L::LinearSubspace)::Geometry.T =
+witness_geometry(F::System, L::AffineSubspace)::Geometry.T =
     is_linear(L) && is_homogeneous(F) ? Geometry.PROJECTIVE : Geometry.AFFINE
 
 """
@@ -56,7 +56,7 @@ monodromy run that filled the set stopped short of success; both enter its
 """
 struct WitnessSet{S <: System} <: AbstractResult
     F::S
-    L::LinearSubspace{ComplexF64}
+    L::AffineSubspace{ComplexF64}
     R::Vector{Vector{ComplexF64}}
     geometry::Geometry.T
     irreducibility::Irreducibility.T
@@ -68,7 +68,7 @@ end
 
 function WitnessSet(
         F::System,
-        L::LinearSubspace,
+        L::AffineSubspace,
         R::Vector{Vector{ComplexF64}};
         geometry::Geometry.T = witness_geometry(F, L),
         irreducibility::Irreducibility.T = Irreducibility.UNKNOWN,
@@ -85,7 +85,7 @@ function WitnessSet(
         ),
     )
     return WitnessSet(
-        F, convert(LinearSubspace{ComplexF64}, L), R, geometry, irreducibility,
+        F, convert(AffineSubspace{ComplexF64}, L), R, geometry, irreducibility,
         inconclusive, inconclusive_queries, lost_paths, monodromy_stopped,
     )
 end
@@ -98,11 +98,11 @@ Return the system stored in `W`.
 system(W::WitnessSet) = W.F
 
 """
-    linear_subspace(W::WitnessSet)
+    subspace(W::WitnessSet)
 
-Return the linear subspace stored in `W`.
+Return the affine subspace stored in `W`.
 """
-linear_subspace(W::WitnessSet) = W.L
+subspace(W::WitnessSet) = W.L
 
 """
     solutions(W::WitnessSet)
@@ -308,7 +308,7 @@ end
 # reproduces subspace and solve.
 function witness_init(
         F::System,
-        L::LinearSubspace,
+        L::AffineSubspace,
         rng::Random.MersenneTwister,
         alg::Witness{<:SliceSolver},
         run::RunSettings,
@@ -322,8 +322,8 @@ end
 # projective chart represent their lines, so a caller comparing moves maps them onto
 # one chart.
 move_witness_points(
-    F::System, starts::AbstractVector{<:AbstractVector}, L_start::LinearSubspace,
-    L_target::LinearSubspace, rng::Random.MersenneTwister, alg::Witness,
+    F::System, starts::AbstractVector{<:AbstractVector}, L_start::AffineSubspace,
+    L_target::AffineSubspace, rng::Random.MersenneTwister, alg::Witness,
     run::RunSettings,
 )::Result = solve(
     F,
@@ -353,11 +353,11 @@ Compute a [`WitnessSet`](@ref) for `F` in the dimension (resp. codimension) the
 algorithm names, by sampling a random affine linear subspace `L` and solving
 `V(F) ∩ L`.
 
-    solve(F, L::LinearSubspace, alg::Witness; run...)
+    solve(F, L::AffineSubspace, alg::Witness; run...)
 
 Compute a [`WitnessSet`](@ref) for `F` and the given (affine) linear subspace `L`.
 
-    solve(W::WitnessSet, L::LinearSubspace, alg = Witness(); run...)
+    solve(W::WitnessSet, L::AffineSubspace, alg = Witness(); run...)
 
 Move the witness set `W` to the new linear subspace `L`. A point whose path
 fails, ends singular or ends on the endpoint of another path is lost; the moved
@@ -403,7 +403,7 @@ function solve(
             "The variety has negative dimension $variety_dim (V(F) is empty).",
         ),
     )
-    L = variety_dim == 0 ? LinearSubspace(zeros(ComplexF64, 0, n), ComplexF64[]) :
+    L = variety_dim == 0 ? AffineSubspace(zeros(ComplexF64, 0, n), ComplexF64[]) :
         rand_subspace(rng, n; codim = variety_dim, linear = projective)
     # `rng` and not a fresh one from `seed`, so the chart drawn downstream is
     # independent of `L`.
@@ -441,7 +441,7 @@ end
 
 function solve(
         F::SystemInput,
-        L::LinearSubspace,
+        L::AffineSubspace,
         alg::Witness{<:SliceSolver},
         run::RunSettings,
     )::WitnessSet
@@ -451,7 +451,7 @@ function solve(
 end
 
 solve(
-    ::SystemInput, ::LinearSubspace, ::Witness{<:Monodromy},
+    ::SystemInput, ::AffineSubspace, ::Witness{<:Monodromy},
     ::RunSettings,
 ) = throw(
     ArgumentError(
@@ -462,18 +462,18 @@ solve(
 )
 
 function witness_set(
-        F::System, L::LinearSubspace, rng::Random.MersenneTwister,
+        F::System, L::AffineSubspace, rng::Random.MersenneTwister,
         alg::Witness{<:SliceSolver}, run::RunSettings,
     )::WitnessSet
     return WitnessSet(F, L, witness_init(F, L, rng, alg, run))
 end
 
-solve(W::WitnessSet, L::LinearSubspace, run::RunSettings)::WitnessSet =
+solve(W::WitnessSet, L::AffineSubspace, run::RunSettings)::WitnessSet =
     solve(W, L, Witness(), run)
 
 function solve(
         W::WitnessSet,
-        L::LinearSubspace,
+        L::AffineSubspace,
         alg::Witness,
         run::RunSettings,
     )::WitnessSet
@@ -500,7 +500,7 @@ function solve(
             "dropped."
     )
     return WitnessSet(
-        W.F, convert(LinearSubspace{ComplexF64}, L), R;
+        W.F, convert(AffineSubspace{ComplexF64}, L), R;
         geometry = is_linear(L) ? W.geometry : Geometry.AFFINE, inconclusive = U,
         inconclusive_queries = W.inconclusive_queries, lost_paths = W.lost_paths + lost,
         monodromy_stopped = W.monodromy_stopped,
@@ -550,7 +550,7 @@ function trace_test(
     # On the chart `c·x = 1` a translate `A x = b` is the linear `(A - b cᵀ) x = 0`,
     # which a projective move tracks between linear subspaces.
     on_chart_subspace(L) = isempty(chart) ? L :
-        LinearSubspace(extrinsic(L).A - extrinsic(L).b * transpose(chart), zeros(ComplexF64, codim(L)))
+        AffineSubspace(extrinsic(L).A - extrinsic(L).b * transpose(chart), zeros(ComplexF64, codim(L)))
 
     s₀ = sum(on_one_chart(S₀))
     v = randn(rng, ComplexF64, codim(L₀))

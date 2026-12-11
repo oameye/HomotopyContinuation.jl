@@ -194,7 +194,7 @@ end
         @test_throws "one affine chart per variable group" run_td(underdetermined, 1)
 
         F = System([x * y - 2v * w, x^2 - 4v^2]; variable_groups = [[x, v], [y, w]])
-        L = LinearSubspace(
+        L = AffineSubspace(
             randn(MersenneTwister(0x07), ComplexF64, 2, 4), zeros(ComplexF64, 2),
         )
         @test_throws ArgumentError solve(
