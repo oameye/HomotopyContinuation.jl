@@ -6,7 +6,7 @@ This file records non-obvious constraints of the current implementation. Histori
 
 System dimension is problem data, not compiler state. Hot buffers use the package aliases `FSVec{T}` and `FSMat{T}` rather than StaticArrays-style dimension parameters.
 
-On Julia 1.10 these aliases intentionally resolve to ordinary `Vector`/`Matrix`. On Julia 1.11+ they use the concrete FixedSizeArrays defaults backed by `Memory`. In either case struct fields must be concrete; `FixedSizeVector{T}`/`FixedSizeMatrix{T}` with a free memory parameter are not valid concrete field types.
+These aliases are the concrete FixedSizeArrays defaults backed by `Memory`. Struct fields must be concrete; `FixedSizeVector{T}`/`FixedSizeMatrix{T}` with a free memory parameter are not valid concrete field types.
 
 ## System-specific callable types stop at the evaluator boundary
 
