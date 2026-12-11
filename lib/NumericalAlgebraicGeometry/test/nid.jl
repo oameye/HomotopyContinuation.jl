@@ -118,9 +118,9 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
         @test degree(W) == 4
         @test return_code(membership(W, randn(3))) == MembershipCode.NOT_MEMBER
         @test return_code(membership(W, solutions(W)[1])) == MembershipCode.MEMBER
-        U = intersect(W, x / (y - 1) + y + z - 1)
+        U = intersect(W, System([x + (y + z - 1) * (y - 1)]; variables = [x, y, z]))
         @test degree(only(U)) == 4
-        V = intersect(W, x * y^3 - z^4 + x^3 - 8)
+        V = intersect(W, System([x * y^3 - z^4 + x^3 - 8]; variables = [x, y, z]))
         @test degree(only(V)) == 16
 
         # A numerator and a denominator sharing a structural factor: the zero of
@@ -163,7 +163,7 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
         # A hypersurface in variables the witness set does not have is rejected.
         @polyvar a b
         Wp = solve(System([a^2 + b^2 - 1]), Witness(); show_progress = false)
-        @test_throws ArgumentError intersect(Wp, x + y)
+        @test_throws ArgumentError intersect(Wp, System([x + y]; variables = [x, y]))
     end
 
     @testset "equation scaling" begin
@@ -192,25 +192,27 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
         # variables out. A homogeneous one is sliced affinely like any other.
         @polyvar x1 x2 x3 x4
         Wp = solve(System([x1^2 + x2^2 + x3^2 - 4]), Witness(); show_progress = false)
-        @test degree(only(intersect(Wp, x1^2 - x2^2 - 1, Intersection(); show_progress = false))) == 4
-        @test degree(only(intersect(Wp, x1^2 - x2^2, Intersection(); show_progress = false))) == 4
-        @test_throws ArgumentError intersect(Wp, x1^2 - x4^2, Intersection(); show_progress = false)
+        X = [x1, x2, x3]
+        @test degree(only(intersect(Wp, System([x1^2 - x2^2 - 1]; variables = X); show_progress = false))) == 4
+        @test degree(only(intersect(Wp, System([x1^2 - x2^2]; variables = X); show_progress = false))) == 4
 
         @var y1 y2 y3
         We = solve(
             System([y1^2 + y2^2 + y3^2 - 4]; variables = [y1, y2, y3]),
             Witness(); show_progress = false,
         )
-        @test degree(only(intersect(We, y1^2 - y2^2 - 1, Intersection(); show_progress = false))) == 4
-        @test degree(only(intersect(We, y1^2 - y2^2, Intersection(); show_progress = false))) == 4
-        @test degree(
-            only(
-                intersect(
-                    We, (y1^2 - y2^2) / (y1 - y2),
-                    Intersection(); show_progress = false,
-                ),
-            ),
-        ) == 2
+        Y = [y1, y2, y3]
+        @test degree(only(intersect(We, System([y1^2 - y2^2 - 1]; variables = Y); show_progress = false))) == 4
+        @test degree(only(intersect(We, System([y1^2 - y2^2]; variables = Y); show_progress = false))) == 4
+
+        message(V, W = We) = sprint(showerror, (@test_throws ArgumentError intersect(W, V; show_progress = false)).value)
+        @test occursin("same order", message(System([x1^2 - x4^2])))
+        @test occursin("same order", message(System([y1^2 - y2^2]; variables = [y2, y1, y3])))
+        @test occursin("one equation", message(System([y1, y2]; variables = Y)))
+        line = solve(System([y1, y2]; variables = Y), Witness(); show_progress = false)
+        @test occursin("one equation", message(line))
+        cone = solve(System([y1^2 + y2^2 - y3^2]; variables = Y), Witness(); show_progress = false)
+        @test occursin("projective", message(System([y1 - 1]; variables = Y), cone))
     end
 
     @testset "Hypersurface of degree 5" begin
