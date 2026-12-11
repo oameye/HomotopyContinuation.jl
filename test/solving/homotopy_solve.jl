@@ -212,7 +212,7 @@ end
             [x^2 - a, x * y - a + b];
             variables = [x, y], parameters = [a, b],
         )
-        H = ParameterHomotopy(family, [1, 0], [2, 4])
+        H = ParameterHomotopy(family, [1, 0] => [2, 4])
         result = solve(H, Continuation([[1.0, 1.0]]); show_progress = false)
         @test nsolutions(result) == 1
         @test max_distance(solutions(result), [[sqrt(2), -sqrt(2)]]) < 1.0e-8
@@ -239,14 +239,14 @@ end
     @testset "explicit homotopy input validation" begin
         @polyvar x y a
         family = System([x^2 - a, y - 1]; variables = [x, y], parameters = [a])
-        H = ParameterHomotopy(family, [1], [4])
+        H = ParameterHomotopy(family, [1] => [4])
         @test_throws ArgumentError solve(
             H, Continuation([[1.0]]); show_progress = false,
         )
 
         underdetermined = System([x * y - a]; variables = [x, y], parameters = [a])
         @test_throws ArgumentError solve(
-            ParameterHomotopy(underdetermined, [1], [4]), Continuation([[1.0, 1.0]]); show_progress = false,
+            ParameterHomotopy(underdetermined, [1] => [4]), Continuation([[1.0, 1.0]]); show_progress = false,
         )
     end
 

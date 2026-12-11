@@ -71,7 +71,7 @@ export satisfies_triangle_inequality, InfNorm, EuclideanNorm
 export AffineSubspace, ExtrinsicDescription, IntrinsicDescription
 export intrinsic, extrinsic, is_linear, dim, codim, ambient_dim, SubspaceCoords
 export rand_subspace, rand_subspace!, translate, geodesic, geodesic_distance, coord_change
-export IntrinsicSubspaceHomotopy, ExtrinsicSubspaceHomotopy, set_subspaces!, set_parameters!
+export IntrinsicSubspaceHomotopy, ExtrinsicSubspaceHomotopy, set_parameters!
 export AffineChartHomotopy, on_affine_chart
 export verify_solution_completeness, Completeness, TraceTest
 export MonodromyResult, MonodromyCode, monodromy_permutations, trace

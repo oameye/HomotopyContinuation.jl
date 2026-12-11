@@ -96,13 +96,13 @@ end
     @testset "public ParameterHomotopy validates and solves" begin
         @polyvar y q
         F = System([y^2 - q]; variables = [y], parameters = [q])
-        H = ParameterHomotopy(F, [1.0], [9.0])
+        H = ParameterHomotopy(F, [1.0] => [9.0])
         result = solve(H, Continuation([[1.0]]); executor = SerialExecutor(), show_progress = false)
         @test nsolutions(result) == 1
         @test solution(only(path_results(result)))[1] ≈ 3.0 atol = 1.0e-8
 
-        @test_throws ArgumentError ParameterHomotopy(F, Float64[], [9.0])
-        @test_throws ArgumentError ParameterHomotopy(F, [1.0], Float64[])
+        @test_throws ArgumentError ParameterHomotopy(F, Float64[] => [9.0])
+        @test_throws ArgumentError ParameterHomotopy(F, [1.0] => Float64[])
     end
 
     @testset "evaluate!, Jacobian and taylor! follow the parameter line" begin
@@ -114,7 +114,7 @@ end
         F = System(polys; variables = x, parameters = p)
         pstart = ComplexF64[1.0 + 0.2im, -0.7 + 1.1im]
         ptarget = ComplexF64[0.3 - 0.9im, 1.4 + 0.5im]
-        H = ParameterHomotopy(F, pstart, ptarget)
+        H = ParameterHomotopy(F, pstart => ptarget)
         # H(x, t) = F(x, t * pstart + (1 - t) * ptarget).
         p_of(t) = t .* pstart .+ (1 .- t) .* ptarget
         xv = ComplexF64[0.4 + 0.3im, -1.2 + 0.1im]

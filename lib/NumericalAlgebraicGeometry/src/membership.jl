@@ -133,7 +133,7 @@ function membership_query!(
     else
         kernel_subspace(R, R * st.xc)
     end
-    set_subspaces!(st.mover, W.L, L_x)
+    set_parameters!(st.mover, W.L => L_x)
 
     rad = max(atol, LA.norm(st.xc, Inf) * rtol)
     failed = false
@@ -211,7 +211,7 @@ function MembershipState(w::MembershipWork)::MembershipState
     n = size(w.W.F)[2]
     return MembershipState(
         SubspaceTracker(
-            w.W.F, w.W.L, w.W.L;
+            w.W.F, w.W.L => w.W.L;
             chart = w.chart, gamma = w.gamma, tracker_options = w.tracker_options,
             endgame_options = w.endgame_options,
         ),

@@ -104,7 +104,7 @@ struct ParameterRoute{S <: SystemLike} <: HomotopyRoute
 end
 
 route_homotopy(r::ParameterRoute)::ParameterHomotopy = ParameterHomotopy(
-    clone_system_evaluator(r.system), r.start_parameters, r.target_parameters,
+    clone_system_evaluator(r.system), r.start_parameters => r.target_parameters,
 )
 
 struct SharedHomotopyFactory{H <: AbstractHomotopy}

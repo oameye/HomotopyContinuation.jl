@@ -28,7 +28,7 @@ function retarget!(
         ws::MonodromyWorkerState{Vector{ComplexF64}}, p::Vector{ComplexF64},
         q::Vector{ComplexF64},
     )::Nothing
-    set_parameters!(ws.parameter[1], p, q)
+    set_parameters!(ws.parameter[1], p => q)
     return nothing
 end
 function retarget!(
@@ -36,9 +36,9 @@ function retarget!(
         p::AffineSubspace{ComplexF64}, q::AffineSubspace{ComplexF64},
     )::Nothing
     if isempty(ws.intrinsic)
-        set_subspaces!(ws.extrinsic[1], p, q)
+        set_parameters!(ws.extrinsic[1], p => q)
     else
-        set_subspaces!(ws.intrinsic[1], p, q)
+        set_parameters!(ws.intrinsic[1], p => q)
     end
     return nothing
 end
@@ -114,7 +114,7 @@ function track_middle_segment!(
     )::Bool
     tr = ws.tracker.tracker
     u = tracker_input!(ws)
-    code = track!(tr, u, complex(1.0), complex(0.0), ω, μ, extended_precision)
+    code = resume_track!(tr, u, complex(1.0), complex(0.0), ω, μ, extended_precision)
     code == TrackerCode.SUCCESS || return false
     tracker_output!(ws, tr.state.x)
     return true
@@ -235,7 +235,7 @@ end
 function monodromy_worker(
         sys_eval::SystemEvaluator, b::MonodromyBuilder{S, Vector{ComplexF64}},
     )::MonodromyWorkerState{Vector{ComplexF64}} where {S}
-    H = ParameterHomotopy(sys_eval, b.base, b.base)
+    H = ParameterHomotopy(sys_eval, b.base => b.base)
     parameter = ParameterHomotopy[H]
     intrinsic = IntrinsicSubspaceHomotopy[]
     extrinsic = ExtrinsicSubspaceHomotopy[]
@@ -254,12 +254,12 @@ function monodromy_worker(
     if b.coords == SubspaceCoords.INTRINSIC
         base_eval = isempty(b.chart) ? sys_eval :
             SystemEvaluator(AffineChartSystem(sys_eval, b.chart))
-        Hi = IntrinsicSubspaceHomotopy(base_eval, L, L; gamma = b.gamma)
+        Hi = IntrinsicSubspaceHomotopy(base_eval, L => L; gamma = b.gamma)
         return monodromy_worker_state(
             Hi, b, parameter, IntrinsicSubspaceHomotopy[Hi], ExtrinsicSubspaceHomotopy[],
         )
     end
-    He = ExtrinsicSubspaceHomotopy(sys_eval, L, L; gamma = b.gamma)
+    He = ExtrinsicSubspaceHomotopy(sys_eval, L => L; gamma = b.gamma)
     intrinsic = IntrinsicSubspaceHomotopy[]
     extrinsic = ExtrinsicSubspaceHomotopy[He]
     isempty(b.chart) &&
@@ -537,7 +537,7 @@ function track_loop!(
 
     retarget!(ws, loop.p₂, loop.p)
     u = tracker_input!(ws)
-    track!(
+    resume_track!(
         ws.tracker, u, complex(1.0), complex(0.0), tr.state.ω, tr.state.μ,
         tr.state.extended_prec,
     )

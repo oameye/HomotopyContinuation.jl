@@ -16,17 +16,18 @@ path_worker(plan::TrackingPlan{SubspaceRoute})::SubspaceTracker =
 subspace_worker(
     r::SubspaceRoute, tracker_options::TrackerOptions, endgame_options::EndgameOptions,
 )::SubspaceTracker = SubspaceTracker(
-    r.system, r.start, r.target;
+    r.system, r.start => r.target;
     chart = r.chart, gamma = r.gamma, coords = r.coords, tracker_options, endgame_options,
 )
 
 function SubspaceTracker(
-        F::System, start::AffineSubspace, target::AffineSubspace;
+        F::System, ends::Pair{<:AffineSubspace, <:AffineSubspace};
         chart::AbstractVector{<:Number} = ComplexF64[], gamma::Number = DEFAULT_GAMMA,
         coords::SubspaceCoords.T = SubspaceCoords.INTRINSIC,
         tracker_options::TrackerOptions = TrackerOptions(),
         endgame_options::EndgameOptions = EndgameOptions(),
     )::SubspaceTracker
+    start, target = first(ends), last(ends)
     check_subspace_pair(F, start, target)
     chart = Vector{ComplexF64}(chart)
     isempty(chart) || length(chart) == nvariables(F) || throw(
@@ -35,8 +36,8 @@ function SubspaceTracker(
     ev = clone_system_evaluator(F)
     charted = isempty(chart) ? ev : SystemEvaluator(AffineChartSystem(ev, chart))
     intrinsic_ev = coords == SubspaceCoords.INTRINSIC ? charted : ev
-    intrinsic = IntrinsicSubspaceHomotopy(intrinsic_ev, start, target; gamma)
-    extrinsic = ExtrinsicSubspaceHomotopy(ev, start, target; gamma)
+    intrinsic = IntrinsicSubspaceHomotopy(intrinsic_ev, start => target; gamma)
+    extrinsic = ExtrinsicSubspaceHomotopy(ev, start => target; gamma)
     eg = if coords == SubspaceCoords.INTRINSIC
         endgame_tracker(intrinsic, tracker_options, endgame_options)
     elseif isempty(chart)
@@ -53,13 +54,13 @@ end
 track(T::SubspaceTracker, x₀::AbstractVector{<:Number})::PathResult =
     track_path!(T, convert(Vector{ComplexF64}, x₀), 0)
 
-function set_subspaces!(
-        T::SubspaceTracker, start::AffineSubspace, target::AffineSubspace,
+function set_parameters!(
+        T::SubspaceTracker, ends::Pair{<:AffineSubspace, <:AffineSubspace},
     )::Nothing
     if T.coords == SubspaceCoords.INTRINSIC
-        set_subspaces!(T.intrinsic, start, target)
+        set_parameters!(T.intrinsic, ends)
     else
-        set_subspaces!(T.extrinsic, start, target)
+        set_parameters!(T.extrinsic, ends)
     end
     return nothing
 end
