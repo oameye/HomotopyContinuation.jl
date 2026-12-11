@@ -4,7 +4,7 @@ using HomotopyContinuation:
     @polyvar, @var, System, solve, solutions, is_real, path_results,
     nsolutions, Expression, differentiate, TotalDegree, Monodromy, SerialExecutor
 using HomotopyContinuationCertification:
-    Certification, certify, certificates, is_certified, is_complex, is_positive,
+    Certification, certify, certificates, is_complex, is_positive,
     enclosure, krawczyk_enclosure, solution, solution_candidate, certificate_index,
     real_solutions, statistics,
     ExtendedSolutionCertificate, SolutionCertificate, CertificationResult,
@@ -118,7 +118,6 @@ end
         @test solutions(cert) == map(solution, certificates(cert))
         @test real_solutions(cert) == [real.(s) for s in solutions(cert)]
         for c in certificates(cert)
-            @test is_certified(c)
             @test is_real(c)
             @test !is_complex(c)
             @test size(enclosure(c)) == (2, 1)
@@ -254,7 +253,7 @@ end
 
         dcs = DistinctCertifiedSolutions(F)
         status, representative = add_solution!(dcs, sols[1], 1)
-        @test status == AddSolutionCode.CERTIFIED_DISTINCT
+        @test status == AddSolutionCode.NEW
         @test representative == 1
         @test only(solutions(dcs)) ≈ sols[1]
 
@@ -285,9 +284,9 @@ end
             reference_point = ComplexF64[0.0],
         )
         status, representative = add_solution!(collision, ComplexF64[1.0], 1)
-        @test status == AddSolutionCode.CERTIFIED_DISTINCT && representative == 1
+        @test status == AddSolutionCode.NEW && representative == 1
         status, representative = add_solution!(collision, ComplexF64[-1.0], 2)
-        @test status == AddSolutionCode.CERTIFIED_DISTINCT && representative == 2
+        @test status == AddSolutionCode.NEW && representative == 2
         @test length(collision) == 2
         @test sort(map(s -> real(s[1]), solutions(collision))) == [-1.0, 1.0]
 
@@ -424,7 +423,6 @@ end
         # real solution of a real system → certified real, 128-bit Arb enclosure
         F = System([x^2 + y^2 - 1, x - y])
         c = run_arb(F, ComplexF64[-sqrt(0.5), -sqrt(0.5)], ComplexF64[])
-        @test is_certified(c)
         @test is_real(c)
         @test !is_complex(c)
         @test precision(c) == 128
@@ -436,7 +434,6 @@ end
         # non-real complex solution → is_complex, not is_real
         G = System([x^2 + 1, x - y])
         cc = run_arb(G, ComplexF64[im, im], ComplexF64[])
-        @test is_certified(cc)
         @test is_complex(cc)
         @test !is_real(cc)
         w = solution(cc)
@@ -446,7 +443,6 @@ end
         @polyvar a b
         P = System([x^2 - a, y^2 - b]; variables = [x, y], parameters = [a, b])
         cp = run_arb(P, ComplexF64[sqrt(2), sqrt(3)], ComplexF64[2.0, 3.0])
-        @test is_certified(cp)
         vp = solution(cp)
         @test abs(vp[1]^2 - 2) < 1.0e-14
         @test abs(vp[2]^2 - 3) < 1.0e-14
@@ -454,7 +450,6 @@ end
         # extended certificate through the Arb path populates all operator data
         ce = run_arb(F, ComplexF64[sqrt(0.5), sqrt(0.5)], ComplexF64[]; extended = true)
         @test ce isa ExtendedSolutionCertificate
-        @test is_certified(ce)
         @test size(enclosure(ce)) == (2, 1)
         @test size(krawczyk_enclosure(ce)) == (2, 1)
         @test size(ce.Y) == (2, 2)
@@ -647,7 +642,6 @@ end
     r = certify(F, [sol], p, Certification(); show_progress = false)
     @test statistics(r).certified == 1
     cert = only(certificates(r))
-    @test is_certified(cert)
     @test precision(cert) > 53
 end
 
@@ -665,10 +659,9 @@ end
     @test statistics(r).uncertified == 1
     @test isempty(certificates(r))
     cert = only(certificates(r; multiple_results = true))
-    @test !is_certified(cert)
     @test_throws ArgumentError enclosure(cert)
     @test_throws ArgumentError solution(cert)
-    @test occursin("is_certified = false", sprint(show, cert))
+    @test occursin("certified = false", sprint(show, cert))
     @test isempty(solutions(r))
     @test_throws ArgumentError certify(F, 1.0, Certification(); show_progress = false)
 end

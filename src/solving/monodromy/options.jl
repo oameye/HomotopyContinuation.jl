@@ -84,11 +84,11 @@ end
     AddSolutionCode
 
 The verdict on a solution offered to an accumulator of certified-distinct solutions:
-`CERTIFIED_DISTINCT` (certified, and distinct from every stored solution), `DUPLICATE`
+`NEW` (certified, and distinct from every stored solution), `DUPLICATE`
 (certified, and the same true solution as a stored one) or `INCONCLUSIVE`.
 """
 @enumx AddSolutionCode::Int8 begin
-    CERTIFIED_DISTINCT
+    NEW
     DUPLICATE
     INCONCLUSIVE
 end
@@ -170,7 +170,7 @@ end
         -> @NamedTuple{solution::Vector{ComplexF64}, accuracy::Float64,
                        residual::Float64, condition::Float64}
 
-The endpoint stored for a candidate that filed as `CERTIFIED_DISTINCT`: the midpoint
+The endpoint stored for a candidate that filed as `NEW`: the midpoint
 of its certified enclosure, with the Newton update norm, the residual and the Jacobian
 condition estimate measured at that point.
 """

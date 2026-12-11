@@ -56,12 +56,12 @@ include("monodromy_certification.jl")
 
 export certify, Certification, IteratorCertification,
     CertificationResult, IteratorCertificationResult, DistinctCertifiedSolutions,
-    SolutionCertificate, ExtendedSolutionCertificate,
     certificates, solution_candidate, enclosure, krawczyk_enclosure,
-    is_certified, is_real, is_complex, is_positive, solution,
+    is_real, is_complex, is_positive, solution,
     solutions, real_solutions, nsolutions, statistics,
-    add_solution!, add_solutions!, AddSolutionCode, CertifiedDuplicates, write_certificates
+    add_solution!, add_solutions!, AddSolutionCode, CertifiedDuplicates
 
-@public CertificationCache, BSPPartition, bsp, show_straight_line_program, certificate_index
+@public SolutionCertificate, ExtendedSolutionCertificate, CertificationCache,
+    BSPPartition, bsp, show_straight_line_program, write_certificates, certificate_index
 
 end

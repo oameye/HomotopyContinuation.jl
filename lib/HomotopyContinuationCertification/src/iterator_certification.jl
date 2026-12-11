@@ -331,7 +331,7 @@ function certified_pass(
         )
         Base.@lock lk begin
             stats.ntracked += 1
-            certified = is_certified(cert)
+            certified = cert.certified
             certified && push!(payloads, keep(k, cert))
             if counting
                 stats.ncandidates += 1

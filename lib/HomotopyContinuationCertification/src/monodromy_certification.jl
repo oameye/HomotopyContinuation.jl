@@ -46,7 +46,7 @@ function certified_diagnostics(
 end
 
 # Holds the cache that produced the certificate, since the midpoint diagnostics are
-# measured on it; only a `CERTIFIED_DISTINCT` certificate is filed.
+# measured on it; only a `NEW` certificate is filed.
 struct MonodromyCandidate{C <: AbstractSolutionCertificate} <: AbstractCertifiedCandidate
     status::AddSolutionCode.T
     representative::Int
@@ -66,7 +66,7 @@ function HomotopyContinuation.monodromy_file_certified!(
         d::MonodromyCertifiedSolutions{D}, candidate::MonodromyCandidate{C},
         index::Int,
     ) where {C, D <: DistinctCertifiedSolutions{<:System, C}}
-    candidate.status == AddSolutionCode.CERTIFIED_DISTINCT ||
+    candidate.status == AddSolutionCode.NEW ||
         return (candidate.status, candidate.representative)
     status, representative, _ =
         file_certificate!(d.distinct, candidate.certificate, index)
