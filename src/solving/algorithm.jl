@@ -7,18 +7,9 @@ struct CommonOptions
     show_progress::Bool
 end
 
-const EquationInput = Union{
-    AbstractVector{<:MP.AbstractPolynomialLike}, MP.AbstractPolynomialLike,
-    AbstractVector{Expression}, Expression,
-}
-
 # Unannotated: `::System` would assert the UnionAll and lose the concrete parameters
 # that `WitnessSet{S}` return types depend on.
 as_system(F::System) = F
-as_system(F::AbstractVector{<:MP.AbstractPolynomialLike}) = System(collect(F))
-as_system(f::MP.AbstractPolynomialLike) = System([f])
-as_system(F::AbstractVector{Expression})::System = System(collect(Expression, F))
-as_system(f::Expression)::System = System([f])
 as_system(C::CompositionSystem)::System = System(C)
 as_system(F::FixedParameterSystem)::System =
     fix_parameters(as_system(F.system), F.parameters)
