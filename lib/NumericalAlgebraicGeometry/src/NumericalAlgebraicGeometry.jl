@@ -33,7 +33,7 @@ using HomotopyContinuation: HomotopyContinuation,
 using StraightLinePrograms: CompileMode, Expression, evaluate, variables, nparameters,
     is_polynomial, num_den, stable_sort!, stable_sortperm, isgreater_than, variable
 import HomotopyContinuation: solve, trace_test, system, subspace, solutions,
-    degrees, dim, codim, return_code, statistics, path_worker, algorithm_tracker_options,
+    dim, codim, return_code, statistics, path_worker, algorithm_tracker_options,
     algorithm_endgame_options, trace_tol, incomplete_tol
 import MultivariatePolynomials: degree
 
@@ -57,7 +57,7 @@ export WitnessSet, move_slice, membership, MembershipCode, WitnessSetCode
 public MembershipResult
 export inconclusive_points
 export irreducibility, Irreducibility
-export NumericalIrreducibleDecomposition, ncomponents, witness_sets
-export irreducible_components, unresolved_witness_sets, unresolved_degree, DecompositionCode
+export NumericalIrreducibleDecomposition, witness_set, decomposed_dims
+export irreducible_components, unresolved_witness_sets, DecompositionCode
 
 end

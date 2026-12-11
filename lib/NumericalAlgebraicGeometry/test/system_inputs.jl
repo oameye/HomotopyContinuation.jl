@@ -31,7 +31,7 @@ using DynamicPolynomials: @polyvar
         polynomial = System([x^2 + y^2 - z, x + y + z - 1]; variables = [x, y, z])
         regeneration = solve(polynomial, Regeneration(); show_progress = false)
         @test degree.(regeneration) == [2]
-        @test ncomponents(solve(polynomial, IrreducibleDecomposition())) == 1
+        @test length(irreducible_components(solve(polynomial, IrreducibleDecomposition()))) == 1
         witness = solve(polynomial, Witness(; dim = 1); show_progress = false)
         @test degree(witness) == 2
 

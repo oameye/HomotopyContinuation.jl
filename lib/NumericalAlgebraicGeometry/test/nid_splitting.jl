@@ -24,17 +24,10 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
         IrreducibleDecomposition(; max_iters = 0, warning = false); executor = SerialExecutor(), seed = UInt32(0x92),
     )
     @test N isa NumericalIrreducibleDecomposition
-    all_sets = witness_sets(N)
-    @test all(
-        Wi -> irreducibility(Wi) == Irreducibility.UNKNOWN,
-        Iterators.flatten(values(all_sets)),
-    )
-    @test sum(degree, Iterators.flatten(values(all_sets)); init = 0) == degree(W)
     @test isempty(irreducible_components(N))
-    @test ncomponents(N) == 0
-    @test isempty(degrees(N))
-    @test sum(degree, Iterators.flatten(values(unresolved_witness_sets(N))); init = 0) == degree(W)
-    @test unresolved_degree(N) == degree(W)
+    @test sum(degree, unresolved_witness_sets(N); init = 0) == degree(W)
+    @test irreducibility(witness_set(N, 1)) == Irreducibility.UNKNOWN
+    @test degree(witness_set(N, 1)) == degree(W)
     @test occursin("unresolved", sprint(show, N))
 end
 
@@ -47,11 +40,11 @@ end
         W,
         IrreducibleDecomposition(; tracker_options = TrackerOptions(; max_steps), warning = false); executor = SerialExecutor(), seed = UInt32(0x92),
     )
-    @test unresolved_degree(decompose(10_000)) == 0
+    @test sum(degree, unresolved_witness_sets(decompose(10_000)); init = 0) == 0
     @test return_code(decompose(10_000)) == DecompositionCode.COMPLETE
     # A loop that may take a single step never closes, so nothing is resolved.
     starved = decompose(1)
-    @test unresolved_degree(starved) == degree(W)
+    @test sum(degree, unresolved_witness_sets(starved); init = 0) == degree(W)
     @test return_code(starved) == DecompositionCode.INCONCLUSIVE
     @test return_code(starved; dims = [0]) == DecompositionCode.COMPLETE
     @test occursin("INCONCLUSIVE", sprint(show, starved))
@@ -90,7 +83,7 @@ end
     P = [p .+ 1.0e-7 for p in solutions(W)]
     N = solve(WitnessSet(F, subspace(W), P), IrreducibleDecomposition(); seed = UInt32(3), show_progress = false)
     @test return_code(N) == DecompositionCode.COMPLETE
-    @test sort(degree.(irreducible_components(N)[1])) == [1, 2]
+    @test sort(degree.(irreducible_components(N; dims = [1]))) == [1, 2]
 end
 
 @testset "the decomposition's trace thresholds" begin
@@ -112,8 +105,8 @@ end
     @test statistics(W) ==
         (; lost_paths = 1, inconclusive_queries = 2, from_run = false, seed = UInt32(0))
     N = solve(W, IrreducibleDecomposition(); executor = SerialExecutor(), seed = UInt32(0x92))
-    @test all(V -> degree(V) > 0, Iterators.flatten(values(witness_sets(N))))
-    @test unresolved_degree(N) == 0
+    @test all(V -> degree(V) > 0, irreducible_components(N))
+    @test isempty(unresolved_witness_sets(N))
     @test statistics(N).inconclusive_queries == 2
     @test statistics(N).lost_paths == 1
 end
