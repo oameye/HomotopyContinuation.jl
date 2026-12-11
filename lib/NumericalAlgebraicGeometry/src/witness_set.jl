@@ -157,7 +157,7 @@ irreducibility(W::WitnessSet)::Irreducibility.T = W.irreducibility
     inconclusive_points(W::WitnessSet)
 
 The points of `V(F) ∩ L` that [`Regeneration`](@ref) or
-[`Intersection`](@ref) could not place: the membership query that decides whether
+`intersect` could not place: the membership query that decides whether
 the point is junk failed on every attempt (`MembershipCode.INCONCLUSIVE`). They are
 kept here rather than dropped or counted as witness points;
 [`IrreducibleDecomposition`](@ref) reports them as an unresolved witness set.
@@ -169,11 +169,11 @@ inconclusive_points(W::WitnessSet)::Vector{Vector{ComplexF64}} = W.inconclusive
 
 The counts of the run that computed `W`, and its seed:
 * `lost_paths`: the paths towards witness points that failed: the u-homotopy paths
-  of [`Regeneration`](@ref) or [`Intersection`](@ref) that failed before reaching
+  of [`Regeneration`](@ref) or `intersect` that failed before reaching
   the endgame, and the points that did not arrive when `W` was moved to a new
   subspace;
 * `inconclusive_queries`: the points of this slice [`Regeneration`](@ref) or
-  [`Intersection`](@ref) could not test against a later hypersurface, because the
+  `intersect` could not test against a later hypersurface, because the
   membership query failed on every attempt (`MembershipCode.INCONCLUSIVE`); such a
   point is regenerated into the next codimension as a point off the hypersurface;
 * `from_run`: whether a run computed `W`, `false` for a set built from given points;
