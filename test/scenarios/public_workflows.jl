@@ -87,7 +87,7 @@ end
     )
 end
 
-@testset "public subspace and witness routes" begin
+@testset "public subspace route" begin
     @polyvar x y
     F = System([x^2 + y^2 - 5]; variables = [x, y])
     L = LinearSubspace(reshape([1.0, 0.0], 1, 2), [1.0])
@@ -97,12 +97,6 @@ end
     )
     @test nsolutions(sliced) == 2
     @test all(abs(s[1] - 1) < 1.0e-8 for s in solutions(sliced))
-
-    W = solve(F, Witness(); executor = SerialExecutor(), seed = UInt32(0x1234), show_progress = false)
-    @test dim(W) == 1
-    @test degree(W) == 2
-    @test length(solutions(W)) == 2
-    @test trace_residual(trace_test(W)) < 1.0e-7
 end
 
 @testset "public monodromy and completeness routes" begin

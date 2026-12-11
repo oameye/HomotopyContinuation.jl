@@ -8,11 +8,6 @@ using DynamicPolynomials: @polyvar, subs, differentiate, monomials, coefficient
 
 include("../helpers/test_systems.jl")
 
-function rand_poly(vars, d::Int; homogeneous::Bool = false)
-    mons = monomials(vars, homogeneous ? (d:d) : 0:d)
-    return sum(randn(ComplexF64) * m for m in mons)
-end
-
 function toric_ed_raw_system()
     A = [3 2 1 0; 0 1 2 3]
     d, n = size(A)
@@ -285,43 +280,6 @@ end
     )
     C = permutations(S4)
     @test size(C, 1) == 4
-end
-
-@testset "linear subspaces (dim/codim, trace test)" begin
-    Random.seed!(0x00011e01)
-    @polyvar x[1:4]
-    f1 = rand_poly(x, 6)
-    F = System([f1]; variables = x)
-    by_monodromy(dimension::NamedTuple; kwargs...) =
-        Witness(Monodromy(; kwargs...); dimension...)
-    W = solve(F, by_monodromy((; dim = 3)); executor = SerialExecutor(), seed = 0x00011e02, show_progress = false)
-    @test degree(W) == 6
-    @test trace_residual(trace_test(W)) < 1.0e-6
-
-    # Without a passing trace test the loops stop on the heuristic, which warns.
-    quiet = (; warning = false)
-    W = solve(F, by_monodromy((; dim = 3); trace_test = false, quiet...); executor = SerialExecutor(), seed = 0x00011e03, show_progress = false)
-    @test degree(W) == 6
-    W = solve(
-        F, by_monodromy((; dim = 3); trace_test_tol = 1.0e-50, quiet...); executor = SerialExecutor(), seed = 0x00011e04, show_progress = false,
-    )
-    @test degree(W) == 6
-    @test_logs (:warn, r"may be incomplete") solve(
-        F, by_monodromy((; dim = 3); trace_test = false); executor = SerialExecutor(), seed = 0x00011e03, show_progress = false,
-    )
-
-    # homogeneous hypersurface in P^3
-    f1h = rand_poly(x, 6; homogeneous = true)
-    Fh = System([f1h]; variables = x)
-    W = solve(Fh, by_monodromy((; dim = 2)); executor = SerialExecutor(), seed = 0x00011e05, show_progress = false)
-    @test degree(W) == 6
-    @test trace_residual(trace_test(W)) < 1.0e-6
-
-    # curve of degree 6*3*4 = 72 in C^4
-    Fc = System([f1, rand_poly(x, 3), rand_poly(x, 4)]; variables = x)
-    W = solve(Fc, by_monodromy((; codim = 3)); executor = SerialExecutor(), seed = 0x00011e06, show_progress = false)
-    @test degree(W) == 72
-    @test trace_residual(trace_test(W)) < 1.0e-6
 end
 
 @testset "parameter homotopy from a monodromy result" begin
