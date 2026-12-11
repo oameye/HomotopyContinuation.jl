@@ -116,14 +116,15 @@ struct RegenerationState{P, V}
     rng::Random.MersenneTwister
 end
 
-# The monodromy of a stage: the values every stage fixes, the user's tracker and
-# monodromy options, and the stage's trace threshold.
+# A monodromy run of a stage: the values every stage fixes, the user's tracker and
+# monodromy options, and the stage's own `options`. Its points are compared by
+# `atol` and `rtol` and never modulo a symmetry.
 stage_monodromy(
-    tracker_options::TrackerOptions, monodromy_options::MonodromyOptions,
-    trace_tol::Float64,
-) = Monodromy(;
-    tracker_options, monodromy_options, trace_test_tol = trace_tol,
-    parameter_sampler = weighted_normal, warning = false,
+    starts, L::LinearSubspace, tracker_options::TrackerOptions,
+    monodromy_options::MonodromyOptions, atol::Float64, rtol::Float64; options...,
+) = Monodromy(
+    starts, L; tracker_options, monodromy_options, parameter_sampler = weighted_normal,
+    warning = false, unique_points_atol = atol, unique_points_rtol = rtol, options...,
 )
 
 """
@@ -243,7 +244,6 @@ function solve(
     max_codim = alg.max_codim
     tracker_options = algorithm_tracker_options(alg)
     endgame_options = algorithm_endgame_options(alg)
-    monodromy = stage_monodromy(tracker_options, alg.monodromy_options, alg.trace_tol)
     atol = alg.atol
     rtol = alg.rtol
     nparameters(F) == 0 || throw(
@@ -323,7 +323,7 @@ function solve(
                 eqs, vars, u, i, codim, Fᵢ, geometry, ℓ, ℓ_coeffs,
                 tracker_options, endgame_options, rng,
             )
-            fill_up!(out, monodromy, fill_state, run, atol, rtol)
+            fill_up!(out, alg, fill_state, run)
         end
         next_progress!(progress)
     end
@@ -377,58 +377,25 @@ solve(
     run::RunSettings,
 ) = solve(as_system(F), alg, run)
 
-function monodromy_with_options(
-        F::System, X::AbstractVector{<:AbstractVector}, L::LinearSubspace,
-        monodromy::Monodromy, opts::MonodromySettings, run::RunSettings,
-    )::MonodromyResult
-    cp = convert(LinearSubspace{ComplexF64}, L)
-    # `monodromy_solve!` seeds its loops from the run's seed, so the chart takes a
-    # tagged stream to avoid sharing draws.
-    return with_monodromy_solver(
-        F, cp, opts, algorithm_tracker_options(monodromy), monodromy.coords,
-        tagged_rng(run.seed, 0x0000_0001), X,
-    ) do MS
-        monodromy_solve!(MS, X, cp, monodromy, run)
-    end
-end
-
+# A trace-tested monodromy run fills up each witness superset; the target count
+# leaves slack in case a singular solution slips through.
 function fill_up!(
-        out, monodromy::Monodromy, state::RegenerationState, run::RunSettings,
-        atol::Float64, rtol::Float64,
-    )
+        out, alg::A, state::RegenerationState, run::RunSettings,
+    ) where {A <: AbstractAlgorithm}
     Fᵢ = state.Fᵢ
     for W in out
         if dim(W) > 0 && degree(W) > 0
-            opts = regeneration_monodromy_options(monodromy.options, W, atol, rtol)
-            res = monodromy_with_options(
-                Fᵢ, W.R, linear_subspace(W), monodromy, opts,
-                nested_run(run, rand(state.rng, UInt32)),
+            monodromy = stage_monodromy(
+                W.R, linear_subspace(W), algorithm_tracker_options(alg),
+                alg.monodromy_options, alg.atol, alg.rtol;
+                trace_test_tol = alg.trace_tol,
+                target_solutions_count = Int(floor(1.5 * degree(W))),
             )
+            res = solve(Fᵢ, monodromy, nested_run(run, rand(state.rng, UInt32)))
             W.monodromy_stopped = return_code(res) != MonodromyCode.SUCCESS
             W.R = nsolutions(res) == 0 ? Vector{Vector{ComplexF64}}() :
-                unique_points(
-                    solutions(res); distance = opts.distance,
-                    triangle_inequality = opts.triangle_inequality,
-                    atol = opts.unique_points_atol,
-                    rtol = opts.unique_points_rtol,
-                )
+                unique_points(solutions(res); atol = alg.atol, rtol = alg.rtol)
         end
     end
     return nothing
 end
-
-# The target count leaves slack in case a singular solution slips through.
-regeneration_monodromy_options(
-    M::MonodromySettings, W, atol::Float64, rtol::Float64,
-) = with_fields(
-    M,
-    (
-        permutations = false, trace_test = true,
-        target_solutions_count = Int(floor(1.5 * degree(W))),
-        unique_points_atol = atol,
-        endpoint_rtol = false,
-        unique_points_rtol = rtol,
-        # A witness set, not a symmetry quotient.
-        equivalence_classes = false,
-    ),
-)

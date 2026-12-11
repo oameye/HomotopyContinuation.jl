@@ -65,24 +65,14 @@ function decompose(
         run::RunSettings,
         reported_seed::UInt32,
     )::NumericalIrreducibleDecomposition{WT} where {WT <: WitnessSet}
-    monodromy = stage_monodromy(alg.tracker_options, alg.monodromy_options, alg.trace_tol)
-    max_iters = alg.max_iters
-    warning = alg.warning
-    atol = alg.atol
-    rtol = alg.rtol
     rng = Random.MersenneTwister(run.seed)
-
     Ws = stable_sort!(copy(Ws), dim_greater)
-    options = decompose_monodromy_options(monodromy.options, atol, rtol)
     out = WT[]
     codes = Dict{Int, DecompositionCode.T}()
 
     for witness in Ws
         if degree(witness) > 0
-            dec, code = decompose_with_monodromy(
-                witness, monodromy, options, max_iters, warning, rng, run,
-                atol, rtol,
-            )
+            dec, code = decompose_with_monodromy(witness, alg, rng, run)
             append!(out, dec)
             codes[dim(witness)] = max(code, get(codes, dim(witness), code))
         end
@@ -105,27 +95,20 @@ solve(
     run::RunSettings,
 ) = solve(as_system(F), alg, run)
 
-# Every loop and the union-find share one notion of point identity: the solver's
-# distance, never a symmetry quotient.
+# Every run and the union-find share one notion of point identity: the distance of
+# the stage runs, on one chart, never a symmetry quotient.
 struct DecompositionPointIdentity{UP <: UniquePoints}
     unique_points::UP
+    chart::Vector{ComplexF64}
     master::Vector{Vector{ComplexF64}}
     parent::Vector{Int}
     done::BitVector
 end
 
-function DecompositionPointIdentity(MS::MonodromySolver, n::Int)
-    solver_points = MS.unique_points
-    identity_points = UniquePoints(
-        n;
-        distance = solver_points.tree.distance,
-        group_actions = solver_points.group_actions,
-        triangle_inequality = solver_points.tree.triangle_inequality,
-    )
-    return DecompositionPointIdentity(
-        identity_points, Vector{Vector{ComplexF64}}(), Int[], BitVector(),
-    )
-end
+DecompositionPointIdentity(n::Int, chart::Vector{ComplexF64}) =
+    DecompositionPointIdentity(
+    UniquePoints(n), chart, Vector{Vector{ComplexF64}}(), Int[], BitVector(),
+)
 
 function identity_root!(identity::DecompositionPointIdentity, i::Int)::Int
     parent = identity.parent
@@ -167,13 +150,16 @@ function point_identity!(
     return id
 end
 
+# A run lists its points on its own chart.
 function point_identity!(
         identity::DecompositionPointIdentity,
         path_result::PathResult,
         atol::Float64,
         rtol::Float64,
     )::Int
-    return point_identity!(identity, solution(path_result), atol, rtol)
+    x = copy(solution(path_result))
+    isempty(identity.chart) || on_chart!(x, identity.chart)
+    return point_identity!(identity, x, atol, rtol)
 end
 
 function absorb_monodromy_result!(
@@ -205,15 +191,33 @@ end
 discovered_new_points(res::MonodromyResult)::Bool =
     nresults(res) > statistics(res).valid_starts
 
+# One run of the splitting: trace-tested single loops that record permutations.
+# Each run needs a fresh seed off `rng`; reusing one rebuilds the identical loops
+# and the iteration never converges.
+breakup_run(
+    G::System, starts::Vector{Vector{ComplexF64}}, L::LinearSubspace, alg::Decomposition,
+    rng::Random.MersenneTwister, run::RunSettings,
+)::SubspaceMonodromyResult = solve(
+    G,
+    stage_monodromy(
+        starts, L, alg.tracker_options, alg.monodromy_options, alg.atol, alg.rtol;
+        trace_test_tol = alg.trace_tol, permutations = true,
+        single_loop_per_start_solution = true,
+    ),
+    nested_run(run, rand(rng, UInt32)),
+)
+
 function decompose_with_monodromy(
-        W::WT, monodromy::Monodromy, options::MonodromySettings, max_iters::Int,
-        warning::Bool, rng::Random.MersenneTwister, run::RunSettings,
-        atol::Float64, rtol::Float64,
+        W::WT, alg::Decomposition, rng::Random.MersenneTwister, run::RunSettings,
     )::Tuple{Vector{WT}, DecompositionCode.T} where {WT <: WitnessSet}
     P = solutions(W)
     L = linear_subspace(W)
     G = system(W)
     n = ambient_dim(L)
+    max_iters = alg.max_iters
+    warning = alg.warning
+    atol = alg.atol
+    rtol = alg.rtol
     decomposition = WT[]
 
     if dim(L) >= n
@@ -223,26 +227,9 @@ function decompose_with_monodromy(
         return decomposition, DecompositionCode.TRACE_TEST_PASSED
     end
 
-    cp = convert(LinearSubspace{ComplexF64}, L)
-    return with_monodromy_solver(
-        G, cp, options, algorithm_tracker_options(monodromy), monodromy.coords, rng, P,
-    ) do MS
-        decompose_with_solver(
-            MS, decomposition, G, L, cp, P, n, monodromy, options, max_iters, warning,
-            rng, run, atol, rtol,
-        )
-    end
-end
-
-function decompose_with_solver(
-        MS::MonodromySolver, decomposition::Vector{WT}, G, L, cp, P, n::Int,
-        monodromy::Monodromy, options::MonodromySettings, max_iters::Int,
-        warning::Bool, rng::Random.MersenneTwister, run::RunSettings,
-        atol::Float64, rtol::Float64,
-    )::Tuple{Vector{WT}, DecompositionCode.T} where {WT <: WitnessSet}
-    res = monodromy_solve!(MS, P, cp, monodromy, nested_run(run, rand(rng, UInt32)))
+    res = breakup_run(G, P, L, alg, rng, run)
     discovered = discovered_new_points(res)
-    code = if trace_gate(res) <= options.trace_test_tol
+    code = if trace_gate(res) <= alg.trace_tol
         DecompositionCode.TRACE_TEST_PASSED
     elseif statistics(res).trace_collected || discovered
         DecompositionCode.TRACE_TEST_FAILED
@@ -276,9 +263,10 @@ function decompose_with_solver(
         end
     end
 
-    # One loop fragments a component into partial orbits and `monodromy_solve!`
-    # shifts indices, so orbits are merged by point identity across iterations.
-    identity = DecompositionPointIdentity(MS, n)
+    # One loop fragments a component into partial orbits and every run lists its
+    # points anew, so orbits are merged by point identity across iterations, on the
+    # chart of the first run.
+    identity = DecompositionPointIdentity(n, chart(res))
     absorb_monodromy_result!(identity, res, atol, rtol)
     master = identity.master
     done = identity.done
@@ -290,14 +278,10 @@ function decompose_with_solver(
         iter += 1
         iter > max_iters && break
 
-        # Each call needs a fresh seed off `rng`; reusing one rebuilds the
-        # identical loops and the iteration never converges.
         if iter > 1
             active = [master[k] for k in eachindex(master) if !done[k]]
             n_before = length(master)
-            res = monodromy_solve!(
-                MS, active, cp, monodromy, nested_run(run, rand(rng, UInt32)),
-            )
+            res = breakup_run(G, active, L, alg, rng, run)
             absorb_monodromy_result!(identity, res, atol, rtol)
             running_degree += length(master) - n_before
         end
@@ -315,9 +299,7 @@ function decompose_with_solver(
 
             P_orbit = master[live_orbit]
             n_before = length(master)
-            res_orbit = monodromy_solve!(
-                MS, P_orbit, cp, monodromy, nested_run(run, rand(rng, UInt32)),
-            )
+            res_orbit = breakup_run(G, P_orbit, L, alg, rng, run)
 
             # The trace-test run may discover points and connections; fold them in first.
             absorb_monodromy_result!(identity, res_orbit, atol, rtol)
@@ -328,7 +310,7 @@ function decompose_with_solver(
                     if !done[k] && identity_root!(identity, k) == root
             ]
 
-            if trace_gate(res_orbit) >= options.trace_test_tol
+            if trace_gate(res_orbit) >= alg.trace_tol
                 (statistics(res_orbit).trace_collected || discovered_new_points(res_orbit)) ||
                     (inconclusive += 1)
                 continue
@@ -380,21 +362,6 @@ function decompose_with_solver(
 
     return decomposition, code
 end
-
-decompose_monodromy_options(
-    M::MonodromySettings, atol::Float64, rtol::Float64,
-) = with_fields(
-    M,
-    (
-        permutations = true, trace_test = true,
-        single_loop_per_start_solution = true,
-        # Decomposition owns point identity: its tolerances, no symmetry quotient.
-        unique_points_atol = atol,
-        endpoint_rtol = false,
-        unique_points_rtol = rtol,
-        equivalence_classes = false,
-    ),
-)
 
 """
     DecompositionCode.TRACE_TEST_PASSED

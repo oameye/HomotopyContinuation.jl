@@ -80,7 +80,6 @@ function Base.intersect(
     )
     tracker_options = algorithm_tracker_options(alg)
     endgame_options = algorithm_endgame_options(alg)
-    monodromy = stage_monodromy(tracker_options, alg.monodromy_options, alg.trace_tol)
     atol = alg.atol
     rtol = alg.rtol
     rng = Random.MersenneTwister(run.seed)
@@ -147,7 +146,7 @@ function Base.intersect(
     for Wi in Ws
         isempty(Wi.R) || (Wi.R = unique_points(Wi.R; atol = atol, rtol = rtol))
     end
-    fill_up!(Ws, monodromy, fill_state, run, atol, rtol)
+    fill_up!(Ws, alg, fill_state, run)
 
     G = System([eqs; h]; parameters = empty(vars), variables = vars)
     out = WitnessSet{typeof(G)}[]
