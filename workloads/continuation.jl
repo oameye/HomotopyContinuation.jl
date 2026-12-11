@@ -80,7 +80,7 @@ end
 
 function subspace_continuation(coords::SubspaceCoords.T)
     F, starts, L₀ = conic_line_starts()
-    L₁ = rand_subspace(2; codim = 1)
+    L₁ = rand_subspace(2; codim = 1, seed = 22)
     return solve(
         F, Continuation(starts, L₀ => L₁; coords = coords); executor = SerialExecutor(), seed = SEED, show_progress = false,
     )
@@ -93,8 +93,7 @@ run(::Val{:subspace_continuation_extrinsic}) =
 
 function subspace_sweep(coords::SubspaceCoords.T)
     F, starts, L₀ = conic_line_starts()
-    Random.seed!(23)
-    targets = [rand_subspace(2; codim = 1) for _ in 1:3]
+    targets = [rand_subspace(2; codim = 1, seed = 23 + k) for k in 1:3]
     return solve(
         F, ParameterSweep(starts, L₀ => targets; coords = coords); executor = SerialExecutor(), seed = SEED, show_progress = false,
     )
@@ -104,11 +103,10 @@ run(::Val{:subspace_sweep_intrinsic}) = subspace_sweep(SubspaceCoords.INTRINSIC)
 run(::Val{:subspace_sweep_extrinsic}) = subspace_sweep(SubspaceCoords.EXTRINSIC)
 
 function run(::Val{:projective_subspace_continuation})
-    Random.seed!(14)
     @polyvar w[1:3]
     F = System([w[1]^2 + w[2]^2 - w[3]^2]; variables = w)
-    V = rand_subspace(3; dim = 2, linear = true)
-    W = rand_subspace(3; dim = 2, linear = true)
+    V = rand_subspace(3; dim = 2, linear = true, seed = 14)
+    W = rand_subspace(3; dim = 2, linear = true, seed = 15)
     starts = solutions(solve(slice(F, V), TotalDegree(); executor = SerialExecutor(), seed = SEED, show_progress = false))
     return solve(
         F, Continuation(starts, V => W); executor = SerialExecutor(), seed = SEED, show_progress = false,

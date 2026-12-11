@@ -37,8 +37,7 @@ function run(::Val{:monodromy_subspace_trace})
     @polyvar z[1:3]
     F = System([z[1]^2 + 2z[2]^2 + 3z[3]^2 + z[1] * z[2] - 1]; variables = z)
     x = HomotopyContinuation.find_start_pair(F; seed = UInt32(99)).x
-    Random.seed!(99)
-    L = rand_subspace(3; codim = 2, through = x)
+    L = rand_subspace(3; codim = 2, through = x, seed = 99)
     return solve(
         F, Monodromy([x], L); executor = SerialExecutor(), seed = UInt32(99),
         show_progress = false,

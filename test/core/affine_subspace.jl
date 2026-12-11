@@ -4,7 +4,7 @@ using HomotopyContinuation
 
 @testset "AffineSubspace round trips" begin
     Random.seed!(7)
-    L = rand_subspace(5; dim = 2)
+    L = rand_subspace(5; dim = 2, seed = 7)
     @test dim(L) == 2
     @test codim(L) == 3
     @test ambient_dim(L) == 5
@@ -21,7 +21,7 @@ end
 @testset "rand_subspace through a point" begin
     Random.seed!(8)
     x0 = randn(ComplexF64, 4)
-    L = rand_subspace(length(x0); dim = 2, through = x0)
+    L = rand_subspace(length(x0); dim = 2, through = x0, seed = 8)
     @test norm(extrinsic(L).A * x0 - extrinsic(L).b) < 1.0e-12
 end
 
@@ -35,7 +35,7 @@ end
 end
 
 @testset "coordinates need a definite choice" begin
-    L = rand_subspace(4; dim = 2)
+    L = rand_subspace(4; dim = 2, seed = 1)
     @test_throws ArgumentError L(randn(ComplexF64, 4), SubspaceCoords.AUTO)
     @test_throws ArgumentError coord_change(
         L, SubspaceCoords.AUTO, SubspaceCoords.INTRINSIC, randn(ComplexF64, 4),
@@ -48,27 +48,27 @@ end
     A = zeros(ComplexF64, 3, 5)
     b = zeros(ComplexF64, 3)
 
-    L = rand_subspace!(A, b)
+    L = rand_subspace!(A, b; seed = 21)
     @test dim(L) == 2
     @test codim(L) == 3
     @test ambient_dim(L) == 5
     @test !is_linear(L)
 
-    Llin = rand_subspace!(A, b; linear = true)
+    Llin = rand_subspace!(A, b; linear = true, seed = 22)
     @test is_linear(Llin)
     @test iszero(extrinsic(Llin).b)
 
     x0 = randn(ComplexF64, 5)
-    Lx = rand_subspace!(A, b; through = x0)
+    Lx = rand_subspace!(A, b; through = x0, seed = 23)
     @test norm(extrinsic(Lx).A * x0 - extrinsic(Lx).b) < 1.0e-12
 
-    Lray = rand_subspace!(A, b; linear = true, through = x0)
+    Lray = rand_subspace!(A, b; linear = true, through = x0, seed = 24)
     @test is_linear(Lray)
     @test norm(extrinsic(Lray).A * x0) < 1.0e-12
     @test norm(extrinsic(Lray).A * (3.5 * x0)) < 1.0e-12
 
     kept = copy(extrinsic(Lray).A)
-    rand_subspace!(A, b)
+    rand_subspace!(A, b; seed = 25)
     @test extrinsic(Lray).A == kept
 
     @test_throws ArgumentError rand_subspace!(A, zeros(ComplexF64, 2))
@@ -77,7 +77,7 @@ end
 
 @testset "translate" begin
     Random.seed!(9)
-    L = rand_subspace(4; dim = 1)
+    L = rand_subspace(4; dim = 1, seed = 9)
     v = randn(ComplexF64, 3)
     Lt = translate(L, v)
     u = randn(ComplexF64, 1)
@@ -105,7 +105,7 @@ end
     @test norm(A(x, SubspaceCoords.EXTRINSIC)) ≈ 0 atol = 1.0e-14
     @test norm(ExtrinsicDescription(intrinsic(A))(x)) ≈ 0.0 atol = 1.0e-12
 
-    B = rand_subspace(3; codim = 2)
+    B = rand_subspace(3; codim = 2, seed = 16)
     @test B != A
     copy!(B, A)
     @test extrinsic(B) == extrinsic(A)
@@ -114,7 +114,7 @@ end
     @test copy(A) == A
     @test copy(A) !== A
 
-    C = rand_subspace(Float64, 3; dim = 1)
+    C = rand_subspace(Float64, 3; dim = 1, seed = 17)
     @test C isa AffineSubspace{Float64}
     @test geodesic_distance(A, C) > 0
     γ = geodesic(A, C)
@@ -131,15 +131,15 @@ end
     end
 
     x5 = randn(ComplexF64, 5)
-    L2 = rand_subspace(length(x5); dim = 2, linear = true, through = x5)
+    L2 = rand_subspace(length(x5); dim = 2, linear = true, through = x5, seed = 18)
     @test is_linear(L2)
     @test norm(L2(x5)) ≈ 0 atol = 1.0e-8
 end
 
 @testset "intersect subspaces" begin
     Random.seed!(17)
-    L₁ = rand_subspace(7; codim = 2)
-    L₂ = rand_subspace(7; codim = 3)
+    L₁ = rand_subspace(7; codim = 2, seed = 17)
+    L₂ = rand_subspace(7; codim = 3, seed = 18)
     L₃ = L₁ ∩ L₂
     @test codim(L₃) == 5
     @test dim(L₃) == 2
@@ -153,8 +153,8 @@ end
 
 @testset "geodesic: consistent endpoint convention" begin
     Random.seed!(10)
-    A = rand_subspace(4; dim = 1)
-    B = rand_subspace(4; dim = 1)
+    A = rand_subspace(4; dim = 1, seed = 10)
+    B = rand_subspace(4; dim = 1, seed = 11)
     γ = geodesic(A, B)
     for (t, L) in ((1.0, A), (0.0, B))
         G = γ(t)
@@ -170,9 +170,9 @@ end
     # vanish. The geodesic keeps that plane fixed and reaches both endpoints to
     # working precision, which the membership test relies on.
     Random.seed!(0x0120)
-    for _ in 1:50
-        A = rand_subspace(4; codim = 1, linear = true)
-        B = rand_subspace(4; codim = 1, linear = true)
+    for i in 1:50
+        A = rand_subspace(4; codim = 1, linear = true, seed = 2i)
+        B = rand_subspace(4; codim = 1, linear = true, seed = 2i + 1)
         common = nullspace([extrinsic(A).A; extrinsic(B).A])
         @test geodesic_distance(A, A) < 1.0e-13
         γ = geodesic(A, B)
@@ -242,7 +242,7 @@ end
     b = zeros(ComplexF64, 2)
     for s in (exp2(700), exp2(-700))
         x = s .* randn(ComplexF64, 3)
-        L = rand_subspace!(A, b; linear = true, through = x)
+        L = rand_subspace!(A, b; linear = true, through = x, seed = 7)
         @test all(isfinite, extrinsic(L).A)
         @test norm(extrinsic(L).A * (x ./ norm(x))) < 1.0e-12
     end
@@ -256,4 +256,22 @@ end
     @test Lt isa AffineSubspace{ComplexF64}
     @test extrinsic(Lt).b ≈ ComplexF64.(extrinsic(L).b) + δb
     @test L isa AffineSubspace{Float64}
+end
+
+@testset "rand_subspace and rand_subspace! draw from their seed alone" begin
+    Random.seed!(0x5eed)
+    before = copy(Random.default_rng())
+    L₁ = rand_subspace(4; dim = 2, seed = 3)
+    L₂ = rand_subspace(4; dim = 2, seed = 3)
+    @test extrinsic(L₁) == extrinsic(L₂)
+    @test extrinsic(rand_subspace(4; dim = 2, seed = 4)) != extrinsic(L₁)
+    @test extrinsic(rand_subspace(Float64, 4; dim = 2, seed = 3)) ==
+        extrinsic(rand_subspace(Float64, 4; dim = 2, seed = 3))
+    rand_subspace(4; dim = 2)
+    A, b = zeros(ComplexF64, 2, 4), zeros(ComplexF64, 2)
+    @test extrinsic(rand_subspace!(A, b; seed = 3)) == extrinsic(rand_subspace!(A, b; seed = 3))
+    rand_subspace!(A, b)
+    @test Random.default_rng() == before
+    @test_throws ArgumentError rand_subspace(4; dim = 2, seed = -1)
+    @test_throws ArgumentError rand_subspace!(A, b; seed = typemax(UInt32) + 1)
 end

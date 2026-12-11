@@ -35,7 +35,7 @@ certified(base...; kwargs...) = Monodromy(
         )
         r = solve(
             F, certified(starts, p; target_solutions_count = 2);
-            executor = exec, show_progress = false,
+            executor = exec, seed = 0x0dc1, show_progress = false,
         )
         cert = certify(F, r, Certification(); executor = SerialExecutor(), show_progress = false)
         @test return_code(r) == MonodromyCode.SUCCESS
@@ -55,7 +55,7 @@ certified(base...; kwargs...) = Monodromy(
 
     @testset "heuristic route is unchanged" begin
         r = solve(
-            F, Monodromy([[1.0 + 0im]], p; target_solutions_count = 2); executor = SerialExecutor(), show_progress = false,
+            F, Monodromy([[1.0 + 0im]], p; target_solutions_count = 2); executor = SerialExecutor(), seed = 0x0dc2, show_progress = false,
         )
         @test !statistics(r).certified_check
         @test nsolutions(r) == 2
@@ -143,7 +143,7 @@ certified(base...; kwargs...) = Monodromy(
                 target_solutions_count = 2,
                 coords = intrinsic ? SubspaceCoords.INTRINSIC :
                     SubspaceCoords.EXTRINSIC,
-            ); executor = SerialExecutor(), show_progress = false,
+            ); executor = SerialExecutor(), seed = 0x0dc3, show_progress = false,
         )
         sliced = certify(
             System(slice(G, base_point(r))), solutions(r),

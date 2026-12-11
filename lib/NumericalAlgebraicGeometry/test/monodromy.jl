@@ -18,7 +18,7 @@ import MultivariatePolynomials as MP
         @test degree(W) == 2
         @test dim(W) == 2
         @test return_code(W) == WitnessSetCode.SUCCESS
-        @test trace_residual(trace_test(W)) < 1.0e-8
+        @test trace_residual(trace_test(W; seed = 0x7ace)) < 1.0e-8
         for x in solutions(W)
             @test abs(x[1]^2 + 2x[2]^2 + 3x[3]^2 + x[1] * x[2] - 1) < 1.0e-8
         end
@@ -142,7 +142,7 @@ import MultivariatePolynomials as MP
             ); executor = SerialExecutor(), seed = UInt32(2), show_progress = false,
         )
         @test degree(W) == 2
-        @test trace_residual(trace_test(W)) < 1.0e-6
+        @test trace_residual(trace_test(W; seed = 0x7ace)) < 1.0e-6
     end
 end
 
@@ -160,7 +160,7 @@ end
         Witness(; solver = Monodromy(; kwargs...), dimension...)
     W = solve(F, by_monodromy((; dim = 3)); executor = SerialExecutor(), seed = 0x00011e02, show_progress = false)
     @test degree(W) == 6
-    @test trace_residual(trace_test(W)) < 1.0e-6
+    @test trace_residual(trace_test(W; seed = 0x7ace)) < 1.0e-6
 
     # Without a passing trace test the loops stop on the heuristic, which warns.
     quiet = (; warning = false)
@@ -179,11 +179,11 @@ end
     Fh = System([f1h]; variables = x)
     W = solve(Fh, by_monodromy((; dim = 2)); executor = SerialExecutor(), seed = 0x00011e05, show_progress = false)
     @test degree(W) == 6
-    @test trace_residual(trace_test(W)) < 1.0e-6
+    @test trace_residual(trace_test(W; seed = 0x7ace)) < 1.0e-6
 
     # curve of degree 6*3*4 = 72 in C^4
     Fc = System([f1, rand_poly(x, 3), rand_poly(x, 4)]; variables = x)
     W = solve(Fc, by_monodromy((; codim = 3)); executor = SerialExecutor(), seed = 0x00011e06, show_progress = false)
     @test degree(W) == 72
-    @test trace_residual(trace_test(W)) < 1.0e-6
+    @test trace_residual(trace_test(W; seed = 0x7ace)) < 1.0e-6
 end
