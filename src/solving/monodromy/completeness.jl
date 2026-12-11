@@ -31,16 +31,16 @@ function zero_first_parameter_sampler(::Random.AbstractRNG, ::AffineSubspace)
 end
 
 """
-    TraceTest(; trace_test_tol = 1e-14, max_loops_no_progress = 5, options...)
+    TraceTest(; trace_tol = 1e-14, max_loops_no_progress = 5, options...)
 
 The trace test [`verify_solution_completeness`](@ref) runs to decide whether a set
 of solutions is the whole fiber.
 
 ## Options
 
-* `trace_test_tol = 1e-14`: the solutions are complete when the relative third
+* `trace_tol = 1e-14`: the solutions are complete when the relative third
   singular value of the trace matrix is below this tolerance. Positive. It is far
-  tighter than the `trace_test_tol` that stops a [`Monodromy`](@ref) run, since a
+  tighter than the `trace_tol` that stops a [`Monodromy`](@ref) run, since a
   set short of one solution can leave a trace residual of order `1e-10`.
 * `max_loops_no_progress = 5`: the auxiliary monodromy run that computes witnesses
   on the second component stops after this many loop generations in a row found
@@ -52,24 +52,24 @@ of solutions is the whole fiber.
 """
 struct TraceTest <: AbstractAlgorithm
     common::CommonOptions
-    trace_test_tol::Float64
+    trace_tol::Float64
     max_loops_no_progress::Int
 end
 
 function TraceTest(;
-        trace_test_tol::Real = 1.0e-14,
+        trace_tol::Real = 1.0e-14,
         max_loops_no_progress::Int = 5,
         tracker_options::TrackerOptions = TrackerOptions(),
         endgame_options::EndgameOptions = EndgameOptions(),
     )
-    check_option(trace_test_tol > 0, :trace_test_tol, trace_test_tol, "positive")
+    check_option(trace_tol > 0, :trace_tol, trace_tol, "positive")
     check_option(
         max_loops_no_progress >= 0, :max_loops_no_progress, max_loops_no_progress,
         "non-negative",
     )
     return TraceTest(
         CommonOptions(tracker_options, endgame_options),
-        Float64(trace_test_tol), max_loops_no_progress,
+        Float64(trace_tol), max_loops_no_progress,
     )
 end
 
@@ -90,7 +90,7 @@ then performs two parameter homotopies moving `t` along a random complex
 direction. The combined witness set is complete if and only if the traces of
 the three witness sets are colinear; the deviation from colinearity is
 measured by the relative third singular value of the trace matrix and
-compared against the `trace_test_tol` of the [`TraceTest`](@ref) `alg`, which
+compared against the `trace_tol` of the [`TraceTest`](@ref) `alg`, which
 supplies every other setting as well.
 
 Returns a [`Completeness`](@ref) verdict: `COMPLETE`, `INCOMPLETE`, or
@@ -226,5 +226,5 @@ function verify_solution_completeness(
         @info "Norm of trace: $trace_norm"
     end
 
-    return trace_norm < alg.trace_test_tol ? Completeness.COMPLETE : Completeness.INCOMPLETE
+    return trace_norm < alg.trace_tol ? Completeness.COMPLETE : Completeness.INCOMPLETE
 end

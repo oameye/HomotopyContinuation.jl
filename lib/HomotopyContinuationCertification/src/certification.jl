@@ -2,7 +2,7 @@
 # arithmetic" (arXiv:2011.05000), and Moore's test.
 
 """
-    Certification(; max_precision, refine_solution, extended_certificate)
+    Certification(; max_precision, refine, extended_certificate)
 
 Options for [`certify`](@ref).
 
@@ -10,7 +10,7 @@ Options for [`certify`](@ref).
 
 - `max_precision = 256`: largest precision, in bits, of the Arb fallback. At
   least `53`.
-- `refine_solution = true`: refine each solution with Newton's method before
+- `refine = true`: refine each solution with Newton's method before
   certifying it.
 - `extended_certificate = false`: additionally store the Krawczyk operator data.
 
@@ -19,18 +19,18 @@ arithmetic at given solutions rather than tracking paths.
 """
 struct Certification
     max_precision::Int
-    refine_solution::Bool
+    refine::Bool
     extended_certificate::Bool
 end
 
 function Certification(;
         max_precision::Int = 256,
-        refine_solution::Bool = true,
+        refine::Bool = true,
         extended_certificate::Bool = false,
     )
     max_precision >= 53 ||
         throw(ArgumentError("`max_precision` must be at least 53, got $max_precision."))
-    return Certification(max_precision, refine_solution, extended_certificate)
+    return Certification(max_precision, refine, extended_certificate)
 end
 
 abstract type AbstractSolutionCertificate end
@@ -816,14 +816,14 @@ function certify_solution(
         # Positional, not keywords: this runs once per candidate, and a keyword call there
         # neither specializes nor stays allocation-free.
         max_precision::Int,
-        refine_solution::Bool,
+        refine::Bool,
     ) where {CertT <: AbstractSolutionCertificate}
     candidate = convert(Vector{ComplexF64}, solution_candidate)
     params_c64 = complexF64_params(cert_params)
 
     # Refine to machine precision on the cache's own copy of `F`, so concurrent
     # certification tasks never share tape state.
-    if refine_solution
+    if refine
         res = newton(
             cert_cache.newton_cache, candidate, params_c64;
             atol = 0.0, rtol = 8 * eps(), max_iters = 8,
@@ -936,7 +936,7 @@ function certify_all!(
     N = length(solution_candidates)
     is_real_system = is_real(F)
     max_precision = alg.max_precision
-    refine_solution = alg.refine_solution
+    refine = alg.refine
     if ntasks(exec) > 1 && N > 1
         plock = ReentrantLock()
         nt = min(ntasks(exec), N)
@@ -946,7 +946,7 @@ function certify_all!(
             @local task_cache = take!(pool)
             certs[i] = certify_solution(
                 F, solution_candidates[i], p, task_cache, i, is_real_system, CertT,
-                max_precision, refine_solution,
+                max_precision, refine,
             )
             next_progress!(progress, plock)
         end
@@ -954,7 +954,7 @@ function certify_all!(
         for i in 1:N
             certs[i] = certify_solution(
                 F, solution_candidates[i], p, cache, i, is_real_system, CertT,
-                max_precision, refine_solution,
+                max_precision, refine,
             )
             next_progress!(progress)
         end
@@ -1193,7 +1193,7 @@ function certify_candidate!(
     # Passing the concrete `C` keeps `certify_solution` from returning a `Union`.
     cert = certify_solution(
         d.system, s, d.parameters, cache, Int(k), d.is_real_system, C,
-        d.alg.max_precision, d.alg.refine_solution,
+        d.alg.max_precision, d.alg.refine,
     )
     if !is_certified(cert)
         record_add!(d, AddSolutionCode.INCONCLUSIVE)

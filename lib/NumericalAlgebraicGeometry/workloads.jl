@@ -55,7 +55,7 @@ run(::Val{:regeneration}) = map(
 )
 run(::Val{:regeneration_unsorted}) = solve(
     sphere_and_plane(),
-    Regeneration(; sorted = EquationSorting.UNSORTED); executor = SerialExecutor(), seed = SEED, show_progress = false,
+    Regeneration(; equation_sorting = EquationSorting.UNSORTED); executor = SerialExecutor(), seed = SEED, show_progress = false,
 )
 
 function run(::Val{:intersection})
@@ -69,7 +69,7 @@ end
 
 function run(::Val{:decomposition})
     N = solve(
-        sphere_and_plane(), Decomposition(); executor = SerialExecutor(), seed = SEED,
+        sphere_and_plane(), IrreducibleDecomposition(); executor = SerialExecutor(), seed = SEED,
     )
     return N, return_code(N), nlost_paths(N)
 end

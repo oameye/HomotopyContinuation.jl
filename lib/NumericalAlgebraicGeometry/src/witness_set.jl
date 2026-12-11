@@ -3,7 +3,7 @@
 
 Whether a [`WitnessSet`](@ref) has been shown to be irreducible:
 `Irreducibility.IRREDUCIBLE`, or `Irreducibility.UNKNOWN` before
-[`Decomposition`](@ref) has decided.
+[`IrreducibleDecomposition`](@ref) has decided.
 """
 @enumx Irreducibility::Int8 begin
     UNKNOWN
@@ -138,7 +138,7 @@ codim(W::WitnessSet)::Int = dim(W.L)
     irreducibility(W::WitnessSet) -> Irreducibility.T
 
 `Irreducibility.IRREDUCIBLE` if `W` was computed to be irreducible and
-`Irreducibility.UNKNOWN` if [`Decomposition`](@ref) has not decided.
+`Irreducibility.UNKNOWN` if [`IrreducibleDecomposition`](@ref) has not decided.
 """
 irreducibility(W::WitnessSet)::Irreducibility.T = W.irreducibility
 
@@ -149,7 +149,7 @@ The points of `V(F) ∩ L` that [`Regeneration`](@ref) or
 [`Intersection`](@ref) could not place: the membership query that decides whether
 the point is junk failed on every attempt (`MembershipCode.INCONCLUSIVE`). They are
 kept here rather than dropped or counted as witness points;
-[`Decomposition`](@ref) reports them as an unresolved witness set.
+[`IrreducibleDecomposition`](@ref) reports them as an unresolved witness set.
 """
 inconclusive_points(W::WitnessSet)::Vector{Vector{ComplexF64}} = W.inconclusive
 
@@ -407,7 +407,7 @@ function solve(
         rand_subspace(rng, n; codim = variety_dim, linear = projective)
     # `rng` and not a fresh one from `seed`, so the chart drawn downstream is
     # independent of `L`.
-    return witness_set(F, L, rng, alg, run)
+    return witness_set_on_slice(F, L, rng, alg, run)
 end
 
 function solve(
@@ -447,7 +447,7 @@ function solve(
     )::WitnessSet
     F = as_system(F)
     check_parameter_free(F, "`Witness`")
-    return witness_set(F, L, Random.MersenneTwister(seed(run)), alg, run)
+    return witness_set_on_slice(F, L, Random.MersenneTwister(seed(run)), alg, run)
 end
 
 solve(
@@ -461,7 +461,7 @@ solve(
     ),
 )
 
-function witness_set(
+function witness_set_on_slice(
         F::System, L::AffineSubspace, rng::Random.MersenneTwister,
         alg::Witness{<:SliceSolver}, run::RunSettings,
     )::WitnessSet

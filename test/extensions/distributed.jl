@@ -268,11 +268,11 @@ include("../helpers/solution_sets.jl")
 
             rperm = solve(
                 G,
-                Monodromy(; permutations = true, opts...); run_opts..., executor = DistributedExecutor(),
+                Monodromy(; record_permutations = true, opts...); run_opts..., executor = DistributedExecutor(),
             )
-            perm = permutations(rperm)
-            @test perm == permutations(
-                solve(G, Monodromy(; permutations = true, opts...); run_opts..., executor = SerialExecutor()),
+            perm = monodromy_permutations(rperm)
+            @test perm == monodromy_permutations(
+                solve(G, Monodromy(; record_permutations = true, opts...); run_opts..., executor = SerialExecutor()),
             )
             @test size(perm, 1) == 4
             for k in axes(perm, 2)
@@ -299,12 +299,12 @@ include("../helpers/solution_sets.jl")
             # Two steps cannot complete a loop, so every loop fails: it maps its
             # start to no solution, counts as untracked, and the trace sums no path.
             failing = (;
-                max_loops_no_progress = 2, permutations = true,
+                max_loops_no_progress = 2, record_permutations = true,
                 tracker_options = TrackerOptions(; max_steps = 2),
             )
             serial_failing = solve(Q, Monodromy([q0], Lq; failing...); q_opts..., executor = SerialExecutor())
             @test nsolutions(serial_failing) == 1
-            @test all(iszero, permutations(serial_failing; reduced = false))
+            @test all(iszero, monodromy_permutations(serial_failing; reduced = false))
             @test occursin("• 0 tracked loops", sprint(show, serial_failing))
             for exec in (DistributedExecutor(), lockstep)
                 r = solve(Q, Monodromy([q0], Lq; failing...); q_opts..., executor = exec)
@@ -312,8 +312,8 @@ include("../helpers/solution_sets.jl")
                 @test all(is_success, path_results(r))
                 @test return_code(r) == return_code(serial_failing) ==
                     MonodromyCode.HEURISTIC_STOP
-                @test permutations(r; reduced = false) ==
-                    permutations(serial_failing; reduced = false)
+                @test monodromy_permutations(r; reduced = false) ==
+                    monodromy_permutations(serial_failing; reduced = false)
                 @test occursin("• 0 tracked loops", sprint(show, r))
             end
 

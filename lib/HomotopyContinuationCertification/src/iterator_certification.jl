@@ -387,7 +387,7 @@ function certified_pass(
         end
         cert = certify_solution(
             ctx.system, solution(path_result), ctx.cert_params, cache, k,
-            ctx.is_real_system, CertT, alg.max_precision, alg.refine_solution,
+            ctx.is_real_system, CertT, alg.max_precision, alg.refine,
         )
         Base.@lock lk begin
             stats.ntracked += 1

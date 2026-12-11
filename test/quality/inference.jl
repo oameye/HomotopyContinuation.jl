@@ -11,7 +11,7 @@ using DynamicPolynomials: @polyvar
 
     @testset "TraceTest" begin
         @inferred TraceTest()
-        @inferred TraceTest(; trace_test_tol = 1.0e-10)
+        @inferred TraceTest(; trace_tol = 1.0e-10)
     end
 
     @testset "rand_subspace" begin

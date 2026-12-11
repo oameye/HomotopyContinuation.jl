@@ -30,8 +30,8 @@ function generation_stop(
     opts = MS.options
     n = length(results)
     opts.loop_finished_callback(results) && return MonodromyCode.TERMINATED_CALLBACK
-    opts.trace_test && trace_conclusive(MS, n) &&
-        trace_colinearity(MS.trace) < opts.trace_test_tol && return MonodromyCode.SUCCESS
+    opts.stop_on_trace_test && trace_conclusive(MS, n) &&
+        trace_colinearity(MS.trace) < opts.trace_tol && return MonodromyCode.SUCCESS
     n >= opts.target_solutions_count && return MonodromyCode.SUCCESS
     n >= opts.min_solutions &&
         loops_no_change(MS.statistics, n) >= opts.max_loops_no_progress &&
@@ -42,7 +42,7 @@ end
 
 collects_trace(::MonodromySolver{Vector{ComplexF64}}, ::Int)::Bool = false
 collects_trace(MS::MonodromySolver{AffineSubspace{ComplexF64}}, loop_id::Int)::Bool =
-    MS.options.trace_test && nloops(MS) == loop_id
+    MS.options.stop_on_trace_test && nloops(MS) == loop_id
 
 monodromy_job(
     MS::MonodromySolver, id::Int, loop_id::Int, results::Vector{PathResult},
@@ -68,7 +68,7 @@ function admit!(
     res = r.result
     if !is_success(res) || res.singular
         loop_failed!(stats)
-        opts.permutations && add_permutation!(stats, r.loop_id, r.id, 0)
+        opts.record_permutations && add_permutation!(stats, r.loop_id, r.id, 0)
         return nothing
     end
     loop_tracked!(stats)
@@ -81,7 +81,7 @@ function admit!(
             MS, ws, res, length(results) + 1, candidate,
         )
         added && push!(results, accepted)
-        opts.permutations && add_permutation!(stats, r.loop_id, r.id, slot)
+        opts.record_permutations && add_permutation!(stats, r.loop_id, r.id, slot)
         added
     end
     got_added || return nothing
@@ -150,7 +150,7 @@ function (a::LoopAdmission{P})(
     )
     # With permutations the generation runs to its end, so that every loop
     # records a full permutation.
-    if length(a.results) >= opts.target_solutions_count && !opts.permutations
+    if length(a.results) >= opts.target_solutions_count && !opts.record_permutations
         a.code = MonodromyCode.SUCCESS
     elseif time() - a.t₀ > opts.monodromy_options.timeout
         a.code = MonodromyCode.TIMEOUT

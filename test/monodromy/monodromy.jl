@@ -43,7 +43,7 @@ include("../helpers/solution_sets.jl")
 
         result = solve(
             F,
-            Monodromy(; permutations = true); executor = SerialExecutor(), seed = UInt32(4242), show_progress = false,
+            Monodromy(; record_permutations = true); executor = SerialExecutor(), seed = UInt32(4242), show_progress = false,
         )
         @test nsolutions(result) == 2
         @test return_code(result) in (MonodromyCode.SUCCESS, MonodromyCode.HEURISTIC_STOP)
@@ -56,7 +56,7 @@ include("../helpers/solution_sets.jl")
         @test !statistics(result).trace_collected
         @test_throws ArgumentError trace_residual(result)
 
-        perm = permutations(result)
+        perm = monodromy_permutations(result)
         @test size(perm, 1) == 2
         @test all(j -> sort(perm[:, j]) == [1, 2], axes(perm, 2))
         @test any(j -> perm[:, j] == [2, 1], axes(perm, 2))
@@ -137,14 +137,14 @@ include("../helpers/solution_sets.jl")
             [q[i] + sum(a[i, j] * x[j] for j in 1:3) + b[i] for i in 1:3];
             variables = x, parameters = [vec(a); b],
         )
-        algorithm = Monodromy(; permutations = true)
+        algorithm = Monodromy(; record_permutations = true)
         serial = solve(F, algorithm; executor = SerialExecutor(), seed = UInt32(4242), show_progress = false)
         @test nsolutions(serial) > 2
         for exec in (ThreadedExecutor(), ThreadedExecutor(; ntasks = 1))
             r = solve(F, algorithm; executor = exec, seed = UInt32(4242), show_progress = false)
             @test return_code(r) == return_code(serial)
             @test solutions(r) == solutions(serial)
-            @test permutations(r) == permutations(serial)
+            @test monodromy_permutations(r) == monodromy_permutations(serial)
         end
     end
 
@@ -244,9 +244,9 @@ include("../helpers/solution_sets.jl")
         @test verify_solution_completeness(
             F, roots, p, TraceTest(); seed = UInt32(1), show_progress = false,
         ) == Completeness.INCOMPLETE
-        loose = TraceTest(; trace_test_tol = 1.0e-6)
+        loose = TraceTest(; trace_tol = 1.0e-6)
         @test verify_solution_completeness(F, roots, p, loose; seed = UInt32(1), show_progress = false) == Completeness.COMPLETE
-        @test_throws ArgumentError TraceTest(; trace_test_tol = 0)
+        @test_throws ArgumentError TraceTest(; trace_tol = 0)
         @test_throws ArgumentError TraceTest(; max_loops_no_progress = -1)
     end
 

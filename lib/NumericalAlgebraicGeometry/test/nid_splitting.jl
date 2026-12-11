@@ -21,7 +21,7 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
 
     N = solve(
         W,
-        Decomposition(; max_iters = 0, warning = false); executor = SerialExecutor(), seed = UInt32(0x92),
+        IrreducibleDecomposition(; max_iters = 0, warning = false); executor = SerialExecutor(), seed = UInt32(0x92),
     )
     @test N isa NumericalIrreducibleDecomposition
     all_sets = witness_sets(N)
@@ -38,14 +38,14 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
     @test occursin("unresolved", sprint(show, N))
 end
 
-@testset "Decomposition tracks with its tracker options" begin
+@testset "IrreducibleDecomposition tracks with its tracker options" begin
     @polyvar x y
     F = System([x * y]; variables = [x, y])
     L = AffineSubspace(ComplexF64[1 1], ComplexF64[1])
     W = WitnessSet(F, L, [ComplexF64[1, 0], ComplexF64[0, 1]])
     decompose(max_steps) = solve(
         W,
-        Decomposition(; tracker_options = TrackerOptions(; max_steps), warning = false); executor = SerialExecutor(), seed = UInt32(0x92),
+        IrreducibleDecomposition(; tracker_options = TrackerOptions(; max_steps), warning = false); executor = SerialExecutor(), seed = UInt32(0x92),
     )
     @test unresolved_degree(decompose(10_000)) == 0
     @test return_code(decompose(10_000)) == DecompositionCode.COMPLETE
@@ -63,10 +63,10 @@ end
     W = solve(F, Witness(); executor = SerialExecutor(), seed = UInt32(0x92), show_progress = false)
     half = WitnessSet(F, subspace(W), solutions(W)[1:1])
     for seed in (UInt32(0x92), UInt32.(1:20)...)
-        N = solve(half, Decomposition(; warning = false); executor = SerialExecutor(), seed = seed)
+        N = solve(half, IrreducibleDecomposition(; warning = false); executor = SerialExecutor(), seed = seed)
         @test return_code(N) == DecompositionCode.INCOMPLETE
     end
-    @test return_code(solve(W, Decomposition(); executor = SerialExecutor(), seed = UInt32(0x92))) ==
+    @test return_code(solve(W, IrreducibleDecomposition(); executor = SerialExecutor(), seed = UInt32(0x92))) ==
         DecompositionCode.COMPLETE
 end
 
@@ -77,7 +77,7 @@ end
     W = WitnessSet(
         F, L, [ComplexF64[1, 0], ComplexF64[0, 1]]; inconclusive_queries = 2, lost_paths = 1,
     )
-    N = solve(W, Decomposition(); executor = SerialExecutor(), seed = UInt32(0x92))
+    N = solve(W, IrreducibleDecomposition(); executor = SerialExecutor(), seed = UInt32(0x92))
     @test all(V -> degree(V) > 0, Iterators.flatten(values(witness_sets(N))))
     @test unresolved_degree(N) == 0
     @test inconclusive_queries(N) == 2
