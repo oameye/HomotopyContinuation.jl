@@ -5,9 +5,9 @@ Compute the numerical irreducible decomposition of a variety: run a
 [`Regeneration`](@ref) to obtain witness supersets, then split each into
 irreducible components. The [`inconclusive_points`](@ref) of a witness
 superset are not split: each set of them is returned as one unresolved witness
-set, counted by [`unresolved_degree`](@ref). The superset's
-[`inconclusive_queries`](@ref) and [`nlost_paths`](@ref) are carried by the
-result, and the outcome of its trace test by [`return_code`](@ref).
+set, counted by [`unresolved_degree`](@ref). The superset's counts are carried
+by the [`statistics`](@ref) of the result, and the outcome of its trace test by
+[`return_code`](@ref).
 
 Applied to a [`WitnessSet`](@ref) or a vector of them it runs only the splitting
 stage, so a regeneration with other options is a separate `solve` whose witness
@@ -87,8 +87,9 @@ function decompose(
         )
     end
     return NumericalIrreducibleDecomposition(
-        out, codes, sum(inconclusive_queries, Ws; init = 0), sum(nlost_paths, Ws; init = 0),
-        reported_seed,
+        WT[as_run_output(W, reported_seed) for W in out], codes,
+        sum(W -> W.inconclusive_queries, Ws; init = 0), sum(W -> W.lost_paths, Ws; init = 0),
+        count(W -> W.monodromy_stopped, Ws), reported_seed,
     )
 end
 
@@ -395,18 +396,21 @@ struct NumericalIrreducibleDecomposition{W <: WitnessSet} <: AbstractResult
     codes::Dict{Int, DecompositionCode.T}
     inconclusive_queries::Int
     lost_paths::Int
+    stopped_fillups::Int
     seed::UInt32
 end
 
 function NumericalIrreducibleDecomposition(
         Ws::Vector{WT}, codes::Dict{Int, DecompositionCode.T}, inconclusive_queries::Int,
-        lost_paths::Int, seed::UInt32,
+        lost_paths::Int, stopped_fillups::Int, seed::UInt32,
     ) where {WT <: WitnessSet}
     D = Dict{Int, Vector{WT}}()
     for witness in Ws
         push!(get!(D, dim(witness), WT[]), witness)
     end
-    return NumericalIrreducibleDecomposition(D, codes, inconclusive_queries, lost_paths, seed)
+    return NumericalIrreducibleDecomposition(
+        D, codes, inconclusive_queries, lost_paths, stopped_fillups, seed,
+    )
 end
 
 witness_dims(N::NumericalIrreducibleDecomposition) = collect(Int, keys(N.Witness_Sets))
@@ -435,8 +439,6 @@ numerical work is never hidden: [`irreducible_components`](@ref) and
 """
 witness_sets(N::NumericalIrreducibleDecomposition; dims::Vector{Int} = witness_dims(N)) =
     select_witness_sets(Returns(true), N, dims)
-
-seed(N::NumericalIrreducibleDecomposition) = N.seed
 
 """
     irreducible_components(N::NumericalIrreducibleDecomposition; dims)
@@ -501,21 +503,22 @@ function degrees(
 end
 
 """
-    inconclusive_queries(N::NumericalIrreducibleDecomposition) -> Int
+    statistics(N::NumericalIrreducibleDecomposition) -> NamedTuple
 
-The [`inconclusive_queries`](@ref) of the witness supersets `N` was split from:
-points the equation-by-equation stage could not test against a hypersurface. A
-positive count means a component may be missing points.
+The counts of the witness supersets `N` was split from, and the seed of the run:
+* `lost_paths`, `inconclusive_queries`: their sums over the supersets, see
+  `statistics(W)` of a [`WitnessSet`](@ref); a positive count means a component may
+  be missing points, or missing altogether;
+* `stopped_fillups`: the supersets whose [`Monodromy`](@ref) fill-up stopped short
+  of `MonodromyCode.SUCCESS`, so that a component may be missing points;
+* `seed`: the seed of the run, which every witness set of `N` reports too.
 """
-inconclusive_queries(N::NumericalIrreducibleDecomposition)::Int = N.inconclusive_queries
-
-"""
-    nlost_paths(N::NumericalIrreducibleDecomposition) -> Int
-
-The [`nlost_paths`](@ref) of the witness supersets `N` was split from. A positive
-count means a component may be missing points, or missing altogether.
-"""
-nlost_paths(N::NumericalIrreducibleDecomposition)::Int = N.lost_paths
+statistics(
+    N::NumericalIrreducibleDecomposition,
+)::@NamedTuple{lost_paths::Int, inconclusive_queries::Int, stopped_fillups::Int, seed::UInt32} = (;
+    lost_paths = N.lost_paths, inconclusive_queries = N.inconclusive_queries,
+    stopped_fillups = N.stopped_fillups, seed = N.seed,
+)
 
 """
     return_code(N::NumericalIrreducibleDecomposition; dims) -> DecompositionCode.T
@@ -554,9 +557,10 @@ function Base.show(io::IO, N::NumericalIrreducibleDecomposition)
     if unresolved_sets > 0
         println(io, "• $unresolved_sets unresolved witness set(s), total degree $unresolved_deg.")
     end
-    q = inconclusive_queries(N)
+    s = statistics(N)
+    q = s.inconclusive_queries
     q > 0 && println(io, "• $q inconclusive hypersurface membership quer$(q == 1 ? "y" : "ies"): components may be missing points.")
-    l = nlost_paths(N)
+    l = s.lost_paths
     l > 0 && println(io, "• $l lost path(s): components may be missing points.")
     for d in stable_sort!(collect(Int, keys(N.codes)), isgreater_than)
         N.codes[d] == DecompositionCode.COMPLETE ||

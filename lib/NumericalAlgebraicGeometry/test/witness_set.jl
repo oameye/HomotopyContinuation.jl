@@ -268,7 +268,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
         out = intersect(W, H, Intersection(); seed = UInt32(3))
         curves = filter(V -> dim(V) == 1, out)
         @test sum(degree, curves; init = 0) == 4
-        @test sum(inconclusive_queries, out) == 3
+        @test sum(W -> statistics(W).inconclusive_queries, out) == 3
         @test all(V -> isempty(inconclusive_points(V)), out)
     end
 
@@ -282,7 +282,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
         out = intersect(W, x + y + z - 1, starved; seed = UInt32(1))
         @test length(out) == 1
         @test degree(only(out)) == 0
-        @test nlost_paths(only(out)) == 2
+        @test statistics(only(out)).lost_paths == 2
         @test return_code(only(out)) == WitnessSetCode.PATHS_LOST
         @test occursin("2 lost path(s)", sprint(show, only(out)))
         full = intersect(W, x + y + z - 1, Intersection(); seed = UInt32(1))
@@ -309,7 +309,7 @@ witness_rand_poly(vars, d; homogeneous = false) =
             W, rand_subspace(3; codim = 1), starved; seed = seed, show_progress = false,
         )
         @test degree(moved) < degree(W)
-        @test nlost_paths(moved) == degree(W) - degree(moved)
+        @test statistics(moved).lost_paths == degree(W) - degree(moved)
         @test return_code(moved) == WitnessSetCode.PATHS_LOST
         @test return_code(W) == WitnessSetCode.SUCCESS
         @test return_code(trace_test(W, Witness(); seed = seed)) == TraceTestCode.CONCLUSIVE

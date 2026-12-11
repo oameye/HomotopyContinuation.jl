@@ -17,7 +17,7 @@ using DynamicPolynomials: @polyvar
             TotalDegree(; tracker_options = TrackerOptions(; max_step_size = 0.01)); executor = SerialExecutor(), seed = seed, show_progress = false,
         )
 
-        @test nfailed(baseline) == nfailed(constrained) == 0
+        @test statistics(baseline).failed == statistics(constrained).failed == 0
         @test nsolutions(baseline) == nsolutions(constrained) == 1
         @test only(solutions(baseline)) ≈ only(solutions(constrained)) atol = 1.0e-10
 
@@ -49,7 +49,7 @@ using DynamicPolynomials: @polyvar
         @test start_solution(invalid) == ComplexF64[0, 0]
         @test is_success(valid)
         @test solution(valid) ≈ ComplexF64[2, 3] atol = 1.0e-10
-        @test nfailed(result) == 1
+        @test statistics(result).failed == 1
         @test nsolutions(result) == 1
         @test only(solutions(result)) ≈ ComplexF64[2, 3] atol = 1.0e-10
     end

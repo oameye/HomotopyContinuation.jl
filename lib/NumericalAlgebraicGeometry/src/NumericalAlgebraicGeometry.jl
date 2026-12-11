@@ -22,7 +22,7 @@ using HomotopyContinuation: HomotopyContinuation,
     MonodromyResult, monodromy_permutations, weighted_normal, trace_residual,
     TraceTestCode, TraceTestResult,
     Result, PathResult, Singularity, solution, results, nresults, nsolutions,
-    path_results, recluster, statistics, is_success, is_failed, is_nonsingular,
+    path_results, recluster, seed, is_success, is_failed, is_nonsingular,
     last_path_point, UniquePoints, add_point!, unique_points,
     TrackerOptions, EndgameOptions, Tracker, EndgameTracker, track, track!,
     AbstractHomotopy, AffineChartHomotopy, StraightLineHomotopy, SubspaceTracker, TrackerCode,
@@ -34,7 +34,7 @@ using StraightLinePrograms: CompileMode, Expression, evaluate, variables, nparam
     is_polynomial, num_den, stable_sort!, stable_sortperm, isgreater_than, variable,
     as_variables
 import HomotopyContinuation: solve, trace_test, system, subspace, solutions,
-    degrees, dim, codim, return_code, seed, path_worker, algorithm_tracker_options,
+    degrees, dim, codim, return_code, statistics, path_worker, algorithm_tracker_options,
     algorithm_endgame_options
 import MultivariatePolynomials: degree
 
@@ -55,7 +55,7 @@ end
 
 export Witness, Membership, Regeneration, Intersection, IrreducibleDecomposition, EquationSorting
 export WitnessSet, membership, MembershipCode, WitnessSetCode
-export inconclusive_points, inconclusive_queries, nlost_paths
+export inconclusive_points
 export irreducibility, Irreducibility
 export NumericalIrreducibleDecomposition, ncomponents, witness_sets
 export irreducible_components, unresolved_witness_sets, unresolved_degree, DecompositionCode

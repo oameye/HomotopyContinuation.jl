@@ -26,18 +26,26 @@ exists.
 end
 
 """
-    TraceTestResult(code::TraceTestCode.T, residual::Float64)
+    TraceTestResult(code::TraceTestCode.T, residual::Float64, seed::UInt32)
 
-The outcome of a [`trace_test`](@ref): its [`return_code`](@ref) `code`, and, when
-[`has_trace_test`](@ref) holds, the [`trace_residual`](@ref) `residual`, which is
-ignored otherwise.
+The outcome of a [`trace_test`](@ref) run with seed `seed`: its
+[`return_code`](@ref) `code`, and, when [`has_trace_test`](@ref) holds, the
+[`trace_residual`](@ref) `residual`, which is ignored otherwise.
 """
 struct TraceTestResult
     code::TraceTestCode.T
     residual::Float64
+    seed::UInt32
 end
 
 return_code(t::TraceTestResult)::TraceTestCode.T = t.code
+
+"""
+    statistics(t::TraceTestResult) -> NamedTuple
+
+The seed of the run that reached the verdict, under the key `seed`.
+"""
+statistics(t::TraceTestResult)::@NamedTuple{seed::UInt32} = (; seed = t.seed)
 
 """
     has_trace_test(t::TraceTestResult) -> Bool

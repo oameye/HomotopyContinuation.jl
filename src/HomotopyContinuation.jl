@@ -46,8 +46,7 @@ export coefficients, coeffs_as_dense_poly
 export exponents_coefficients, poly_from_exponents_coefficients
 export to_number, evaluate, jacobian
 export CompileMode
-export solutions, real_solutions, nsolutions, nreal, nsingular, nnonsingular, nat_infinity
-export nexcess_solutions, nfailed
+export solutions, real_solutions, nsolutions, nreal, nsingular, nnonsingular
 export nresults, results, multiplicity, Singularity
 export is_success, is_singular, is_nonsingular, is_at_infinity, is_real, is_excess_solution
 export return_code, PathCode
@@ -55,9 +54,9 @@ export is_failed
 export TotalDegree, Polyhedral, Result, PathResult, mixed_volume
 export Continuation, ParameterSweep, Monodromy
 export excess_residual_tol
-export path_results, seed, npaths, failed, at_infinity
+export path_results, npaths, failed, at_infinity
 export recluster, clusters, cluster_of
-export statistics, ResultStatistics
+export statistics
 export solution, accuracy, residual, steps, accepted_steps, rejected_steps
 export winding_number, condition_jacobian, last_path_point
 export path_number, start_solution, valuation
@@ -106,7 +105,7 @@ export write_solutions, read_solutions, write_parameters, read_parameters
 @public TrackerCode, EndgameCode, start_parameters!, target_parameters!
 @public AbstractSolutionResult, AbstractResult, AbstractHomotopy
 @public AbstractExecutor, DEFAULT_REAL_TOL, chart
-@public RunSettings, executor, show_progress, ntasks, worker_ids, batch_size
+@public RunSettings, executor, seed, show_progress, ntasks, worker_ids, batch_size
 @public PathWork, WorkerPool, with_worker_state, map_paths, stops_after
 @public map_queue!, with_loop_trackers, path_worker, NoReport, StepReport, NoStop
 @public EndpointRtol, find_start_pair, rebase

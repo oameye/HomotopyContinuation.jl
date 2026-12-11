@@ -50,7 +50,7 @@ function sphere_and_plane()
 end
 
 run(::Val{:regeneration}) = map(
-    W -> (inconclusive_points(W), inconclusive_queries(W), nlost_paths(W), return_code(W)),
+    W -> (inconclusive_points(W), statistics(W), return_code(W)),
     solve(sphere_and_plane(), Regeneration(); executor = SerialExecutor(), seed = SEED, show_progress = false),
 )
 run(::Val{:regeneration_unsorted}) = solve(
@@ -71,7 +71,7 @@ function run(::Val{:decomposition})
     N = solve(
         sphere_and_plane(), IrreducibleDecomposition(); executor = SerialExecutor(), seed = SEED,
     )
-    return N, return_code(N), nlost_paths(N)
+    return N, return_code(N), statistics(N)
 end
 
 function run(::Val{:witness_monodromy})
