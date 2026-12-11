@@ -85,7 +85,7 @@ function path_worker(plan::TrackingPlan{PolyhedralRoute})::PolyhedralWorkerState
     )
     coeff_H = CoefficientHomotopy(
         SystemEvaluator(r.support_system),
-        reduce(vcat, r.start_coeffs), reduce(vcat, r.target_coeffs),
+        reduce(vcat, r.start_coeffs) => reduce(vcat, r.target_coeffs),
     )
     coeff_tracker = endgame_tracker(coeff_H, plan.tracker_options, plan.endgame_options)
     n = size(toric_eval)[2]

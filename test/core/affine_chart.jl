@@ -45,7 +45,7 @@ include("../helpers/cauchy_oracle.jl")
             [x[1]^2 - q * x[3]^2, x[2] - x[3]];
             variables = x, parameters = [q],
         )
-        H = ParameterHomotopy(F, [1.0], [4.0])
+        H = ParameterHomotopy(F, [1.0] => [4.0])
         chart = ComplexF64[1, 2, 1]
         A = on_affine_chart(H, chart)
 
@@ -110,7 +110,7 @@ include("../helpers/cauchy_oracle.jl")
         pstart = ComplexF64[0.5 + 0.1im]
         ptarget = ComplexF64[1.3 - 0.7im]
         chart = randn(ComplexF64, 3)
-        H = AffineChartHomotopy(ParameterHomotopy(F, pstart, ptarget), chart)
+        H = AffineChartHomotopy(ParameterHomotopy(F, pstart => ptarget), chart)
         @test size(H) == (3, 3)
 
         value(x, t) = (out = buffer(zeros(ComplexF64, 3)); evaluate!(out, H, buffer(x), t); Vector(out))

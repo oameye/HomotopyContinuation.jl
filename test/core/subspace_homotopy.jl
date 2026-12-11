@@ -146,9 +146,9 @@ include("../helpers/solution_sets.jl")
         x = randn(rng, ComplexF64, 3)
         values = map((1, 2)) do s
             Random.seed!(s)
-            intrinsic = hom_value(IntrinsicSubspaceHomotopy(SUBSPACE_QUADRIC, V, W), v, 0.4 + 0.1im)
+            intrinsic = hom_value(IntrinsicSubspaceHomotopy(SUBSPACE_QUADRIC, V => W), v, 0.4 + 0.1im)
             Random.seed!(s + 10)
-            extrinsic = hom_value(ExtrinsicSubspaceHomotopy(SUBSPACE_QUADRIC, V, W), x, 0.4 + 0.1im)
+            extrinsic = hom_value(ExtrinsicSubspaceHomotopy(SUBSPACE_QUADRIC, V => W), x, 0.4 + 0.1im)
             return (intrinsic, extrinsic)
         end
         @test values[1] == values[2]
@@ -158,7 +158,7 @@ include("../helpers/solution_sets.jl")
         Random.seed!(12)
         V = rand_subspace(3; dim = 1)
         W = rand_subspace(3; dim = 1)
-        H = IntrinsicSubspaceHomotopy(SUBSPACE_QUADRIC, V, W)
+        H = IntrinsicSubspaceHomotopy(SUBSPACE_QUADRIC, V => W)
         @test size(H) == (1, 1)
         v = randn(ComplexF64, 1)
         h = 1.0e-6
@@ -192,10 +192,10 @@ include("../helpers/solution_sets.jl")
         F = System(polys; variables = x)
         A = rand_subspace(4; codim = 2)
         B = rand_subspace(4; codim = 2)
-        H = ExtrinsicSubspaceHomotopy(F, A, B; gamma = 1)
+        H = ExtrinsicSubspaceHomotopy(F, A => B; gamma = 1)
         @test size(H) == (4, 4)
-        @test_throws ArgumentError ExtrinsicSubspaceHomotopy(F, A, B; gamma = 0)
-        @test_throws ArgumentError IntrinsicSubspaceHomotopy(F, A, B; gamma = NaN)
+        @test_throws ArgumentError ExtrinsicSubspaceHomotopy(F, A => B; gamma = 0)
+        @test_throws ArgumentError IntrinsicSubspaceHomotopy(F, A => B; gamma = NaN)
         on(L) = intrinsic(L).A * randn(ComplexF64, 2) .+ intrinsic(L).b
 
         # The system rows are F itself for every t; the slice rows vanish on A at

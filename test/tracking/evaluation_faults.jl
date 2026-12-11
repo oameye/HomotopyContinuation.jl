@@ -311,7 +311,7 @@ track_cube(H, tracker_options = TrackerOptions()) = only(
 
     @testset "a NaN double-double residual during precision escalation does not corrupt the state" begin
         H = EscalationDDNaNOnce(0)
-        path = track(Tracker(H), [2.0], 1.0, 0.0)
+        path = track(Tracker(H), [2.0], 1.0 => 0.0)
         @test H.dd_calls >= 2
         @test is_success(path)
         @test only(solution(path)) ≈ 1.0 + 1.0e-11 atol = 1.0e-10

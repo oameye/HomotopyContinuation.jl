@@ -215,7 +215,7 @@ function track_u_root(
     if is_nonsingular(pr)
         q = solution(pr)
         # A valid endpoint is trackable slightly back from t = 0.
-        code = track!(st.tracker, q, 0.0, 0.1)
+        code = track!(st.tracker, q, 0.0 => 0.1)
         code == TrackerCode.SUCCESS && return UEndpoint(q, false)
     end
     return UEndpoint(

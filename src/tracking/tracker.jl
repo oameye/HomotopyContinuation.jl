@@ -574,8 +574,8 @@ resume_from!(tracker::Tracker, t₀::ComplexF64)::TrackerCode.T =
     resume_from!(tracker, tracker.state.segment.t, t₀)
 
 """
-    track!(tracker::Tracker, x₀, t₁ = 1.0, t₀ = 0.0) -> TrackerCode.T
-    track!(tracker::EndgameTracker, x₀, t₁ = 1.0, t₀ = 0.0) -> EndgameCode.T
+    track!(tracker::Tracker, x₀, t₁ => t₀ = 1.0 => 0.0) -> TrackerCode.T
+    track!(tracker::EndgameTracker, x₀, t₁ => t₀ = 1.0 => 0.0) -> EndgameCode.T
 
 Track the path of the tracker's homotopy that starts at `x₀` for `t = t₁` until
 `t₀` or until it fails, leaving the endpoint and its diagnostics in `tracker`,
@@ -583,18 +583,25 @@ and return how it stopped. `TrackerCode.SUCCESS` or
 `EndgameCode.SUCCESS` means the path reached its target. [`track`](@ref) reads
 the outcome into a [`PathResult`](@ref).
 """
-function track!(
+track!(
+    tracker::Tracker, x₀::AbstractVector{<:Number},
+    interval::Pair{<:Number, <:Number} = 1.0 => 0.0,
+)::TrackerCode.T = resume_track!(
+    tracker, x₀, ComplexF64(first(interval)), ComplexF64(last(interval)), NaN, NaN, false,
+)
+
+# Starts from the step-size state `ω`, `μ`, `extended_precision` of a previous
+# path, as the monodromy loop does across its segments; `NaN` estimates it anew.
+function resume_track!(
         tracker::Tracker,
         x₀::AbstractVector{<:Number},
-        t₁::Number = 1.0,
-        t₀::Number = 0.0,
-        ω::Float64 = NaN,
-        μ::Float64 = NaN,
-        extended_precision::Bool = false,
+        t₁::ComplexF64,
+        t₀::ComplexF64,
+        ω::Float64,
+        μ::Float64,
+        extended_precision::Bool,
     )::TrackerCode.T
-    code = init!(
-        tracker, x₀, ComplexF64(t₁), ComplexF64(t₀), ω, μ, extended_precision,
-    )
+    code = init!(tracker, x₀, t₁, t₀, ω, μ, extended_precision)
     if code != TrackerCode.TRACKING
         return code
     end
