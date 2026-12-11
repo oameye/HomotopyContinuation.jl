@@ -124,7 +124,7 @@ function run(::Val{:subspace_tracker_track})
     L₁ = LinearSubspace([1.0 -1.0], [0.0])
     L₂ = LinearSubspace([1.0 1.0], [1.0])
     s = sqrt(2.5)
-    return track(SubspaceTracker(F, L₁, L₂), [s, s])
+    return track(HomotopyContinuation.SubspaceTracker(F, L₁, L₂), [s, s])
 end
 
 function run(::Val{:find_start_pair})
