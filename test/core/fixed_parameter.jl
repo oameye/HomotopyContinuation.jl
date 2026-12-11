@@ -5,11 +5,7 @@ using DynamicPolynomials: @polyvar
 using MultivariatePolynomials: MultivariatePolynomials as MP
 using FixedSizeArrays: FixedSizeVectorDefault
 
-@static if VERSION < v"1.11"
-    buffer(v::AbstractVector{T}) where {T} = Vector{T}(v)
-else
-    buffer(v::AbstractVector{T}) where {T} = FixedSizeVectorDefault{T}(v)
-end
+buffer(v::AbstractVector{T}) where {T} = FixedSizeVectorDefault{T}(v)
 
 value_at(polys, vars, x) = ComplexF64[f(vars => x) for f in polys]
 jacobian_at(polys, vars, x) =

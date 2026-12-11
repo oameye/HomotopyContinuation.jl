@@ -8,6 +8,5 @@ using Aqua: Aqua
         Cert;
         deps_compat = (; ignore = [:HomotopyContinuation]),
         piracies = (; treat_as_own = [monodromy_certified_solutions]),
-        persistent_tasks = VERSION >= v"1.11",
     )
 end
