@@ -73,6 +73,13 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test return_code(trace_test(half; incomplete_tol = 2r, opts...)) ==
             TraceTestCode.INCONCLUSIVE
         @test_throws ArgumentError trace_test(W; trace_tol = 1.0e-6, incomplete_tol = 1.0e-8)
+
+        # All points, each 1e-4 off the curve: a residual of their error, not of a
+        # missing point.
+        shifted = trace_test(WitnessSet(F, subspace(W), [s .+ 1.0e-4 for s in solutions(W)]); opts...)
+        @test trace_residual(shifted) > 1.0e-6
+        @test return_code(shifted) == TraceTestCode.INCONCLUSIVE
+        @test incomplete_tol(shifted) > trace_residual(shifted)
     end
 
     @testset "a parametric system has no witness set" begin
