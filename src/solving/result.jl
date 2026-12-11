@@ -38,14 +38,14 @@ function cluster_solutions(
         return nothing
     end
 
-    # The key is 1-Lipschitz in Re(x₁) and Im(x₁), so inf_distance ≤ tol implies
+    # The key is 1-Lipschitz in Re(x₁) and Im(x₁), so InfNorm()(x, y) ≤ tol implies
     # |Δkey| ≤ 2 tol.
     norms = Vector{Float64}(undef, k)
     keys = Vector{Float64}(undef, k)
     max_norm = 0.0
     for j in 1:k
         sol = path_results[success_idx[j]].solution
-        norms[j] = inf_norm(sol)
+        norms[j] = InfNorm()(sol)
         keys[j] = isempty(sol) ? 0.0 : real(sol[1]) + imag(sol[1])
         max_norm = max(max_norm, norms[j])
     end
@@ -62,7 +62,7 @@ function cluster_solutions(
             l = order[b]
             keys[l] - key_j > window && break
             (mergeable[j] || mergeable[l]) || continue
-            d = inf_distance(sol_j, path_results[success_idx[l]].solution)
+            d = InfNorm()(sol_j, path_results[success_idx[l]].solution)
             tol = max(atol, rtol * max(norm_j, norms[l]))
             if d <= tol
                 union_roots!(j, l)

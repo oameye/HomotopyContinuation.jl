@@ -148,7 +148,7 @@ function membership_query!(
         pr = track(st.mover, q)
         if is_failed(pr)
             failed = true
-        elseif is_success(pr) && inf_distance(solution(pr), st.xc) < rad
+        elseif is_success(pr) && InfNorm()(solution(pr), st.xc) < rad
             return MembershipCode.MEMBER
         end
     end

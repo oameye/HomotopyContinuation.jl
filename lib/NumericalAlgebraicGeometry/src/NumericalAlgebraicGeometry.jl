@@ -29,7 +29,7 @@ using HomotopyContinuation: HomotopyContinuation,
     RunSettings, executor, show_progress, AbstractAlgorithm, AbstractResult,
     PathWork, WorkerPool, map_paths, NoReport, StepReport, NoStop,
     make_progress, NoProgress, next_progress!, random_gamma, on_chart!, is_homogeneous,
-    find_start_pair, rebase, chart, inf_distance, euclidean_norm
+    find_start_pair, rebase, chart, InfNorm, EuclideanNorm
 using StraightLinePrograms: CompileMode, Expression, evaluate, variables, nparameters,
     is_polynomial, num_den, stable_sort!, stable_sortperm, isgreater_than, variable
 import HomotopyContinuation: solve, trace_test, system, subspace, solutions,

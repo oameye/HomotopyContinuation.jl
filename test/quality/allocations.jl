@@ -110,13 +110,13 @@ end
 @testset "AllocCheck: zero-allocation pure kernels (unfiltered)" begin
 
     @testset "Norms" begin
-        @test isempty(check_allocs(HC.inf_norm, (FSVec{ComplexF64},); ignore_throw = true))
-        @test isempty(check_allocs(HC.inf_norm, (FSVec{Float64},); ignore_throw = true))
-        @test isempty(check_allocs(HC.inf_distance, (FSVec{ComplexF64}, FSVec{ComplexF64}); ignore_throw = true))
-        @test isempty(check_allocs(HC.weighted_norm, (FSVec{ComplexF64}, WeightedNorm); ignore_throw = true))
+        @test isempty(check_allocs(HC.InfNorm(), (FSVec{ComplexF64},); ignore_throw = true))
+        @test isempty(check_allocs(HC.InfNorm(), (FSVec{Float64},); ignore_throw = true))
+        @test isempty(check_allocs(HC.InfNorm(), (FSVec{ComplexF64}, FSVec{ComplexF64}); ignore_throw = true))
+        @test isempty(check_allocs(WeightedNorm(1), (FSVec{ComplexF64},); ignore_throw = true))
         @test isempty(
             check_allocs(
-                HC.weighted_distance, (FSVec{ComplexF64}, FSVec{ComplexF64}, WeightedNorm);
+                WeightedNorm(1), (FSVec{ComplexF64}, FSVec{ComplexF64});
                 ignore_throw = true,
             )
         )
