@@ -176,8 +176,10 @@ function solve_cache(
             "The ends have $(length(alg.start)) parameter(s), but the system has $np.",
         ),
     )
+    points = tracked_starts(alg)
+    check_start_length(points, nvariables(F))
     route = ParameterRetargetRoute(as_system(F), alg.start, first(alg.targets))
-    return SolveCache(run, TrackingPlan(route, tracked_starts(alg), alg.common, run), alg)
+    return SolveCache(run, TrackingPlan(route, points, alg.common, run), alg)
 end
 
 function solve_cache(

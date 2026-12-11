@@ -141,6 +141,7 @@ function subspace_solve_setup(
     )::Tuple{Vector{ComplexF64}, ComplexF64}
     check_parameter_free(F, "A `Continuation` between subspaces")
     check_subspace_pair(F, L_start, L_target)
+    check_start_length(points, nvariables(F))
     rng = Random.MersenneTwister(seed)
     gamma = random_gamma(rng)
     projective = is_linear(L_start) && is_linear(L_target) && is_homogeneous(F)

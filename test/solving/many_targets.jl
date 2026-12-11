@@ -77,6 +77,21 @@ using Random: seed!
         )
     end
 
+    @testset "start solutions of the wrong length are rejected ($exec)" for exec in
+        (SerialExecutor(), ThreadedExecutor())
+        long = [[s; 1.0] for s in S₀]
+        @test_throws ArgumentError solve(
+            F, ParameterSweep(long, p₀ => params[1:2]); executor = exec, show_progress = false,
+        )
+        @polyvar u v
+        f = System([u^2 + v^2 - 1]; variables = [u, v])
+        L = rand_subspace(2; dim = 1)
+        @test_throws ArgumentError solve(
+            f, ParameterSweep(long, L => [rand_subspace(2; dim = 1)]);
+            executor = exec, show_progress = false,
+        )
+    end
+
     @testset "empty targets" begin
         @test_throws ArgumentError solve(
             F, ParameterSweep(S₀, p₀ => Vector{Float64}[]); executor = SerialExecutor(), show_progress = false,

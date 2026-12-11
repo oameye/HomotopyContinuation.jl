@@ -445,8 +445,21 @@ monodromy_base(L::AffineSubspace)::AffineSubspace{ComplexF64} =
 
 monodromy_starts(x::AbstractVector{<:Number})::Vector{Vector{ComplexF64}} =
     [Vector{ComplexF64}(x)]
-monodromy_starts(starts::StartsLike)::Vector{Vector{ComplexF64}} = start_points(starts)
-monodromy_starts(x) = bad_starts(x)
+# A `Result` drops a regular endpoint its clustering merges with a singular one; a
+# `ResultIterator` never clusters and keeps it.
+monodromy_starts(
+    starts::Union{AbstractVector{<:AbstractVector{<:Number}}, Result, ResultIterator},
+)::Vector{Vector{ComplexF64}} = start_points(starts)
+
+@noinline function monodromy_starts(starts)
+    Base.@nospecialize starts
+    throw(
+        ArgumentError(
+            "monodromy starts must be a point, a vector of points, a `Result` or a " *
+                "`ResultIterator`, got a $(typeof(starts)).",
+        ),
+    )
+end
 
 check_monodromy_base(::Type{NoBase}, ::SubspaceCoords.T, ::GroupActions)::Nothing =
     nothing
