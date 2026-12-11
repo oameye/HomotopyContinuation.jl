@@ -12,9 +12,9 @@ mutable struct MonodromyCertifiedSolutions{D <: DistinctCertifiedSolutions} <:
 end
 
 function HomotopyContinuation.monodromy_certified_solutions(
-        F::System, p::Vector{ComplexF64}, max_precision::Int, refine::Bool,
+        F::System, p::Vector{ComplexF64}, check::CertifiedDuplicates,
     )
-    alg = Certification(; max_precision, refine)
+    alg = Certification(; check.max_precision, check.refine)
     distinct = DistinctCertifiedSolutions(F, p, alg)
     return MonodromyCertifiedSolutions(p, distinct, distinct.cache)
 end

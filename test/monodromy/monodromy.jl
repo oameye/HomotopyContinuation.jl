@@ -311,11 +311,13 @@ include("../helpers/solution_sets.jl")
         @test nsolutions(heuristic) == 2
         @test !statistics(heuristic).certified_check
         @test statistics(heuristic).discarded_uncertified == 0
+        @test system(heuristic) === F
+        @test trace_tol(heuristic) == 1.0e-6
 
         @test_throws TypeError Monodromy(; duplicate_check = :certified)
-        @test_throws ArgumentError solve(
-            F,
-            Monodromy(; duplicate_check = DuplicateCheck.CERTIFIED); executor = SerialExecutor(), show_progress = false,
+        # Without HomotopyContinuationCertification loaded.
+        @test_throws ArgumentError Monodromy(;
+            duplicate_check = HomotopyContinuation.CertifiedDuplicates(),
         )
     end
     # The trace sums one path per solution along the newest loop. A stop inside a

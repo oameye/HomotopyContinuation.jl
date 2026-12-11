@@ -237,13 +237,12 @@ end
     Witness(solver = TotalDegree(); dim, codim)
 
 Compute a [`WitnessSet`](@ref) for a system by intersecting it with a random
-linear subspace of complementary dimension, or move an existing witness set to a
-new subspace.
+linear subspace of complementary dimension.
 
 `solver` is the algorithm of the underlying intersection, [`TotalDegree`](@ref)
 or [`Polyhedral`](@ref), and carries the tracker and endgame options of that
-intersection and of every move `solve(W, L, alg)` and [`trace_test`](@ref); with a
-[`Monodromy`](@ref) solver, which runs no endgame, neither do the moves. With a
+intersection and of [`trace_test`](@ref); with a [`Monodromy`](@ref) solver, which
+runs no endgame, neither does the trace test. With a
 [`Monodromy`](@ref) solver the witness points are found by tracking loops of
 subspaces from one point of the component, which avoids the paths of a full solve.
 This needs `dim` or `codim`, since the rank only bounds the dimension. The loops
@@ -337,18 +336,21 @@ end
 # Each move draws its own chart and gamma from a seed off `rng`; points on a
 # projective chart represent their lines, so a caller comparing moves maps them onto
 # one chart.
+const MoveOptions = @NamedTuple{
+    coords::SubspaceCoords.T, tracker_options::TrackerOptions, endgame_options::EndgameOptions,
+}
+
+move_options(alg::Witness)::MoveOptions = (;
+    coords = SubspaceCoords.AUTO, tracker_options = algorithm_tracker_options(alg),
+    endgame_options = algorithm_endgame_options(alg),
+)
+
 move_witness_points(
     F::System, starts::AbstractVector{<:AbstractVector}, L_start::AffineSubspace,
-    L_target::AffineSubspace, rng::Random.MersenneTwister, alg::Witness,
+    L_target::AffineSubspace, rng::Random.MersenneTwister, opts::MoveOptions,
     run::RunSettings,
 )::Result = solve(
-    F,
-    Continuation(
-        starts, L_start => L_target;
-        tracker_options = algorithm_tracker_options(alg),
-        endgame_options = algorithm_endgame_options(alg),
-    ),
-    with_seed(run, rand(rng, UInt32)),
+    F, Continuation(starts, L_start => L_target; opts...), with_seed(run, rand(rng, UInt32)),
 )
 
 # A regular endpoint near a singular one is still a witness point, so each path is
@@ -372,14 +374,6 @@ algorithm names, by sampling a random affine linear subspace `L` and solving
     solve(F, L::AffineSubspace, alg::Witness; run...)
 
 Compute a [`WitnessSet`](@ref) for `F` and the given (affine) linear subspace `L`.
-
-    solve(W::WitnessSet, L::AffineSubspace, alg = Witness(); run...)
-
-Move the witness set `W` to the new linear subspace `L`. A point whose path
-fails, ends singular or ends on the endpoint of another path is lost; the moved
-set keeps one copy of a shared endpoint, adds the lost points to the
-`lost_paths` of its [`statistics`](@ref) and a warning counts them.
-The [`inconclusive_points`](@ref) move along, and a second warning counts those lost.
 
 `F` may be any system input [`solve`](@ref) takes, and must be parameter-free;
 fix the values first with [`fix_parameters`](@ref): the parameters are
@@ -485,25 +479,49 @@ function witness_set_on_slice(
     return as_run_output(WitnessSet(F, L, witness_init(F, L, rng, alg, run)), seed(run))
 end
 
-solve(W::WitnessSet, L::AffineSubspace, run::RunSettings)::WitnessSet =
-    solve(W, L, Witness(), run)
+"""
+    move_slice(W::WitnessSet, L::AffineSubspace; coords, tracker_options,
+               endgame_options, run...) -> WitnessSet
 
-function solve(
-        W::WitnessSet,
-        L::AffineSubspace,
-        alg::Witness,
-        run::RunSettings,
+Move the witness set `W` to the subspace `L` by continuation of its points from
+`subspace(W)` to `L`. A point whose path fails, ends singular or ends on the
+endpoint of another path is lost; the moved set keeps one copy of a shared
+endpoint, adds the lost points to the `lost_paths` of its [`statistics`](@ref) and
+a warning counts them. The [`inconclusive_points`](@ref) move along, and a second
+warning counts those lost. An affine `L` for a projective `W` is an
+`ArgumentError`.
+
+## Options
+
+* `coords = SubspaceCoords.AUTO`: the [`SubspaceCoords`](@ref) the paths are
+  tracked in.
+* `tracker_options = TrackerOptions()`, `endgame_options = EndgameOptions()`: the
+  [`TrackerOptions`](@ref) and [`EndgameOptions`](@ref) of the paths.
+
+The run keywords are those of [`solve`](@ref); the run's `seed` reproduces the move.
+"""
+function move_slice(
+        W::WitnessSet, L::AffineSubspace;
+        coords::SubspaceCoords.T = SubspaceCoords.AUTO,
+        tracker_options::TrackerOptions = TrackerOptions(),
+        endgame_options::EndgameOptions = EndgameOptions(), run...,
     )::WitnessSet
-    if W.geometry == Geometry.PROJECTIVE && !is_linear(L)
-        error(
-            "The given space is an affine linear subspace (b ≠ 0). Expected a " *
-                "linear subspace since the given witness set is projective.",
-        )
-    end
+    W.geometry == Geometry.PROJECTIVE && !is_linear(L) && throw(
+        ArgumentError(
+            "`L` is an affine subspace (b ≠ 0), but the witness set is projective, " *
+                "so it moves only to a linear subspace.",
+        ),
+    )
+    return move_slice(W, L, (; coords, tracker_options, endgame_options), RunSettings(; run...))
+end
+
+function move_slice(
+        W::WitnessSet, L::AffineSubspace, opts::MoveOptions, run::RunSettings,
+    )::WitnessSet
     rng = Random.MersenneTwister(seed(run))
-    R = arrived_points(move_witness_points(W.F, W.R, W.L, L, rng, alg, run))
+    R = arrived_points(move_witness_points(W.F, W.R, W.L, L, rng, opts, run))
     U = isempty(W.inconclusive) ? W.inconclusive :
-        arrived_points(move_witness_points(W.F, W.inconclusive, W.L, L, rng, alg, run))
+        arrived_points(move_witness_points(W.F, W.inconclusive, W.L, L, rng, opts, run))
     lost = degree(W) - length(R)
     lost > 0 && @warn(
         "$lost of $(degree(W)) witness point(s) did not arrive at the new " *
@@ -576,9 +594,9 @@ function trace_test(
     L₋₁ = on_chart_subspace(translate(L₀, -v))
 
     lost = TraceTestResult(TraceTestCode.POINT_LOST, NaN, seed(run))
-    R₁ = arrived_points(move_witness_points(F, S₀, L₀, L₁, rng, alg, run))
+    R₁ = arrived_points(move_witness_points(F, S₀, L₀, L₁, rng, move_options(alg), run))
     length(R₁) == degree(W) || return lost
-    R₋₁ = arrived_points(move_witness_points(F, S₀, L₀, L₋₁, rng, alg, run))
+    R₋₁ = arrived_points(move_witness_points(F, S₀, L₀, L₋₁, rng, move_options(alg), run))
     length(R₋₁) == degree(W) || return lost
 
     s₁ = sum(on_one_chart(R₁))
