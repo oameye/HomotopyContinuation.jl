@@ -390,10 +390,12 @@ include("../helpers/solution_sets.jl")
             [z[1]^2 + 2z[2]^2 + 3z[3]^2 + z[1] * z[2] - 1];
             variables = z,
         )
+        # Each loop swaps the two points with probability about one half, so five
+        # loops without progress stop early for a few seeds in a hundred.
         W = solve(
             Q,
             Witness(
-                Monodromy(); dim = 2
+                Monodromy(; max_loops_no_progress = 20); dim = 2
             ); executor = SerialExecutor(), seed = UInt32(2), show_progress = false,
         )
         @test degree(W) == 2

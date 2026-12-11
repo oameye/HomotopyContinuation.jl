@@ -99,20 +99,24 @@ function check_subspace_pair(
     return nothing
 end
 
-function check_subspace_square(ws::SubspaceTracker)::Nothing
+# More equations than unknowns is a variety cut out by more equations than its
+# codimension, which the least-squares Newton steps track; fewer leaves solution
+# curves instead of points.
+function check_subspace_dimensions(ws::SubspaceTracker)::Nothing
     m, n = size(ws.tracker.tracker.homotopy)
     regime = ws.coords == SubspaceCoords.INTRINSIC ? "intrinsic" : "extrinsic"
-    m == n || throw(
+    m >= n || throw(
         ArgumentError(
             "The $regime subspace homotopy has $m equation(s) in $n unknown(s). " *
-                "Tracking between subspaces requires a square homotopy; check the " *
-                "dimension of the subspaces against the number of equations.",
+                "Tracking between subspaces requires at least as many equations as " *
+                "unknowns; check the dimension of the subspaces against the number " *
+                "of equations.",
         ),
     )
     return nothing
 end
 
-# The first worker is built here, because the square check reads its homotopy.
+# The first worker is built here, because the dimension check reads its homotopy.
 function init_subspace(
         G::System, starts::Vector{Vector{ComplexF64}},
         L_start::LinearSubspace{ComplexF64}, L_target::LinearSubspace{ComplexF64},
@@ -124,7 +128,7 @@ function init_subspace(
     route = SubspaceRoute(G, L_start, L_target, chart, gamma, coords)
     plan = TrackingPlan(route, starts, alg.common, run)
     worker = path_worker(plan)
-    check_subspace_square(worker)
+    check_subspace_dimensions(worker)
     return SolveCache(run, plan, alg, WorkerPool([worker]))
 end
 

@@ -62,20 +62,11 @@ const POLE_DISTANCE_TOL = 1.0e-10
 function drop_poles(
         Q::System, R::Vector{Vector{ComplexF64}},
     )::Vector{Vector{ComplexF64}}
-    isempty(R) && return R
-    m, n = size(Q)
-    p_empty = FSVec{ComplexF64}(ComplexF64[])
-    y = FSVec{ComplexF64}(zeros(ComplexF64, m))
-    J = FSMat{ComplexF64}(zeros(ComplexF64, m, n))
-    x = FSVec{ComplexF64}(zeros(ComplexF64, n))
-    ev = clone_system_evaluator(Q)
     out = Vector{Vector{ComplexF64}}()
     for r in R
-        x .= r
-        evaluate_and_jacobian!(y, J, ev, x, p_empty)
-        v = LA.norm(y, Inf)
+        v = LA.norm(evaluate(Q, r), Inf)
         isfinite(v) || continue
-        grad = euclidean_norm(view(J, 1, :))
+        grad = euclidean_norm(view(jacobian(Q, r), 1, :))
         # Without a gradient only an exactly vanishing denominator counts.
         d = grad > 0.0 ? v / grad : (iszero(v) ? 0.0 : Inf)
         d > POLE_DISTANCE_TOL * max(LA.norm(r, Inf), 1.0) && push!(out, r)
@@ -197,7 +188,7 @@ end
 
 # Both trackers run on one homotopy, one after the other.
 struct UWorker
-    endgame_tracker::EndgameTracker
+    endgame::EndgameTracker
     tracker::Tracker
 end
 
@@ -220,7 +211,7 @@ end
 function track_u_root(
         st::UWorker, q0::Vector{ComplexF64}, endgame_start::Float64,
     )::UEndpoint
-    pr = track(st.endgame_tracker, q0)
+    pr = track(st.endgame, q0)
     if is_nonsingular(pr)
         q = solution(pr)
         # A valid endpoint is trackable slightly back from t = 0.
@@ -254,7 +245,8 @@ function u_homotopy_systems(
     L = linear_subspace_u(W)
     K = linear_subspace(X)
 
-    F₀ = rebuild_sliced(System([eqs; h0]; variables = collect(vars), compile = CompileMode.INTERPRETED), L, ComplexF64[])
-    G₀ = rebuild_sliced(System([eqs; h]; variables = collect(vars), compile = CompileMode.INTERPRETED), K, ComplexF64[])
+    # Without a chart row, because the homotopy carries the chart.
+    F₀ = System(SlicedSystem(System([eqs; h0]; variables = collect(vars), compile = CompileMode.INTERPRETED), L, ComplexF64[]))
+    G₀ = System(SlicedSystem(System([eqs; h]; variables = collect(vars), compile = CompileMode.INTERPRETED), K, ComplexF64[]))
     return F₀, G₀, d
 end

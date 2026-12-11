@@ -88,14 +88,8 @@ end
 # Intrinsic coordinates, because the extrinsic system `[F; A x − b]` is singular at
 # the start points when `dim(W.L) <= codim(W.L)` and its tracks die there.
 struct MembershipState
-    evaluator::SystemEvaluator
     mover::SubspaceTracker
-    y0::FSVec{ComplexF64}
-    y::FSVec{ComplexF64}
     xc::Vector{ComplexF64}
-    xc_fs::FSVec{ComplexF64}
-    gauge::FSVec{ComplexF64}
-    p_empty::FSVec{ComplexF64}
     q_chart::Vector{ComplexF64}
 end
 
@@ -116,16 +110,14 @@ function membership_query!(
     W.geometry == Geometry.PROJECTIVE && on_chart!(st.xc, chart)
 
     scale = LA.norm(st.xc, Inf)
-    @. st.gauge = scale * x0
-    evaluate!(st.y0, st.evaluator, st.gauge, st.p_empty)
-    copyto!(st.xc_fs, st.xc)
-    evaluate!(st.y, st.evaluator, st.xc_fs, st.p_empty)
-    LA.norm(st.y, Inf) > 1.0e-2 * LA.norm(st.y0, Inf) && return MembershipCode.NOT_MEMBER
+    y0 = evaluate(W.F, scale .* x0)
+    y = evaluate(W.F, st.xc)
+    LA.norm(y, Inf) > 1.0e-2 * LA.norm(y0, Inf) && return MembershipCode.NOT_MEMBER
 
     L_x = if W.geometry == Geometry.PROJECTIVE
-        LinearSubspace(solution_space(orthonormal_rows_through!(R, st.xc), zeros(ComplexF64, size(R, 1))))
+        kernel_subspace(orthonormal_rows_through!(R, st.xc), zeros(ComplexF64, size(R, 1)))
     else
-        LinearSubspace(solution_space(R, R * st.xc))
+        kernel_subspace(R, R * st.xc)
     end
     set_subspaces!(st.mover, W.L, L_x)
 
@@ -142,7 +134,7 @@ function membership_query!(
         pr = track(st.mover, q)
         if is_failed(pr)
             failed = true
-        elseif is_success(pr) && vt_distance(InfNorm(), solution(pr), st.xc) < rad
+        elseif is_success(pr) && inf_distance(solution(pr), st.xc) < rad
             return MembershipCode.MEMBER
         end
     end
@@ -202,20 +194,14 @@ function run_membership(
 end
 
 function MembershipState(w::MembershipWork)::MembershipState
-    m, n = size(w.W.F)
+    n = size(w.W.F)[2]
     return MembershipState(
-        clone_system_evaluator(w.W.F),
         SubspaceTracker(
             w.W.F, w.W.L, w.W.L;
             chart = w.chart, gamma = w.gamma, tracker_options = w.tracker_options,
             endgame_options = w.endgame_options,
         ),
-        FSVec{ComplexF64}(zeros(ComplexF64, m)),
-        FSVec{ComplexF64}(zeros(ComplexF64, m)),
         zeros(ComplexF64, n),
-        FSVec{ComplexF64}(zeros(ComplexF64, n)),
-        FSVec{ComplexF64}(zeros(ComplexF64, n)),
-        FSVec{ComplexF64}(ComplexF64[]),
         zeros(ComplexF64, n),
     )
 end
@@ -225,6 +211,17 @@ path_worker(w::MembershipWork)::MembershipState = MembershipState(w)
 (w::MembershipWork)(st::MembershipState, i::Int)::MembershipCode.T = membership_query!(
     st, w.W, w.chart, w.x0, w.points[i], w.Rs[i], w.atol, w.rtol,
 )
+
+# The kernel basis of `M` itself, because the moves are tracked in these intrinsic
+# coordinates and `LinearSubspace(M, c)` would take them from an orthonormalised `M`.
+function kernel_subspace(
+        M::Matrix{ComplexF64}, c::Vector{ComplexF64},
+    )::LinearSubspace{ComplexF64}
+    svd = LA.svd(M; full = true)
+    A = Matrix((@view svd.Vt[(size(M, 1) + 1):end, :])')
+    b = all(iszero, c) ? zeros(ComplexF64, size(A, 1)) : svd \ c
+    return LinearSubspace(IntrinsicDescription(A, b))
+end
 
 function orthonormal_rows(R::Matrix{ComplexF64})::Matrix{ComplexF64}
     size(R, 1) == 0 && return R
