@@ -269,6 +269,11 @@ end
         @test π ∈ Interval(π)
         @test third ∈ real(convert(IComplexF64, Complex(third, big(0))))
         @test Interval{Float64}(0.5) == Interval(0.5, 0.5)
+        # Converting an interval, or mixing endpoint types, rounded each end to nearest.
+        narrowed = Interval{Float32}(Interval(0.1, 0.1))
+        @test narrowed.lo <= 0.1 <= narrowed.hi
+        @test convert(Interval{Float32}, Interval(0.1, 0.1)) == narrowed
+        @test Interval(1 // 10, 1.0).lo <= 1 // 10
     end
 
     @testset "scalar shortcuts propagate indeterminacy" begin

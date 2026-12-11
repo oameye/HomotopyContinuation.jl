@@ -18,7 +18,7 @@ using LinearAlgebra: LinearAlgebra
 
 import MultivariatePolynomials as MP
 
-using Arblib: Arblib, AcbMatrix, AcbRefVector, AcbRefMatrix, Mag
+using Arblib: Arblib, AcbMatrix, AcbRefVector, AcbRefMatrix, ArbRef, Mag
 using EnumX: @enumx
 using IntervalTrees: IntervalTrees
 using OhMyThreads: @tasks, @set, @local
