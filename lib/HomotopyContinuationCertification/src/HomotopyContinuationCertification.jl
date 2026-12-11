@@ -23,7 +23,6 @@ using EnumX: @enumx
 using IntervalTrees: IntervalTrees
 using OhMyThreads: @tasks, @set, @local
 using Moshi.Match: @match
-using SciMLPublic: @public
 
 using HomotopyContinuation:
     HomotopyContinuation,
@@ -63,10 +62,10 @@ export certify, Certification, IteratorCertification,
     solutions, real_solutions, nsolutions, statistics,
     add_solution!, add_solutions!, AddSolutionCode, CertifiedDuplicates
 
-@public SolutionCertificate, ExtendedSolutionCertificate, CertificationCache,
+public SolutionCertificate, ExtendedSolutionCertificate, CertificationCache,
     BSPPartition, bsp, show_straight_line_program, write_certificates, certificate_index
-@public Interval, IComplex, IComplexF64, mid, diam, rad, mag, mig, hull, isinterior, sqr,
+public Interval, IComplex, IComplexF64, mid, diam, rad, mag, mig, hull, isinterior, sqr,
     inf_norm_bound
-@public AcbInterpreter, acb_execute!, acb_execute_jacobian!, setprecision!
+public AcbInterpreter, acb_execute!, acb_execute_jacobian!, setprecision!
 
 end
