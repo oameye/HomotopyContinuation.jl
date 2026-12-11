@@ -524,7 +524,7 @@ jacobian_allocations(u, U, H, x, t) = @allocated evaluate_and_jacobian!(u, U, H,
 @testset "zero allocations on the mutating homotopy entry points" begin
     @polyvar x y a
     F = System([x^2 + a * y - 1, x * y - a^2]; parameters = [a])
-    H = ParameterHomotopy(F, [2.0], [1.0])
+    H = ParameterHomotopy(F, [2.0] => [1.0])
     u = buffer(zeros(ComplexF64, 2))
     U = buffer(zeros(ComplexF64, 2, 2))
     xv = buffer(ComplexF64[2.0, 3.0])

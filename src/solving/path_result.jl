@@ -452,7 +452,7 @@ function PathResult(
 end
 
 """
-    track(tracker, x₀, t₁ = 1.0, t₀ = 0.0) -> PathResult
+    track(tracker, x₀, t₁ => t₀ = 1.0 => 0.0) -> PathResult
     track(tracker::SubspaceTracker, x₀) -> PathResult
 
 Track the path that starts at `x₀` for `t = t₁` with a [`Tracker`](@ref) or an
@@ -468,8 +468,8 @@ track(EndgameTracker(H), [2.0])
 """
 function track(
         tracker::Union{Tracker, EndgameTracker}, x₀::AbstractVector{<:Number},
-        t₁::Number = 1.0, t₀::Number = 0.0,
+        interval::Pair{<:Number, <:Number} = 1.0 => 0.0,
     )::PathResult
-    track!(tracker, x₀, t₁, t₀)
+    track!(tracker, x₀, interval)
     return PathResult(tracker; start_solution = Vector{ComplexF64}(x₀))
 end

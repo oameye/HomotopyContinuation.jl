@@ -261,7 +261,7 @@ end
     # At a = 1 the roots are (±1, 0); at a = 4 they are (±2, ±3/2), separated in
     # the first coordinate.
     F = System([x^2 - a, x * y - a + 1]; variables = [x, y], parameters = [a])
-    H = ParameterHomotopy(F, [1.0], [4.0])
+    H = ParameterHomotopy(F, [1.0] => [4.0])
     G = fix_parameters(F, [4.0])
     alg = quiet(; leaf_size_bound = 1, boundaries = Float64[])
     ri = init(H, Continuation([[1.0, 0.0], [-1.0, 0.0]]); show_progress = false)

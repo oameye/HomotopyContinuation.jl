@@ -186,7 +186,7 @@ include("../helpers/solution_sets.jl")
                 solve(H, Continuation(starts, G); opts..., executor = DistributedExecutor()),
             )
 
-            hom = ParameterHomotopy(F_param, p₀, q)
+            hom = ParameterHomotopy(F_param, p₀ => q)
             serial_hom = solve(hom, Continuation(starts); opts..., executor = SerialExecutor())
             @test same_path_semantics(
                 serial_hom,
@@ -339,7 +339,7 @@ include("../helpers/solution_sets.jl")
             W_aff = rand_subspace(3; codim = 1)
             starts_cone = solutions(solve(slice(F_cone, V_lin), td; opts..., executor = SerialExecutor()))
             @test length(starts_cone) == 2
-            hom = ParameterHomotopy(F_param, p₀, q)
+            hom = ParameterHomotopy(F_param, p₀ => q)
             routes = [
                 "total degree" => exec -> solve(F, td; opts..., executor = exec),
                 "squared up" => exec -> solve(F_over, td; opts..., executor = exec),

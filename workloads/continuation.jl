@@ -50,7 +50,7 @@ end
 function parameter_homotopy()
     @polyvar x y a b
     F = System([x^2 - a, x * y - a + b]; variables = [x, y], parameters = [a, b])
-    return ParameterHomotopy(F, [1.0, 0.0], [2.0, 4.0])
+    return ParameterHomotopy(F, [1.0, 0.0] => [2.0, 4.0])
 end
 
 run(::Val{:parameter_homotopy_solve}) = solve(
@@ -121,7 +121,7 @@ function run(::Val{:subspace_tracker_track})
     L₁ = AffineSubspace([1.0 -1.0], [0.0])
     L₂ = AffineSubspace([1.0 1.0], [1.0])
     s = sqrt(2.5)
-    return track(HomotopyContinuation.SubspaceTracker(F, L₁, L₂), [s, s])
+    return track(HomotopyContinuation.SubspaceTracker(F, L₁ => L₂), [s, s])
 end
 
 function run(::Val{:straight_line_homotopy_track})
@@ -142,12 +142,12 @@ function run(::Val{:find_start_pair})
     return HomotopyContinuation.find_start_pair(family ∘ inner; seed = 0x5cc2)
 end
 
-run(::Val{:path_info}) = path_info(parameter_homotopy(), [1.0, 1.0], 1.0, 0.0)
+run(::Val{:path_info}) = path_info(parameter_homotopy(), [1.0, 1.0], 1.0 => 0.0)
 
 function run(::Val{:tracker_track})
     H = parameter_homotopy()
-    set_parameters!(H, [1.0, 0.0], [2.0, 4.0])
-    return track(Tracker(H), [1.0, 1.0], 1.0, 0.5)
+    set_parameters!(H, [1.0, 0.0] => [2.0, 4.0])
+    return track(Tracker(H), [1.0, 1.0], 1.0 => 0.5)
 end
 
 run(::Val{:endgame_tracker_track}) = track(EndgameTracker(parameter_homotopy()), [1.0, 1.0])

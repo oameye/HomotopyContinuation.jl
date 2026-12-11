@@ -96,10 +96,10 @@ end
 
 # Without these passthroughs retargeting falls through to the `AbstractHomotopy` no-op
 # and leaves the inner homotopy on stale subspaces.
-set_subspaces!(
+set_parameters!(
     H::AffineChartHomotopy{<:SubspaceHomotopy},
-    start::AffineSubspace, target::AffineSubspace,
-)::Nothing = set_subspaces!(H.homotopy, start, target)
+    ends::Pair{<:AffineSubspace, <:AffineSubspace},
+)::Nothing = set_parameters!(H.homotopy, ends)
 start_parameters!(
     H::AffineChartHomotopy{<:SubspaceHomotopy}, p::AffineSubspace,
 )::Nothing = start_parameters!(H.homotopy, p)
@@ -109,8 +109,8 @@ target_parameters!(
 
 set_parameters!(
     H::AffineChartHomotopy{ParameterHomotopy},
-    p::AbstractVector{<:Number}, q::AbstractVector{<:Number},
-)::Nothing = set_parameters!(H.homotopy, p, q)
+    ends::Pair{<:AbstractVector{<:Number}, <:AbstractVector{<:Number}},
+)::Nothing = set_parameters!(H.homotopy, ends)
 start_parameters!(
     H::AffineChartHomotopy{ParameterHomotopy}, p::AbstractVector{<:Number},
 )::Nothing = start_parameters!(H.homotopy, p)

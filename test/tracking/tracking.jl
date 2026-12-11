@@ -103,8 +103,8 @@ end
     H = Homotopy([x^2 - (1 + 3t)], t)
 
     tracker = Tracker(H; options = TrackerOptions(; max_steps = 500))
-    @test track!(tracker, [2.0], 1.0, 0.5) == HomotopyContinuation.TrackerCode.SUCCESS
-    r = track(tracker, [2.0], 1.0, 0.5)
+    @test track!(tracker, [2.0], 1.0 => 0.5) == HomotopyContinuation.TrackerCode.SUCCESS
+    r = track(tracker, [2.0], 1.0 => 0.5)
     @test is_success(r)
     @test solution(r) ≈ [sqrt(2.5)] atol = 1.0e-10
     @test start_solution(r) == [2.0]

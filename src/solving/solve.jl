@@ -331,7 +331,7 @@ or cheaply is tracked with `executor = SerialExecutor()`.
 @polyvar x y a b
 F = System([x^2 - a, x * y - a + b]; variables = [x, y], parameters = [a, b])
 solve(F, Continuation([[1, 1]], [1, 0] => [2, 4]))
-solve(ParameterHomotopy(F, [1, 0], [2, 4]), Continuation([[1, 1]]))
+solve(ParameterHomotopy(F, [1, 0] => [2, 4]), Continuation([[1, 1]]))
 ```
 """
 function solve(
