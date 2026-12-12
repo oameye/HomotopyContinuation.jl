@@ -40,8 +40,8 @@ Step lengths are measured in the homotopy parameter `t`.
   step length proposed by, respectively, the corrector accuracy, the Newton
   contraction estimate `ω`, and the distance-to-singularity estimate `τ`. Smaller
   means shorter, safer steps. Positive.
-* `strict_β_τ = 0.3`: the `β_τ` used near the target and after a path-jumping
-  suspicion. Positive and at most `β_τ`.
+* `strict_β_τ = 0.3`: the `β_τ` used near the target. Positive and at most
+  `β_τ`.
 
 An invalid value throws an `ArgumentError`. See `DEFAULT_TRACKER_OPTIONS`, `FAST_TRACKER_OPTIONS` and
 `CONSERVATIVE_TRACKER_OPTIONS` for ready-made sets.
@@ -129,7 +129,6 @@ mutable struct TrackerState
     used_extended_prec::Bool
     keep_extended_prec::Bool
     const norm::WeightedNorm
-    use_strict_β_τ::Bool
     const jacobian::Jacobian
     cond_J_ẋ::Float64
     code::TrackerCode.T
@@ -149,7 +148,6 @@ function TrackerState(m::Int, n::Int, segment::SegmentStepper)
         0.0, eps(), 1.0, 1.0, eps(), Inf, NaN,
         false, false, false,
         WeightedNorm(n),
-        false,
         Jacobian(MatrixWorkspace(m, n)),
         NaN,
         TrackerCode.TRACKING,
@@ -237,7 +235,7 @@ function update_stepsize!(
             Δs₁ = Inf
         end
 
-        β_τ = if state.use_strict_β_τ || dist_to_target(state.segment) < opts.β_τ * τ
+        β_τ = if dist_to_target(state.segment) < opts.β_τ * τ
             opts.strict_β_τ
         else
             opts.β_τ
@@ -245,10 +243,6 @@ function update_stepsize!(
         Δs₂ = β_τ * τ
 
         Δs = min(nanmin(Δs₁, Δs₂), opts.max_step_size)
-
-        if state.use_strict_β_τ && dist_to_target(state.segment) < Δs
-            Δs *= opts.strict_β_τ
-        end
 
         if state.Δs_prev > 0
             Δs = min(Δs, 10 * state.Δs_prev)
@@ -480,7 +474,6 @@ function init!(
     state.extended_prec = extended_precision
     state.used_extended_prec = extended_precision
     state.keep_extended_prec = false
-    state.use_strict_β_τ = false
     state.cond_J_ẋ = NaN
     state.code = TrackerCode.TRACKING
     if !keep_steps
