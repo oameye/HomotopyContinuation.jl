@@ -19,9 +19,8 @@ end
 
 function UniquePoints(
         d::Int, distance::M, actions::GA, chart::Vector{ComplexF64},
-        triangle_inequality::Bool,
     ) where {M, GA <: GroupActions}
-    tree = VoronoiTree{ComplexF64}(d; distance, triangle_inequality)
+    tree = VoronoiTree{ComplexF64}(d; distance)
     return UniquePoints{M, GA}(
         tree, actions, chart, Vector{ComplexF64}[], zeros(ComplexF64, d), 0,
     )
@@ -34,9 +33,7 @@ function UniquePoints(
         max_orbit_size::Integer = DEFAULT_MAX_ORBIT_SIZE,
     )
     actions = as_group_actions(group_actions, max_orbit_size)
-    return UniquePoints(
-        d, distance, actions, ComplexF64[], satisfies_triangle_inequality(distance),
-    )
+    return UniquePoints(d, distance, actions, ComplexF64[])
 end
 
 function Base.show(io::IO, UP::UniquePoints)

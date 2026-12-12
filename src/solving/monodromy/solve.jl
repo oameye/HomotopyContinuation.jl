@@ -213,12 +213,10 @@ function monodromy_solve!(
         alg::Monodromy,
         run::RunSettings{E},
     )::MonodromyResult{S, P} where {P, S, E <: AbstractExecutor}
-    run.show_progress && return monodromy_with_progress!(
-        MS, F, X, p, run.seed, run.executor, alg.catch_interrupt, alg.warning,
-    )
-    return monodromy_without_progress!(
-        MS, F, X, p, run.seed, run.executor, alg.catch_interrupt, alg.warning,
-    )
+    warning = !is_nested(run)
+    run.show_progress &&
+        return monodromy_with_progress!(MS, F, X, p, run.seed, run.executor, warning)
+    return monodromy_without_progress!(MS, F, X, p, run.seed, run.executor, warning)
 end
 
 
@@ -233,20 +231,17 @@ end
 
 @noinline function monodromy_without_progress!(
         MS::MonodromySolver{P}, F::S, X, p::P, seed::UInt32,
-        executor::E, catch_interrupt::Bool, warning::Bool,
+        executor::E, warning::Bool,
     )::MonodromyResult{S, P} where {P, S, E <: AbstractExecutor}
-    return monodromy_solve_body!(
-        MS, F, X, p, seed, NoProgress(), executor, catch_interrupt, warning,
-    )
+    return monodromy_solve_body!(MS, F, X, p, seed, NoProgress(), executor, warning)
 end
 
 @noinline function monodromy_with_progress!(
         MS::MonodromySolver{P}, F::S, X, p::P, seed::UInt32,
-        executor::E, catch_interrupt::Bool, warning::Bool,
+        executor::E, warning::Bool,
     )::MonodromyResult{S, P} where {P, S, E <: AbstractExecutor}
     return monodromy_solve_body!(
-        MS, F, X, p, seed, make_monodromy_progress(MS), executor,
-        catch_interrupt, warning,
+        MS, F, X, p, seed, make_monodromy_progress(MS), executor, warning,
     )
 end
 
@@ -268,7 +263,6 @@ function monodromy_solve_body!(
         seed::UInt32,
         progress,
         executor::E,
-        catch_interrupt::Bool,
         warning::Bool,
     )::MonodromyResult{S, P} where {P, S, E <: AbstractExecutor}
     MS.statistics = MonodromyStatistics()
@@ -286,7 +280,7 @@ function monodromy_solve_body!(
         try
             retcode = run_monodromy_loop!(executor, MS, results, seed, progress)
         catch e
-            if !catch_interrupt || !(
+            if !(
                     isa(e, InterruptException) ||
                         (isa(e, TaskFailedException) && isa(e.task.exception, InterruptException))
                 )
@@ -351,10 +345,10 @@ See [`Monodromy`](@ref) for the options.
 """
 function solve(
         F::S,
-        alg::Monodromy{MO, NoBase},
+        alg::Monodromy{DC, MO, NoBase},
         run::RunSettings{E},
     )::MonodromyResult{S, Vector{ComplexF64}} where {
-        S <: CloneableSystem, MO, E <: AbstractExecutor,
+        S <: CloneableSystem, DC, MO, E <: AbstractExecutor,
     }
     check_monodromy_base(Vector{ComplexF64}, alg.coords, alg.options.group_actions)
     G = monodromy_system(F)
@@ -375,10 +369,10 @@ end
 
 function solve(
         F::S,
-        alg::Monodromy{MO, Vector{ComplexF64}},
+        alg::Monodromy{DC, MO, Vector{ComplexF64}},
         run::RunSettings{E},
     )::MonodromyResult{S, Vector{ComplexF64}} where {
-        S <: CloneableSystem, MO, E <: AbstractExecutor,
+        S <: CloneableSystem, DC, MO, E <: AbstractExecutor,
     }
     return monodromy_parameters(
         F, monodromy_system(F), alg.starts, alg.base, alg, run,
@@ -388,10 +382,10 @@ end
 
 function solve(
         F::S,
-        alg::Monodromy{MO, AffineSubspace{ComplexF64}},
+        alg::Monodromy{DC, MO, AffineSubspace{ComplexF64}},
         run::RunSettings{E},
     )::MonodromyResult{S, AffineSubspace{ComplexF64}} where {
-        S <: CloneableSystem, MO, E <: AbstractExecutor,
+        S <: CloneableSystem, DC, MO, E <: AbstractExecutor,
     }
     return monodromy_subspace(
         F, monodromy_system(F), alg.starts, alg.base, alg, run,

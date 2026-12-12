@@ -54,12 +54,11 @@ function VoronoiTree{T}(
         d::Int;
         distance = InfNorm(),
         capacity::Int = 8,
-        triangle_inequality::Bool = satisfies_triangle_inequality(distance),
     ) where {T}
     root = VTNode{T}(d, capacity)
     scratch = [Vector{Tuple{Float64, Int}}(undef, capacity)]
     return VoronoiTree{T, typeof(distance)}(
-        root, 0, distance, scratch, triangle_inequality,
+        root, 0, distance, scratch, satisfies_triangle_inequality(distance),
     )
 end
 

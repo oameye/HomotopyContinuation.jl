@@ -1,6 +1,6 @@
 function dedup_tolerances(opts::MonodromySettings, res::PathResult)::Tuple{Float64, Float64}
-    rtol = opts.endpoint_rtol ? uniqueness_rtol(res) : opts.unique_points_rtol
-    return opts.unique_points_atol, rtol
+    rtol = opts.endpoint_rtol ? uniqueness_rtol(res) : opts.rtol
+    return opts.atol, rtol
 end
 
 function orbit_duplicate(MS::MonodromySolver, res::PathResult)::Int

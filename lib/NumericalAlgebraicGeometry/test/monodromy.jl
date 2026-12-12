@@ -164,11 +164,10 @@ end
     @test trace_residual(trace_test(W; seed = 0x7ace)) < 1.0e-6
 
     # Without a passing trace test the loops stop on the heuristic, which warns.
-    quiet = (; warning = false)
-    W = solve(F, by_monodromy((; dim = 3); stop_on_trace_test = false, quiet...); executor = SerialExecutor(), seed = 0x00011e03, show_progress = false)
+    W = solve(F, by_monodromy((; dim = 3); stop_on_trace_test = false); executor = SerialExecutor(), seed = 0x00011e03, show_progress = false)
     @test degree(W) == 6
     W = solve(
-        F, by_monodromy((; dim = 3); trace_tol = 1.0e-50, quiet...); executor = SerialExecutor(), seed = 0x00011e04, show_progress = false,
+        F, by_monodromy((; dim = 3); trace_tol = 1.0e-50); executor = SerialExecutor(), seed = 0x00011e04, show_progress = false,
     )
     @test degree(W) == 6
     @test_logs (:warn, r"may be incomplete") solve(
