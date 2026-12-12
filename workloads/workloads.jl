@@ -1,6 +1,6 @@
 module Workloads
 
-# One workload per public feature, written through the exported and `@public`
+# One workload per public feature, written through the exported and `public`
 # API only, with one file per category. Each workload builds its own problem, so
 # a cold run measures the whole first execution: problem construction plus the
 # first solve.
