@@ -7,6 +7,7 @@ function reset_state!(state::EndgameState)::Nothing
     state.accuracy = NaN
     state.cond = 1.0
     state.singular = false
+    state.cluster = false
     state.steps_eg = 0
     state.ext_steps_eg_start = typemax(Int)
     state.jump_to_zero_attempted = (false, false)
@@ -119,8 +120,7 @@ function tracking_stopped!(eg::EndgameTracker)::Nothing
     # winding-number-one prediction is better only once Newton has refined it, and
     # never better than an endpoint the tracker refined to `singular_accuracy`, since
     # Newton from the prediction may have converged to a neighbouring root.
-    code = EndgameCode.TERMINATED_ACCURACY_LIMIT
-    if state.best_singular_accuracy < regular_accuracy &&
+    if !state.cluster && state.best_singular_accuracy < regular_accuracy &&
             (state.best_singular_winding > 1 || !(regular_accuracy <= opts.singular_accuracy))
         copyto!(state.solution, state.best_singular)
         state.accuracy = state.best_singular_accuracy
@@ -128,27 +128,28 @@ function tracking_stopped!(eg::EndgameTracker)::Nothing
         state.singular = state.best_singular_winding > 1
         state.singular || refine_prediction!(eg)
         if state.singular || state.accuracy < regular_accuracy
-            code = verify_endpoint!(eg)
+            if verify_endpoint!(eg) == EndgameCode.SUCCESS
+                state.singular || classify_endpoint!(eg, ts.jacobian.workspace)
+                conclude_endpoint!(eg) && return nothing
+            end
         end
-        if code != EndgameCode.SUCCESS
-            copyto!(state.solution, ts.x)
-            state.accuracy = regular_accuracy
-            state.winding_number = 0
-            state.singular = false
-        end
+        copyto!(state.solution, ts.x)
+        state.accuracy = regular_accuracy
+        state.winding_number = 0
+        state.singular = false
     end
-    if code != EndgameCode.SUCCESS
-        code = verify_endpoint!(eg)
-    end
+    code = verify_endpoint!(eg)
     if code != EndgameCode.SUCCESS
         state.winding_number = 0
         state.code = code
         return nothing
     end
 
-    state.singular || classify_endpoint!(eg, ts.jacobian.workspace)
-
-    state.code = EndgameCode.SUCCESS
+    classify_endpoint!(eg, ts.jacobian.workspace)
+    if !conclude_endpoint!(eg)
+        state.winding_number = 0
+        state.code = EndgameCode.TERMINATED_ACCURACY_LIMIT
+    end
     return nothing
 end
 

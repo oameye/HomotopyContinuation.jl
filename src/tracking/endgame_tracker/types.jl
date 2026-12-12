@@ -174,6 +174,9 @@ mutable struct EndgameState
     accuracy::Float64
     cond::Float64
     singular::Bool
+    # Set once Newton from the tracker's point reached a regular root whose γ-theorem
+    # ball does not hold the point: the path is in a cluster of regular roots.
+    cluster::Bool
     steps_eg::Int
     ext_steps_eg_start::Int
     # (prev_prev, prev): whether the tracker proposed a step reaching t = 0, which gates
@@ -204,7 +207,7 @@ function EndgameState(n::Int)
         EndgameCode.TRACKING,
         false, false, 0,
         FSVec{ComplexF64}(zeros(ComplexF64, n)),
-        NaN, 1.0, false,
+        NaN, 1.0, false, false,
         0, typemax(Int),
         (false, false),
         FSVec{Float64}(fill(NaN, n)),
@@ -251,6 +254,22 @@ PrecisionBuffers(m::Int, n::Int) = PrecisionBuffers(
     FSVec{DoubleF64}(zeros(DoubleF64, n)),
 )
 
+struct AlphaTestBuffers
+    rounded_residual::FSVec{ComplexF64}
+    root::FSVec{ComplexF64}
+    direction::FSVec{ComplexF64}
+    shifted::FSVec{ComplexF64}
+    shifted_jacobian::FSMat{ComplexF64}
+end
+
+AlphaTestBuffers(m::Int, n::Int) = AlphaTestBuffers(
+    FSVec{ComplexF64}(zeros(ComplexF64, m)),
+    FSVec{ComplexF64}(zeros(ComplexF64, n)),
+    FSVec{ComplexF64}(zeros(ComplexF64, n)),
+    FSVec{ComplexF64}(zeros(ComplexF64, n)),
+    FSMat{ComplexF64}(zeros(ComplexF64, m, n)),
+)
+
 """
     EndgameTracker(H; options = EndgameOptions(), tracker_options = TrackerOptions())
     EndgameTracker(tracker::Tracker; options = EndgameOptions())
@@ -270,6 +289,7 @@ struct EndgameTracker
     val::Valuation
     options::EndgameOptions
     precision::PrecisionBuffers
+    alpha::AlphaTestBuffers
 end
 
 function EndgameTracker(
@@ -278,6 +298,7 @@ function EndgameTracker(
     m, n = size(tracker.state.jacobian.workspace)
     return EndgameTracker(
         tracker, EndgameState(n), Valuation(n), options, PrecisionBuffers(m, n),
+        AlphaTestBuffers(m, n),
     )
 end
 
