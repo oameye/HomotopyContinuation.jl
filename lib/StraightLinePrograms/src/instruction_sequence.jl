@@ -99,11 +99,8 @@ end
         v::Int32,
         in_degree::Dict{Int32, Int32},
         out_degree::Dict{Int32, Int32},
-        roots::Vector{Int32},
     )::Bool
-    return get(in_degree, v, Int32(0)) == 0 &&
-        get(out_degree, v, Int32(0)) > 0 &&
-        v ∉ roots
+    return get(in_degree, v, Int32(0)) == 0 && get(out_degree, v, Int32(0)) > 0
 end
 
 function take_register!(
@@ -173,6 +170,9 @@ function optimize_instruction_order(
     end
 
     listing = Int32[]
+    # A vertex can become unlisted-without-parent only when its in-degree reaches zero,
+    # so only those are rescanned, which keeps the pass linear.
+    released = Int32[]
     stable_sort!(vertex_list, isless)
     roots = Int32[]
     for v in vertex_list
@@ -192,6 +192,7 @@ function optimize_instruction_order(
             out_degree[u] = Int32(0)
             for v in u_children
                 in_degree[v] = get(in_degree, v, Int32(0)) - Int32(1)
+                in_degree[v] == 0 && push!(released, v)
                 if get(in_degree, v, Int32(0)) == 0 && get(out_degree, v, Int32(0)) > 0
                     push!(listing, v)
                     if v in vertices
@@ -201,16 +202,19 @@ function optimize_instruction_order(
                     out_degree[v] = Int32(0)
                     for w in v_children
                         in_degree[w] = get(in_degree, w, Int32(0)) - Int32(1)
+                        in_degree[w] == 0 && push!(released, w)
                     end
                 end
             end
 
             if isempty(unlisted_nodes_without_parent)
-                for v in vertex_list
+                stable_sort!(released, isless)
+                for v in released
                     v in vertices || continue
-                    is_unlisted_vertex(v, in_degree, out_degree, roots) || continue
+                    is_unlisted_vertex(v, in_degree, out_degree) || continue
                     push!(unlisted_nodes_without_parent, v)
                 end
+                empty!(released)
             end
         end
     end
