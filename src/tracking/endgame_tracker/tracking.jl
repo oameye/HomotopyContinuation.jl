@@ -28,8 +28,7 @@ function step!(eg::EndgameTracker)::Nothing
         return nothing
     end
 
-    # m = 1 paths enter the singular endgame only after a step tried to jump to zero; on
-    # a backward segment s′ = 0.0 targets the endpoint.
+    # On a backward segment s′ = 0.0 targets the endpoint.
     seg = tracker.state.segment
     is_jump_to_zero = !seg.forward && seg.s′ == 0.0
 

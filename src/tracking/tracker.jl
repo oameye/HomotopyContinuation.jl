@@ -223,6 +223,12 @@ function compute_initial_stepsize(
     return max(Δs, opts.min_step_size)
 end
 
+function trust_region_step(state::TrackerState, opts::TrackerOptions)::Float64
+    τ = state.τ
+    β_τ = dist_to_target(state.segment) < opts.β_τ * τ ? opts.strict_β_τ : opts.β_τ
+    return min(β_τ * τ, opts.max_step_size)
+end
+
 function update_stepsize!(
         state::TrackerState,
         result::NewtonCorrectorResult,
@@ -235,7 +241,6 @@ function update_stepsize!(
     if result.return_code == CorrectorCode.NEWT_CONVERGED
         ω = clamp(state.ω + 2 * (state.ω - state.ω_prev), state.ω, 8 * state.ω)
         e = pred.local_error
-        τ = state.τ
 
         if isfinite(e) && e > 0 && isfinite(ω)
             Δs₁ = nthroot(consts.h_a_step / (ω * e), p) / opts.β_ω
@@ -243,14 +248,7 @@ function update_stepsize!(
             Δs₁ = Inf
         end
 
-        β_τ = if dist_to_target(state.segment) < opts.β_τ * τ
-            opts.strict_β_τ
-        else
-            opts.β_τ
-        end
-        Δs₂ = β_τ * τ
-
-        Δs = min(nanmin(Δs₁, Δs₂), opts.max_step_size)
+        Δs = nanmin(Δs₁, trust_region_step(state, opts))
 
         if state.Δs_prev > 0
             Δs = min(Δs, 10 * state.Δs_prev)

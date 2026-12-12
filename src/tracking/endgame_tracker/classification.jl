@@ -16,8 +16,12 @@ function check_finite!(eg::EndgameTracker)::Bool
     m, m_err = estimate_winding_number(val, n, opts.max_winding_number)
 
     if m_err < opts.val_finite_tol
-        # Regular paths with noisy winding estimates enter only after a jump to t = 0.
-        if m == 1 && !state.jump_to_zero_attempted[1]
+        # Regular paths with noisy winding estimates enter only after a jump to t = 0, or
+        # once the trust region rules that jump out: near a singular endpoint τ estimates
+        # the distance t to it, so the step never reaches t = 0.
+        tracker = eg.tracker
+        jump_ruled_out = trust_region_step(tracker.state, tracker.options) < dist_to_target(tracker.state.segment)
+        if m == 1 && !state.jump_to_zero_attempted[1] && !jump_ruled_out
             return false
         end
     else

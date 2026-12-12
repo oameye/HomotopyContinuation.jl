@@ -238,6 +238,43 @@ include("../helpers/test_systems.jl")
         end
     end
 
+    # The trust region of a path into a double root stays near `t`, so the step never
+    # jumps to `t = 0` and the path must enter the singular endgame without a jump.
+    @testset "both paths into a transversal double root reach it" begin
+        @var x y p
+        F = System([(x - 1)^2 - p^2, (y - 1) - (x - 1) / 2]; variables = [x, y], parameters = [p])
+        rng = MersenneTwister(7)
+        for seed in 1:20
+            c = randn(rng, ComplexF64)
+            result = solve(
+                F, Continuation([[1 + c, 1 + c / 2], [1 - c, 1 - c / 2]], [c] => [0.0]); seed = UInt32(seed), show_progress = false,
+            )
+            @test all(is_success, path_results(result))
+            @test nsolutions(result; singularity = Singularity.SINGULAR) == 1
+        end
+    end
+
+    # On `v = 1` the root `u = 1e-9` sits next to the double root `u = 0`, so its path
+    # enters the singular endgame early, and Newton from its prediction fails.
+    @testset "a regular root next to a double root is reached by its own path" begin
+        @var u v
+        f = (v - 1 - u^2) * (u - 1.0e-9)
+        endgame_options = EndgameOptions(; singular_cond = 1.0e40)
+        L₀ = AffineSubspace(ComplexF64[0 1], ComplexF64[1])
+        for seed in 1:5
+            L₁ = rand_subspace(2; codim = 1, seed)
+            E = extrinsic(L₁)
+            ℓ = E.A[1, 1] * u + E.A[1, 2] * v - E.b[1]
+            starts = solutions(solve(System([f, ℓ]; variables = [u, v]); seed = UInt32(seed), show_progress = false))
+            @test length(starts) == 3
+            result = solve(
+                System([f]; variables = [u, v]), Continuation(starts, L₁ => L₀; endgame_options); seed = UInt32(seed), show_progress = false,
+            )
+            @test all(path -> !is_success(path) || isfinite(accuracy(path)), path_results(result))
+            @test solution(only(results(result))) ≈ [1.0e-9, 1] atol = 1.0e-12
+        end
+    end
+
     # Roots `2e-5` apart look like a double root to the singular endgame until close to
     # `t = 0`, so it predicts endpoints for them with winding number one.
     @testset "a regular root of a close pair is found by Newton from its prediction" begin
