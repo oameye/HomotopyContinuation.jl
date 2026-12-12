@@ -225,10 +225,7 @@ function locate_root!(
     β * γ < REGULAR_ROOT_ALPHA || return (EndpointProbe.INCONCLUSIVE, δ, Inf)
     tracker = eg.tracker
     root = eg.alpha.root
-    distance² = 0.0
-    for i in eachindex(root, x₀)
-        distance² += abs2(root[i] - x₀[i])
-    end
+    distance = EuclideanNorm()(root, x₀)
     drift = 0.0
     if t₀ > 0.0
         u = tracker.corrector.r
@@ -237,7 +234,8 @@ function locate_root!(
         LA.ldiv!(ẋ, tracker.state.jacobian.workspace, u)
         drift = t₀ * LA.norm(ẋ)
     end
-    if !((sqrt(distance²) + drift) * γ <= GAMMA_THEOREM_RADIUS)
+    if !(isfinite(distance) && isfinite(drift)) ||
+            (γ > 0.0 && !((distance + drift) * γ <= GAMMA_THEOREM_RADIUS))
         return (EndpointProbe.CLUSTER, δ, γ)
     end
     return (EndpointProbe.REGULAR_ROOT, δ, γ)
@@ -274,19 +272,26 @@ end
 # path heading to infinity cannot end at a finite root. Inside a cluster a valuation
 # swings negative while the coordinate stays short of the root.
 function landed_on_path(eg::EndgameTracker, t₀::Float64)::Bool
+    was_unscaled = iszero(eg.state.col_scaling[1])
     probe, _, γ = locate_root!(eg, eg.alpha.previous, t₀)
     probe == EndpointProbe.REGULAR_ROOT && return true
     if probe == EndpointProbe.CLUSTER
         κ = scaled_cond(eg.tracker.state.jacobian.workspace, eg.state.col_scaling)
         resolution = eps() * κ * max(1.0, LA.norm(eg.alpha.root))
-        GAMMA_THEOREM_RADIUS / γ > resolution && return false
+        if GAMMA_THEOREM_RADIUS / γ > resolution
+            was_unscaled && fill!(eg.state.col_scaling, 0.0)
+            return false
+        end
     end
     eg.val.samples >= 2 || return true
     tol = eg.options.val_finite_tol
     x₀ = eg.alpha.previous
-    root = eg.alpha.root
+    root = probe == EndpointProbe.CLUSTER ? eg.alpha.root : eg.tracker.state.x
     for i in eachindex(x₀, root)
-        eg.val.val_x[i] < -tol && fast_abs(x₀[i]) > fast_abs(root[i]) && return false
+        if eg.val.val_x[i] < -tol && fast_abs(x₀[i]) > fast_abs(root[i])
+            was_unscaled && fill!(eg.state.col_scaling, 0.0)
+            return false
+        end
     end
     return true
 end

@@ -479,6 +479,7 @@ function init!(
     state.norm_Δx₀ = NaN
     state.extended_prec = extended_precision
     state.used_extended_prec = extended_precision
+    state.keep_extended_prec = false
     state.cond_J_ẋ = NaN
     state.code = TrackerCode.TRACKING
     if !keep_steps
@@ -532,17 +533,18 @@ end
 # precision if double precision cannot start there.
 function start_newton!(tracker::Tracker, t₁::ComplexF64)::Tuple{Bool, Float64, Float64}
     state = tracker.state
+    use_ext = state.extended_prec && tracker.options.extended_precision
     valid, ω, μ = init_newton!(
         state.x̄, tracker.corrector, tracker.homotopy, state.x, t₁,
-        state.jacobian, state.norm, false,
+        state.jacobian, state.norm, use_ext,
     )
-    if !valid && tracker.options.extended_precision
+    if !valid && !use_ext && tracker.options.extended_precision
         valid, ω, μ = init_newton!(
             state.x̄, tracker.corrector, tracker.homotopy, state.x, t₁,
             state.jacobian, state.norm, true,
         )
         state.extended_prec = valid
-        state.used_extended_prec = valid
+        state.used_extended_prec |= valid
     end
     return (valid, ω, μ)
 end
@@ -578,13 +580,19 @@ function restart!(
     reinit!(state.segment, t₁, t₀)
     copyto!(state.x, x)
     state.Δs_prev = 0.0
+    state.norm_Δx₀ = NaN
     state.code = TrackerCode.TRACKING
     state.last_steps_failed = 0
     reset_history!(tracker.predictor)
     init!(state.norm, state.x)
-    init!(state.jacobian)
     valid, ω, μ = start_newton!(tracker, t₁)
     if !valid
+        state.accuracy = NaN
+        state.ω = 1.0
+        state.ω_prev = 1.0
+        state.μ = eps()
+        state.τ = Inf
+        state.cond_J_ẋ = NaN
         state.code = TrackerCode.TERMINATED_ACCURACY_LIMIT
         return state.code
     end
