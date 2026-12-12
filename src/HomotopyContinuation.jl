@@ -12,7 +12,6 @@ using Random: Random
 using Serialization: Serialization
 using Printf: Printf
 using ProgressMeter: ProgressMeter
-using SciMLPublic: @public
 
 using EnumX: @enumx
 using Moshi.Data: @data
@@ -86,33 +85,33 @@ export SerialExecutor, ThreadedExecutor, DistributedExecutor
 export SemialgebraicSetsHCSolver
 export write_solutions, read_solutions, write_parameters, read_parameters
 
-@public TaylorVector
-@public evaluate!, evaluate_and_jacobian!, taylor!, taylor_prefix!
-@public system_evaluator, EMPTY_PARAMS, FSVec, FSMat
-@public StraightLineHomotopy, SubspaceTracker
-@public SlicedSystem, chart
-@public MatrixWorkspace, updated!, factorize!, iterative_refinement!
-@public skeel_row_scaling!, apply_row_scaling!
-@public WeightedNorm, satisfies_triangle_inequality
-@public NoProgress, next_progress!, make_progress, make_progress_spinner
-@public TraceTestResult, trace_test_settings, trace_test_on_slice, slice_traces, arrived_points
-@public instruction_sequences
-@public init, solve!, foreach_path, replay_ntasks
-@public AbstractCertifiedSolutions, AbstractCertifiedCandidate, AddSolutionCode
-@public AbstractDuplicateCheck, CertifiedDuplicates
-@public monodromy_certified_solutions, monodromy_certify_candidate
-@public monodromy_file_certified!, monodromy_certified_endpoint
-@public TrackerCode, EndgameCode, start_parameters!, target_parameters!
-@public AbstractSolutionResult, AbstractResult, AbstractHomotopy
-@public AbstractExecutor, DEFAULT_REAL_TOL, chart
-@public RunSettings, executor, seed, show_progress, ntasks, worker_ids, batch_size
-@public is_nested, with_seed, without_progress, nested_run
-@public PathWork, WorkerPool, with_worker_state, map_paths, stops_after
-@public map_queue!, with_loop_trackers, path_worker, NoReport, StepReport, NoStop
-@public EndpointRtol, find_start_pair, rebase
-@public random_gamma, on_chart!, is_homogeneous, AbstractAlgorithm
-@public algorithm_tracker_options, algorithm_endgame_options
-@public FAST_TRACKER_OPTIONS, CONSERVATIVE_TRACKER_OPTIONS
+public TaylorVector
+public evaluate!, evaluate_and_jacobian!, taylor!, taylor_prefix!
+public system_evaluator, EMPTY_PARAMS, FSVec, FSMat
+public StraightLineHomotopy, SubspaceTracker
+public SlicedSystem, chart
+public MatrixWorkspace, updated!, factorize!, iterative_refinement!
+public skeel_row_scaling!, apply_row_scaling!
+public WeightedNorm, satisfies_triangle_inequality
+public NoProgress, next_progress!, make_progress, make_progress_spinner
+public TraceTestResult, trace_test_settings, trace_test_on_slice, slice_traces, arrived_points
+public instruction_sequences
+public init, solve!, foreach_path, replay_ntasks
+public AbstractCertifiedSolutions, AbstractCertifiedCandidate, AddSolutionCode
+public AbstractDuplicateCheck, CertifiedDuplicates
+public monodromy_certified_solutions, monodromy_certify_candidate
+public monodromy_file_certified!, monodromy_certified_endpoint
+public TrackerCode, EndgameCode, start_parameters!, target_parameters!
+public AbstractSolutionResult, AbstractResult, AbstractHomotopy
+public AbstractExecutor, DEFAULT_REAL_TOL, chart
+public RunSettings, executor, seed, show_progress, ntasks, worker_ids, batch_size
+public is_nested, with_seed, without_progress, nested_run
+public PathWork, WorkerPool, with_worker_state, map_paths, stops_after
+public map_queue!, with_loop_trackers, path_worker, NoReport, StepReport, NoStop
+public EndpointRtol, find_start_pair, rebase
+public random_gamma, on_chart!, is_homogeneous, AbstractAlgorithm
+public algorithm_tracker_options, algorithm_endgame_options
+public FAST_TRACKER_OPTIONS, CONSERVATIVE_TRACKER_OPTIONS
 
 const MP = MultivariatePolynomials
 
