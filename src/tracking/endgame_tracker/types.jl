@@ -185,6 +185,7 @@ mutable struct EndgameState
     const at_inf_starts::FSVec{Float64}
     const at_inf_abs_coords::FSVec{Float64}
     const at_inf_conds::FSVec{Float64}
+    const at_inf_finite_scale::FSVec{Float64}
     const at_inf_active::Vector{Bool}
     const samples::Vector{TaylorVector{2, ComplexF64}}
     const sample_times::FSVec{Float64}
@@ -214,6 +215,7 @@ function EndgameState(n::Int)
         FSVec{Float64}(fill(NaN, n)),
         FSVec{Float64}(fill(NaN, n)),
         FSVec{Float64}(fill(NaN, n)),
+        FSVec{Float64}(zeros(n)),
         fill(false, n),
         [TaylorVector{2, ComplexF64}(n) for _ in 1:3],
         FSVec{Float64}(zeros(3)),

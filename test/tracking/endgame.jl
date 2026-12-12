@@ -538,6 +538,34 @@ include("../helpers/test_systems.jl")
         end
     end
 
+    @testset "large finite roots are not classified as at infinity" begin
+        @var x y
+        for c in (1.0e6, 1.0e8, 1.0e10), seed in UInt32.(1:3)
+            r = solve(System([x * y - 1, y - 1 / c]), TotalDegree(); seed = seed, show_progress = false)
+            paths = path_results(r)
+            @test nsolutions(r; singularity = Singularity.ANY) == 1
+            @test count(is_success, paths) == 1
+            @test isapprox(
+                only(solutions(r; singularity = Singularity.ANY)), [c, 1 / c]; rtol = 1.0e-6,
+            )
+        end
+        for c in (1.0e6, 1.0e8, 1.0e10), seed in UInt32.(1:3)
+            r = solve(System([x^2 - c^2, y - 1]), TotalDegree(); seed = seed, show_progress = false)
+            @test nsolutions(r; singularity = Singularity.ANY) == 2
+            @test count(is_success, path_results(r)) == 2
+        end
+        for ε in (1.0e-4, 1.0e-5), seed in UInt32.(1:3)
+            r = solve(System([x * y - 1, y^2 - ε^2]), TotalDegree(); seed = seed, show_progress = false)
+            @test nsolutions(r; singularity = Singularity.ANY) == 2
+            @test count(is_success, path_results(r)) == 2
+        end
+        for ρ in (1.0e-4, 1.0e-5), seed in UInt32.(1:3)
+            r = solve(System([(y^2 + ρ^2) * x^2 - 1, y]), TotalDegree(); seed = seed, show_progress = false)
+            @test nsolutions(r; singularity = Singularity.ANY) == 2
+            @test count(is_success, path_results(r)) == 2
+        end
+    end
+
     @testset "cyclic 7 has 924 solutions" begin
         polys, vars, _ = cyclic_system(7)
         F = System(polys; variables = vars)

@@ -14,6 +14,7 @@ function reset_state!(state::EndgameState)::Nothing
     fill!(state.at_inf_starts, NaN)
     fill!(state.at_inf_abs_coords, NaN)
     fill!(state.at_inf_conds, NaN)
+    fill!(state.at_inf_finite_scale, 0.0)
     fill!(state.at_inf_active, false)
     for s in state.samples
         fill!(s.data, zero(ComplexF64))
