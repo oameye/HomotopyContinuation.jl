@@ -914,7 +914,8 @@ function certify_solution(
         end
     end
 
-    # The Arb fallback starts at 128 bits, which a lower `max_precision` rules out.
+    # The Arb fallback starts at 128 bits or `start_precision`, which a lower
+    # `max_precision` rules out.
     arb_precision = max(128, start_precision)
     max_precision < arb_precision && return uncertified_certificate(CertT, candidate, index, 53)
     return extended_prec_certify_solution(
@@ -927,7 +928,7 @@ end
 # certificate above `cert`'s precision, whose tighter enclosure can separate the zeros
 # or place one in the other's uniqueness box. `add` files a certificate and `recertify`
 # certifies `cert`'s candidate at a given precision; past `max_precision` the overlap
-# stays undecided and the candidate uncertified.
+# stays undecided and the candidate uncertified, at the last precision tried.
 function add_refining!(
         add::Add, recertify::Recertify, cert::C, max_precision::Int,
     ) where {Add, Recertify, C <: AbstractSolutionCertificate}
@@ -935,12 +936,11 @@ function add_refining!(
     while code == AddSolutionCode.INCONCLUSIVE
         prec = max(128, precision(cert) + 64)
         prec > max_precision && break
-        refined = recertify(cert, prec)::C
-        refined.certified || break
-        cert = refined
+        cert = recertify(cert, prec)
+        cert.certified || break
         code, representative = add(cert)
     end
-    return (code, representative::C, cert)
+    return (code, representative, cert)
 end
 
 function certify_candidates(
@@ -1436,7 +1436,9 @@ end
 
 File every certificate stored in `src` into `dest` after the ones `dest` holds,
 keeping only the ones distinct from what `dest` already holds, and return `dest`.
-The certificate of index `i` in `src` is filed under `next + i - 1`, where `next`
+A certificate whose enclosure overlaps a stored one without deciding it is
+certified again at a higher precision on the cache of `dest`, so `merge!` must
+not run concurrently with calls that use that cache. The certificate of index `i` in `src` is filed under `next + i - 1`, where `next`
 is the next index of `dest`, and each one counts as a candidate of `dest`. Both
 accumulators must store the same certificate type.
 """
