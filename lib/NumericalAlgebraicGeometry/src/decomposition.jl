@@ -79,24 +79,25 @@ function decompose(
     codes = Dict{Int, DecompositionCode.T}()
     bound = alg.incomplete_tol
 
-    for witness in Ws
-        dec, code, witness_bound = decompose_with_monodromy(witness, alg, rng, run)
+    rejected = zeros(Int, length(Ws))
+    for (i, witness) in enumerate(Ws)
+        dec, code, witness_bound, rejected[i] = decompose_with_monodromy(witness, alg, rng, run)
         append!(out, dec)
         codes[dim(witness)] = max(code, get(codes, dim(witness), code))
         bound = max(bound, witness_bound)
     end
-    # A set that lost paths, stopped its fill-up or left points undecided can miss
-    # whole components, which no trace test sees, and the lower dimensions a
-    # regeneration derives from it can miss points.
-    for W in Ws
-        may_miss_points(W) || continue
+    # A set that lost paths, stopped its fill-up, left points undecided or had input
+    # points rejected as starts can miss whole components, which no trace test sees,
+    # and the lower dimensions a regeneration derives from it can miss points.
+    for (W, r) in zip(Ws, rejected)
+        (may_miss_points(W) || r > 0) || continue
         for d in keys(codes)
             d <= dim(W) && (codes[d] = max(codes[d], DecompositionCode.INCONCLUSIVE))
         end
     end
     return NumericalIrreducibleDecomposition(
         Ws, WitnessSet[as_run_output(W, reported_seed) for W in out], codes, alg.trace_tol, bound,
-        sum(W -> W.inconclusive_queries, Ws; init = 0), sum(W -> W.lost_paths, Ws; init = 0),
+        sum(W -> W.inconclusive_queries, Ws; init = 0), sum(W -> W.lost_paths, Ws; init = 0) + sum(rejected),
         count(W -> W.monodromy_stopped, Ws), reported_seed,
     )
 end
@@ -283,7 +284,7 @@ end
 function decompose_with_monodromy(
         W::WitnessSet, alg::IrreducibleDecomposition, rng::Random.MersenneTwister,
         run::RunSettings,
-    )::Tuple{Vector{WitnessSet}, DecompositionCode.T, Float64}
+    )::Tuple{Vector{WitnessSet}, DecompositionCode.T, Float64, Int}
     P = solutions(W)
     L = subspace(W)
     G = system(W)
@@ -298,10 +299,11 @@ function decompose_with_monodromy(
         for p in P
             push!(decomposition, WitnessSet(G, L, [p]; irreducibility = Irreducibility.IRREDUCIBLE))
         end
-        return decomposition, DecompositionCode.COMPLETE, alg.incomplete_tol
+        return decomposition, DecompositionCode.COMPLETE, alg.incomplete_tol, 0
     end
 
     res = breakup_run(G, P, L, alg, rng, run)
+    rejected = length(P) - statistics(res).valid_starts
 
     # One loop fragments a component into partial orbits and every run lists its
     # points anew, so orbits are merged by point identity across iterations, on the
@@ -438,7 +440,7 @@ function decompose_with_monodromy(
         (incomplete ? DecompositionCode.INCOMPLETE : DecompositionCode.INCONCLUSIVE),
             incomplete_tol(t)
     end
-    return decomposition, code, bound
+    return decomposition, code, bound, rejected
 end
 
 """
@@ -456,8 +458,8 @@ read with [`return_code`](@ref) and taken from the end of the splitting:
 * `INCOMPLETE`: the splitting found witness points the set lacked, or the set fails its
   trace test above `incomplete_tol(N)`, so components miss points.
 * `INCONCLUSIVE` otherwise: the set or one of higher dimension lost paths, stopped its
-  fill-up or left points undecided, or points stayed unresolved and the set's trace
-  test did not decide.
+  fill-up, left points undecided or had input points rejected as starts, or points
+  stayed unresolved and the set's trace test did not decide.
 The components found are returned in every case.
 """
 @enumx DecompositionCode::Int8 begin
@@ -574,8 +576,10 @@ end
 
 The counts of the witness supersets `N` was split from, and the seed of the run:
 * `lost_paths`, `inconclusive_queries`: their sums over the supersets, see
-  `statistics(W)` of a [`WitnessSet`](@ref); a positive count means a component may
-  be missing points, or missing altogether;
+  `statistics(W)` of a [`WitnessSet`](@ref), where `lost_paths` also counts the
+  rejected or duplicate input points: those the splitting did not take as starts,
+  because Newton's method did not converge there or the point repeats another; a
+  positive count means a component may be missing points, or missing altogether;
 * `stopped_fillups`: the supersets whose [`Monodromy`](@ref) fill-up stopped short
   of `MonodromyCode.SUCCESS`, so that a component may be missing points;
 * `seed`: the seed of the run, which every witness set of `N` reports too.
