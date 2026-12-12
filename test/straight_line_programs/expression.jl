@@ -136,6 +136,17 @@ using LinearAlgebra: det, dot
         @test_throws ArgumentError Expression(z^(2^53))
     end
 
+    @testset "a non-finite constant is rejected" begin
+        @var x
+        @test_throws ArgumentError x * big(2)^2000
+        @test_throws ArgumentError x + Inf
+        @test_throws ArgumentError Expression(NaN)
+        @test_throws ArgumentError x^Inf
+        @test_throws ArgumentError x^complex(1.0, NaN)
+        @polyvar z
+        @test_throws ArgumentError Expression(big(2)^2000 * z)
+    end
+
     @testset "degree and rational normalization" begin
         @var x y z a
         @test degree(x^2 * y + 1, [x, y]) == 3
