@@ -68,6 +68,7 @@ end
 function latch_best_singular!(
         state::EndgameState, opts::EndgameOptions, acc::Float64,
     )::Nothing
+    state.cluster && return nothing
     if acc < min(opts.singular_max_accuracy, state.best_singular_accuracy)
         copyto!(state.best_singular, state.solution)
         state.best_singular_accuracy = acc

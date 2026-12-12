@@ -414,6 +414,58 @@ include("../helpers/test_systems.jl")
         end
     end
 
+    @testset "a cluster of regular roots is not a singular endpoint" begin
+        @var x y
+        # Four regular roots, two of them about √ε apart around the double root (0, -√2)
+        # of the system at ε = 0.
+        cluster(ε) = System([x^2 - ε * (1 + y), y^2 - 2 + x * y])
+        cases = [
+            (cluster(1.0e-8), TrackerOptions(; min_step_size = 1.0e-9)),
+            (cluster(1.0e-10), TrackerOptions()),
+        ]
+        singular_at_cluster = 0
+        for (F, options) in cases, seed in UInt32.(1:20)
+            result = solve(
+                F, TotalDegree(; tracker_options = options); seed = seed, show_progress = false,
+            )
+            paths = path_results(result)
+            singular_at_cluster +=
+                count(p -> is_success(p) && is_singular(p) && abs(solution(p)[1]) < 1.0e-3, paths)
+            regular = [p for p in paths if is_success(p) && !is_singular(p)]
+            @test all(p -> residual(p) < 1.0e-10, regular)
+            @test all(
+                norm(solution(p) - solution(q), Inf) > 1.0e-8 for
+                    (k, p) in enumerate(regular) for q in regular[(k + 1):end]
+            )
+        end
+        @test singular_at_cluster == 0
+    end
+
+    @testset "a path into a cluster of regular roots ends at its own root or fails" begin
+        @var x y
+        for m in 2:4, ε in (1.0e-12, 1.0e-13), seed in UInt32.(1:20)
+            F = System([(x - 5)^m - ε, y - x])
+            paths = path_results(solve(F, TotalDegree(); seed = seed, show_progress = false))
+            @test !any(p -> is_success(p) && is_singular(p), paths)
+            regular = [solution(p) for p in paths if is_success(p)]
+            @test all(
+                norm(a - b, Inf) > 1.0e-9 for
+                    (i, a) in enumerate(regular) for b in regular[(i + 1):end]
+            )
+            @test length(regular) + count(is_failed, paths) == m
+        end
+    end
+
+    @testset "the endpoint probe does not depend on the scale of an equation" begin
+        @var x y
+        # Two regular roots 0.02 apart, in an equation whose terms are 1e8.
+        F = System([(x - 1.0e4)^2 - 1.0e-4, y - x])
+        for seed in UInt32.(1:5)
+            paths = path_results(solve(F, TotalDegree(); seed = seed, show_progress = false))
+            @test count(p -> is_success(p) && !is_singular(p), paths) == 2
+        end
+    end
+
     @testset "cyclic 7 has 924 solutions" begin
         polys, vars, _ = cyclic_system(7)
         F = System(polys; variables = vars)
