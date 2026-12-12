@@ -44,8 +44,8 @@ function run(::Val{:result_queries})
     r = solve_total_degree(CompileMode.INTERPRETED, SerialExecutor())
     p = first(path_results(r))
     return (
-        statistics(r), nsolutions(r), nreal(r), real_solutions(r), results(r; singularity = Singularity.NONSINGULAR),
-        results(r; singularity = Singularity.SINGULAR), at_infinity(r), failed(r), npaths(r), nresults(r),
+        statistics(r), nsolutions(r), nsolutions(r; only_real = true), real_solutions(r), results(r; singularity = Singularity.NONSINGULAR),
+        results(r; singularity = Singularity.SINGULAR), at_infinity(r), failed(r), npaths(r), nsolutions(r; singularity = Singularity.ANY),
         solution(p), accuracy(p), residual(p), steps(p), winding_number(p),
         condition_jacobian(p), start_solution(p), path_number(p), multiplicity(p),
     )

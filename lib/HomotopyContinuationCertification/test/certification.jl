@@ -6,7 +6,7 @@ using HomotopyContinuation:
 using HomotopyContinuationCertification:
     Certification, certify, certificates, is_certified, is_complex, is_positive,
     enclosure, krawczyk_enclosure, solution, solution_candidate, certificate_index,
-    real_solutions, nreal, statistics,
+    real_solutions, statistics,
     ExtendedSolutionCertificate, SolutionCertificate, CertificationResult,
     write_certificates, DistinctCertifiedSolutions, add_solution!, add_solutions!, AddSolutionCode
 import DynamicPolynomials as DP
@@ -76,7 +76,7 @@ end
         @test cert isa CertificationResult
         @test statistics(cert).certified == 18
         @test nsolutions(cert) == 18
-        @test nreal(cert) == 4
+        @test nsolutions(cert; only_real = true) == 4
         @test count(is_complex, certificates(cert)) == 14
         @test length(real_solutions(cert)) == 4
         @test statistics(cert) == (; candidates = 18, certified = 18, uncertified = 0, duplicates = 0)
@@ -102,7 +102,7 @@ end
         @test nsolutions(cert2) == 18
         @test statistics(cert2).duplicates == 18
         @test count(is_real, certificates(cert2; multiple_results = true)) == 8
-        @test nreal(cert2) == 4
+        @test nsolutions(cert2; only_real = true) == 4
         @test length(certificates(cert2; only_real = true)) == 4
     end
 
@@ -113,7 +113,7 @@ end
         cert = certify(F, res, Certification(); show_progress = false)
         @test cert isa CertificationResult
         @test statistics(cert).certified == 2
-        @test nreal(cert) == 2
+        @test nsolutions(cert; only_real = true) == 2
         @test nsolutions(cert) == 2
         @test solutions(cert) == map(solution, certificates(cert))
         @test real_solutions(cert) == [real.(s) for s in solutions(cert)]
@@ -164,7 +164,7 @@ end
         cert = certify(C, cands, u₀, Certification(); show_progress = false)
         @test statistics(cert).certified == 36
         @test nsolutions(cert) == 36
-        @test nreal(cert) == 8
+        @test nsolutions(cert; only_real = true) == 8
 
         # invalid solutions: random points certify (almost) none
         invalid = [100 .* randn(ComplexF64, 3) for _ in 1:10]
@@ -224,7 +224,7 @@ end
             F, real_sols, real_conics, Certification(); show_progress = false,
         )
         @test statistics(cert).certified == 3264
-        @test nreal(cert) == 3264
+        @test nsolutions(cert; only_real = true) == 3264
 
         # certifying a parametric system without parameters is an error
         @test_throws ArgumentError certify(
@@ -263,7 +263,7 @@ end
         @test representative == 1
 
         @test statistics(dcs) == (; candidates = 2, certified = 2, uncertified = 0, duplicates = 1)
-        @test (nsolutions(dcs), nreal(dcs)) == (1, 1)
+        @test (nsolutions(dcs), nsolutions(dcs; only_real = true)) == (1, 1)
         @test real_solutions(dcs) == [real.(only(solutions(dcs)))]
 
         # A point far from any solution cannot be certified.
@@ -275,7 +275,7 @@ end
         @test representative == 0
         @test statistics(not_certified) ==
             (; candidates = 1, certified = 0, uncertified = 1, duplicates = 0)
-        @test (nsolutions(not_certified), nreal(not_certified)) == (0, 0)
+        @test (nsolutions(not_certified), nsolutions(not_certified; only_real = true)) == (0, 0)
 
         # Two solutions equidistant from the reference point land in the same
         # interval-tree key, so the tree must separate them by their intervals.
@@ -382,7 +382,7 @@ end
         @test nsolutions(r) == 2
         cert = certify(G, r, Certification(); executor = SerialExecutor(), show_progress = false)
         @test nsolutions(cert) == 2
-        @test nreal(cert) == 2
+        @test nsolutions(cert; only_real = true) == 2
     end
 
     @testset "extended-precision Arb fallback" begin
@@ -470,7 +470,7 @@ end
             Certification(); show_progress = false,
         )
         @test statistics(cr).certified == 2
-        @test nreal(cr) == 2
+        @test nsolutions(cr; only_real = true) == 2
 
         # A certificate at 53 bits means the interval `sqrt` carried it, not Arb.
         Fq = System([sqrt(a + b) * x^2 - y, x + y - 1]; parameters = [a, b])
@@ -481,7 +481,7 @@ end
             Certification(); show_progress = false,
         )
         @test statistics(cq).certified == 2
-        @test nreal(cq) == 2
+        @test nsolutions(cq; only_real = true) == 2
         @test all(c -> precision(c) == 53, certificates(cq))
 
         Ft = System([sin(x) + y, cos(x) - y - 1]; variables = [x, y])
@@ -512,7 +512,7 @@ end
             Certification(); show_progress = false,
         )
         @test statistics(cp).certified == 2
-        @test nreal(cp) == 2
+        @test nsolutions(cp; only_real = true) == 2
 
         Fc = System([x^2 + im * y, x - y])
         @test !HCN.is_real(Fc)

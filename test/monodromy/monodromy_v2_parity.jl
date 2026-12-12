@@ -132,7 +132,7 @@ end
         F,
         Monodromy([x₀], p₀; equivalence_classes = true, target_solutions_count = 7, max_loops_no_progress = 50, group_actions = roots_of_unity); executor = SerialExecutor(), seed = UInt32(0x008b8690), show_progress = false,
     )
-    @test nresults(r) == 7
+    @test nsolutions(r; singularity = Singularity.ANY) == 7
 
     # equivalence classes are on by default when a group action is given
     r = solve(
@@ -146,7 +146,7 @@ end
             F,
             Monodromy([x₀], p₀; group_actions = roots_of_unity, target_solutions_count = 7, max_loops_no_progress = 200, monodromy_options = MonodromyOptions(; reuse_loops = rl)); executor = SerialExecutor(), seed = UInt32(0x008b8692), show_progress = false,
         )
-        @test nresults(r) == 7
+        @test nsolutions(r; singularity = Singularity.ANY) == 7
     end
 end
 

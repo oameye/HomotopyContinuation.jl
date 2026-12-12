@@ -237,8 +237,8 @@ Return the [`BSPPartition`](@ref) of the real line the solutions were filed into
 """
 bsp(R::IteratorCertificationResult)::BSPPartition = R.bsp
 
-nsolutions(R::IteratorCertificationResult)::Int = length(R.points)
-nreal(R::IteratorCertificationResult)::Int = count(point -> point.real, R.points)
+nsolutions(R::IteratorCertificationResult; only_real::Bool = false)::Int =
+    only_real ? count(point -> point.real, R.points) : length(R.points)
 
 solutions(
     R::IteratorCertificationResult; only_real::Bool = false,

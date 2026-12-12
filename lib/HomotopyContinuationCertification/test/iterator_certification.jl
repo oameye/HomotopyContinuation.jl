@@ -6,7 +6,7 @@ using HomotopyContinuation:
     ParameterHomotopy, select_paths, Continuation, solution, is_singular
 using HomotopyContinuationCertification:
     IteratorCertification, IteratorCertificationResult, BSPPartition,
-    Certification, certify, bsp, nsolutions, nreal, real_solutions, statistics,
+    Certification, certify, bsp, nsolutions, real_solutions, statistics,
     BSPLeafEntry, build_partition, ensure_leaf!, inside
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -51,7 +51,7 @@ end
     @test nsolutions(res) == 2
     @test statistics(res).uncertified == 0
     @test statistics(res).duplicates == 0
-    @test nreal(res) == 2
+    @test nsolutions(res; only_real = true) == 2
     @test keys(statistics(res)) == (
         :candidates, :certified, :uncertified, :duplicates, :tracked, :start_solutions,
         :leaves, :max_leaf_size, :oversized_leaves, :unsplittable_leaves, :leaf_splits,
