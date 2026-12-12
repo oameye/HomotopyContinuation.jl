@@ -142,7 +142,7 @@ stage_monodromy(
 ) = Monodromy(
     starts, L; tracker_options, monodromy_options, parameter_sampler = weighted_normal,
     atol, rtol,
-    duplicate_check = HeuristicDuplicates(), max_loops_no_progress = 5, options...,
+    duplicate_check = HeuristicDuplicates(), options...,
 )
 
 """

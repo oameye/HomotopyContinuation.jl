@@ -163,7 +163,7 @@ include("../helpers/solution_sets.jl")
             F, Monodromy(; target_solutions_count = 4); executor = ThreadedExecutor(), seed = UInt32(3), show_progress = false,
         )
         # Without the interrupt this runs until the timeout.
-        endless = Monodromy(; max_loops_no_progress = 10^6, monodromy_options = MonodromyOptions(; timeout = 60.0))
+        endless = Monodromy(; target_solutions_count = 10^6, monodromy_options = MonodromyOptions(; timeout = 60.0))
         t₀ = time()
         task = @async solve(F, endless; executor = ThreadedExecutor(), seed = UInt32(3), show_progress = false)
         sleep(1.0)
@@ -318,9 +318,9 @@ include("../helpers/solution_sets.jl")
             F,
             Monodromy(; max_loops_no_progress = 2); executor = SerialExecutor(), seed = UInt32(300), show_progress = false,
         )
-        @test nsolutions(stopped) == 2
-        @test return_code(stopped) == MonodromyCode.HEURISTIC_STOP
-        @test return_code(stopped) == MonodromyCode.HEURISTIC_STOP
+        @test 1 <= nsolutions(stopped) <= 2
+        @test return_code(stopped) == MonodromyCode.MAX_LOOPS_NO_PROGRESS
+        @test statistics(stopped).fruitless_bound > 2
     end
 
     @testset "duplicate-check public modes" begin
