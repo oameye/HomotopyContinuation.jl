@@ -220,6 +220,18 @@ witness_rand_poly(vars, d; homogeneous = false) =
         @test_throws ArgumentError Witness(; dim = big(typemax(Int)) + 1)
     end
 
+    @testset "a dimension of the whole ambient space is an ArgumentError" begin
+        @polyvar x y z
+        # Homogeneous, so the ambient space is the projective plane.
+        cone = System([x^2, x * y]; variables = [x, y, z])
+        @test_throws ArgumentError solve(cone, Witness(; dim = 2))
+        @test_throws ArgumentError solve(cone, Witness(; codim = 0))
+        @test_throws ArgumentError solve(cone, Witness(; solver = Monodromy(), dim = 2))
+        affine = System([x^2 - 1, x * y]; variables = [x, y, z])
+        @test_throws ArgumentError solve(affine, Witness(; dim = 3))
+        @test_throws ArgumentError solve(affine, Witness(; codim = 0))
+    end
+
     @testset "tracker options reach the intersection" begin
         @polyvar x y
         F = System([x^2 + y^2 - 5]; variables = [x, y])
