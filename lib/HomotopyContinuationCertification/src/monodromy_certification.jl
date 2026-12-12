@@ -45,6 +45,7 @@ function HomotopyContinuation.monodromy_file_certified!(
     ) where {S, C}
     candidate.status == AddSolutionCode.NEW ||
         return (candidate.status, candidate.representative)
+    Threads.atomic_max!(d.tally.largest_index, index)
     status, representative, _ =
         file_certificate!(d, candidate.certificate, index)
     return (status, representative)
