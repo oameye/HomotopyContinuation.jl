@@ -1,8 +1,3 @@
-abstract type SystemShape end
-struct UnderdeterminedShape <: SystemShape end
-struct SquareShape <: SystemShape end
-struct OverdeterminedShape <: SystemShape end
-
 const SupportCoefficients = Tuple{Vector{Matrix{Int32}}, Vector{Vector{ComplexF64}}}
 
 """
@@ -168,11 +163,6 @@ function system_variables(
 end
 
 Base.size(F::System)::Tuple{Int, Int} = size(F.kernels)
-@inline function with_system_shape(f::F, S::System) where {F}
-    m, n = size(S)
-    return m < n ? f(UnderdeterminedShape()) :
-        m == n ? f(SquareShape()) : f(OverdeterminedShape())
-end
 degrees(F::System)::Vector{Int} = F.degrees
 compile_mode(F::System)::CompileMode.T = compile_mode(F.kernels)
 
