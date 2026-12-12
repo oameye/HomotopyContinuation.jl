@@ -30,14 +30,30 @@ function generation_stop(
     opts = MS.options
     n = length(results)
     opts.loop_finished_callback(results) && return MonodromyCode.TERMINATED_CALLBACK
-    opts.stop_on_trace_test && trace_conclusive(MS, n) &&
-        trace_residual(MS.trace, MS.trace_scale) < opts.trace_tol && return MonodromyCode.SUCCESS
+    traced = opts.stop_on_trace_test && trace_conclusive(MS, n)
+    residual = traced ? trace_residual(MS.trace, MS.trace_scale) : NaN
+    traced && residual < opts.trace_tol && return MonodromyCode.SUCCESS
     n >= opts.target_solutions_count && return MonodromyCode.SUCCESS
     n >= opts.min_solutions &&
-        loops_no_change(MS.statistics, n) >= opts.max_loops_no_progress &&
+        loops_no_change(MS.statistics, n) >= no_progress_bound(opts, residual) &&
         return MonodromyCode.HEURISTIC_STOP
     nloops(MS) > 0 && opts.single_loop_per_start_solution && return MonodromyCode.SUCCESS
     return MonodromyCode.IN_PROGRESS
+end
+
+# A trace residual above `incomplete_tol`'s default indicates a missing point; unlike
+# `trace_test` it carries no error bound, since the loop endpoints are not refined, so
+# an ill-conditioned complete set can also exceed it and then costs the longer bound.
+# Two points that 5 fruitless loops left apart in 13 runs in 100 stay apart for 20 in
+# about 3e-4. The bound stays finite, since a missing point may lie behind paths that
+# fail on every loop.
+const INCOMPLETE_TRACE_FACTOR = 4
+
+function no_progress_bound(opts::MonodromySettings, residual::Float64)::Int
+    bound = opts.max_loops_no_progress
+    residual > max(1.0e-6, opts.trace_tol) || return bound
+    bound > typemax(Int) ÷ INCOMPLETE_TRACE_FACTOR && return typemax(Int)
+    return INCOMPLETE_TRACE_FACTOR * bound
 end
 
 collects_trace(::MonodromySolver{Vector{ComplexF64}}, ::Int)::Bool = false
