@@ -63,26 +63,13 @@ end
 worker_pool(::PolyhedralRoute)::WorkerPool{PolyhedralWorkerState} =
     WorkerPool{PolyhedralWorkerState}()
 
-toric_options(o::TrackerOptions)::TrackerOptions = TrackerOptions(;
-    max_steps = o.max_steps,
-    max_step_size = o.max_step_size,
-    max_initial_step_size = min(o.max_initial_step_size, 0.2),
-    extended_precision = o.extended_precision,
-    min_step_size = o.min_step_size,
-    a = o.a,
-    β_a = o.β_a,
-    β_ω = o.β_ω,
-    β_τ = o.β_τ,
-    strict_β_τ = o.strict_β_τ,
-)
-
 # The constructors copy the shared coefficient vectors.
 function path_worker(plan::TrackingPlan{PolyhedralRoute})::PolyhedralWorkerState
     r = plan.route
     toric_eval = SystemEvaluator(r.support_system)
     toric_H = ToricHomotopy(toric_eval, r.start_coeffs)
     toric_tracker = Tracker(
-        HomotopyEvaluator(toric_H); options = toric_options(plan.tracker_options),
+        HomotopyEvaluator(toric_H); options = plan.tracker_options,
     )
     coeff_H = CoefficientHomotopy(
         SystemEvaluator(r.support_system),
@@ -370,7 +357,8 @@ function init_toric!(
     )::TrackerCode.T
     # The start solutions are exact, so empirically tuned ω and μ replace `init_newton`.
     return init!(
-        tracker, x₀, t_start, t_end, 20.0, 1.0e-12, false, 0.2,
+        tracker, x₀, t_start, t_end, 20.0, 1.0e-12, false,
+        min(tracker.options.max_initial_step_size, 0.2),
     )
 end
 
