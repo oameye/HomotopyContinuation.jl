@@ -4,7 +4,7 @@ using HomotopyContinuation:
     @polyvar, @var, System, solve, solutions, is_real, path_results,
     nsolutions, Expression, differentiate, TotalDegree, Monodromy, SerialExecutor
 using HomotopyContinuationCertification:
-    Certification, certify, certificates, is_complex, is_positive,
+    Certification, certify, certificates, clusters, is_complex, is_positive,
     enclosure, krawczyk_enclosure, solution, solution_candidate, certificate_index,
     real_solutions, statistics,
     ExtendedSolutionCertificate, SolutionCertificate, CertificationResult,
@@ -101,7 +101,8 @@ end
         @test statistics(cert2).certified == 36
         @test nsolutions(cert2) == 18
         @test statistics(cert2).duplicates == 18
-        @test count(is_real, certificates(cert2; multiple_results = true)) == 8
+        @test clusters(cert2) == [[i, i + 18] for i in 1:18]
+        @test sum(length, clusters(cert2)[is_real.(certificates(cert2))]) == 8
         @test nsolutions(cert2; only_real = true) == 4
         @test length(certificates(cert2; only_real = true)) == 4
     end
@@ -265,6 +266,12 @@ end
         @test (nsolutions(dcs), nsolutions(dcs; only_real = true)) == (1, 1)
         @test real_solutions(dcs) == [real.(only(solutions(dcs)))]
 
+        @test empty!(dcs) === dcs
+        @test nsolutions(dcs) == 0
+        @test statistics(dcs) == (; candidates = 0, certified = 0, uncertified = 0, duplicates = 0)
+        status, representative = add_solution!(dcs, sols[1], 1)
+        @test status == AddSolutionCode.NEW && representative == 1
+
         # A point far from any solution cannot be certified.
         @var xe ye
         C = System([xe^2 + ye^2 - 1, xe - ye]; variables = [xe, ye])
@@ -319,7 +326,7 @@ end
         @test nsolutions(cert) == 1
         @test statistics(cert).duplicates == 2
         @test certificate_index.(certificates(cert)) == [1]
-        @test certificate_index.(certificates(cert; multiple_results = true)) == [1, 2, 3]
+        @test clusters(cert) == [[1, 2, 3]]
         @test length(solutions(cert)) == 1
     end
 
@@ -658,10 +665,8 @@ end
     @test statistics(r).certified == 0
     @test statistics(r).uncertified == 1
     @test isempty(certificates(r))
-    cert = only(certificates(r; multiple_results = true))
-    @test_throws ArgumentError enclosure(cert)
-    @test_throws ArgumentError solution(cert)
-    @test occursin("certified = false", sprint(show, cert))
+    @test isempty(clusters(r))
+    @test occursin("certified = false", read(write_certificates(tempname(), r), String))
     @test isempty(solutions(r))
     @test_throws ArgumentError certify(F, 1.0, Certification(); show_progress = false)
 end

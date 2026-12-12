@@ -7,7 +7,7 @@ using HomotopyContinuation: @polyvar, @var, System, TotalDegree, Monodromy,
     SerialExecutor, ThreadedExecutor, solve, solutions, init
 using HomotopyContinuationCertification: Certification, CertifiedDuplicates,
     IteratorCertification, certify,
-    certificates, enclosure, DistinctCertifiedSolutions, add_solution!, add_solutions!,
+    certificates, clusters, enclosure, DistinctCertifiedSolutions, add_solution!, add_solutions!,
     write_certificates, nsolutions, statistics, real_solutions, is_real
 
 const SEED = UInt32(0x1234)
@@ -30,7 +30,8 @@ const WORKLOADS = (
 
 function run(::Val{:certify_result})
     F, result = circle_and_line()
-    return certify(F, result; show_progress = false)
+    cert = certify(F, result; show_progress = false)
+    return cert, clusters(cert)
 end
 
 function run(::Val{:certify_extended_threaded})
@@ -53,7 +54,8 @@ function run(::Val{:distinct_certified})
     S = solutions(result)
     d = add_solutions!(DistinctCertifiedSolutions(F), [S; S]; show_progress = false)
     add_solution!(d, first(S))
-    return statistics(d), real_solutions(d)
+    counts = statistics(d)
+    return counts, real_solutions(d), empty!(d)
 end
 
 function run(::Val{:certificate_queries})
