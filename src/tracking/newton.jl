@@ -6,8 +6,9 @@ How [`newton`](@ref) stopped, as [`return_code`](@ref) reports it:
 * `SUCCESS`: `F` evaluated to exactly zero at an iterate, which is then returned
   without an update; or the last update, taken once updates stop contracting or at
   `max_iters`, met the `atol`/`rtol` criterion; or the `min_contraction_iters`
-  bound accepted the iterate. A system whose coefficients underflow evaluates to
-  zero everywhere, so for it a zero residual proves nothing.
+  bound accepted the iterate. A system whose coefficients underflow at the given
+  parameters, such as `a*b*(x - 1)` at `a = b = 1e-200`, evaluates to zero everywhere,
+  so for it a zero residual proves nothing.
 * `REJECTED`: an update failed to contract and to converge, the first
   update exceeded `max_abs_norm_first_update` or `max_rel_norm_first_update`, or
   an update was not finite.
