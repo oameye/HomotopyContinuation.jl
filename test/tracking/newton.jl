@@ -88,6 +88,7 @@ using HomotopyContinuation
         result = newton(System([u^2, v^2]), [0.0, 0.0])
         @test is_success(result)
         @test residual(result) == 0
+        @test accuracy(result) == 0
         @test solution(result) == ComplexF64[0, 0]
     end
 
