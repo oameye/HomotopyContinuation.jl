@@ -366,7 +366,8 @@ function match_common_pairs!(
         u, v = key
         with_u = products_of[u]
         with_v = products_of[v]
-        both = sort!(Int32[p for p in with_u if p in with_v])
+        fewer, more = length(with_u) <= length(with_v) ? (with_u, with_v) : (with_v, with_u)
+        both = sort!(Int32[p for p in fewer if p in more])
         any(p -> length(products[p]) >= 3, both) || continue
         w = get(two_factor, key, Int32(0))
         w == 0 && (w = sfuncsym!(g, SFuncKind.SFUNC_MUL, Int32[u, v]))

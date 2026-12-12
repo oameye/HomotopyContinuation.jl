@@ -171,7 +171,7 @@ function optimize_instruction_order(
 
     listing = Int32[]
     # A vertex can become unlisted-without-parent only when its in-degree reaches zero,
-    # so only those are rescanned, which keeps the pass linear.
+    # so only those are rescanned, which keeps the pass O(V log V).
     released = Int32[]
     stable_sort!(vertex_list, isless)
     roots = Int32[]
