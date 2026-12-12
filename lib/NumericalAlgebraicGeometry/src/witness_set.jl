@@ -203,6 +203,10 @@ function return_code(W::WitnessSet)::WitnessSetCode.T
     return WitnessSetCode.SUCCESS
 end
 
+# An undecided point may be a witness point the set lacks.
+may_miss_points(W::WitnessSet)::Bool =
+    return_code(W) != WitnessSetCode.SUCCESS || !isempty(W.inconclusive)
+
 function Base.show(io::IO, W::WitnessSet)
     print(io, "Witness set for dimension $(dim(W)) of degree $(degree(W))")
     u = length(W.inconclusive)
