@@ -48,10 +48,12 @@ function predict_endpoint!(eg::EndgameTracker)::Float64
         state.prediction[i] = c
         U = fast_abs(state.samples[3].data[1, i] - c)
         b = U^(1 - 1 / m) * e^(1 / m)
-        state.limit_is_zero[i] = eg.val.val_x[i] >= zero_cond && all(1:m) do k
-            cᵏ, eᵏ = extrapolated_power(state, i, k)
-            fast_abs(cᵏ) <= SIGNIFICANCE * eᵏ
-        end
+        state.limit_is_zero[i] = (iszero(c) && iszero(e) && iszero(U)) || (
+            eg.val.val_x[i] >= zero_cond && all(1:m) do k
+                cᵏ, eᵏ = extrapolated_power(state, i, k)
+                fast_abs(cᵏ) <= SIGNIFICANCE * eᵏ
+            end
+        )
         if state.limit_is_zero[i]
             zero_err = max(zero_err, fast_abs(c) + max(e, b))
         elseif fast_abs(c) > b
