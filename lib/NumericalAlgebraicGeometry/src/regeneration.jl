@@ -93,11 +93,11 @@ function initialize_hypersurfaces(
         F::System, vars::Vector{Expression}, L::AffineSubspace,
         rng::Random.MersenneTwister, run::RunSettings,
         tracker_options::TrackerOptions, endgame_options::EndgameOptions,
-    )::Vector{WitnessSet{System}}
+    )::Vector{WitnessSet}
     fs = expressions(F)
     hyper_alg = Witness(; solver = TotalDegree(; tracker_options, endgame_options), codim = 1)
     hyper_run = without_progress(run)
-    out = Vector{WitnessSet{System}}(undef, length(fs))
+    out = Vector{WitnessSet}(undef, length(fs))
     for i in eachindex(fs)
         h = System([fs[i]]; parameters = empty(vars), variables = vars)
         out[i] = with_numerator_system(fs[i], h, vars) do G, Q
@@ -251,10 +251,10 @@ the `lost_paths` of its [`statistics`](@ref) counts its failed paths. Such a set
 has no points left.
 """
 function solve(
-        F::S,
+        F::System,
         alg::Regeneration,
         run::RunSettings,
-    )::Vector{WitnessSet{S}} where {S <: System}
+    )::Vector{WitnessSet}
     equation_sorting = alg.equation_sorting
     max_codim = alg.max_codim
     tracker_options = algorithm_tracker_options(alg)
@@ -359,14 +359,14 @@ function solve(
     end
 
     filter!(has_points, out)
-    isempty(out) && return WitnessSet{S}[]
+    isempty(out) && return WitnessSet[]
 
-    result = WitnessSet{S}[u_transform(W, F, geometry) for W in out]
+    result = WitnessSet[u_transform(W, F, geometry) for W in out]
     # A codim-k superset picks up points where its slice crosses a
     # higher-dimensional component; they lie on that component's witness set.
     remove_contained_points!(result, rng, run, atol, rtol)
     filter!(has_points, result)
-    return WitnessSet{S}[as_run_output(W, seed(run)) for W in result]
+    return WitnessSet[as_run_output(W, seed(run)) for W in result]
 end
 
 function randomize_equations(

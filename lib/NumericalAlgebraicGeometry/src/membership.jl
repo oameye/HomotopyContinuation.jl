@@ -165,11 +165,11 @@ end
 # witness point `W` lacks might reach the point.
 function membership_codes(
         P::AbstractVector{<:AbstractVector},
-        W::WitnessSet{S},
+        W::WitnessSet,
         opts::MembershipOptions,
         run::RunSettings,
         complete::Bool,
-    )::Vector{MembershipCode.T} where {S <: System}
+    )::Vector{MembershipCode.T}
     rng = Random.MersenneTwister(seed(run))
     n = size(W.F)[2]
     # One chart for all queries, so the compared representatives are consistent.
@@ -187,8 +187,8 @@ function membership_codes(
     return run_membership(work, run, show_progress(run))
 end
 
-struct MembershipWork{S <: System, V} <: PathWork{MembershipCode.T}
-    W::WitnessSet{S}
+struct MembershipWork{V} <: PathWork{MembershipCode.T}
+    W::WitnessSet
     points::Vector{V}
     chart::Vector{ComplexF64}
     gamma::ComplexF64

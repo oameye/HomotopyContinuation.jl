@@ -72,14 +72,14 @@ end
 algorithm_tracker_options(alg::IrreducibleDecomposition)::TrackerOptions = alg.tracker_options
 
 function decompose(
-        Ws::Vector{WT},
+        Ws::Vector{WitnessSet},
         alg::IrreducibleDecomposition,
         run::RunSettings,
         reported_seed::UInt32,
-    )::NumericalIrreducibleDecomposition{WT} where {WT <: WitnessSet}
+    )::NumericalIrreducibleDecomposition
     rng = Random.MersenneTwister(seed(run))
     Ws = stable_sort!(copy(Ws), dim_greater)
-    out = WT[]
+    out = WitnessSet[]
     codes = Dict{Int, DecompositionCode.T}()
     bound = alg.incomplete_tol
 
@@ -99,7 +99,7 @@ function decompose(
         end
     end
     return NumericalIrreducibleDecomposition(
-        Ws, WT[as_run_output(W, reported_seed) for W in out], codes, alg.trace_tol, bound,
+        Ws, WitnessSet[as_run_output(W, reported_seed) for W in out], codes, alg.trace_tol, bound,
         sum(W -> W.inconclusive_queries, Ws; init = 0), sum(W -> W.lost_paths, Ws; init = 0),
         count(W -> W.monodromy_stopped, Ws), reported_seed,
     )
@@ -285,8 +285,9 @@ function smallest_passing_subset(passes::F, idx::Vector{Int})::Vector{Int} where
 end
 
 function decompose_with_monodromy(
-        W::WT, alg::IrreducibleDecomposition, rng::Random.MersenneTwister, run::RunSettings,
-    )::Tuple{Vector{WT}, DecompositionCode.T, Float64} where {WT <: WitnessSet}
+        W::WitnessSet, alg::IrreducibleDecomposition, rng::Random.MersenneTwister,
+        run::RunSettings,
+    )::Tuple{Vector{WitnessSet}, DecompositionCode.T, Float64}
     P = solutions(W)
     L = subspace(W)
     G = system(W)
@@ -295,7 +296,7 @@ function decompose_with_monodromy(
     warning = alg.warning
     atol = alg.atol
     rtol = alg.rtol
-    decomposition = WT[]
+    decomposition = WitnessSet[]
 
     if isempty(P) || dim(L) >= n
         for p in P
@@ -477,10 +478,10 @@ supersets they were split from. Construct with [`IrreducibleDecomposition`](@ref
 Every reader returns a flat vector ordered by decreasing dimension and selects
 dimensions with `dims`, by default [`decomposed_dims`](@ref)`(N)`.
 """
-struct NumericalIrreducibleDecomposition{W <: WitnessSet} <: AbstractResult
+struct NumericalIrreducibleDecomposition <: AbstractResult
     # Ordered by decreasing dimension, both of them.
-    supersets::Vector{W}
-    parts::Vector{W}
+    supersets::Vector{WitnessSet}
+    parts::Vector{WitnessSet}
     codes::Dict{Int, DecompositionCode.T}
     trace_tol::Float64
     incomplete_tol::Float64
@@ -704,8 +705,8 @@ into irreducible components, returned as a
 See [`IrreducibleDecomposition`](@ref) for the options.
 """
 function solve(
-        Ws::Vector{WT}, alg::IrreducibleDecomposition, run::RunSettings,
-    )::NumericalIrreducibleDecomposition{WT} where {WT <: WitnessSet}
+        Ws::Vector{WitnessSet}, alg::IrreducibleDecomposition, run::RunSettings,
+    )::NumericalIrreducibleDecomposition
     return decompose(Ws, alg, run, seed(run))
 end
 
@@ -730,10 +731,10 @@ the same `seed` gives the same decomposition regardless of the state of the glob
 random number generator.
 """
 function solve(
-        F::S,
+        F::System,
         alg::IrreducibleDecomposition,
         run::RunSettings,
-    )::NumericalIrreducibleDecomposition{WitnessSet{S}} where {S <: System}
+    )::NumericalIrreducibleDecomposition
     rng = Random.MersenneTwister(seed(run))
     regeneration = Regeneration(;
         alg.tracker_options, alg.monodromy_options, alg.atol, alg.rtol,
