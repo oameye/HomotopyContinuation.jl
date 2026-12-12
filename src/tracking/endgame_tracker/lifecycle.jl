@@ -177,7 +177,8 @@ function classify_endpoint!(eg::EndgameTracker, ws::MatrixWorkspace)::Nothing
     state = eg.state
     opts = eg.options
     H = eg.tracker.homotopy
-    if state.cond > HIGH_PRECISION_COND && residual_in_double_double(H)
+    use_dd = residual_in_double_double(H) && eg.tracker.options.extended_precision
+    if state.cond > HIGH_PRECISION_COND && use_dd
         factorize!(ws)
         classify_in_double_double!(
             state, eg.precision, H, ws, eg.tracker.state.norm,
@@ -185,5 +186,11 @@ function classify_endpoint!(eg::EndgameTracker, ws::MatrixWorkspace)::Nothing
     end
     state.singular = !(state.cond <= opts.singular_cond) ||
         !(state.accuracy <= opts.singular_accuracy)
+    if !use_dd && state.cond > HIGH_PRECISION_COND && isfinite(state.cond)
+        # Without double-double residual evaluation, rounding noise limits the attainable
+        # relative accuracy to at least κ·eps(); applied after classification so that
+        # `singular_cond` still governs singularity.
+        state.accuracy = max(state.accuracy, state.cond * eps())
+    end
     return nothing
 end
