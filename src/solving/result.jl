@@ -289,7 +289,9 @@ The [`PathResult`](@ref)s of the distinct solutions of `r` that pass the filters
 singular solutions excluded by default: `singularity` is a [`Singularity`](@ref)
 value, and `only_real` keeps the solutions [`is_real`](@ref) accepts at
 `real_tol`. One representative per solution by default; `multiple_results = true`
-returns every successful path of each solution.
+returns every successful path of each solution. Each `PathResult` keeps its
+endpoint as tracked, so a real projective point may be stored with a non-real
+scaling; [`real_solutions`](@ref) returns the rescaled real representative.
 """
 function results(
         r::AbstractSolutionResult;
@@ -315,7 +317,9 @@ end
 
 The distinct solutions of `r`, singular solutions excluded by default, as a
 `Vector{Vector{ComplexF64}}`: `singularity` is a [`Singularity`](@ref) value, and
-`only_real` keeps the solutions [`is_real`](@ref) accepts at `real_tol`.
+`only_real` keeps the solutions [`is_real`](@ref) accepts at `real_tol`. A
+solution is returned as tracked, so a real projective point may be stored with a
+non-real scaling; [`real_solutions`](@ref) returns the rescaled real representative.
 """
 function solutions(
         r::AbstractSolutionResult;
@@ -337,7 +341,9 @@ end
 
 The real parts of the distinct solutions of `r` that [`is_real`](@ref) accepts at
 `real_tol` and that pass the `singularity` filter, singular ones excluded by
-default.
+default. A solution that represents a projective point is returned in the
+representative `is_real` tests, with each variable group divided by its
+coordinate of largest modulus.
 """
 function real_solutions(
         r::AbstractSolutionResult;
@@ -349,7 +355,7 @@ function real_solutions(
     for i in solution_indices(r)
         pr = prs[i]
         passes_filter(pr, true, singularity, real_tol) &&
-            push!(out, Float64.(real.(pr.solution)))
+            push!(out, Float64.(real.(real_representative(pr))))
     end
     return out
 end

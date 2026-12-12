@@ -308,12 +308,14 @@ function monodromy_solve_body!(
 
     traced = p isa AffineSubspace && trace_conclusive(MS, length(results))
     stats = MS.statistics
+    chart = copy(MS.work.builder.chart)
+    groups = projective_groups(F, chart)
     return MonodromyResult(
         retcode,
-        results,
+        PathResult[with_projective_groups(r, groups) for r in results],
         F,
         p,
-        copy(MS.work.builder.chart),
+        chart,
         MS.loops,
         (;
             tracked_loops = stats.tracked_loops[],
