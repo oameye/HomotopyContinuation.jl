@@ -496,6 +496,48 @@ include("../helpers/test_systems.jl")
         end
     end
 
+    @testset "a diverging path does not land on another path's root at t = 0" begin
+        @var x y
+        systems = [
+            (System([x * y - 1, y - 1.0e-3]), 1),
+            (System([x * y - 1, y - 1.0e-4]), 1),
+            (System([(x - 1.0e4) * y - 1, y - 2]), 1),
+            (System([(x - 1.0e6) * y - 1, y - 2]), 1),
+            (System([x * y - 1, y^2 - 1.0e-6]), 2),
+        ]
+        for (F, nroots) in systems, seed in UInt32.(1:5)
+            paths = path_results(solve(F, TotalDegree(); seed = seed, show_progress = false))
+            @test count(is_success, paths) == nroots
+            @test count(is_at_infinity, paths) == length(paths) - nroots
+        end
+    end
+
+    @testset "final-jump gate respects complex start times and nonzero targets" begin
+        @var x y t
+        H = Homotopy(
+            [t * (x^2 - 1) + (1 - t) * ((x - 1.0e4) * y - 1), t * (y - 1) + (1 - t) * (y - 2)],
+            t; variables = [x, y],
+        )
+        eg = EndgameTracker(H)
+        # Nonzero target: reaches the root of H(·, 0.5) without the t = 0 gate redirecting to 0.
+        r_mid = track(eg, [1.0, 1.0], 1.0 => 0.5)
+        @test maximum(abs, evaluate(H, solution(r_mid), 0.5)) < 1.0e-12
+        # Complex start time to t = 0: stays on the complex ray on any restart.
+        t1 = 1.0 + 0.5im
+        y1 = 2.0 - t1
+        # Solve t1*(x^2 - 1) + (1 - t1)*((x - 1e4)*y1 - 1) = 0 for x.
+        b = (1.0 - t1) * y1
+        c = -t1 - (1.0 - t1) * (1.0e4 * y1 + 1.0)
+        d = sqrt(b^2 - 4 * t1 * c)
+        x1_a = (-b + d) / (2 * t1)
+        x1_b = (-b - d) / (2 * t1)
+        res = [track(eg, [x1, y1], t1 => 0.0) for x1 in (x1_a, x1_b)]
+        @test count(is_success, res) == 1
+        for r in res
+            is_success(r) && @test maximum(abs, evaluate(H, solution(r), 0.0)) < 1.0e-12
+        end
+    end
+
     @testset "cyclic 7 has 924 solutions" begin
         polys, vars, _ = cyclic_system(7)
         F = System(polys; variables = vars)
