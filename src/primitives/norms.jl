@@ -2,7 +2,7 @@
     InfNorm()
 
 The infinity norm, as a value that can be passed wherever a `distance` is taken
-(`UniquePoints`, `multiplicities`, `unique_points`, `monodromy`). This is the
+(`clusters`, `UniquePoints`, `Monodromy`). This is the
 default everywhere.
 
 `N = InfNorm()` is callable: `N(x)` is the norm ``\\max_i |x_i|`` and `N(x, y)`
@@ -16,7 +16,7 @@ struct InfNorm end
     EuclideanNorm()
 
 The Euclidean norm, as a value that can be passed wherever a `distance` is
-taken (`UniquePoints`, `multiplicities`, `unique_points`, `monodromy`).
+taken (`clusters`, `UniquePoints`, `Monodromy`).
 
 `N = EuclideanNorm()` is callable: `N(x)` is the norm
 ``\\sqrt{\\sum_i |x_i|^2}`` and `N(x, y)` the distance
