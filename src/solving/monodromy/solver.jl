@@ -397,7 +397,7 @@ function with_monodromy_solver(
     gamma = random_gamma(rng)
     builder = MonodromyBuilder(
         F, copy(L), chart, n, tracker_options, gamma,
-        use_intrinsic(coords, L) ? SubspaceCoords.INTRINSIC : SubspaceCoords.EXTRINSIC,
+        resolved_coords(coords, L),
     )
     return with_certified_accumulator(F, options.duplicate_check, L, chart) do cs
         with_monodromy_solver_from_builder(
