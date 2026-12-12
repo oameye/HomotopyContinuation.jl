@@ -9,7 +9,8 @@ using HomotopyContinuationCertification:
     enclosure, krawczyk_enclosure, solution, solution_candidate, certificate_index,
     real_solutions, statistics,
     ExtendedSolutionCertificate, SolutionCertificate, CertificationResult,
-    write_certificates, DistinctCertifiedSolutions, add_solution!, add_solutions!, AddSolutionCode
+    write_certificates, DistinctCertifiedSolutions, add_solution!, add_solutions!, AddSolutionCode,
+    CertificationCache
 import DynamicPolynomials as DP
 import Arblib
 using LinearAlgebra: det
@@ -462,6 +463,27 @@ end
         @test nsolutions(cert) == 2
         @test clusters(cert) == [[1], [2]]
         @test_throws ArgumentError certify(G, r; show_progress = false)
+        @test_throws "certify them with `certify(R)`" certify(
+            G, r, ComplexF64[]; show_progress = false,
+        )
+    end
+
+    @testset "a cache certifies only the system it was built for" begin
+        @polyvar x y
+        F = System([x^2 + y^2 - 1, x - y])
+        G = System([x^2 + y^2 - 2, x - y])
+        S = solutions(solve(F, TotalDegree(); show_progress = false))
+        @test_throws "built for another system" certify(
+            F, S; cache = CertificationCache(G), show_progress = false,
+        )
+        d = DistinctCertifiedSolutions(F)
+        @test_throws "built for another system" add_solution!(
+            d, first(S); cache = CertificationCache(G),
+        )
+        @test_throws "built for another system" add_solutions!(
+            d, S; cache = CertificationCache(G), show_progress = false,
+        )
+        @test nsolutions(certify(F, S; cache = CertificationCache(F), show_progress = false)) == 2
     end
 
     @testset "certification runs in this process" begin
