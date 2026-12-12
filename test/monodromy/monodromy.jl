@@ -392,4 +392,25 @@ include("../helpers/solution_sets.jl")
         end
     end
 
+    @testset "slice traces pass on each component and on no single point" begin
+        @polyvar x y
+        f = (x^2 + y^2 - 1) * (x^2 + y^2 - 1.21)
+        F = System([f]; variables = [x, y])
+        L = AffineSubspace(ComplexF64[1.1 1], ComplexF64[1.1])
+        P = solutions(solve(System([f, 1.1x + y - 1.1]; variables = [x, y]); seed = UInt32(1), show_progress = false))
+        @test length(P) == 4
+        run = HomotopyContinuation.RunSettings(; seed = UInt32(1), show_progress = false)
+        T = HomotopyContinuation.slice_traces(F, L, P, ComplexF64[], Random.MersenneTwister(1), run)
+        residual(S) = trace_residual(sum(T.traces[S]), sum(T.norms[S]))
+        circle = [i for i in eachindex(P) if abs(P[i][1]^2 + P[i][2]^2 - 1) < 1.0e-8]
+        @test length(circle) == 2
+        @test residual(circle) < 1.0e-12
+        @test residual(setdiff(eachindex(P), circle)) < 1.0e-12
+        @test all(i -> residual([i]) > 1.0e-6, eachindex(P))
+        @test all(isfinite, T.errors)
+        @test_throws ArgumentError HomotopyContinuation.slice_traces(
+            F, L, P, ComplexF64[], Random.MersenneTwister(1), run; step_scale = 0.0,
+        )
+    end
+
 end

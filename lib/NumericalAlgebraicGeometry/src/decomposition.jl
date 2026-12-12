@@ -210,6 +210,67 @@ breakup_run(
     nested_run(run, rand(rng, UInt32)),
 )
 
+# Where a component is nearly flat at its points, a longer step makes the curvature a
+# missing point leaves larger. Far from its points it can lose paths, and then the
+# slice at the points' own step decides alone.
+const LONG_STEP = 10.0
+
+# The subsets of an orbit with more points than this are not searched.
+const MAX_SPLIT_POINTS = 16
+
+# The pieces of an orbit to file as components, from the traces of its points on fresh
+# slices: the trace test passes on each piece and on no proper subset of one, on every
+# slice. A path that jumps onto another component joins two orbits into a union whose
+# trace passes, and its parts pass too, which splits it. None when a part fails.
+function irreducible_pieces(tests::Vector{T}, trace_tol::Float64)::Vector{Vector{Int}} where {T}
+    # The residual of a complete set comes from its points' errors and the rounding of
+    # the sums, the residual of a set that misses points from curvature as well, which
+    # on a nearly flat component stays below `trace_tol`. A point of unknown error
+    # leaves the residual unexplained.
+    passes(S) = all(tests) do T
+        scale = sum(T.norms[S])
+        bound = 100 * (sum(T.errors[S]) / scale + eps())
+        return isfinite(bound) &&
+            trace_residual(sum(T.traces[S]), scale) < min(trace_tol, bound)
+    end
+    rest = collect(eachindex(first(tests).traces))
+    passes(rest) || return Vector{Int}[]
+    length(rest) > MAX_SPLIT_POINTS && return [rest]
+    pieces = Vector{Int}[]
+    S = smallest_passing_subset(passes, rest)
+    while !isempty(S)
+        push!(pieces, S)
+        rest = setdiff(rest, S)
+        passes(rest) || return Vector{Int}[]
+        S = smallest_passing_subset(passes, rest)
+    end
+    push!(pieces, rest)
+    return pieces
+end
+
+# The first proper subset of `idx`, by increasing size, on which `passes` holds. Where
+# a set passes, the rest of a passing superset passes too, so half the sizes suffice.
+function smallest_passing_subset(passes::F, idx::Vector{Int})::Vector{Int} where {F}
+    n = length(idx)
+    for k in 1:(n ÷ 2)
+        c = collect(1:k)
+        while true
+            S = idx[c]
+            passes(S) && return S
+            i = k
+            while i > 0 && c[i] == n - k + i
+                i -= 1
+            end
+            i == 0 && break
+            c[i] += 1
+            for j in (i + 1):k
+                c[j] = c[j - 1] + 1
+            end
+        end
+    end
+    return Int[]
+end
+
 function decompose_with_monodromy(
         W::WT, alg::IrreducibleDecomposition, rng::Random.MersenneTwister, run::RunSettings,
     )::Tuple{Vector{WT}, DecompositionCode.T} where {WT <: WitnessSet}
@@ -319,17 +380,28 @@ function decompose_with_monodromy(
                 continue
             end
 
-            # Singleton gate: a point of a degree > 1 component often passes the
-            # trace test alone before accumulation connects it to its siblings.
-            (length(grown_orbit) > 1 || iter >= 5) || continue
-
-            push!(
-                decomposition,
-                WitnessSet(
-                    G, L, copy(master[grown_orbit]);
-                    irreducibility = Irreducibility.IRREDUCIBLE,
-                ),
+            P_grown = master[grown_orbit]
+            filing_run = without_progress(run)
+            T = slice_traces(G, L, P_grown, identity.chart, rng, filing_run; alg.tracker_options)
+            if isempty(T.traces)
+                inconclusive += 1
+                continue
+            end
+            T_long = slice_traces(
+                G, L, P_grown, identity.chart, rng, filing_run;
+                alg.tracker_options, step_scale = LONG_STEP,
             )
+            pieces = irreducible_pieces(isempty(T_long.traces) ? [T] : [T, T_long], alg.trace_tol)
+            isempty(pieces) && continue
+            for piece in pieces
+                push!(
+                    decomposition,
+                    WitnessSet(
+                        G, L, master[grown_orbit[piece]];
+                        irreducibility = Irreducibility.IRREDUCIBLE,
+                    ),
+                )
+            end
             for k in grown_orbit
                 done[k] = true
             end
