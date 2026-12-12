@@ -3,9 +3,12 @@
 
 How [`newton`](@ref) stopped, as [`return_code`](@ref) reports it:
 
-* `SUCCESS`: the last update, taken once updates stop contracting or at
-  `max_iters`, met the `atol`/`rtol` criterion, or the `min_contraction_iters`
-  bound accepted the iterate.
+* `SUCCESS`: `F` evaluated to exactly zero at an iterate, which is then returned
+  without an update; or the last update, taken once updates stop contracting or at
+  `max_iters`, met the `atol`/`rtol` criterion; or the `min_contraction_iters`
+  bound accepted the iterate. A system whose coefficients underflow at the given
+  parameters, such as `a*b*(x - 1)` at `a = b = 1e-200`, evaluates to zero everywhere,
+  so for it a zero residual proves nothing.
 * `REJECTED`: an update failed to contract and to converge, the first
   update exceeded `max_abs_norm_first_update` or `max_rel_norm_first_update`, or
   an update was not finite.
@@ -26,12 +29,15 @@ Result of [`newton`](@ref).
 ## Fields
 - `return_code::NewtonCode.T`: `SUCCESS`, `REJECTED`, or `MAX_ITERS`.
 - `x::Vector{ComplexF64}`: the last iterate.
-- `accuracy::Float64`: norm of the final Newton update, an estimate of the distance to a zero.
+- `accuracy::Float64`: norm of the final Newton update, an estimate of the distance
+  to a zero; `0` when `F` evaluated to exactly zero.
 - `residual::Float64`: infinity norm of `F` at the iterate the last update was
-  computed from. That is the returned `x` itself only when the update was
-  rejected as non-finite; otherwise `x` is that iterate minus the update.
+  computed from. That is the returned `x` itself when `F` was exactly zero there or
+  the update was rejected as non-finite; otherwise `x` is that iterate minus the
+  update.
 - `iters::Int`: number of iterations performed.
-- `contraction_ratio::Float64`: `‖Δxᵢ‖ / ‖Δxᵢ₋₁‖` at the last step.
+- `contraction_ratio::Float64`: `‖Δxᵢ‖ / ‖Δxᵢ₋₁‖` at the last step, `NaN` when no
+  update was taken at it.
 """
 struct NewtonResult
     return_code::NewtonCode.T
@@ -253,13 +259,18 @@ function newton_iterate(
             copy_df64!(x_ext, x)
             evaluate!(r, S, x_ext, p)
         end
+        res = InfNorm()(r)
+        # A zero residual is an exact root, which a singular Jacobian there must not
+        # turn into a rejected non-finite update.
+        iszero(res) && return NewtonResult(
+            NewtonCode.SUCCESS, Vector{ComplexF64}(x), 0.0, res, i, NaN,
+        )
         if wide
             solve_wide!(Δx, cache.J_wide, r)
         else
             LA.ldiv!(Δx, WS, r)
         end
         norm_Δxᵢ = InfNorm()(Δx)
-        res = InfNorm()(r)
         isfinite(norm_Δxᵢ) || return NewtonResult(
             NewtonCode.REJECTED, Vector{ComplexF64}(x),
             norm_Δxᵢ, res, i, norm_Δxᵢ / norm_Δxᵢ₋₁,
