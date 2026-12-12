@@ -74,7 +74,7 @@ end
 function run(::Val{:iterator_certification})
     @var x y
     F = System([x^2 - 1, y - 1]; variables = [x, y])
-    alg = IteratorCertification(Certification(); boundaries = -3:3)
+    alg = IteratorCertification(; boundaries = -3:3)
     return certify(F, init(F; show_progress = false), alg)
 end
 
@@ -85,7 +85,8 @@ function run(::Val{:monodromy_certified_duplicates})
         [[1.0 + 0im]], [1.0 + 0im];
         duplicate_check = CertifiedDuplicates(), target_solutions_count = 2,
     )
-    return solve(F, alg; executor = SerialExecutor(), show_progress = false, seed = SEED)
+    R = solve(F, alg; executor = SerialExecutor(), show_progress = false, seed = SEED)
+    return R, certify(R; executor = SerialExecutor(), show_progress = false)
 end
 
 workloads() = WORKLOADS

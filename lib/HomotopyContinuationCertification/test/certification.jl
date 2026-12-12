@@ -2,7 +2,8 @@ using Test
 import HomotopyContinuation as HCN
 using HomotopyContinuation:
     @polyvar, @var, System, solve, solutions, is_real, path_results,
-    nsolutions, Expression, differentiate, TotalDegree, Monodromy, SerialExecutor
+    nsolutions, Expression, differentiate, TotalDegree, Monodromy, SerialExecutor,
+    ThreadedExecutor
 using HomotopyContinuationCertification:
     Certification, certify, certificates, clusters, is_complex, is_positive,
     enclosure, krawczyk_enclosure, solution, solution_candidate, certificate_index,
@@ -283,19 +284,16 @@ end
             (; candidates = 1, certified = 0, uncertified = 1, duplicates = 0)
         @test (nsolutions(not_certified), nsolutions(not_certified; only_real = true)) == (0, 0)
 
-        # Two solutions equidistant from the reference point land in the same
-        # interval-tree key, so the tree must separate them by their intervals.
-        @polyvar z
-        collision = DistinctCertifiedSolutions(
-            System([z^2 - 1]; variables = [z]);
-            reference_point = ComplexF64[0.0],
-        )
-        status, representative = add_solution!(collision, ComplexF64[1.0], 1)
-        @test status == AddSolutionCode.NEW && representative == 1
-        status, representative = add_solution!(collision, ComplexF64[-1.0], 2)
-        @test status == AddSolutionCode.NEW && representative == 2
-        @test length(collision) == 2
-        @test sort(map(s -> real(s[1]), solutions(collision))) == [-1.0, 1.0]
+        # The default index is one more than the largest index seen.
+        indexed = DistinctCertifiedSolutions(F)
+        @test add_solution!(indexed, sols[1], 5) == (AddSolutionCode.NEW, 5)
+        @test add_solution!(indexed, sols[2]) == (AddSolutionCode.NEW, 6)
+        @test add_solution!(indexed, sols[2]) == (AddSolutionCode.DUPLICATE, 6)
+        add_solutions!(indexed, [sols[1], ComplexF64[0, 0]]; show_progress = false)
+        @test statistics(indexed) ==
+            (; candidates = 5, certified = 4, uncertified = 1, duplicates = 2)
+        @test add_solution!(indexed, sols[1]) == (AddSolutionCode.DUPLICATE, 5)
+        @test sort(certificate_index.(certificates(indexed))) == [5, 6]
 
         # Two batches into one accumulator: the repeated solution is a duplicate.
         alg = Certification()
@@ -315,6 +313,8 @@ end
         merge!(left, right)
         @test length(solutions(left)) == 2
         @test statistics(left).duplicates == 1
+        # `right` filed `sols[2]` under 1, which `left` files after its own index 1.
+        @test sort(certificate_index.(certificates(left))) == [1, 2]
     end
 
     @testset "duplicate detection" begin
@@ -374,6 +374,7 @@ end
         cert = certify(F, monres, Certification(); show_progress = false)
         @test nsolutions(cert) >= 1
         @test statistics(cert).certified == nsolutions(monres)
+        @test solutions(certify(monres; show_progress = false)) == solutions(cert)
     end
 
     @testset "certify a MonodromyResult on a linear subspace" begin
@@ -386,9 +387,52 @@ end
             G, Monodromy([[0.0 + 0im, 1.0 + 0im], [0.0 + 0im, -1.0 + 0im]], L; target_solutions_count = 2); executor = SerialExecutor(), show_progress = false, seed = UInt32(0x51ce),
         )
         @test nsolutions(r) == 2
-        cert = certify(G, r, Certification(); executor = SerialExecutor(), show_progress = false)
+        cert = certify(r, Certification(); executor = SerialExecutor(), show_progress = false)
         @test nsolutions(cert) == 2
         @test nsolutions(cert; only_real = true) == 2
+    end
+
+    @testset "certify(R) of a monodromy run on an affine chart" begin
+        # A homogeneous system sliced by a linear subspace: the run draws a chart,
+        # and its solutions solve the slice on that chart, not `G`.
+        @var w[1:3]
+        G = System([w[1]^2 + w[2]^2 - w[3]^2]; variables = w)
+        L = HCN.AffineSubspace(ComplexF64[1 -2 0.5], ComplexF64[0])
+        start = first(solutions(solve(HCN.slice(G, L); show_progress = false)))
+        r = solve(
+            G, Monodromy([start], L; target_solutions_count = 2);
+            executor = SerialExecutor(), show_progress = false, seed = UInt32(7),
+        )
+        @test !isempty(HCN.chart(r))
+        cert = certify(r; executor = SerialExecutor(), show_progress = false)
+        @test nsolutions(cert) == 2
+        @test clusters(cert) == [[1], [2]]
+        @test_throws ArgumentError certify(G, r; show_progress = false)
+    end
+
+    @testset "certification runs in this process" begin
+        @polyvar x y
+        F = System([x^2 + y^2 - 1, x - y])
+        S = solutions(solve(F, TotalDegree(); show_progress = false))
+        @test_throws ArgumentError certify(F, S; executor = HCN.DistributedExecutor())
+        @test_throws ArgumentError add_solutions!(
+            DistinctCertifiedSolutions(F), S; executor = HCN.DistributedExecutor(),
+        )
+    end
+
+    @testset "add_solutions! files in index order on every executor" begin
+        @polyvar x y
+        F = System([x^2 + y^2 - 1, x - y])
+        S = solutions(solve(F, TotalDegree(); show_progress = false))
+        candidates = [S[2], S[1], S[2] .+ 1.0e-12, ComplexF64[0, 0], S[1]]
+        filed = map((SerialExecutor(), ThreadedExecutor(; ntasks = 4))) do executor
+            d = DistinctCertifiedSolutions(F)
+            add_solution!(d, S[1])
+            add_solutions!(d, candidates; executor, show_progress = false)
+            return statistics(d), sort(certificate_index.(certificates(d)))
+        end
+        @test filed[1] == filed[2]
+        @test filed[1] == ((; candidates = 6, certified = 5, uncertified = 1, duplicates = 3), [1, 2])
     end
 
     @testset "extended-precision Arb fallback" begin

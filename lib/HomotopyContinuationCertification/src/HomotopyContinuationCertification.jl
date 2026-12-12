@@ -27,7 +27,8 @@ using SciMLPublic: @public
 
 using HomotopyContinuation:
     HomotopyContinuation,
-    System, AffineSubspace, slice, nparameters, parameters, base_point,
+    System, AffineSubspace, SlicedSystem, chart, system, expressions, variables,
+    nparameters, parameters, base_point,
     InstructionSequence, Interpreter, execute!, instruction_sequences,
     newton, NewtonCache, solution, accuracy, residual,
     PathResult, MonodromyResult, AbstractSolutionResult,
@@ -35,7 +36,7 @@ using HomotopyContinuation:
     CertifiedDuplicates, ResultIterator, selection, restrict, is_success, npaths,
     foreach_path, replay_ntasks,
     make_progress, make_progress_spinner, NoProgress, next_progress!,
-    SerialExecutor, ThreadedExecutor, ntasks
+    AbstractExecutor, SerialExecutor, ThreadedExecutor, ntasks
 
 # The arbitrary-precision interpreter mirrors the tape's operation vocabulary.
 using StraightLinePrograms:
