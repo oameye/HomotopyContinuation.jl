@@ -43,8 +43,8 @@ Step lengths are measured in the homotopy parameter `t`.
 * `strict_β_τ = 0.3`: the `β_τ` used near the target. Positive and at most
   `β_τ`.
 
-An invalid value throws an `ArgumentError`. See `DEFAULT_TRACKER_OPTIONS`, `FAST_TRACKER_OPTIONS` and
-`CONSERVATIVE_TRACKER_OPTIONS` for ready-made sets.
+An invalid value throws an `ArgumentError`. See [`FAST_TRACKER_OPTIONS`](@ref) and
+[`CONSERVATIVE_TRACKER_OPTIONS`](@ref) for ready-made sets.
 """
 struct TrackerOptions
     max_steps::Int
@@ -91,14 +91,22 @@ end
 
 Base.show(io::IO, o::TrackerOptions) = show_call(io, o, TrackerOptions())
 
-# Preset option sets; strict_β_τ = min(0.75 β_τ, 0.4).
+# The presets keep strict_β_τ = min(0.75 β_τ, 0.4).
 
-const DEFAULT_TRACKER_OPTIONS = TrackerOptions()
+"""
+    FAST_TRACKER_OPTIONS
 
-# Trades speed against a higher chance of path jumping.
+[`TrackerOptions`](@ref) that take longer steps, `β_ω = 2`, `β_τ = 0.75` and
+`strict_β_τ = 0.4`: faster, at a higher chance of path jumping.
+"""
 const FAST_TRACKER_OPTIONS = TrackerOptions(; β_ω = 2.0, β_τ = 0.75, strict_β_τ = 0.4)
 
-# Trades robustness against some speed.
+"""
+    CONSERVATIVE_TRACKER_OPTIONS
+
+[`TrackerOptions`](@ref) that take shorter steps, `β_ω = 4`, `β_τ = 0.25` and
+`strict_β_τ = 0.1875`: more robust against path jumping, at some speed.
+"""
 const CONSERVATIVE_TRACKER_OPTIONS =
     TrackerOptions(; β_ω = 4.0, β_τ = 0.25, strict_β_τ = 0.1875)
 
