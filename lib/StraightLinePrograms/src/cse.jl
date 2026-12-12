@@ -260,8 +260,8 @@ function opts_cse_visit!(
             opts_cse_visit!(g, a, adds, muls, opt_subs, seen)
         end
         if !isempty(args) && is_kind(g, args[1], SKind.S_CONST) &&
-                imag(node_val(g, args[1])) == 0 && real(node_val(g, args[1])) < 0
-            pos_coeff = -node_val(g, args[1])
+                isreal(node_exact(g, args[1])) && real(node_exact(g, args[1])) < 0
+            pos_coeff = -node_exact(g, args[1])
             if length(args) == 2 && isone(pos_coeff)
                 neg_expr = args[2]
             else
@@ -276,7 +276,7 @@ function opts_cse_visit!(
             if !is_atom(g, neg_expr)
                 opt_subs[expr] = sfuncsym!(
                     g, SFuncKind.SFUNC_MUL,
-                    Int32[sconst!(g, -one(ComplexF64)), neg_expr],
+                    Int32[sconst!(g, -1), neg_expr],
                 )
                 push!(seen, neg_expr)
                 is_kind(g, neg_expr, SKind.S_MUL) && push!(muls, neg_expr)

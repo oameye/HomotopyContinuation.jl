@@ -130,6 +130,15 @@ end
         end
     end
 
+    @testset "certificates are about the exact coefficients" begin
+        # `(x - 1/3)^2`: its Float64 rounding has two simple roots near 1/3.
+        @var x
+        F = System([x^2 - (2 // 3) * x + 1 // 9])
+        c = certify(F, [[1 / 3 + 1.0e-8im], [1 / 3 - 1.0e-8im]]; show_progress = false)
+        @test isempty(certificates(c))
+        @test nsolutions(certify(System([x^2 - 1 // 9]), [[1 / 3], [-1 / 3]]; show_progress = false)) == 2
+    end
+
     @testset "normalisation keeps the system a multiple of the input" begin
         # `1e7 (x - 5)^2` with exact coefficients: a division by the ℓ1 norm 3.6e8
         # rounded the coefficients into a system with two simple roots near 5.
@@ -137,6 +146,21 @@ end
         F = System([1.0e7 * x^2 - 1.0e8 * x + 2.5e8])
         c = certify(F, [[5.0 + 1.0e-6], [5.0 - 1.0e-6]]; show_progress = false)
         @test isempty(certificates(c))
+    end
+
+    @testset "an unevaluated function is real only on its real domain" begin
+        @var x p
+        small = 1 // big(10)^20
+        F = System([x - sqrt(Expression(-1)) * small])
+        @test !is_real(only(certificates(certify(F, [[0.0im]]; show_progress = false))))
+        G = System([x - sqrt(Expression(2)) * small])
+        @test is_real(only(certificates(certify(G, [[0.0im]]; show_progress = false))))
+        # At `p = -2` the root is near `1e-20 * sqrt(2) * im`, although `p` is real.
+        for f in (sqrt(p), log(p), p^(1 // 2), acos(p))
+            H = System([x - f * small]; variables = [x], parameters = [p])
+            cert = only(certificates(certify(H, [[0.0im]], [-2.0]; show_progress = false)))
+            @test !is_real(cert)
+        end
     end
 
     @testset "complex parameters make no root real" begin

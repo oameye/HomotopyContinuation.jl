@@ -1,3 +1,22 @@
+# The exact value of a numeric constant of an expression or a tape.
+const ExactConstant = Complex{Rational{BigInt}}
+
+# Most constants are real or one, and a complex rational product costs four rational
+# products and two sums.
+function exact_mul(a::ExactConstant, b::ExactConstant)::ExactConstant
+    isone(a) && return b
+    isone(b) && return a
+    isreal(a) && isreal(b) && return ExactConstant(real(a) * real(b))
+    return a * b
+end
+
+function exact_add(a::ExactConstant, b::ExactConstant)::ExactConstant
+    iszero(a) && return b
+    iszero(b) && return a
+    isreal(a) && isreal(b) && return ExactConstant(real(a) + real(b))
+    return a + b
+end
+
 struct Instruction
     input::NTuple{4, Int32}
     op::OpType.T
@@ -30,7 +49,10 @@ value and Jacobian, from its variables and parameters. Get one from
 """
 struct InstructionSequence
     instructions::Vector{Instruction}
+    # The exact values beside their `ComplexF64` roundings: an interpreter whose
+    # number type encloses values loads the exact ones.
     constants::Vector{ComplexF64}
+    exact_constants::Vector{ExactConstant}
     constants_range::UnitRange{Int}
     parameters_range::UnitRange{Int}
     variables_range::UnitRange{Int}

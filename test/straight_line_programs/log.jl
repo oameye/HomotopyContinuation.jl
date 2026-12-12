@@ -7,9 +7,10 @@ using StraightLinePrograms: is_polynomial
 
     @testset "Expression frontend" begin
         @test sprint(show, log(x)) == "log(x)"
-        @test log(Expression(2)) == Expression(log(2))
+        @test to_number(log(Expression(2))) == log(2)
+        @test log(Expression(1)) == zero(Expression)
         @test differentiate(log(x), x) == inv(x)
-        @test subs(log(x + 2), x => 1) == Expression(log(3))
+        @test to_number(subs(log(x + 2), x => 1)) == log(3)
         @test_throws ArgumentError degree(log(x), [x])
         @test !is_polynomial(log(x), [x])
     end

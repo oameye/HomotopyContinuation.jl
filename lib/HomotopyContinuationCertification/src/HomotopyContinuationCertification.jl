@@ -18,7 +18,7 @@ using LinearAlgebra: LinearAlgebra
 
 import MultivariatePolynomials as MP
 
-using Arblib: Arblib, AcbMatrix, AcbRefVector, AcbRefMatrix, ArbRef, Mag
+using Arblib: Arblib, AcbMatrix, AcbRef, AcbRefVector, AcbRefMatrix, ArbRef, Mag
 using EnumX: @enumx
 using IntervalTrees: IntervalTrees
 using OhMyThreads: @tasks, @set, @local
@@ -27,7 +27,8 @@ using SciMLPublic: @public
 
 using HomotopyContinuation:
     HomotopyContinuation,
-    System, AffineSubspace, SlicedSystem, chart, system, expressions, variables,
+    System, Expression, AffineSubspace, SlicedSystem, chart, system, expressions, variables,
+    subs, has_real_coefficients,
     nparameters, parameters, base_point,
     instruction_sequences,
     newton, NewtonCache, solution, accuracy, residual,
@@ -42,6 +43,7 @@ using HomotopyContinuation:
 using StraightLinePrograms: InstructionSequence, Interpreter, execute!,
     ExecInstruction, ExecInstructionT, OpType, op_call, generate_execute_arms,
     compile_exec_instructions
+import StraightLinePrograms: tape_constant
 
 import HomotopyContinuation: is_real, solution, solutions, real_solutions, nsolutions, clusters,
     statistics
