@@ -253,13 +253,18 @@ function newton_iterate(
             copy_df64!(x_ext, x)
             evaluate!(r, S, x_ext, p)
         end
+        res = InfNorm()(r)
+        # A zero residual is an exact root, which a singular Jacobian there must not
+        # turn into a rejected non-finite update.
+        iszero(res) && return NewtonResult(
+            NewtonCode.SUCCESS, Vector{ComplexF64}(x), 0.0, res, i, NaN,
+        )
         if wide
             solve_wide!(Δx, cache.J_wide, r)
         else
             LA.ldiv!(Δx, WS, r)
         end
         norm_Δxᵢ = InfNorm()(Δx)
-        res = InfNorm()(r)
         isfinite(norm_Δxᵢ) || return NewtonResult(
             NewtonCode.REJECTED, Vector{ComplexF64}(x),
             norm_Δxᵢ, res, i, norm_Δxᵢ / norm_Δxᵢ₋₁,

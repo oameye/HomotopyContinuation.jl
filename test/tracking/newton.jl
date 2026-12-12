@@ -83,6 +83,14 @@ using HomotopyContinuation
         end
     end
 
+    @testset "an exact root is a success even where the Jacobian is singular" begin
+        @var u v
+        result = newton(System([u^2, v^2]), [0.0, 0.0])
+        @test is_success(result)
+        @test residual(result) == 0
+        @test solution(result) == ComplexF64[0, 0]
+    end
+
     @testset "reusable public NewtonCache preserves independent solves" begin
         cache = NewtonCache(F)
         positive = newton(cache, [root + 0.05, root - 0.05])
