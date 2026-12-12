@@ -259,9 +259,9 @@ afterwards.
 * `dim`, `codim`, `subspace`: the dimension (resp. codimension) of the component of
   interest, non-negative and less than that of the ambient space, or the (affine)
   linear subspace to intersect with, which fixes the dimension from its own. Give
-  exactly one, since the rank of the system bounds the dimension only from below. For a homogeneous system `dim` and `codim`
-  are those of the projective variety, and the subspace must be linear: an affine
-  `subspace` is an `ArgumentError`.
+  exactly one, since the rank of the system bounds the dimension only from below.
+  For a homogeneous system `dim` and `codim` are those of the projective variety,
+  and the subspace must be linear: an affine `subspace` is an `ArgumentError`.
 
 The run keywords of [`solve`](@ref) govern `solver` too: its seed descends from the
 run's `seed`, and `show_progress` lets it draw its progress bar.
