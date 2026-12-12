@@ -47,7 +47,7 @@ function HomotopyContinuation.monodromy_file_certified!(
         return (candidate.status, candidate.representative)
     Threads.atomic_max!(d.tally.largest_index, index)
     status, representative, _ =
-        file_certificate!(d, candidate.certificate, index)
+        file_certificate!(d, candidate.certificate, index, candidate.cache)
     return (status, representative)
 end
 

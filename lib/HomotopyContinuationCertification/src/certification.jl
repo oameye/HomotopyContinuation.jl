@@ -872,6 +872,7 @@ function certify_solution(
         # neither specializes nor stays allocation-free.
         max_precision::Int,
         refine::Bool,
+        start_precision::Int,
     ) where {CertT <: AbstractSolutionCertificate}
     candidate = convert(Vector{ComplexF64}, solution_candidate)
     params_c64 = complexF64_params(cert_params)
@@ -900,23 +901,46 @@ function certify_solution(
         return uncertified_certificate(CertT, candidate, index, 53)
     LinearAlgebra.inv!(J_lu)
 
-    certified, x₁, x₀, is_real = ε_inflation_krawczyk(x̃₀, cert_params, C, cert_cache)
-    is_real_system || (is_real = false)
+    if start_precision <= 53
+        certified, x₁, x₀, is_real = ε_inflation_krawczyk(x̃₀, cert_params, C, cert_cache)
+        is_real_system || (is_real = false)
 
-    if certified
-        is_complex_sol = any(xi -> !(0.0 in imag(xi)), x₁)
-        is_complex_sol && (is_real = false)
-        return float64_certificate(
-            CertT, candidate, is_real, is_complex_sol, index, x₀, x₁, x̃₀, C,
-        )
+        if certified
+            is_complex_sol = any(xi -> !(0.0 in imag(xi)), x₁)
+            is_complex_sol && (is_real = false)
+            return float64_certificate(
+                CertT, candidate, is_real, is_complex_sol, index, x₀, x₁, x̃₀, C,
+            )
+        end
     end
 
     # The Arb fallback starts at 128 bits, which a lower `max_precision` rules out.
-    max_precision < 128 && return uncertified_certificate(CertT, candidate, index, 53)
+    arb_precision = max(128, start_precision)
+    max_precision < arb_precision && return uncertified_certificate(CertT, candidate, index, 53)
     return extended_prec_certify_solution(
         F, candidate, x̃₀, C, cert_params, cert_cache, index, is_real_system, CertT,
-        max_precision,
+        max_precision, arb_precision,
     )
+end
+
+# Overlapping enclosures that prove neither one zero nor two are decided again by a
+# certificate above `cert`'s precision, whose tighter enclosure can separate the zeros
+# or place one in the other's uniqueness box. `add` files a certificate and `recertify`
+# certifies `cert`'s candidate at a given precision; past `max_precision` the overlap
+# stays undecided and the candidate uncertified.
+function add_refining!(
+        add::Add, recertify::Recertify, cert::C, max_precision::Int,
+    ) where {Add, Recertify, C <: AbstractSolutionCertificate}
+    code, representative = add(cert)
+    while code == AddSolutionCode.INCONCLUSIVE
+        prec = max(128, precision(cert) + 64)
+        prec > max_precision && break
+        refined = recertify(cert, prec)::C
+        refined.certified || break
+        cert = refined
+        code, representative = add(cert)
+    end
+    return (code, representative::C, cert)
 end
 
 function certify_candidates(
@@ -949,9 +973,17 @@ function certify_candidates(
     # and the clusters come out sorted by it.
     clusters = Vector{Int}[]
     cluster_of_representative = Dict{Int, Int}()
-    for (i, cert) in enumerate(certs)
-        cert.certified || continue
-        code, distinct_cert = add_certificate!(distinct_sols, cert)
+    for (i, cert₀) in enumerate(certs)
+        cert₀.certified || continue
+        code, distinct_cert, cert = add_refining!(
+            c -> add_certificate!(distinct_sols, c),
+            (c, prec) -> certify_solution(
+                F, solution_candidate(c), p, cache, c.index, p.is_real_problem, CertT,
+                alg.max_precision, alg.refine, prec,
+            ),
+            cert₀, alg.max_precision,
+        )
+        certs[i] = cert
         if code == AddSolutionCode.NEW
             push!(clusters, [cert.index])
             cluster_of_representative[cert.index] = length(clusters)
@@ -991,7 +1023,7 @@ function certify_all!(
             @local task_cache = take!(pool)
             certs[i] = certify_solution(
                 F, solution_candidates[i], p, task_cache, i, is_real_system, CertT,
-                max_precision, refine,
+                max_precision, refine, 53,
             )
             next_progress!(progress, plock)
         end
@@ -999,7 +1031,7 @@ function certify_all!(
         for i in 1:N
             certs[i] = certify_solution(
                 F, solution_candidates[i], p, cache, i, is_real_system, CertT,
-                max_precision, refine,
+                max_precision, refine, 53,
             )
             next_progress!(progress)
         end
@@ -1315,7 +1347,7 @@ function offer!(
     )::Tuple{AddSolutionCode.T, Int}
     status, representative, cert = certify_candidate!(d, s, cache, k)
     status == AddSolutionCode.NEW || return (status, representative)
-    status, representative, _ = file_certificate!(d, cert, k)
+    status, representative, _ = file_certificate!(d, cert, k, cache)
     return (status, representative)
 end
 
@@ -1346,39 +1378,42 @@ end
 # Passing the concrete `C` keeps `certify_solution` from returning a `Union`.
 certify_against(
     d::DistinctCertifiedSolutions{S, C}, s::Vector{ComplexF64},
-    cache::CertificationCache, k::Integer,
+    cache::CertificationCache, k::Integer, start_precision::Int = 53,
 ) where {S, C} = certify_solution(
     d.system, s, d.parameters, cache, Int(k), d.is_real_system, C,
-    d.alg.max_precision, d.alg.refine,
+    d.alg.max_precision, d.alg.refine, start_precision,
 )
 
+# Filing takes the lock; refining an undecided overlap runs outside it.
 function file_certificate!(
         d::DistinctCertifiedSolutions{S, C}, cert::C, k::Integer,
+        cache::CertificationCache,
     ) where {S, C}
     stored = certificate_index(cert) == k ? cert : with_index(cert, Int(k))
-    Base.@lock d.access_lock begin
-        code, certⱼ = add_certificate!(d.distinct, stored)
-        record_add!(d, code)
-        code == AddSolutionCode.NEW && return (code, Int(k), stored)
-        code == AddSolutionCode.DUPLICATE &&
-            return (code, certificate_index(certⱼ), certⱼ::C)
-        return (code, 0, stored)
-    end
+    code, certⱼ, stored = add_refining!(
+        c -> Base.@lock(d.access_lock, add_certificate!(d.distinct, c)),
+        (c, prec) -> certify_against(d, solution_candidate(c), cache, k, prec),
+        stored, d.alg.max_precision,
+    )
+    record_add!(d, code)
+    code == AddSolutionCode.NEW && return (code, Int(k), stored)
+    code == AddSolutionCode.DUPLICATE && return (code, certificate_index(certⱼ), certⱼ)
+    return (code, 0, stored)
 end
 
 # The decision `offer!` reaches for `s`, given the certificate it would compute, so
 # that certificates computed concurrently file exactly as a serial run files them.
 function file_offered!(
         d::DistinctCertifiedSolutions{S, C}, s::Vector{ComplexF64}, cert::C, k::Int,
+        cache::CertificationCache,
     ) where {S, C}
-    Base.@lock d.access_lock begin
-        if !isempty(guaranteed_duplicate_certificate(d.distinct, s))
-            record_add!(d, AddSolutionCode.DUPLICATE)
-        elseif !cert.certified
-            record_add!(d, AddSolutionCode.INCONCLUSIVE)
-        else
-            file_certificate!(d, cert, k)
-        end
+    known = Base.@lock d.access_lock !isempty(guaranteed_duplicate_certificate(d.distinct, s))
+    if known
+        record_add!(d, AddSolutionCode.DUPLICATE)
+    elseif !cert.certified
+        record_add!(d, AddSolutionCode.INCONCLUSIVE)
+    else
+        file_certificate!(d, cert, k, cache)
     end
     return nothing
 end
@@ -1411,7 +1446,7 @@ function Base.merge!(
     ) where {S₁, S₂, C}
     next = reserve_indices!(dest, src.tally.largest_index[])
     for cert in sort!(certificates(src); by = certificate_index)
-        file_certificate!(dest, cert, next + certificate_index(cert) - 1)
+        file_certificate!(dest, cert, next + certificate_index(cert) - 1, dest.cache)
     end
     return dest
 end
@@ -1482,7 +1517,7 @@ function add_all!(
                 ready[i] = true
                 while nfiled[] < N && ready[nfiled[] + 1]
                     j = nfiled[] + 1
-                    file_offered!(d, candidates[j], certs[j], next + j - 1)
+                    file_offered!(d, candidates[j], certs[j], next + j - 1, task_cache)
                     nfiled[] = j
                 end
                 next_progress!(progress)
