@@ -78,7 +78,7 @@ function clamp_singular_solution!(eg::EndgameTracker)::Float64
     return state.accuracy + (norm_sol > 1.0e-8 ? clamped / norm_sol : clamped)
 end
 
-function accept_singular_from_workspace!(eg::EndgameTracker, strict::Bool)::Bool
+function accept_singular!(eg::EndgameTracker, strict::Bool)::Bool
     state = eg.state
     opts = eg.options
     ws = eg.tracker.state.jacobian.workspace
@@ -86,11 +86,11 @@ function accept_singular_from_workspace!(eg::EndgameTracker, strict::Bool)::Bool
     n = length(state.solution)
 
     state.accuracy < opts.singular_max_accuracy || return false
+    verify_endpoint!(eg) == EndgameCode.SUCCESS || return false
 
-    κ_0 = scaled_cond(ws, state.col_scaling)
+    κ_0 = state.cond
     J0_norm = inf_norm_matrix(ws.A, unit_weight)
     κ_end = max(κ_0, inv(J0_norm))
-    isnan(κ_end) && return false
 
     if strict
         κ_sample = state.sample_conds[min(state.singular_steps + 1, 3)]
@@ -100,33 +100,21 @@ function accept_singular_from_workspace!(eg::EndgameTracker, strict::Bool)::Bool
         ok || return false
     end
 
-    state.cond = κ_end
-    state.code = EndgameCode.SUCCESS
     # A prediction accepted when the endgame gave up is unverified.
     if m > 1 || !strict
+        state.cond = κ_end
         state.singular = true
     else
         refine_prediction!(eg)
-        evaluate_and_jacobian!(
-            eg.tracker.corrector.r, ws.A, eg.tracker.homotopy,
-            state.solution, complex(0.0),
-        )
-        updated!(ws)
-        state.cond = max(
-            scaled_cond(ws, state.col_scaling), inv(inf_norm_matrix(ws.A, unit_weight)),
-        )
+        verify_endpoint!(eg) == EndgameCode.SUCCESS || return false
+        state.cond = max(state.cond, inv(inf_norm_matrix(ws.A, unit_weight)))
         classify_endpoint!(eg, ws)
+        # Newton from a winding-number-one prediction may reach a neighbouring root, so
+        # a regular endpoint is left to the tracker, which finds the path's own root.
+        state.singular || return false
     end
+    state.code = EndgameCode.SUCCESS
     return true
-end
-
-function try_accept_singular!(eg::EndgameTracker, strict::Bool)::Bool
-    state = eg.state
-    opts = eg.options
-    state.accuracy < opts.singular_max_accuracy || return false
-    res = verify_endpoint_residual!(eg)
-    (isfinite(res) && res <= opts.max_residual) || return false
-    return accept_singular_from_workspace!(eg, strict)
 end
 
 function predict_and_finalize!(eg::EndgameTracker)::Nothing
@@ -137,8 +125,9 @@ function predict_and_finalize!(eg::EndgameTracker)::Nothing
     if state.accuracy < opts.singular_max_accuracy
         res = verify_endpoint_residual!(eg)
         if isfinite(res) && res <= opts.max_residual
-            accept_singular_from_workspace!(eg, true) && return nothing
+            # Latched before acceptance, which may refine `state.solution` away.
             latch_best_singular!(state, opts, acc_clamped)
+            accept_singular!(eg, true) && return nothing
         end
     end
     switch_to_regular!(eg)
@@ -154,7 +143,7 @@ function give_up!(eg::EndgameTracker, failure_code::EndgameCode.T)::Nothing
     if state.in_singular_endgame && state.singular_steps >= 2
         clamp_singular_solution!(eg)
         if state.accuracy < opts.singular_max_accuracy
-            try_accept_singular!(eg, false) && return nothing
+            accept_singular!(eg, false) && return nothing
             ws_clobbered = true
         end
     end
@@ -164,7 +153,7 @@ function give_up!(eg::EndgameTracker, failure_code::EndgameCode.T)::Nothing
         copyto!(state.solution, state.best_singular)
         state.accuracy = state.best_singular_accuracy
         state.winding_number = state.best_singular_winding
-        try_accept_singular!(eg, false) && return nothing
+        accept_singular!(eg, false) && return nothing
         state.winding_number = prev_winding
         ws_clobbered = true
     end

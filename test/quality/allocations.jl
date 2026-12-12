@@ -478,7 +478,7 @@ end
 
     @testset "Endgame tracker hot paths" begin
         @test isempty(_unexempted_allocs(HC.verify_endpoint_residual!, (EndgameTracker,)))
-        @test isempty(_unexempted_allocs(HC.try_accept_singular!, (EndgameTracker, Bool)))
+        @test isempty(_unexempted_allocs(HC.accept_singular!, (EndgameTracker, Bool)))
         @test isempty(_unexempted_allocs(HC.predict_and_finalize!, (EndgameTracker,)))
         @test isempty(_unexempted_allocs(HC.give_up!, (EndgameTracker, EndgameCode.T)))
         @test isempty(_unexempted_allocs(HC.singular_endgame_step!, (EndgameTracker,)))
