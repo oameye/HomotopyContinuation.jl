@@ -219,21 +219,15 @@ function Base.show(io::IO, W::WitnessSet)
     return
 end
 
-# An upper bound on the dimension of `V(F)`: the corank of the Jacobian at a random
-# point.
-corank(F::System, rng::Random.AbstractRNG)::Int =
-    nvariables(F) - LA.rank(jacobian(F, randn(rng, ComplexF64, nvariables(F))))
-
 const SliceSolver = Union{TotalDegree, Polyhedral}
 
-# The step limits let a move that degenerates fail fast. `Witness()` keeps the default
+# The step limits let a move that degenerates fail fast. `Witness` keeps the default
 # limits for its slice solve, because some nonsingular slice points need more steps.
 const WITNESS_ENDGAME = EndgameOptions(;
     max_endgame_steps = 100, max_endgame_extended_steps = 100,
 )
 
 @enumx DimensionSpec::Int8 begin
-    RANK
     DIM
     CODIM
     SUBSPACE
@@ -251,8 +245,7 @@ intersection and of [`trace_test`](@ref); with a [`Monodromy`](@ref) solver, whi
 runs no endgame, neither does the trace test. With a
 [`Monodromy`](@ref) solver the witness points are found by tracking loops of
 subspaces from one point of the component, which avoids the paths of a full solve.
-This needs `dim` or `codim`, since the rank only bounds the dimension, and it
-draws its slice through a start point, so `subspace` is an `ArgumentError`. The loops
+This draws its slice through a start point, so `subspace` is an `ArgumentError`. The loops
 stop on a trace test, and a run that ends without passing it warns that the
 witness set may be incomplete and returns it with [`return_code`](@ref)
 `WitnessSetCode.MONODROMY_STOPPED`; [`trace_test`](@ref) checks a witness set
@@ -263,9 +256,10 @@ afterwards.
 * `solver = TotalDegree()`: the algorithm of the intersection, see above.
 * `dim`, `codim`, `subspace`: the dimension (resp. codimension) of the component of
   interest, non-negative, or the (affine) linear subspace to intersect with, which
-  fixes the dimension from its own. Give at most one; with none, the dimension is
-  estimated from the rank of the system. For a homogeneous system the subspace
-  must be linear, and an affine `subspace` is an `ArgumentError`.
+  fixes the dimension from its own. Give exactly one, since the rank of the system
+  bounds the dimension only from below. For a homogeneous system `dim` and `codim`
+  are those of the projective variety, and the subspace must be linear: an affine
+  `subspace` is an `ArgumentError`.
 
 The run keywords of [`solve`](@ref) govern `solver` too: its seed descends from the
 run's `seed`, and `show_progress` lets it draw its progress bar.
@@ -274,8 +268,8 @@ struct Witness{
         S <: Union{SliceSolver, Monodromy}, D <: Union{Int, AffineSubspace{ComplexF64}},
     } <: AbstractAlgorithm
     dimension::DimensionSpec.T
-    # The dimension or codimension under `DIM` and `CODIM`, unused under `RANK`, where
-    # the dimension is read off the system, and the slice itself under `SUBSPACE`.
+    # The dimension or codimension under `DIM` and `CODIM`, and the slice itself under
+    # `SUBSPACE`.
     given::D
     solver::S
 end
@@ -292,12 +286,6 @@ end
 
 function Witness(; solver::Union{SliceSolver, Monodromy} = TotalDegree(), dimension...)
     spec, given = dimension_spec(values(dimension))
-    solver isa Monodromy && spec == DimensionSpec.RANK && throw(
-        ArgumentError(
-            "`Witness` with a `Monodromy` solver needs the `dim` or `codim` of " *
-                "the component of interest.",
-        ),
-    )
     solver isa Monodromy && spec == DimensionSpec.SUBSPACE && throw(
         ArgumentError(
             "`Witness` with a `Monodromy` solver draws its slice through a start " *
@@ -314,7 +302,12 @@ algorithm_tracker_options(alg::Witness)::TrackerOptions =
 algorithm_endgame_options(alg::Witness)::EndgameOptions =
     algorithm_endgame_options(alg.solver)
 
-dimension_spec(::@NamedTuple{})::Tuple{DimensionSpec.T, Int} = (DimensionSpec.RANK, 0)
+dimension_spec(::@NamedTuple{}) = throw(
+    ArgumentError(
+        "`Witness` needs the `dim`, `codim` or `subspace` of the component of " *
+            "interest; the rank of the system bounds the dimension only from below.",
+    ),
+)
 dimension_spec(d::NamedTuple{(:dim,), <:Tuple{Integer}})::Tuple{DimensionSpec.T, Int} =
     (DimensionSpec.DIM, checked_dimension(d.dim, :dim))
 dimension_spec(d::NamedTuple{(:codim,), <:Tuple{Integer}})::Tuple{DimensionSpec.T, Int} =
@@ -397,7 +390,7 @@ number generator.
 ```julia
 @polyvar x y
 F = System([x^2 + y^2 - 5])
-W = solve(F, Witness())   # Witness set for dimension 1 of degree 2
+W = solve(F, Witness(; dim = 1))   # degree 2
 ```
 """
 function solve(
@@ -418,9 +411,7 @@ function witness_slice(
     )::AffineSubspace{ComplexF64}
     n = nvariables(F)
     projective = is_homogeneous(F)
-    variety_dim = if alg.dimension == DimensionSpec.RANK
-        corank(F, rng) - Int(projective)
-    elseif alg.dimension == DimensionSpec.CODIM
+    variety_dim = if alg.dimension == DimensionSpec.CODIM
         n - alg.given - Int(projective)
     else
         alg.given

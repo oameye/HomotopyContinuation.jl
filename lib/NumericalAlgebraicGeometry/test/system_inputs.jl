@@ -6,14 +6,14 @@ using DynamicPolynomials: @polyvar
     @testset "witness sets reject variable groups" begin
         @polyvar x y v w
         F = System([x * y - 2v * w, x^2 - 4v^2]; variable_groups = [[x, v], [y, w]])
-        @test_throws "variable groups" solve(F, Witness())
+        @test_throws "variable groups" solve(F, Witness(; dim = 0))
     end
 
     @testset "witness sets take composed systems" begin
         @polyvar x y
         line = System([x + y - 3])
         for input in (line, line ∘ System([x, y]))
-            W = solve(input, Witness(); executor = SerialExecutor(), seed = UInt32(4), show_progress = false)
+            W = solve(input, Witness(; dim = 1); executor = SerialExecutor(), seed = UInt32(4), show_progress = false)
             @test degree(W) == 1
         end
     end
@@ -22,7 +22,7 @@ using DynamicPolynomials: @polyvar
         @var x y
         @test_throws ArgumentError solve(
             System([x / y - 1]; variables = [x, y]),
-            Witness(); executor = SerialExecutor(), show_progress = false,
+            Witness(; dim = 1); executor = SerialExecutor(), show_progress = false,
         )
     end
 
@@ -32,7 +32,7 @@ using DynamicPolynomials: @polyvar
         regeneration = solve(polynomial, Regeneration(); show_progress = false)
         @test degree.(regeneration) == [2]
         @test ncomponents(solve(polynomial, IrreducibleDecomposition())) == 1
-        witness = solve(polynomial, Witness(); show_progress = false)
+        witness = solve(polynomial, Witness(; dim = 1); show_progress = false)
         @test degree(witness) == 2
 
         rational = System(

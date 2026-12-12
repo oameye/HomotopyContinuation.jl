@@ -162,7 +162,7 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
 
         # A hypersurface in variables the witness set does not have is rejected.
         @polyvar a b
-        Wp = solve(System([a^2 + b^2 - 1]), Witness(); show_progress = false)
+        Wp = solve(System([a^2 + b^2 - 1]), Witness(; dim = 1); show_progress = false)
         @test_throws ArgumentError intersect(Wp, System([x + y]; variables = [x, y]))
     end
 
@@ -234,7 +234,7 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
         # The hypersurface lives in the ambient space of the witness set and may leave
         # variables out. A homogeneous one is sliced affinely like any other.
         @polyvar x1 x2 x3 x4
-        Wp = solve(System([x1^2 + x2^2 + x3^2 - 4]), Witness(); show_progress = false)
+        Wp = solve(System([x1^2 + x2^2 + x3^2 - 4]), Witness(; dim = 2); show_progress = false)
         X = [x1, x2, x3]
         @test degree(only(intersect(Wp, System([x1^2 - x2^2 - 1]; variables = X); show_progress = false))) == 4
         @test degree(only(intersect(Wp, System([x1^2 - x2^2]; variables = X); show_progress = false))) == 4
@@ -242,7 +242,7 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
         @var y1 y2 y3
         We = solve(
             System([y1^2 + y2^2 + y3^2 - 4]; variables = [y1, y2, y3]),
-            Witness(); show_progress = false,
+            Witness(; dim = 2); show_progress = false,
         )
         Y = [y1, y2, y3]
         @test degree(only(intersect(We, System([y1^2 - y2^2 - 1]; variables = Y); show_progress = false))) == 4
@@ -252,9 +252,9 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
         @test occursin("same order", message(System([x1^2 - x4^2])))
         @test occursin("same order", message(System([y1^2 - y2^2]; variables = [y2, y1, y3])))
         @test occursin("one equation", message(System([y1, y2]; variables = Y)))
-        line = solve(System([y1, y2]; variables = Y), Witness(); show_progress = false)
+        line = solve(System([y1, y2]; variables = Y), Witness(; dim = 0); show_progress = false)
         @test occursin("one equation", message(line))
-        cone = solve(System([y1^2 + y2^2 - y3^2]; variables = Y), Witness(); show_progress = false)
+        cone = solve(System([y1^2 + y2^2 - y3^2]; variables = Y), Witness(; dim = 1); show_progress = false)
         @test occursin("projective", message(System([y1 - 1]; variables = Y), cone))
     end
 

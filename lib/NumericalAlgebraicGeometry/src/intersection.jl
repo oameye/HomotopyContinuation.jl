@@ -182,6 +182,7 @@ function hypersurface_witness_set(
         solver = TotalDegree(;
             tracker_options = opts.tracker_options, endgame_options = opts.endgame_options,
         ),
+        codim = 1,
     )
     # An affine slice of a homogeneous hypersurface is wanted here, when the witness
     # set it meets is affine, so the slice bypasses `Witness(; subspace)`.

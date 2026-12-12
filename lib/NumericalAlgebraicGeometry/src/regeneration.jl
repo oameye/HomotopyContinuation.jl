@@ -95,7 +95,7 @@ function initialize_hypersurfaces(
         tracker_options::TrackerOptions, endgame_options::EndgameOptions,
     )::Vector{WitnessSet{System}}
     fs = expressions(F)
-    hyper_alg = Witness(; solver = TotalDegree(; tracker_options, endgame_options))
+    hyper_alg = Witness(; solver = TotalDegree(; tracker_options, endgame_options), codim = 1)
     hyper_run = without_progress(run)
     out = Vector{WitnessSet{System}}(undef, length(fs))
     for i in eachindex(fs)

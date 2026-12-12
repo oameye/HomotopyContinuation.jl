@@ -175,7 +175,7 @@ rand_poly(vars, d; homogeneous = false) = rand_poly(Float64, vars, d; homogeneou
         @test degrees(N1) == degrees(N2)
         @test !advances_ambient(dec)
 
-        W = solve(System([x^2 + y^2 - 5]), Witness(); seed = s, show_progress = false)
+        W = solve(System([x^2 + y^2 - 5]), Witness(; dim = 1); seed = s, show_progress = false)
         cut = () -> only(intersect(W, System([x - y]; variables = [x, y]); seed = s))
         I1, I2 = from_two_states(cut)
         @test degree(I1) == degree(I2)
