@@ -66,7 +66,7 @@ export nvariables, nparameters, variables, parameters, variable_groups
 export set_solution!, get_solution!
 export orbit
 export UniquePoints, search_in_radius, add_point!
-export satisfies_triangle_inequality, InfNorm, EuclideanNorm
+export InfNorm, EuclideanNorm
 export AffineSubspace, ExtrinsicDescription, IntrinsicDescription
 export intrinsic, extrinsic, is_linear, dim, codim, ambient_dim, SubspaceCoords
 export rand_subspace, rand_subspace!, translate, geodesic, geodesic_distance, coord_change
@@ -93,7 +93,7 @@ export write_solutions, read_solutions, write_parameters, read_parameters
 @public SlicedSystem, chart
 @public MatrixWorkspace, updated!, factorize!, iterative_refinement!
 @public skeel_row_scaling!, apply_row_scaling!
-@public WeightedNorm
+@public WeightedNorm, satisfies_triangle_inequality
 @public NoProgress, next_progress!, make_progress, make_progress_spinner
 @public TraceTestResult, trace_test_settings, trace_test_on_slice, slice_traces, arrived_points
 @public instruction_sequences
