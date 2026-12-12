@@ -333,14 +333,16 @@ end
 end
 
 # Dividing an equation by a constant leaves `V(F)` unchanged, so scales outside this band
-# are brought towards unity; a zero or non-finite scale is left alone.
+# are brought towards unity; a zero or non-finite scale is left alone. The scale is a
+# power of two, so that the division is exact barring underflow and the stored system
+# is a multiple of the input, which a certificate is about.
 const MIN_NORM_SCALE = 1.0e-6
 const MAX_NORM_SCALE = 1.0e8
 
 function normalization_scale(nrm::Float64)::Float64
     (iszero(nrm) || !isfinite(nrm)) && return 1.0
     MIN_NORM_SCALE <= nrm <= MAX_NORM_SCALE && return 1.0
-    return nrm
+    return exp2(exponent(nrm))
 end
 
 function normalize_expressions(

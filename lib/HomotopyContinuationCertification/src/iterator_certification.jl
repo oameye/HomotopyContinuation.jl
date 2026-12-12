@@ -433,7 +433,9 @@ function best_split(
     best = lo
     imbalance = typemax(Int)
     for k in 1:(n - 1)
-        cut = entries[order[k]].hi + ε
+        # An `ε` below half an ulp of `hi` rounds back onto it; the cut must lie
+        # strictly above the enclosure.
+        cut = max(entries[order[k]].hi + ε, nextfloat(entries[order[k]].hi))
         cut < lower_bound_after[k + 1] || continue
         lo < cut < hi || continue
         score = abs(2k - n)
@@ -538,11 +540,13 @@ function certify_leaf!(
             "Re-tracking a leaf enclosed a solution in ($(entry.lo), $(entry.hi)), " *
                 "which reaches outside the leaf ($lo, $hi) it was filed into.",
         )
-        added, _ = add_certificate!(distinct, cert)
-        if added
+        code, _ = add_certificate!(distinct, cert)
+        if code == AddSolutionCode.NEW
             push!(ctx.points, CertifiedPoint(solution(cert), is_real(cert)))
-        else
+        elseif code == AddSolutionCode.DUPLICATE
             ctx.stats.duplicates += 1
+        else
+            ctx.stats.certified -= 1
         end
     end
     return nothing
@@ -587,7 +591,8 @@ function certify_iterator(
     selected = findall(selection(ri))
     ntasks = min(replay_ntasks(ri), max(length(selected), 1))
     ctx = IteratorCertificationContext(
-        F, cert_params, is_real(F), predicate, alg, default_reference_point(n),
+        F, cert_params, is_real_problem(F, cert_params), predicate, alg,
+        default_reference_point(n),
         cache_set(F, cache, ntasks), selected,
         IteratorCertificationStats(), CertifiedPoint[], meter,
     )

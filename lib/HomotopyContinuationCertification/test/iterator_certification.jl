@@ -331,6 +331,15 @@ end
     @test nsolutions(certified) == 4
 end
 
+@testset "iterator certification: an ε below half an ulp still separates" begin
+    # `hi + 1e-20 == hi` near 1, which put the cut on an enclosure.
+    @var x y
+    F = System([(x - 1) * (x - 2) * (x - 3), y - 1]; variables = [x, y])
+    ri = init(F; executor = SerialExecutor(), seed = 0x17, show_progress = false)
+    alg = IteratorCertification(; leaf_size_bound = 1, boundaries = [0.0], ε = 1.0e-20)
+    @test nsolutions(certify(F, ri, alg; show_progress = false)) == 3
+end
+
 @testset "iterator certification: option and input errors" begin
     @var x y
     F = System([x^2 - 1, y - 1]; variables = [x, y])

@@ -1,6 +1,8 @@
 using Test
 using HomotopyContinuation: @polyvar, @var, System, Expression, instruction_sequences
-using HomotopyContinuationCertification: AcbInterpreter, acb_execute!, acb_execute_jacobian!, setprecision!
+using HomotopyContinuationCertification: AcbInterpreter, acb_execute!, acb_execute_jacobian!, setprecision!,
+    Interval, IComplex, IComplexF64, mid, rad
+using StraightLinePrograms: Interpreter, execute!
 
 import DynamicPolynomials as DP
 import Arblib
@@ -199,6 +201,32 @@ end
         for f in (sqrt, y -> y^1.5)
             @test !isfinite(value(f, ball(-2.0, 0.0, 1.0e-12)))
             @test isfinite(value(f, ball(2.0, 0.0, 1.0e-12)))
+        end
+    end
+end
+
+# Both arithmetics enclose the exact values of the same tape, so their enclosures of
+# every equation must meet, on a point and on a box.
+@testset "interval and Arb enclosures of one system meet" begin
+    @var x y
+    F = System(
+        [x^3 - 2x * y + 1 // 3, exp(x) * sin(y) - y^2, (x + 2) / (y + 3) - sqrt(x + 4)];
+        variables = [x, y],
+    )
+    seq = instruction_sequences(F).evaluate
+    interval = Interpreter(Vector{IComplexF64}, seq)
+    arb = AcbInterpreter(seq; prec = 256)
+    point = ComplexF64[0.7 - 0.2im, -1.3 + 0.4im]
+    for r in (0.0, 1.0e-6)
+        X = [IComplex(Interval(real(z) - r, real(z) + r), Interval(imag(z) - r, imag(z) + r)) for z in point]
+        u = Vector{IComplexF64}(undef, 3)
+        execute!(u, interval, X, IComplexF64[])
+        v = Arblib.AcbRefMatrix(3, 1; prec = 256)
+        acb_execute!(v, arb, convert(Arblib.AcbRefVector, X), ComplexF64[])
+        enclosures = convert(Arblib.AcbRefVector, u)
+        for i in 1:3
+            @test all(isfinite, (mid(u[i]), rad(u[i])))
+            @test Arblib.overlaps(enclosures[i], v[i])
         end
     end
 end
