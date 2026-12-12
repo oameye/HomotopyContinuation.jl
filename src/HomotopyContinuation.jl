@@ -55,7 +55,7 @@ export TotalDegree, Polyhedral, Result, PathResult, mixed_volume
 export Continuation, ParameterSweep, Monodromy
 export excess_residual_tol
 export path_results, npaths, failed, at_infinity
-export recluster, clusters, cluster_of
+export recluster, clusters
 export statistics
 export solution, accuracy, residual, steps, accepted_steps, rejected_steps
 export winding_number, condition_jacobian, last_path_point

@@ -384,37 +384,15 @@ multiplicity of the solution even after [`recluster`](@ref) with a group action.
 multiplicity(r::Result, i::Int)::Int = r.multiplicity[path_position(r, i)]
 
 """
-    clusters(r::Result) -> Vector{Vector{PathResult}}
+    clusters(r::Result) -> Vector{Vector{Int}}
 
-The deduplication partition of the successful paths: one group of
-[`PathResult`](@ref)s per unique solution, each led by its representative and in
-the order an unfiltered [`results`](@ref) returns them. After [`recluster`](@ref)
-with a group action each group is one orbit.
-
-[`results`](@ref) returns only the representatives, `results(r;
-multiple_results = true)` every member but ungrouped.
+The deduplication partition of the successful paths, as indices into
+[`path_results`](@ref)`(r)`: one group per distinct solution, representative first,
+in the order `results(r; singularity = Singularity.ANY)` returns the representatives.
+After [`recluster`](@ref) with a group action each group is one orbit. The group of
+path `i` is `only(filter(∋(i), clusters(r)))`.
 """
-clusters(r::Result)::Vector{Vector{PathResult}} =
-    Vector{PathResult}[PathResult[r.path_results[i] for i in cl] for cl in r.clusters]
-
-"""
-    cluster_of(r::Result, i::Int) -> Vector{PathResult}
-
-The group of [`PathResult`](@ref)s that path `i` was deduplicated into, `i`
-included, representative first. Empty when path `i` did not succeed.
-
-After [`recluster`](@ref) with a group action this is the orbit of solution `i`,
-so `cluster_of(r, path_number(pr))` gets the symmetric partners of `pr`.
-"""
-function cluster_of(r::Result, i::Int)::Vector{PathResult}
-    pos = path_position(r, i)
-    for cl in r.clusters
-        if pos in cl
-            return PathResult[r.path_results[j] for j in cl]
-        end
-    end
-    return PathResult[]
-end
+clusters(r::Result)::Vector{Vector{Int}} = [copy(c) for c in r.clusters]
 
 """
     results(r; only_real = false, singularity = Singularity.NONSINGULAR,

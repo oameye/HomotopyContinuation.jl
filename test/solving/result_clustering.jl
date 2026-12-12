@@ -50,7 +50,8 @@ function brute_force_clusters(r, atol, rtol; actions = ())
 end
 
 # Clusters of `r` as sorted lists of path indices.
-cluster_indices(r) = sort([sort([path_number(p) for p in g]) for g in clusters(r)])
+cluster_indices(r) = sort([sort(path_number.(path_results(r)[g])) for g in clusters(r)])
+cluster_of(r, i) = only(filter(∋(i), clusters(r)))
 
 @testset "public solution clustering" begin
     @testset "nearby regular roots stay separate under loose reclustering tolerance" begin
@@ -138,7 +139,7 @@ cluster_indices(r) = sort([sort([path_number(p) for p in g]) for g in clusters(r
                 rc = recluster(r; atol = atol, rtol = rtol)
                 @test cluster_indices(rc) == brute_force_clusters(r, atol, rtol)
                 for g in clusters(rc)
-                    @test all(p -> multiplicity(p) == length(g), g)
+                    @test all(p -> multiplicity(p) == length(g), path_results(rc)[g])
                 end
             end
         end
@@ -220,20 +221,15 @@ cluster_indices(r) = sort([sort([path_number(p) for p in g]) for g in clusters(r
         @test all(z -> count(v -> inf_dist(v, z) < 1.0e-6, reps) == 1, exact)
     end
 
-    @testset "clusters and cluster_of partition the successful paths" begin
+    @testset "clusters partition the successful paths by index" begin
         @polyvar x
         F = System([(x - 1)^3 * (x + 2)]; variables = [x])
         r = solve(F, TotalDegree(); executor = SerialExecutor(), seed = UInt32(0x1111), show_progress = false)
+        prs = path_results(r)
         groups = clusters(r)
-        @test sum(length, groups) == count(is_success, path_results(r))
+        @test sort(reduce(vcat, groups)) == findall(is_success, prs)
         @test sort(length.(groups)) == [1, 3]
-        @test map(first, groups) == results(r; singularity = Singularity.ANY)
-        for i in 1:npaths(r)
-            g = cluster_of(r, i)
-            @test i in path_number.(g)
-            @test all(j -> cluster_of(r, j) == g, path_number.(g))
-        end
-        @test_throws BoundsError cluster_of(r, npaths(r) + 1)
-        @test_throws BoundsError cluster_of(r, 0)
+        @test prs[first.(groups)] == results(r; singularity = Singularity.ANY)
+        @test all(g -> all(i -> solution(prs[i]) ≈ solution(prs[first(g)]), g), groups)
     end
 end
