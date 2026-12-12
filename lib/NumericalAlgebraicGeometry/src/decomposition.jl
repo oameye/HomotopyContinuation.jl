@@ -4,8 +4,8 @@
 Compute the numerical irreducible decomposition of a variety: run a
 [`Regeneration`](@ref) to obtain witness supersets, then split each into
 irreducible components. The [`inconclusive_points`](@ref) of a witness
-superset are not split: each set of them is returned as one unresolved witness
-set, counted by [`unresolved_degree`](@ref). The superset's counts are carried
+superset are not split: they are not witness points, count towards no degree or
+component, and `inconclusive_points(N)` returns them. The superset's counts are carried
 by the [`statistics`](@ref) of the result, and the outcome of its trace test by
 [`return_code`](@ref).
 
@@ -88,13 +88,6 @@ function decompose(
         append!(out, dec)
         codes[dim(witness)] = max(code, get(codes, dim(witness), code))
         bound = max(bound, witness_bound)
-        isempty(witness.inconclusive) || push!(
-            out,
-            WitnessSet(
-                witness.F, witness.L, copy(witness.inconclusive);
-                geometry = witness.geometry, irreducibility = Irreducibility.UNKNOWN,
-            ),
-        )
     end
     # A set that lost paths, stopped its fill-up or left points undecided can miss
     # whole components, which no trace test sees, and the lower dimensions a
@@ -106,7 +99,7 @@ function decompose(
         end
     end
     return NumericalIrreducibleDecomposition(
-        WT[as_run_output(W, reported_seed) for W in out], codes, alg.trace_tol, bound,
+        Ws, WT[as_run_output(W, reported_seed) for W in out], codes, alg.trace_tol, bound,
         sum(W -> W.inconclusive_queries, Ws; init = 0), sum(W -> W.lost_paths, Ws; init = 0),
         count(W -> W.monodromy_stopped, Ws), reported_seed,
     )
@@ -479,11 +472,15 @@ end
 """
     NumericalIrreducibleDecomposition
 
-Stores the irreducible components of `V(F)` as witness sets grouped by
-dimension. Construct with [`IrreducibleDecomposition`](@ref).
+Stores the irreducible components of `V(F)` as witness sets, with the witness
+supersets they were split from. Construct with [`IrreducibleDecomposition`](@ref).
+Every reader returns a flat vector ordered by decreasing dimension and selects
+dimensions with `dims`, by default [`decomposed_dims`](@ref)`(N)`.
 """
 struct NumericalIrreducibleDecomposition{W <: WitnessSet} <: AbstractResult
-    Witness_Sets::Dict{Int, Vector{W}}
+    # Ordered by decreasing dimension, both of them.
+    supersets::Vector{W}
+    parts::Vector{W}
     codes::Dict{Int, DecompositionCode.T}
     trace_tol::Float64
     incomplete_tol::Float64
@@ -493,108 +490,86 @@ struct NumericalIrreducibleDecomposition{W <: WitnessSet} <: AbstractResult
     seed::UInt32
 end
 
-function NumericalIrreducibleDecomposition(
-        Ws::Vector{WT}, codes::Dict{Int, DecompositionCode.T}, trace_tol::Float64,
-        incomplete_tol::Float64, inconclusive_queries::Int, lost_paths::Int,
-        stopped_fillups::Int, seed::UInt32,
-    ) where {WT <: WitnessSet}
-    D = Dict{Int, Vector{WT}}()
-    for witness in Ws
-        push!(get!(D, dim(witness), WT[]), witness)
-    end
-    return NumericalIrreducibleDecomposition(
-        D, codes, trace_tol, incomplete_tol, inconclusive_queries, lost_paths,
-        stopped_fillups, seed,
-    )
-end
+"""
+    decomposed_dims(N::NumericalIrreducibleDecomposition) -> Vector{Int}
 
-witness_dims(N::NumericalIrreducibleDecomposition) = collect(Int, keys(N.Witness_Sets))
-
-function select_witness_sets(
-        keep::K, N::NumericalIrreducibleDecomposition, dims::Vector{Int},
-    ) where {K}
-    D = N.Witness_Sets
-    out = empty(D)
-    for k in dims
-        haskey(D, k) || continue
-        Ws = filter(W -> keep(W.irreducibility), D[k])
-        isempty(Ws) || (out[k] = Ws)
-    end
-    return out
-end
+The dimensions of the witness supersets `N` was split from, decreasing: those
+[`witness_set`](@ref)`(N, d)` accepts, including a dimension without points.
+"""
+decomposed_dims(N::NumericalIrreducibleDecomposition)::Vector{Int} =
+    stable_sort!(collect(Int, keys(N.codes)), isgreater_than)
 
 """
-    witness_sets(N::NumericalIrreducibleDecomposition; dims)
+    irreducible_components(N::NumericalIrreducibleDecomposition; dims) -> Vector{<:WitnessSet}
 
-Return the witness sets stored in `N` as a `Dict` keyed by dimension, restricted
-to the dimensions in `dims`, by default every dimension present in `N`; an empty
-`dims` selects nothing. Unresolved witness sets are included, so incomplete
-numerical work is never hidden: [`irreducible_components`](@ref) and
-[`unresolved_witness_sets`](@ref) select by [`Irreducibility`](@ref).
-"""
-witness_sets(N::NumericalIrreducibleDecomposition; dims::Vector{Int} = witness_dims(N)) =
-    select_witness_sets(Returns(true), N, dims)
-
-"""
-    irreducible_components(N::NumericalIrreducibleDecomposition; dims)
-
-The witness sets of `N` in the dimensions `dims` proven irreducible by the
-decomposition trace tests, keyed by dimension.
+One witness set per component of `N` in the dimensions `dims` that the trace tests
+proved irreducible ([`Irreducibility`](@ref)`.IRREDUCIBLE`), by decreasing dimension.
 """
 irreducible_components(
-    N::NumericalIrreducibleDecomposition; dims::Vector{Int} = witness_dims(N),
-) = select_witness_sets(==(Irreducibility.IRREDUCIBLE), N, dims)
+    N::NumericalIrreducibleDecomposition; dims::Vector{Int} = decomposed_dims(N),
+) = filter(W -> dim(W) in dims && W.irreducibility == Irreducibility.IRREDUCIBLE, N.parts)
 
 """
-    unresolved_witness_sets(N::NumericalIrreducibleDecomposition; dims)
+    unresolved_witness_sets(N::NumericalIrreducibleDecomposition; dims) -> Vector{<:WitnessSet}
 
-The witness sets of `N` in the dimensions `dims` whose irreducibility has not
-been decided, keyed by dimension.
+The sets of witness points in the dimensions `dims` that the splitting could not
+group into components within `max_iters` ([`Irreducibility`](@ref)`.UNKNOWN`), by
+decreasing dimension.
 """
 unresolved_witness_sets(
-    N::NumericalIrreducibleDecomposition; dims::Vector{Int} = witness_dims(N),
-) = select_witness_sets(==(Irreducibility.UNKNOWN), N, dims)
+    N::NumericalIrreducibleDecomposition; dims::Vector{Int} = decomposed_dims(N),
+) = filter(W -> dim(W) in dims && W.irreducibility == Irreducibility.UNKNOWN, N.parts)
 
 """
-    unresolved_degree(N::NumericalIrreducibleDecomposition; dims) -> Int
+    inconclusive_points(N::NumericalIrreducibleDecomposition; dims) -> Vector{Vector{ComplexF64}}
 
-The total degree of the witness sets in the dimensions `dims` whose
-irreducibility is still unresolved.
+The points of the witness supersets in the dimensions `dims` whose membership
+stayed `INCONCLUSIVE`, by decreasing dimension. They are not witness points and
+count towards no degree or component.
 """
-function unresolved_degree(
-        N::NumericalIrreducibleDecomposition; dims::Vector{Int} = witness_dims(N),
-    )::Int
-    D = unresolved_witness_sets(N; dims = dims)
-    return sum((degree(W) for Ws in values(D) for W in Ws); init = 0)
-end
-
-"""
-    ncomponents(N::NumericalIrreducibleDecomposition; dims)
-
-Return the number of *proven irreducible* components in the dimensions `dims`,
-by default every dimension present in `N`. Unresolved witness sets are available
-through [`unresolved_witness_sets`](@ref) and are not counted as components until
-the trace test proves irreducibility.
-"""
-function ncomponents(
-        N::NumericalIrreducibleDecomposition; dims::Vector{Int} = witness_dims(N),
-    )::Int
-    D = irreducible_components(N; dims = dims)
-    return sum(length, values(D); init = 0)
-end
+inconclusive_points(
+    N::NumericalIrreducibleDecomposition; dims::Vector{Int} = decomposed_dims(N),
+)::Vector{Vector{ComplexF64}} =
+    Vector{ComplexF64}[copy(p) for W in N.supersets if dim(W) in dims for p in W.inconclusive]
 
 """
-    degrees(N::NumericalIrreducibleDecomposition; dims)
+    witness_set(N::NumericalIrreducibleDecomposition, d::Integer) -> WitnessSet
 
-Return a `Dict` mapping each dimension in `dims`, by default every dimension
-present in `N`, to the degrees of its proven irreducible components. Unresolved
-witness degree is reported separately by [`unresolved_degree`](@ref).
+The witness set of dimension `d` of `N`: the union of its components and unresolved
+sets, with the [`inconclusive_points`](@ref) of dimension `d`.
+Its [`irreducibility`](@ref) is `IRREDUCIBLE` when it is one component and
+`UNKNOWN` otherwise, its [`return_code`](@ref) the worst of the supersets of
+dimension `d`, and its [`statistics`](@ref) their counts. A `d` not in
+[`decomposed_dims`](@ref)`(N)` is an `ArgumentError`.
 """
-function degrees(
-        N::NumericalIrreducibleDecomposition; dims::Vector{Int} = witness_dims(N),
+function witness_set(N::NumericalIrreducibleDecomposition, d::Integer)::WitnessSet
+    haskey(N.codes, d) || throw(
+        ArgumentError(
+            "dimension $d was not decomposed; the decomposed dimensions are " *
+                "$(decomposed_dims(N)).",
+        ),
     )
-    D = irreducible_components(N; dims = dims)
-    return Dict(k => [degree(W) for W in Ws] for (k, Ws) in D)
+    S = filter(W -> dim(W) == d, N.supersets)
+    L = subspace(first(S))
+    all(W -> subspace(W) == L, S) || throw(
+        ArgumentError(
+            "dimension $d was decomposed from witness sets on different subspaces, " *
+                "whose points do not form one witness set.",
+        ),
+    )
+    parts = filter(W -> dim(W) == d, N.parts)
+    one_component = length(parts) == 1 &&
+        only(parts).irreducibility == Irreducibility.IRREDUCIBLE
+    W = WitnessSet(
+        system(first(S)), L, Vector{ComplexF64}[copy(p) for V in parts for p in V.R];
+        geometry = first(S).geometry,
+        irreducibility = one_component ? Irreducibility.IRREDUCIBLE : Irreducibility.UNKNOWN,
+        inconclusive = inconclusive_points(N; dims = [Int(d)]),
+        inconclusive_queries = sum(W -> W.inconclusive_queries, S),
+        lost_paths = sum(W -> W.lost_paths, S),
+        monodromy_stopped = any(W -> W.monodromy_stopped, S),
+    )
+    return as_run_output(W, N.seed)
 end
 
 """
@@ -625,7 +600,7 @@ not count.
 """
 function return_code(
         N::NumericalIrreducibleDecomposition;
-        dims::Vector{Int} = collect(Int, keys(N.codes)),
+        dims::Vector{Int} = decomposed_dims(N),
     )::DecompositionCode.T
     code = DecompositionCode.COMPLETE
     for k in dims
@@ -650,54 +625,42 @@ witness set's points where that was larger, `Inf` where that bound was not finit
 """
 incomplete_tol(N::NumericalIrreducibleDecomposition)::Float64 = N.incomplete_tol
 
-function max_dim(N::NumericalIrreducibleDecomposition)::Int
-    ks = keys(irreducible_components(N))
-    return isempty(ks) ? -1 : maximum(ks)
-end
-
 function Base.show(io::IO, N::NumericalIrreducibleDecomposition)
     D = irreducible_components(N)
     U = unresolved_witness_sets(N)
-    total = sum(length, values(D); init = 0)
-    unresolved_sets = sum(length, values(U); init = 0)
-    unresolved_deg = unresolved_degree(N)
-    s = total == 1 ? "component" : "components"
-    header = "Numerical irreducible decomposition with $total proven $s"
+    s = length(D) == 1 ? "component" : "components"
+    header = "Numerical irreducible decomposition with $(length(D)) proven $s"
     println(io, header)
     println(io, "="^length(header))
-    if unresolved_sets > 0
-        println(io, "• $unresolved_sets unresolved witness set(s), total degree $unresolved_deg.")
-    end
+    isempty(U) || println(
+        io, "• $(length(U)) unresolved witness set(s), total degree $(sum(degree, U)).",
+    )
+    I = inconclusive_points(N)
+    isempty(I) || println(io, "• $(length(I)) inconclusive point(s), not witness points.")
     s = statistics(N)
     q = s.inconclusive_queries
     q > 0 && println(io, "• $q inconclusive hypersurface membership quer$(q == 1 ? "y" : "ies"): components may be missing points.")
     l = s.lost_paths
     l > 0 && println(io, "• $l lost path(s): components may be missing points.")
-    for d in stable_sort!(collect(Int, keys(N.codes)), isgreater_than)
+    for d in decomposed_dims(N)
         N.codes[d] == DecompositionCode.COMPLETE ||
             println(io, "• dimension $d: $(N.codes[d]), components may be missing points.")
     end
-    mdim = max_dim(N)
-    if mdim >= 0
-        for d in mdim:-1:0
-            if haskey(D, d)
-                n = length(D[d])
-                n > 0 && println(io, "• $n proven component(s) of dimension $d.")
-            end
-        end
-        println(io, "\n degree table of proven components:")
-        degree_table(io, N)
+    isempty(D) && return
+    for d in unique(dim.(D))
+        println(io, "• $(count(W -> dim(W) == d, D)) proven component(s) of dimension $d.")
     end
+    println(io, "\n degree table of proven components:")
+    degree_table(io, N)
     return
 end
 
 function degree_table(io::IO, N::NumericalIrreducibleDecomposition)
     D = irreducible_components(N)
-    ks = stable_sort!(collect(Int, keys(D)), isgreater_than)
 
     rows = Vector{Tuple{String, String}}()
-    for k in ks
-        comps = stable_sort!(Int[degree(W) for W in D[k]], isgreater_than)
+    for k in unique(dim.(D))
+        comps = stable_sort!(Int[degree(W) for W in D if dim(W) == k], isgreater_than)
         deg_str = if length(comps) == 1
             string(first(comps))
         elseif length(comps) <= 10
