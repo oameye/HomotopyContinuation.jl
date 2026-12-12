@@ -13,8 +13,8 @@ residual is not finite. NumericalAlgebraicGeometry adds `trace_test(W)` for a wi
 * `trace_test(R)` of a subspace monodromy whose in-run trace test collected a trace reads
   that residual at the run's `trace_tol`: `COMPLETE` or `INCONCLUSIVE`, never `INCOMPLETE`,
   since the in-run translates are not refined. It ignores every keyword and reports `R`'s
-  seed. Any other subspace `R` runs the witness-set test on its system, slice, solutions
-  and chart.
+  seed. Any other subspace `R`, and one that returned `MonodromyCode.INCOMPLETE`, runs
+  the witness-set test on its system, slice, solutions and chart.
 * `trace_test(F, xs, p)`, and `trace_test(R)` of a parameter monodromy, test the points `xs`
   of the fiber of the parametric system `F` over `p` (del Campo and Rodriguez): an
   auxiliary monodromy run adds witnesses on a second component of an augmented system,
@@ -136,7 +136,7 @@ The options of a [`trace_test`](@ref), checked, and its run settings. Every form
 `trace_test`, in either package, reads its keywords here.
 """
 function trace_test_settings(;
-        trace_tol::Real = 1.0e-14, incomplete_tol::Real = max(1.0e-6, trace_tol),
+        trace_tol::Real = 1.0e-14, incomplete_tol::Real = max(INCOMPLETE_TRACE_TOL, trace_tol),
         tracker_options::TrackerOptions = TrackerOptions(),
         endgame_options::EndgameOptions = EndgameOptions(),
         monodromy_options::MonodromyOptions = MonodromyOptions(), run...,
@@ -353,7 +353,8 @@ function trace_test(
         run::RunSettings,
     )::TraceTestResult
     stats = statistics(R)
-    if stats.trace_collected
+    # A run that returned `INCOMPLETE` had this test confirm it.
+    if stats.trace_collected && return_code(R) != MonodromyCode.INCOMPLETE
         residual = R.trace_residual
         code = residual < R.trace_tol ? TraceTestCode.COMPLETE : TraceTestCode.INCONCLUSIVE
         return TraceTestResult(code, isfinite(residual) ? residual : NaN, R.trace_tol, Inf, stats.seed)
@@ -412,7 +413,7 @@ end
 function zero_first_parameter_sampler(
         rng::Random.AbstractRNG, pp::AbstractVector,
     )::Vector{ComplexF64}
-    return [0.0 + 0.0im; randn(rng, ComplexF64, length(pp) - 1)]
+    return [0.0 + 0.0im; pp[2:end] .+ randn(rng, ComplexF64, length(pp) - 1)]
 end
 
 # Unreachable: the auxiliary system always has vector parameters.
@@ -462,13 +463,15 @@ function trace_test(
         Monodromy(
             Y, [0.0; base_params];
             parameter_sampler = zero_first_parameter_sampler, tracker_options,
-            max_loops_no_progress = 5, monodromy_options = opts.monodromy_options,
+            monodromy_options = opts.monodromy_options,
         ),
         with_seed(run, rand(rng, UInt32)),
     )
-    # The run ends on its no-progress bound; any other stop leaves the witnesses
-    # on the second component unknown.
-    return_code(additional_mres) in (MonodromyCode.SUCCESS, MonodromyCode.HEURISTIC_STOP) || begin
+    # The run ends on its heuristic stop or its cap; any other stop leaves the
+    # witnesses on the second component unknown.
+    return_code(additional_mres) in (
+        MonodromyCode.SUCCESS, MonodromyCode.HEURISTIC_STOP, MonodromyCode.MAX_LOOPS_NO_PROGRESS,
+    ) || begin
         show_progress && @warn "The auxiliary monodromy run failed. Abort."
         return inconclusive
     end

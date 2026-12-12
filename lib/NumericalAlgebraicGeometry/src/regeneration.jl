@@ -142,7 +142,7 @@ stage_monodromy(
 ) = Monodromy(
     starts, L; tracker_options, monodromy_options, parameter_sampler = weighted_normal,
     atol, rtol,
-    duplicate_check = HeuristicDuplicates(), max_loops_no_progress = 5, options...,
+    duplicate_check = HeuristicDuplicates(), options...,
 )
 
 """
@@ -191,9 +191,10 @@ the equation are dropped.
 * `monodromy_options = MonodromyOptions()`: the [`MonodromyOptions`](@ref) of
   every fill-up. A fill-up is a [`Monodromy`](@ref) run on the witness slice that
   tracks with `tracker_options`, samples with [`weighted_normal`](@ref), has no
-  target count, so it succeeds only when its trace test passes, stops after `5`
-  loops without progress, and identifies points by `atol` and `rtol`. It runs without a
-  progress bar or warnings, on a seed drawn from the run's `seed`.
+  target count, so it succeeds only when its trace test passes, uses the default
+  `max_loops_no_progress` cap and fruitless-loop bound, and identifies points by
+  `atol` and `rtol`. It runs without a progress bar or warnings, on a seed drawn
+  from the run's `seed`.
 * `atol = 1e-14`, `rtol = sqrt(eps())`: two points closer than
   `max(atol, rtol * ‖x‖∞)` in the infinity norm are the same point. Non-negative.
 * `options...`: the keywords `tracker_options` and `endgame_options` of the regeneration
