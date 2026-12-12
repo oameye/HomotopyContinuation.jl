@@ -169,8 +169,20 @@ Base.transpose(e::Expression)::Expression = e
 
 Base.promote_rule(::Type{Expression}, ::Type{<:Real}) = Expression
 Base.promote_rule(::Type{Expression}, ::Type{<:Complex}) = Expression
+# More specific than Base's rule for irrationals, which asks for `real(Expression)`;
+# `promote_type` reads both orders.
+Base.promote_rule(::Type{Expression}, ::Type{<:AbstractIrrational}) = Expression
+Base.promote_rule(::Type{<:AbstractIrrational}, ::Type{Expression}) = Expression
 Expression(x::Expression)::Expression = x
 Expression(x::Number)::Expression = Expression(SymExpr.ENum(checked_constant(x)))
+
+# An expression holds exact constants, which an irrational is not.
+checked_constant(x::AbstractIrrational) = throw(
+    ArgumentError(
+        "an irrational constant has no exact value; use a rational or Float64 " *
+            "approximation such as $(Float64(x)) instead of $x",
+    ),
+)
 
 function checked_constant(x::Number)::ComplexF64
     c = ComplexF64(x)
