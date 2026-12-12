@@ -111,12 +111,13 @@ const GOLDEN_ANGLE = π * (3 - sqrt(5))
     INCONCLUSIVE
 end
 
-# Newton with the residual in double-double, so that rounding in a residual near a
-# multiple root, where its terms cancel, cannot pass for quadratic convergence. It runs
-# from the tracker's point into `eg.alpha.root`. Once a step is below `REGULAR_ROOT_STEP`
-# and a sixteenth of the step before, it takes one more step and returns that step's
-# size relative to the point, so that the accuracy reported for the root is the one
-# Newton reaches there; Inf if Newton does not get there.
+# Newton with the residual in double-double, unless extended precision is switched off,
+# so that rounding in a residual near a multiple root, where its terms cancel, cannot
+# pass for quadratic convergence. It runs from the tracker's point into
+# `eg.alpha.root`. Once a step is below `REGULAR_ROOT_STEP` and a sixteenth of the step
+# before, it takes one more step and returns that step's size relative to the point, so
+# that the accuracy reported for the root is the one Newton reaches there; Inf if Newton
+# does not get there.
 function newton_to_regular_root!(eg::EndgameTracker)::Float64
     tracker = eg.tracker
     ws = tracker.state.jacobian.workspace
@@ -129,7 +130,7 @@ function newton_to_regular_root!(eg::EndgameTracker)::Float64
     for k in 1:REGULAR_ROOT_MAX_ITERS
         linearize!(
             tracker.corrector, tracker.homotopy, x, complex(0.0),
-            tracker.state.jacobian, true,
+            tracker.state.jacobian, tracker.options.extended_precision,
         )
         LA.ldiv!(Δx, ws, r)
         δ = 0.0
@@ -165,7 +166,10 @@ function smale_beta_gamma!(eg::EndgameTracker)::Tuple{Float64, Float64}
     r = tracker.corrector.r
     Δx = tracker.corrector.Δx
 
-    linearize!(tracker.corrector, H, x, complex(0.0), tracker.state.jacobian, true)
+    linearize!(
+        tracker.corrector, H, x, complex(0.0), tracker.state.jacobian,
+        tracker.options.extended_precision,
+    )
     LA.ldiv!(Δx, ws, r)
     β = LA.norm(Δx)
     evaluate!(B.rounded_residual, H, x, complex(0.0))
@@ -204,35 +208,87 @@ function smale_beta_gamma!(eg::EndgameTracker)::Tuple{Float64, Float64}
     return (β, sqrt(γ²) / 2)
 end
 
+# Classifies the regular root Newton reaches from the tracker's point against the path
+# through `x₀` at `t₀`, and returns the classification with the accuracy Newton reached.
+# The path ends at the root when `x₀` lies in its γ-theorem ball for every t in [0, t₀]:
+# the ball about the root of H(·, t) moves by about t‖ẋ(0)‖ with ẋ(0) = -J⁻¹∂ₜH, so `x₀`
+# must lie within the radius less that drift. Then each H(·, t) has a unique root in the
+# ball, which depends continuously on t, and the tracked path is that root. Also returns
+# γ, Inf when the probe is inconclusive.
+function locate_root!(
+        eg::EndgameTracker, x₀::FSVec{ComplexF64}, t₀::Float64,
+    )::Tuple{EndpointProbe.T, Float64, Float64}
+    ensure_endgame_scaling!(eg.state, eg.tracker)
+    δ = newton_to_regular_root!(eg)
+    isfinite(δ) || return (EndpointProbe.INCONCLUSIVE, δ, Inf)
+    β, γ = smale_beta_gamma!(eg)
+    β * γ < REGULAR_ROOT_ALPHA || return (EndpointProbe.INCONCLUSIVE, δ, Inf)
+    tracker = eg.tracker
+    root = eg.alpha.root
+    distance² = 0.0
+    for i in eachindex(root, x₀)
+        distance² += abs2(root[i] - x₀[i])
+    end
+    drift = 0.0
+    if t₀ > 0.0
+        u = tracker.corrector.r
+        ẋ = tracker.corrector.Δx
+        taylor!(u, Val(1), tracker.homotopy, root, complex(0.0))
+        LA.ldiv!(ẋ, tracker.state.jacobian.workspace, u)
+        drift = t₀ * LA.norm(ẋ)
+    end
+    if !((sqrt(distance²) + drift) * γ <= GAMMA_THEOREM_RADIUS)
+        return (EndpointProbe.CLUSTER, δ, γ)
+    end
+    return (EndpointProbe.REGULAR_ROOT, δ, γ)
+end
+
 # On `REGULAR_ROOT` makes the root the endpoint, classified as any regular endpoint is.
 # On `CLUSTER` marks the state, so that the path is tracked on to resolve its own root
 # rather than end at a singular estimate. Either way the Jacobian workspace is
 # overwritten.
 function probe_endpoint!(eg::EndgameTracker)::EndpointProbe.T
     state = eg.state
-    ensure_endgame_scaling!(state, eg.tracker)
-    δ = newton_to_regular_root!(eg)
-    isfinite(δ) || return EndpointProbe.INCONCLUSIVE
-    β, γ = smale_beta_gamma!(eg)
-    β * γ < REGULAR_ROOT_ALPHA || return EndpointProbe.INCONCLUSIVE
-    root = eg.alpha.root
-    x₀ = eg.tracker.state.x
-    distance² = 0.0
-    for i in eachindex(root, x₀)
-        distance² += abs2(root[i] - x₀[i])
-    end
-    if !(sqrt(distance²) * γ <= GAMMA_THEOREM_RADIUS)
+    probe, δ, _ = locate_root!(eg, eg.tracker.state.x, 0.0)
+    if probe == EndpointProbe.CLUSTER
         state.cluster = true
-        return EndpointProbe.CLUSTER
     end
+    probe == EndpointProbe.REGULAR_ROOT || return probe
     ws = eg.tracker.state.jacobian.workspace
-    copyto!(state.solution, root)
+    copyto!(state.solution, eg.alpha.root)
     state.accuracy = δ
     state.cond = scaled_cond(ws, state.col_scaling)
     state.winding_number = 0
     state.singular = false
     classify_endpoint!(eg, ws)
     return EndpointProbe.REGULAR_ROOT
+end
+
+# Whether the tracker's step from `eg.alpha.previous` at `t₀` to t = 0 stayed on its path.
+# Newton at t = 0 converges from the predicted point to whichever root attracts it, which
+# for a diverging path or a long step can be another path's root. Only a certified
+# verdict rejects the landing: a γ-theorem ball that misses the point and is larger than
+# the error eps·κ‖x‖ with which double precision locates the root. A smaller ball, and a
+# root that admits none, a singular one, certify nothing; the landing is then trusted
+# unless a coordinate with a negative valuation is already beyond the root, since a
+# path heading to infinity cannot end at a finite root. Inside a cluster a valuation
+# swings negative while the coordinate stays short of the root.
+function landed_on_path(eg::EndgameTracker, t₀::Float64)::Bool
+    probe, _, γ = locate_root!(eg, eg.alpha.previous, t₀)
+    probe == EndpointProbe.REGULAR_ROOT && return true
+    if probe == EndpointProbe.CLUSTER
+        κ = scaled_cond(eg.tracker.state.jacobian.workspace, eg.state.col_scaling)
+        resolution = eps() * κ * max(1.0, LA.norm(eg.alpha.root))
+        GAMMA_THEOREM_RADIUS / γ > resolution && return false
+    end
+    eg.val.samples >= 2 || return true
+    tol = eg.options.val_finite_tol
+    x₀ = eg.alpha.previous
+    root = eg.alpha.root
+    for i in eachindex(x₀, root)
+        eg.val.val_x[i] < -tol && fast_abs(x₀[i]) > fast_abs(root[i]) && return false
+    end
+    return true
 end
 
 # Ends the path at the endpoint `state` describes, the one place a path succeeds. An

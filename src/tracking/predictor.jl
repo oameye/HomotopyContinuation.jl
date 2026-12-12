@@ -39,6 +39,14 @@ function Predictor(m::Int, n::Int)
     )
 end
 
+function reset_history!(pred::Predictor)::Nothing
+    pred.t = complex(NaN)
+    pred.prev_t = complex(NaN)
+    pred.winding_number = 1
+    pred.local_error = NaN
+    return nothing
+end
+
 function update!(
         pred::Predictor,
         H::HomotopyEvaluator,

@@ -31,8 +31,21 @@ function step!(eg::EndgameTracker)::Nothing
     # On a backward segment s′ = 0.0 targets the endpoint.
     seg = tracker.state.segment
     is_jump_to_zero = !seg.forward && seg.s′ == 0.0
+    t_prev = real(seg.t)
+    is_jump_to_zero && copyto!(eg.alpha.previous, tracker.state.x)
 
     accepted = step!(tracker)
+
+    if is_jump_to_zero && tracker.state.code == TrackerCode.SUCCESS &&
+            !landed_on_path(eg, t_prev)
+        # The full step left the path, so the next one covers at most half the distance.
+        code = restart!(
+            tracker, eg.alpha.previous, complex(t_prev), complex(0.0), 0.5 * t_prev,
+        )
+        state.jump_to_zero_attempted = (state.jump_to_zero_attempted[2], true)
+        code == TrackerCode.TRACKING || give_up!(eg, tracker_code_to_endgame_code(code))
+        return nothing
+    end
 
     if tracker.state.code != TrackerCode.TRACKING
         tracking_stopped!(eg)

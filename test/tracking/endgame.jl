@@ -496,6 +496,22 @@ include("../helpers/test_systems.jl")
         end
     end
 
+    @testset "a diverging path does not land on another path's root at t = 0" begin
+        @var x y
+        systems = [
+            (System([x * y - 1, y - 1.0e-3]), 1),
+            (System([x * y - 1, y - 1.0e-4]), 1),
+            (System([(x - 1.0e4) * y - 1, y - 2]), 1),
+            (System([(x - 1.0e6) * y - 1, y - 2]), 1),
+            (System([x * y - 1, y^2 - 1.0e-6]), 2),
+        ]
+        for (F, nroots) in systems, seed in UInt32.(1:5)
+            paths = path_results(solve(F, TotalDegree(); seed = seed, show_progress = false))
+            @test count(is_success, paths) == nroots
+            @test count(is_at_infinity, paths) == length(paths) - nroots
+        end
+    end
+
     @testset "cyclic 7 has 924 solutions" begin
         polys, vars, _ = cyclic_system(7)
         F = System(polys; variables = vars)

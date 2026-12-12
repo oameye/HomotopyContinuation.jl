@@ -261,6 +261,7 @@ struct AlphaTestBuffers
     direction::FSVec{ComplexF64}
     shifted::FSVec{ComplexF64}
     shifted_jacobian::FSMat{ComplexF64}
+    previous::FSVec{ComplexF64}
 end
 
 AlphaTestBuffers(m::Int, n::Int) = AlphaTestBuffers(
@@ -269,6 +270,7 @@ AlphaTestBuffers(m::Int, n::Int) = AlphaTestBuffers(
     FSVec{ComplexF64}(zeros(ComplexF64, n)),
     FSVec{ComplexF64}(zeros(ComplexF64, n)),
     FSMat{ComplexF64}(zeros(ComplexF64, m, n)),
+    FSVec{ComplexF64}(zeros(ComplexF64, n)),
 )
 
 """
