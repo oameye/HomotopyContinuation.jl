@@ -139,8 +139,12 @@ function Base.intersect(
     fill_up!(Ws, opts, G, rng, run)
     place_singular_endpoints!(Ws, G, geometry, rng, run, atol, rtol)
     # A point missing from `W` or `H` may be missing from every set of the intersection.
+    inconc_pts = length(W.inconclusive) + length(H.inconclusive)
     for Wi in Ws
         Wi.lost_paths += statistics(W).lost_paths + statistics(H).lost_paths
+        Wi.inconclusive_queries += statistics(W).inconclusive_queries +
+            statistics(H).inconclusive_queries + inconc_pts
+        Wi.monodromy_stopped |= W.monodromy_stopped || H.monodromy_stopped
     end
 
     out = WitnessSet[]

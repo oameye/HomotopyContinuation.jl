@@ -673,3 +673,33 @@ end
     @test length(solutions(W)) == 2
     @test trace_residual(trace_test(W)) < 1.0e-7
 end
+
+@testset "intersect caps verdict when an input witness set is incomplete (#291)" begin
+    @polyvar x y
+    F = System([x^2 + y^2 - 5]; variables = [x, y])
+    H = System([x - y^2]; variables = [x, y])
+    W_full = solve(F, Witness(; dim = 1); executor = SerialExecutor(), seed = UInt32(1), show_progress = false)
+    @test degree(W_full) == 2
+
+    # Only 1 of 2 witness points, marked incomplete by monodromy_stopped.
+    W_mono = WitnessSet(F, subspace(W_full), solutions(W_full)[1:1]; monodromy_stopped = true)
+    @test return_code(W_mono) == WitnessSetCode.MONODROMY_STOPPED
+    res_mono = intersect(W_mono, H; executor = SerialExecutor(), seed = UInt32(2), show_progress = false)
+    @test !isempty(res_mono)
+    @test all(W -> return_code(W) == WitnessSetCode.MONODROMY_STOPPED, res_mono)
+
+    # Incomplete by inconclusive_queries or inconclusive points.
+    W_incq = WitnessSet(F, subspace(W_full), solutions(W_full)[1:1]; inconclusive_queries = 1)
+    res_incq = intersect(W_incq, H; executor = SerialExecutor(), seed = UInt32(2), show_progress = false)
+    @test all(W -> return_code(W) == WitnessSetCode.INCONCLUSIVE_QUERIES, res_incq)
+
+    W_incp = WitnessSet(F, subspace(W_full), solutions(W_full)[1:1]; inconclusive = solutions(W_full)[2:2])
+    res_incp = intersect(W_incp, H; executor = SerialExecutor(), seed = UInt32(2), show_progress = false)
+    @test all(W -> return_code(W) == WitnessSetCode.INCONCLUSIVE_QUERIES, res_incp)
+
+    # Incomplete hypersurface witness set also caps the verdict.
+    H_full = solve(H, Witness(; dim = 1); executor = SerialExecutor(), seed = UInt32(3), show_progress = false)
+    H_mono = WitnessSet(H, subspace(H_full), solutions(H_full)[1:1]; monodromy_stopped = true)
+    res_h = intersect(W_full, H_mono; executor = SerialExecutor(), seed = UInt32(4), show_progress = false)
+    @test all(W -> return_code(W) == WitnessSetCode.MONODROMY_STOPPED, res_h)
+end
