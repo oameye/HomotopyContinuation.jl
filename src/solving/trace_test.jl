@@ -245,45 +245,89 @@ function slice_traces(
     isempty(points) && throw(ArgumentError("the trace test needs at least one point."))
     codim(L₀) > 0 || throw(ArgumentError("a slice of codimension zero has no translates."))
     check_option(0 < step_scale < Inf, :step_scale, step_scale, "positive and finite")
-    on_one_chart(X) = isempty(chart) ? X : map(X) do x
-            y = ComplexF64.(x)
-            on_chart!(y, chart)
-            return y
-    end
+    direction = LA.normalize!(randn(rng, ComplexF64, codim(L₀)))
+    P = pencil_points(
+        F, L₀, points, chart, direction, [step_scale, -step_scale, 0.0], rng, run;
+        tracker_options, endgame_options,
+    )
+    isempty(P) && return (; traces = Matrix{ComplexF64}[], norms = Float64[], errors = Float64[])
+    C₁, C₋₁, C₀ = (T.points for T in P)
+    traces = [hcat(C₋₁[i], C₀[i], C₁[i]) for i in eachindex(C₀)]
+    norms = [LA.norm(C₋₁[i]) + LA.norm(C₀[i]) + LA.norm(C₁[i]) for i in eachindex(C₀)]
+    errors = P[2].errors .+ 2 .* P[3].errors .+ P[1].errors
+    return (; traces, norms, errors)
+end
+
+on_chart_points(X::Vector{Vector{ComplexF64}}, chart::Vector{ComplexF64})::Vector{Vector{ComplexF64}} =
+    isempty(chart) ? X : map(X) do x
+        y = copy(x)
+        on_chart!(y, chart)
+        return y
+end
+
+"""
+    PencilTranslate = @NamedTuple{step::Float64, points::Vector{Vector{ComplexF64}},
+                                  errors::Vector{Float64}}
+
+One translate of a pencil of slices, as [`pencil_points`](@ref) returns it: its `step`, the
+points on it, and the error bound of each point.
+"""
+const PencilTranslate = @NamedTuple{
+    step::Float64, points::Vector{Vector{ComplexF64}}, errors::Vector{Float64},
+}
+
+"""
+    pencil_points(F, L, points, chart, direction, steps, rng, run; tracker_options,
+                  endgame_options) -> Vector{PencilTranslate}
+
+The `points` of `V(F) ∩ L` moved along a pencil of parallel translates of `L`, one
+translate `L + t·s·direction` for each `t` in `steps`, where `s` is the median norm of the
+points on `chart` (empty for affine points), the step of [`slice_traces`](@ref). Entry `k`
+holds `steps[k]`, the points on its translate in the order of `points` and on `chart`, and
+at each the norm of one Newton step, which bounds its error to first order, or `Inf` where
+that step is not finite. Each move starts at `L`, in the order of `steps`, on a seed drawn
+from `rng`, and a step of zero moves nothing: with an empty `chart` its entry holds
+`points` itself, not a copy. Empty when a move loses a point or arrives with two on one. `L` has
+positive codimension, `direction` length `codim(L)`, and the steps are finite.
+"""
+function pencil_points(
+        F::System, L₀::AffineSubspace{ComplexF64}, points::Vector{Vector{ComplexF64}},
+        chart::Vector{ComplexF64}, direction::Vector{ComplexF64}, steps::Vector{Float64},
+        rng::Random.MersenneTwister, run::RunSettings;
+        tracker_options::TrackerOptions = TrackerOptions(),
+        endgame_options::EndgameOptions = EndgameOptions(),
+    )::Vector{PencilTranslate}
+    isempty(points) && throw(ArgumentError("a pencil needs at least one point."))
+    codim(L₀) > 0 || throw(ArgumentError("a slice of codimension zero has no translates."))
+    length(direction) == codim(L₀) || throw(
+        ArgumentError("the direction has length $(length(direction)), not codim(L) = $(codim(L₀))."),
+    )
+    all(isfinite, steps) || throw(ArgumentError("the steps $steps are not all finite."))
     # On the chart `c·x = 1` a translate `A x = b` is the linear `(A - b cᵀ) x = 0`,
     # which a projective move tracks between linear subspaces.
     on_chart_subspace(L) = isempty(chart) ? L :
         AffineSubspace(extrinsic(L).A - extrinsic(L).b * transpose(chart), zeros(ComplexF64, codim(L)))
-
-    C₀ = on_one_chart(points)
-    v = LA.rmul!(LA.normalize!(randn(rng, ComplexF64, codim(L₀))), step_scale * trace_step(C₀))
-    L₁ = on_chart_subspace(translate(L₀, v))
-    L₋₁ = on_chart_subspace(translate(L₀, -v))
-    # With every path arrived at a distinct point, the endpoints keep the order of
-    # their start points.
-    move(L) = arrived_points(
-        solve(
-            F,
-            Continuation(
-                points, L₀ => L; coords = SubspaceCoords.AUTO, tracker_options,
-                endgame_options,
-            ),
-            with_seed(run, rand(rng, UInt32)),
-        ),
-    )
-    lost = (; traces = Matrix{ComplexF64}[], norms = Float64[], errors = Float64[])
-    R₁ = move(L₁)
-    length(R₁) == length(points) || return lost
-    R₋₁ = move(L₋₁)
-    length(R₋₁) == length(points) || return lost
-
-    C₁ = on_one_chart(R₁)
-    C₋₁ = on_one_chart(R₋₁)
-    traces = [hcat(C₋₁[i], C₀[i], C₁[i]) for i in eachindex(C₀)]
-    norms = [LA.norm(C₋₁[i]) + LA.norm(C₀[i]) + LA.norm(C₁[i]) for i in eachindex(C₀)]
-    e(L, C) = point_errors(F, on_chart_subspace(L), chart, C)
-    errors = e(L₋₁, C₋₁) .+ 2 .* e(L₀, C₀) .+ e(L₁, C₁)
-    return (; traces, norms, errors)
+    s = trace_step(on_chart_points(points, chart))
+    pencil = PencilTranslate[]
+    for t in steps
+        L = on_chart_subspace(translate(L₀, (t * s) * direction))
+        # With every path arrived at a distinct point, the endpoints keep the order of
+        # their start points.
+        R = iszero(t) ? points : arrived_points(
+                solve(
+                    F,
+                    Continuation(
+                        points, L₀ => L; coords = SubspaceCoords.AUTO, tracker_options,
+                        endgame_options,
+                    ),
+                    with_seed(run, rand(rng, UInt32)),
+                ),
+            )
+        length(R) == length(points) || return PencilTranslate[]
+        C = on_chart_points(R, chart)
+        push!(pencil, (; step = t, points = C, errors = point_errors(F, L, chart, C)))
+    end
+    return pencil
 end
 
 # The 2-norm of one Newton step at each point of `C` on `V(F) ∩ L`, its error to first
