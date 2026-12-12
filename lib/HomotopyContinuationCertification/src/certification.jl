@@ -86,14 +86,6 @@ Return the provided solution candidate.
 solution_candidate(C::AbstractSolutionCertificate) = C.solution_candidate
 
 """
-    is_certified(certificate::AbstractSolutionCertificate)
-
-Return `true` if `certificate` proves that its solution interval contains a
-unique zero.
-"""
-is_certified(C::AbstractSolutionCertificate)::Bool = C.certified
-
-"""
     is_real(certificate::AbstractSolutionCertificate)
 
 Return `true` if `certificate` certifies that its solution interval contains a
@@ -115,7 +107,7 @@ is_complex(C::AbstractSolutionCertificate)::Bool = C.complex
 Return `true` if the certified unique zero is real and positive in every coordinate.
 """
 function is_positive(C::AbstractSolutionCertificate)::Bool
-    (is_certified(C) && is_real(C)) || return false
+    (C.certified && is_real(C)) || return false
     I = C.I
     return all(i -> Arblib.is_positive(real(Arblib.ref(I, i, 1))), 1:size(I, 1))
 end
@@ -126,7 +118,7 @@ end
 Return `true` if the `i`-th coordinate of the certified unique zero is real and positive.
 """
 function is_positive(C::AbstractSolutionCertificate, i::Integer)::Bool
-    (is_certified(C) && is_real(C)) || return false
+    (C.certified && is_real(C)) || return false
     return Arblib.is_positive(real(Arblib.ref(C.I, i, 1)))
 end
 
@@ -134,8 +126,6 @@ end
     enclosure(certificate::AbstractSolutionCertificate)
 
 Return the `Arblib.AcbMatrix` of complex intervals containing a unique zero.
-Throws an `ArgumentError` if the certificate is not certified; check
-[`is_certified`](@ref) first.
 """
 function enclosure(C::AbstractSolutionCertificate)::AcbMatrix
     require_certified(C, "enclosure")
@@ -146,8 +136,7 @@ end
     krawczyk_enclosure(certificate::ExtendedSolutionCertificate)
 
 Return the enclosure `I′` obtained by applying the Krawczyk operator to the
-certified interval. Throws an `ArgumentError` if the certificate is not
-certified; check [`is_certified`](@ref) first.
+certified interval.
 """
 function krawczyk_enclosure(C::ExtendedSolutionCertificate)::AcbMatrix
     require_certified(C, "krawczyk_enclosure")
@@ -163,7 +152,7 @@ from among the candidates given, or `0` when none was given.
 certificate_index(C::AbstractSolutionCertificate)::Int = C.index
 
 function require_certified(C::AbstractSolutionCertificate, accessor::String)::Nothing
-    is_certified(C) || throw(
+    C.certified || throw(
         ArgumentError("`$accessor` needs a certified certificate, and this one is not certified."),
     )
     return nothing
@@ -189,9 +178,7 @@ Base.precision(C::AbstractSolutionCertificate)::Int = C.prec
 """
     solution(certificate::AbstractSolutionCertificate)
 
-Return the midpoint of the certified interval as a `Vector{ComplexF64}`. Throws
-an `ArgumentError` if the certificate is not certified; check
-[`is_certified`](@ref) first.
+Return the midpoint of the certified interval as a `Vector{ComplexF64}`.
 """
 function solution(C::AbstractSolutionCertificate)::Vector{ComplexF64}
     require_certified(C, "solution")
@@ -210,8 +197,8 @@ function Base.show(
         println(io, "  ", z, ",")
     end
     println(io, "]")
-    print(io, "is_certified = ", is_certified(cert))
-    if is_certified(cert)
+    print(io, "certified = ", cert.certified)
+    if cert.certified
         println(io)
         println(io, "interval = [")
         for z in enclosure(cert)
@@ -263,7 +250,7 @@ function certificates(
 end
 
 function distinct_mask(R::CertificationResult)::BitVector
-    keep = BitVector(map(is_certified, R.certificates))
+    keep = BitVector(map(c -> c.certified, R.certificates))
     for group in R.duplicates, k in 2:length(group)
         keep[group[k]] = false
     end
@@ -875,7 +862,7 @@ function certify_impl(
     )
     duplicates_dict = Dict{Int, Vector{Int}}()
     for cert in certs
-        is_certified(cert) || continue
+        cert.certified || continue
         is_distinct, distinct_cert = add_certificate!(distinct_sols, cert)
         is_distinct && continue
         key = distinct_cert.index
@@ -1135,7 +1122,7 @@ function add_solution!(
     status, representative, cert = certify_candidate!(
         d, convert(Vector{ComplexF64}, s), cache, k,
     )
-    status == AddSolutionCode.CERTIFIED_DISTINCT || return (status, representative)
+    status == AddSolutionCode.NEW || return (status, representative)
     status, representative, _ = file_certificate!(d, cert, k)
     return (status, representative)
 end
@@ -1161,11 +1148,11 @@ function certify_candidate!(
         d.system, s, d.parameters, cache, Int(k), d.is_real_system, C,
         d.alg.max_precision, d.alg.refine,
     )
-    if !is_certified(cert)
+    if !cert.certified
         record_add!(d, AddSolutionCode.INCONCLUSIVE)
         return (AddSolutionCode.INCONCLUSIVE, 0, cert)
     end
-    return (AddSolutionCode.CERTIFIED_DISTINCT, 0, cert)
+    return (AddSolutionCode.NEW, 0, cert)
 end
 
 function file_certificate!(
@@ -1175,10 +1162,10 @@ function file_certificate!(
     Base.@lock d.access_lock begin
         added, certⱼ = add_certificate!(d.distinct, stored)
         record_add!(
-            d, added ? AddSolutionCode.CERTIFIED_DISTINCT : AddSolutionCode.DUPLICATE,
+            d, added ? AddSolutionCode.NEW : AddSolutionCode.DUPLICATE,
         )
         return added ?
-            (AddSolutionCode.CERTIFIED_DISTINCT, Int(k), stored) :
+            (AddSolutionCode.NEW, Int(k), stored) :
             (AddSolutionCode.DUPLICATE, certificate_index(certⱼ), certⱼ::C)
     end
 end
@@ -1213,7 +1200,7 @@ function Base.merge!(
             added, _ = add_certificate!(dest.distinct, cert)
             record_add!(
                 dest,
-                added ? AddSolutionCode.CERTIFIED_DISTINCT : AddSolutionCode.DUPLICATE,
+                added ? AddSolutionCode.NEW : AddSolutionCode.DUPLICATE,
             )
         end
     end

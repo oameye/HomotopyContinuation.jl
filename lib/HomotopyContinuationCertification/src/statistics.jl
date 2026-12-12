@@ -64,7 +64,7 @@ solutions nor duplicates.
 """
 function statistics(R::CertificationResult)::CertificationCounts
     candidates = length(R.certificates)
-    certified = count(is_certified, R.certificates)
+    certified = count(c -> c.certified, R.certificates)
     return (;
         candidates, certified, uncertified = candidates - certified,
         duplicates = sum(group -> length(group) - 1, R.duplicates; init = 0),
