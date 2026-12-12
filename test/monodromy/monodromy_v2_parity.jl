@@ -2,7 +2,7 @@ using Test, Random
 using LinearAlgebra
 using HomotopyContinuation
 using HomotopyContinuation: find_start_pair, monodromy_permutations,
-    SymmetricGroup, multiplicities, InfNorm
+    multiplicities, InfNorm
 using DynamicPolynomials: @polyvar, subs, differentiate, monomials, coefficient
 
 include("../helpers/test_systems.jl")
@@ -199,8 +199,8 @@ end
 
 @testset "method of moments" begin
     f = moments3_system()
-    S₃ = SymmetricGroup(3)
-    relabeling(v) = map(p -> [v[1:3][p]..., v[4:6][p]..., v[7:9][p]...], S₃)
+    relabel(v, p) = [v[1:3][p]; v[4:6][p]; v[7:9][p]]
+    relabeling = (v -> relabel(v, [2, 1, 3]), v -> relabel(v, [1, 3, 2]))
 
     R = solve(
         f,
@@ -236,9 +236,7 @@ end
         variables = [a; x; s; z], parameters = m,
     )
 
-    relabeling = let S₂ = SymmetricGroup(2)
-        v -> map(p -> [v[1:2][p]..., v[3:4][p]..., v[5:6][p]..., v[7]], S₂)
-    end
+    relabeling(v) = [v[2], v[1], v[4], v[3], v[6], v[5], v[7]]
 
     R = solve(
         M2,

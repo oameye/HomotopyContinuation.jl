@@ -2,7 +2,7 @@
 # are distinct however close they lie, and `rtol` is far coarser than that.
 function cluster_solutions(
         path_results::Vector{PathResult}, atol::Float64, rtol::Float64, group_actions::GA,
-    )::Tuple{Vector{Vector{Int}}, Vector{Int}} where {GA}
+    )::Tuple{Vector{Vector{Int}}, Vector{Int}} where {GA <: GroupActions}
     n = length(path_results)
     multiplicity = zeros(Int, n)
     clusters = Vector{Int}[]
@@ -107,30 +107,30 @@ function cluster_solutions(
     return (clusters, multiplicity)
 end
 
-# Every representative is indexed before any is queried, so `actions` need only
-# generate the symmetry group rather than enumerate whole orbits.
+# A representative that matches no orbit listed so far lists its own, so every orbit
+# is listed once and each representative is one tree search.
 function orbit_merge!(
         do_union!::F, path_results::Vector{PathResult}, success_idx::Vector{Int},
         prox_root::Vector{Int}, norms::Vector{Float64},
-        atol::Float64, rtol::Float64, actions::GA,
-    )::Nothing where {F, GA}
+        atol::Float64, rtol::Float64, actions::GroupActions,
+    )::Nothing where {F}
     k = length(success_idx)
     d = length(path_results[success_idx[1]].solution)
     d == 0 && return nothing
     tree = VoronoiTree{ComplexF64}(d; distance = InfNorm())
-    reps = Int[j for j in 1:k if prox_root[j] == j]
-    for j in reps
-        insert!(tree, path_results[success_idx[j]].solution, j)
-    end
-    acts = as_group_actions(actions)
-    for j in reps
+    orbit = Vector{ComplexF64}[]
+    for j in 1:k
+        prox_root[j] == j || continue
+        x = path_results[success_idx[j]].solution
         tol = max(atol, rtol * norms[j])
-        apply_actions(acts, path_results[success_idx[j]].solution) do w
-            l = search_in_radius(tree, w, tol)
-            if !iszero(l) && l != j
-                do_union!(j, l)
+        l = search_in_radius(tree, x, nextfloat(tol))
+        if iszero(l)
+            list_orbit!(orbit, actions, x, ComplexF64[], InfNorm(), tol)
+            for w in orbit
+                insert!(tree, w, j)
             end
-            return false
+        else
+            do_union!(j, l)
         end
     end
     return nothing
@@ -174,25 +174,23 @@ end
 
 function Result(path_results::Vector{PathResult}, tracked_paths::Int, seed::UInt32)
     clusters, multiplicity = cluster_solutions(
-        path_results, DEFAULT_CLUSTER_ATOL, DEFAULT_CLUSTER_RTOL, GroupActions(),
+        path_results, DEFAULT_CLUSTER_ATOL, DEFAULT_CLUSTER_RTOL, no_group_actions(),
     )
     prs = PathResult[with_multiplicity(pr, multiplicity[i]) for (i, pr) in enumerate(path_results)]
     return Result(prs, tracked_paths, seed, clusters, multiplicity)
 end
 
 """
-    recluster(r::Result; group_actions = (), atol = DEFAULT_CLUSTER_ATOL,
-              rtol = DEFAULT_CLUSTER_RTOL)
+    recluster(r::Result; group_actions = (), max_orbit_size = 10_000,
+              atol = DEFAULT_CLUSTER_ATOL, rtol = DEFAULT_CLUSTER_RTOL)
 
 Redo the solution clustering of `r` and return the reclustered [`Result`](@ref).
 
-With `group_actions` (one function or a chain of them, see
-[`GroupActions`](@ref)), solutions in a common orbit are collapsed into one
-cluster, so `nsolutions`, `results` and `solutions` count and return orbits rather
-than individual points, represented by their lowest-numbered path.
-`multiplicity` is unaffected by the collapse. The actions need only generate the
-symmetry group: an orbit is collapsed whole even when each action returns a single
-image, as long as the orbit's points are all present among the solutions.
+With `group_actions` (generators of a symmetry group, see [`orbit`](@ref)),
+solutions in a common orbit are collapsed into one cluster, so `nsolutions`,
+`results` and `solutions` count and return orbits rather than individual points,
+represented by their lowest-numbered path. `multiplicity` is unaffected by the
+collapse.
 
 `atol` and `rtol` set the merge tolerance: points are treated as one when their
 infinity-norm distance is at most `max(atol, rtol * norm(solution))`. A pair is
@@ -209,18 +207,19 @@ julia> r = solve(System([x^2 + y^2 - 5, x * y - 2]));
 julia> nsolutions(r)
 4
 
-julia> nsolutions(recluster(r; group_actions = s -> ([s[2], s[1]],)))
+julia> nsolutions(recluster(r; group_actions = s -> [s[2], s[1]]))
 2
 ```
 """
 function recluster(
         r::Result;
         group_actions = (),
+        max_orbit_size::Integer = DEFAULT_MAX_ORBIT_SIZE,
         atol::Float64 = DEFAULT_CLUSTER_ATOL,
         rtol::Float64 = DEFAULT_CLUSTER_RTOL,
     )::Result
     clusters, multiplicity = cluster_solutions(
-        r.path_results, atol, rtol, as_group_actions(group_actions),
+        r.path_results, atol, rtol, as_group_actions(group_actions, max_orbit_size),
     )
     prs = PathResult[
         with_multiplicity(pr, multiplicity[i]) for (i, pr) in enumerate(r.path_results)
