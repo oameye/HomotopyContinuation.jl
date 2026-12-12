@@ -587,9 +587,10 @@ end
 """
     geodesic_distance(V::AffineSubspace, W::AffineSubspace)
 
-Compute the geodesic distance between `V = {x | Ax = a}` and `W = {x | Bx = b}`
-as `sqrt(d^2 + ||a-b||^2)`, where `d` is the distance from the column span of
-`A` to the column span of `B` in the Grassmannian, following [^LKK19].
+Compute the geodesic distance between `V = {A u + a}` and `W = {B u + b}` in
+intrinsic form, following [^LKK19]: the norm of the principal angles between the
+Stiefel coordinates of `[A a]` and `[B b]`. The offsets enter through these
+coordinates, so a translate of `V` is at a positive distance from it.
 
 [^LKK19]: $LKK19_REFERENCE.
 """
