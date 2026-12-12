@@ -49,7 +49,6 @@ function switch_to_singular!(eg::EndgameTracker, t::Float64)::Nothing
     fill!(state.sample_times, 0.0)
     fill!(state.sample_conds, 0.0)
     fill!(state.prediction, zero(ComplexF64))
-    fill!(state.prev_prediction, zero(ComplexF64))
     for s in state.samples
         fill!(s.data, zero(ComplexF64))
     end
@@ -63,15 +62,13 @@ function switch_to_singular!(eg::EndgameTracker, t::Float64)::Nothing
     return nothing
 end
 
-# `acc` describes the zero-clamped `state.solution`, not the Hermite prediction, since
-# `tracking_stopped!` compares it against a regular endpoint's accuracy.
-function latch_best_singular!(
-        state::EndgameState, opts::EndgameOptions, acc::Float64,
-    )::Nothing
+# `state.accuracy` describes the zero-clamped `state.solution`, not the Hermite
+# prediction, since `tracking_stopped!` compares it against a regular endpoint's accuracy.
+function latch_best_singular!(state::EndgameState, opts::EndgameOptions)::Nothing
     state.cluster && return nothing
-    if acc < min(opts.singular_max_accuracy, state.best_singular_accuracy)
+    if state.accuracy < min(opts.singular_max_accuracy, state.best_singular_accuracy)
         copyto!(state.best_singular, state.solution)
-        state.best_singular_accuracy = acc
+        state.best_singular_accuracy = state.accuracy
         state.best_singular_winding = state.winding_number
     end
     return nothing

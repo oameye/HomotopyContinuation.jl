@@ -275,6 +275,36 @@ include("../helpers/test_systems.jl")
         end
     end
 
+    @testset "the singular endgame does not zero a small nonzero coordinate" begin
+        @var x y
+        for seed in UInt32.(1:6)
+            for δ in (5.0e-4, 3.0e-5, 1.0e-5, 1.0e-6)
+                paths = path_results(
+                    solve(System([x - 1.0e5, y^2 * (y - δ)^2]); seed, show_progress = false),
+                )
+                @test all(is_success, paths)
+                @test count(p -> abs(solution(p)[2] - δ) <= 0.01δ, paths) == 2
+                @test count(p -> abs(solution(p)[2]) <= 0.01δ, paths) == 2
+            end
+            δ = 5.0e-4
+            paths = path_results(
+                solve(System([x - 1.0e5, (y^2 - δ^2)^2]); seed, show_progress = false),
+            )
+            @test all(p -> is_success(p) && abs(abs(solution(p)[2]) - δ) <= 0.01δ, paths)
+            # Below the resolution of the endgame, y may be reported as zero, but then
+            # with an accuracy that admits ±δ.
+            for δ in (1.0e-5, 1.0e-8)
+                paths = path_results(
+                    solve(System([x - 1, (y^2 - δ^2)^2]); seed, show_progress = false),
+                )
+                @test all(paths) do p
+                    distance = minimum(r -> maximum(abs, solution(p) - [1, r]), (δ, -δ))
+                    is_success(p) && distance <= 10 * accuracy(p)
+                end
+            end
+        end
+    end
+
     # Roots `2e-5` apart look like a double root to the singular endgame until close to
     # `t = 0`, so it predicts endpoints for them with winding number one.
     @testset "a regular root of a close pair is found by Newton from its prediction" begin

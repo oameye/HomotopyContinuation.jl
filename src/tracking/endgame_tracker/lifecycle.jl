@@ -22,7 +22,6 @@ function reset_state!(state::EndgameState)::Nothing
     fill!(state.sample_conds, 0.0)
     state.singular_steps = 0
     fill!(state.prediction, zero(ComplexF64))
-    fill!(state.prev_prediction, zero(ComplexF64))
     fill!(state.best_singular, zero(ComplexF64))
     state.best_singular_accuracy = Inf
     state.best_singular_winding = 0

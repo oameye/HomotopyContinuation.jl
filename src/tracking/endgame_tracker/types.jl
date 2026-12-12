@@ -191,7 +191,8 @@ mutable struct EndgameState
     const sample_conds::FSVec{Float64}
     singular_steps::Int
     const prediction::FSVec{ComplexF64}
-    const prev_prediction::FSVec{ComplexF64}
+    # Per coordinate, whether the prediction's limit is zero.
+    const limit_is_zero::Vector{Bool}
     # Best singular prediction handed back to the tracker, so a later regular
     # endpoint cannot replace it with a worse one.
     const best_singular::FSVec{ComplexF64}
@@ -219,7 +220,7 @@ function EndgameState(n::Int)
         FSVec{Float64}(zeros(3)),
         0,
         FSVec{ComplexF64}(zeros(ComplexF64, n)),
-        FSVec{ComplexF64}(zeros(ComplexF64, n)),
+        fill(false, n),
         FSVec{ComplexF64}(zeros(ComplexF64, n)),
         Inf, 0,
         FSVec{Float64}(zeros(n)),

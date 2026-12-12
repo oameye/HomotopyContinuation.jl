@@ -30,52 +30,59 @@ function predict_endpoint!(eg::EndgameTracker)::Float64
     state = eg.state
     state.singular_steps >= 2 || return Inf
 
-    if state.singular_steps == 2
-        cubic_hermite!(
-            state.prediction,
-            state.samples[1], state.sample_times[1], 1.0,
-            state.samples[2], state.sample_times[2], 1.0,
-            0.0,
-        )
-    end
-
-    copyto!(state.prev_prediction, state.prediction)
-
-    cubic_hermite!(
-        state.prediction,
-        state.samples[2], state.sample_times[2], 1.0,
-        state.samples[3], state.sample_times[3], 1.0,
-        0.0,
-    )
-
-    # Accuracy estimate (MSW92 eq. 7)
-    p = state.sample_times[3] / state.sample_times[2]
-    diff = InfNorm()(state.prediction, state.prev_prediction)
-    norm_pred = InfNorm()(state.prediction)
-    acc = diff / abs(p^4 - 1.0)
-    if norm_pred > 1.0e-8
-        acc /= norm_pred
-    end
-    return acc
-end
-
-function clamp_singular_solution!(eg::EndgameTracker)::Float64
-    state = eg.state
-    val = eg.val
+    # Per coordinate, a root of multiplicity m perturbed into a cluster of radius r shows
+    # in the samples as a relative perturbation (r/U)^m of the newest sample's distance U
+    # from the limit; one of size e/U is what the error e cannot exclude, so a cluster
+    # radius b = U (e/U)^(1/m) is unresolved. A coordinate is zero when its valuation is
+    # positive and its limit, with every power k ≤ m of it, lies within `SIGNIFICANCE`
+    # times its error; clamped to zero it may be off by its limit plus the unresolved
+    # radius, measured against the norm of the prediction. It is resolved when its limit
+    # lies beyond b, and its error is measured against that limit. Otherwise the cluster
+    # may straddle zero, and the accuracy is Inf.
     m = state.winding_number
-    n = length(state.solution)
     zero_cond = 1.0 / (m + 1)
-    clamped = 0.0
-    @inbounds for i in 1:n
-        if val.val_x[i] >= zero_cond
-            clamped = max(clamped, fast_abs(state.solution[i]))
-            state.solution[i] = zero(ComplexF64)
+    acc = 0.0
+    zero_err = 0.0
+    @inbounds for i in eachindex(state.prediction, state.limit_is_zero)
+        c, e = extrapolated_power(state, i, 1)
+        state.prediction[i] = c
+        U = fast_abs(state.samples[3].data[1, i] - c)
+        b = U^(1 - 1 / m) * e^(1 / m)
+        state.limit_is_zero[i] = (iszero(c) && iszero(e) && iszero(U)) || (
+            eg.val.val_x[i] >= zero_cond && all(1:m) do k
+                cᵏ, eᵏ = extrapolated_power(state, i, k)
+                fast_abs(cᵏ) <= SIGNIFICANCE * eᵏ
+            end
+        )
+        if state.limit_is_zero[i]
+            zero_err = max(zero_err, fast_abs(c) + max(e, b))
+        elseif fast_abs(c) > b
+            acc = max(acc, e / fast_abs(c))
+        else
+            acc = Inf
         end
     end
-    # Error of the clamped vector, bounded by the prediction error plus the
-    # displacement clamping introduced. Relative, as `state.accuracy` is.
-    norm_sol = InfNorm()(state.solution)
-    return state.accuracy + (norm_sol > 1.0e-8 ? clamped / norm_sol : clamped)
+    norm_pred = InfNorm()(state.prediction)
+    return max(acc, zero_err / (norm_pred > 1.0e-8 ? norm_pred : 1.0))
+end
+
+# The limit of xᵢ^k at s = 0, by cubic Hermite interpolation of the two newest samples,
+# and its error, from the extrapolation of the two before (MSW92 eq. 7).
+function extrapolated_power(state::EndgameState, i::Int, k::Int)::Tuple{ComplexF64, Float64}
+    s = state.sample_times
+    y₁, y₂, y₃ = ntuple(j -> taylor_op_pow_int(state.samples[j][i], k), Val(3))
+    older = cubic_hermite(y₁[0], y₁[1], s[1], y₂[0], y₂[1], s[2], 0.0)
+    newer = cubic_hermite(y₂[0], y₂[1], s[2], y₃[0], y₃[1], s[3], 0.0)
+    p = s[3] / s[2]
+    return (newer, fast_abs(newer - older) / abs(p^4 - 1.0))
+end
+
+function adopt_prediction!(state::EndgameState, acc::Float64)::Nothing
+    state.accuracy = acc
+    @inbounds for i in eachindex(state.solution, state.prediction, state.limit_is_zero)
+        state.solution[i] = state.limit_is_zero[i] ? zero(ComplexF64) : state.prediction[i]
+    end
+    return nothing
 end
 
 # A singular estimate passes its accuracy and residual checks anywhere near a cluster of
@@ -290,12 +297,11 @@ function predict_and_finalize!(eg::EndgameTracker)::Nothing
     state = eg.state
     opts = eg.options
 
-    acc_clamped = clamp_singular_solution!(eg)
     if state.accuracy < opts.singular_max_accuracy
         res = verify_endpoint_residual!(eg)
         if isfinite(res) && res <= opts.max_residual
             # Latched before acceptance, which may refine `state.solution` away.
-            latch_best_singular!(state, opts, acc_clamped)
+            latch_best_singular!(state, opts)
             accept_singular!(eg, true) && return nothing
         end
     end
@@ -310,7 +316,6 @@ function give_up!(eg::EndgameTracker, failure_code::EndgameCode.T)::Nothing
     ws_clobbered = false
 
     if !state.cluster && state.in_singular_endgame && state.singular_steps >= 2
-        clamp_singular_solution!(eg)
         if state.accuracy < opts.singular_max_accuracy
             accept_singular!(eg, false) && return nothing
             ws_clobbered = true
@@ -383,7 +388,7 @@ function singular_endgame_step!(eg::EndgameTracker)::Nothing
                 state.accuracy < min(opts.singular_max_accuracy, state.best_singular_accuracy)
             res = verify_endpoint_residual!(eg)
             if isfinite(res) && res <= opts.max_residual
-                latch_best_singular!(state, opts, state.accuracy)
+                latch_best_singular!(state, opts)
             end
         end
         switch_to_regular!(eg)
@@ -400,16 +405,20 @@ function singular_endgame_step!(eg::EndgameTracker)::Nothing
 
     acc = predict_endpoint!(eg)
 
+    # A limit that may still split from zero voids the estimate held so far.
+    if acc == Inf
+        state.accuracy = Inf
+        return nothing
+    end
+
     if state.singular_steps == 2
         # Convergence acceptance happens in predict_and_finalize!, not here.
-        state.accuracy = acc
-        copyto!(state.solution, state.prediction)
+        adopt_prediction!(state, acc)
         return nothing
     end
 
     if isfinite(acc) && !(state.accuracy <= acc)
-        state.accuracy = acc
-        copyto!(state.solution, state.prediction)
+        adopt_prediction!(state, acc)
         if state.accuracy <= 1.0e-12
             predict_and_finalize!(eg)
         end
