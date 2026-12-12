@@ -67,21 +67,30 @@ end
 
 # The in-run trace is taken on unrefined loop endpoints, so only the error-bounded
 # `trace_test` of the returned points proves a point missing.
-function confirm_incomplete(
+function confirm_incomplete!(
         F::System, L::AffineSubspace{ComplexF64}, results::Vector{PathResult},
-        chart::Vector{ComplexF64}, trace_tol::Float64, seed::UInt32,
+        chart::Vector{ComplexF64}, trace_tol::Float64, tracker_options::TrackerOptions,
+        stats::MonodromyStatistics, seed::UInt32,
     )::MonodromyCode.T
     opts, run = trace_test_settings(;
-        trace_tol, executor = SerialExecutor(), seed, show_progress = false,
+        trace_tol, tracker_options, executor = SerialExecutor(), seed, show_progress = false,
     )
     verdict = trace_test_on_slice(
         F, L, map(solution, results), chart, tagged_rng(seed, 0x0000_0002), opts, run,
     )
-    return_code(verdict) == TraceTestCode.INCOMPLETE && return MonodromyCode.INCOMPLETE
+    code = return_code(verdict)
+    if code == TraceTestCode.COMPLETE
+        stats.traced_solutions = length(results)
+        stats.traced_residual = trace_residual(verdict)
+        return MonodromyCode.SUCCESS
+    end
+    code == TraceTestCode.INCOMPLETE && return MonodromyCode.INCOMPLETE
     return MonodromyCode.MAX_LOOPS_NO_PROGRESS
 end
-confirm_incomplete(F, L, results, chart, trace_tol::Float64, seed::UInt32) =
-    MonodromyCode.MAX_LOOPS_NO_PROGRESS
+confirm_incomplete!(
+    F, L, results, chart, trace_tol::Float64, tracker_options::TrackerOptions,
+    stats::MonodromyStatistics, seed::UInt32,
+) = MonodromyCode.MAX_LOOPS_NO_PROGRESS
 
 collects_trace(::MonodromySolver{Vector{ComplexF64}}, ::Int)::Bool = false
 collects_trace(MS::MonodromySolver{AffineSubspace{ComplexF64}}, loop_id::Int)::Bool =
@@ -335,11 +344,14 @@ function monodromy_solve_body!(
     end
 
     stats = MS.statistics
-    traced = !isempty(results) && stats.traced_solutions == length(results)
     chart = copy(MS.work.builder.chart)
     if retcode == MonodromyCode.INCOMPLETE
-        retcode = confirm_incomplete(F, p, results, chart, MS.options.trace_tol, seed)
+        retcode = confirm_incomplete!(
+            MS.work.builder.system, p, results, chart, MS.options.trace_tol,
+            MS.work.builder.tracker_options, stats, seed,
+        )
     end
+    traced = !isempty(results) && stats.traced_solutions == length(results)
     groups = projective_groups(F, chart)
     return MonodromyResult(
         retcode,
@@ -358,8 +370,8 @@ function monodromy_solve_body!(
             valid_starts = isempty(stats.solutions) ? length(results) :
                 first(stats.solutions),
             trace_collected = traced,
-            trace_paths = MS.trace_paths,
-            trace_dropped = MS.trace_dropped,
+            trace_paths = traced ? length(results) : MS.trace_paths,
+            trace_dropped = traced ? 0 : MS.trace_dropped,
             seed,
             certified_check = MS.options.duplicate_check isa CertifiedDuplicates,
             fruitless_bound = fruitless_bound(stats),

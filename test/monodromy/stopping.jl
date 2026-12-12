@@ -52,9 +52,9 @@ dense(vars, d::Int, rng) = sum(randn(rng, ComplexF64) * m for m in MP.monomials(
 
     @testset "a single solution ends on the cap, not on a met estimate" begin
         @polyvar x p
-        F = System([x^2 - (p - 300)]; variables = [x], parameters = [p])
+        F = System([x^2 - (p - 1.0e5)]; variables = [x], parameters = [p])
         r = solve(
-            F, Monodromy([[sqrt(complex(-299.0))]], [1.0 + 0im]);
+            F, Monodromy([[sqrt(complex(1.0 - 1.0e5))]], [1.0 + 0im]);
             executor = SerialExecutor(), seed = UInt32(1), show_progress = false,
         )
         @test nsolutions(r) == 1
