@@ -70,6 +70,38 @@ end
         DecompositionCode.COMPLETE
 end
 
+@testset "lost paths keep a decomposition from being complete" begin
+    @polyvar x y
+    opts = (; seed = UInt32(3), show_progress = false)
+    verdict(F) = return_code(solve(F, IrreducibleDecomposition(; warning = false); opts...))
+    # A double line has no witness points, and a double point is no witness point.
+    @test verdict(System([(x - 1)^2]; variables = [x, y])) == DecompositionCode.INCONCLUSIVE
+    @test verdict(System([(x - 1)^2 * (x - 2), y - 1]; variables = [x, y])) ==
+        DecompositionCode.INCONCLUSIVE
+    @test verdict(System([(x - 2) * (x - 3), y - 1]; variables = [x, y])) ==
+        DecompositionCode.COMPLETE
+    @test verdict(System([(x - 1) * y]; variables = [x, y])) == DecompositionCode.COMPLETE
+end
+
+@testset "inaccurate input points are refined before they are compared" begin
+    @polyvar x y
+    F = System([(x^2 + y^2 - 5) * (x - y - 1)]; variables = [x, y])
+    W = solve(F, Witness(); seed = UInt32(3), show_progress = false)
+    P = [p .+ 1.0e-7 for p in solutions(W)]
+    N = solve(WitnessSet(F, subspace(W), P), IrreducibleDecomposition(); seed = UInt32(3), show_progress = false)
+    @test return_code(N) == DecompositionCode.COMPLETE
+    @test sort(degree.(irreducible_components(N)[1])) == [1, 2]
+end
+
+@testset "the decomposition's trace thresholds" begin
+    @polyvar x y
+    F = System([x^2 + y^2 - 5]; variables = [x, y])
+    N = solve(F, IrreducibleDecomposition(; trace_tol = 1.0e-9); seed = UInt32(3), show_progress = false)
+    @test trace_tol(N) == 1.0e-9
+    @test incomplete_tol(N) == 1.0e-6
+    @test_throws ArgumentError IrreducibleDecomposition(; trace_tol = 1.0e-4, incomplete_tol = 1.0e-5)
+end
+
 @testset "inconclusive queries alone add no empty witness set" begin
     @polyvar x y
     F = System([x * y]; variables = [x, y])

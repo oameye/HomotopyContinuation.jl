@@ -19,8 +19,8 @@ using HomotopyContinuation: HomotopyContinuation,
     ambient_dim, rand_subspace, set_parameters!, slice,
     TotalDegree, Polyhedral, Continuation, Monodromy, MonodromyCode, MonodromyOptions,
     HeuristicDuplicates,
-    MonodromyResult, monodromy_permutations, weighted_normal, trace_residual, trace_tol,
-    TraceTestResult, trace_test_settings, trace_test_on_slice, slice_traces, arrived_points,
+    MonodromyResult, monodromy_permutations, weighted_normal, trace_residual,
+    TraceTestResult, TraceTestCode, trace_test_settings, trace_test_on_slice, slice_traces, arrived_points,
     Result, PathResult, Singularity, solution, results, nresults, nsolutions,
     seed, is_success, is_failed, is_nonsingular, is_singular, path_results,
     last_path_point, UniquePoints, add_point!, unique_points,
@@ -34,7 +34,7 @@ using StraightLinePrograms: CompileMode, Expression, evaluate, variables, nparam
     is_polynomial, num_den, stable_sort!, stable_sortperm, isgreater_than, variable
 import HomotopyContinuation: solve, trace_test, system, subspace, solutions,
     degrees, dim, codim, return_code, statistics, path_worker, algorithm_tracker_options,
-    algorithm_endgame_options
+    algorithm_endgame_options, trace_tol, incomplete_tol
 import MultivariatePolynomials: degree
 
 include("utils.jl")
